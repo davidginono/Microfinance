@@ -104,5 +104,4 @@
 .reference-LOAN_REPAYMENT_TRANSACTIONS .reference-table thead {background:#eaeaea;}
 .reference-LOAN_REPAYMENT_TRANSACTIONS .reference-table thead th {font-family:Arial,sans-serif; text-align:left; padding:2pt var(--reference-gutter,4pt) 6pt 0;}
 .reference-LOAN_REPAYMENT_TRANSACTIONS .reference-table thead th:nth-child(n+6) {text-align:center;}
-.reference-LOAN_REPAYMENT_TRANSACTIONS .reference-table th:last-child {background:#ffdfbf;}
 .reference-entry {display:block;}

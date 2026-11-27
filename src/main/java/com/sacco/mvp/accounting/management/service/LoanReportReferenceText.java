@@ -84,7 +84,7 @@ public final class LoanReportReferenceText {
         if (kind == Kind.LOAN_REPAYMENT_TRANSACTIONS) {
             return switch (key) {
                 case "date", "reference", "openingPrincipal", "principalDue", "interestDue", "principalPaid",
-                    "interestPaid", "payment", "closingPrincipal", "closingInterest", "interestExcluded" ->
+                    "interestPaid", "payment", "closingPrincipal", "closingInterest" ->
                     label.apply("pdf.repayment." + key);
                 default -> heading(kind, key, label);
             };

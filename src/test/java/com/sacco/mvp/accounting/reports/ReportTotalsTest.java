@@ -145,7 +145,7 @@ class ReportTotalsTest {
                 assertThat(response.body()).contains(LoanReportExcelTest.messages().getMessage("management.total",null,Locale.forLanguageTag(language)));
                 if(kind==Kind.LOAN_REPAYMENT_TRANSACTIONS)assertThat(response.body())
                     .contains("RC-0","principalDue","interestDue","closingInterest")
-                    .doesNotContain("Configured loan repayment",new LoanReportExcelTest().result(kind,1).clientSelection());
+                    .doesNotContain("interestExcluded","Configured loan repayment",new LoanReportExcelTest().result(kind,1).clientSelection());
             }
             var empty=client.send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:"+tomcat.getConnector().getLocalPort()
                 +"/preview?kind=LOAN_REPAYMENT_TRANSACTIONS&empty=true")).header("Accept-Language","en").GET().build(),HttpResponse.BodyHandlers.ofString());

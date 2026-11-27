@@ -6,7 +6,6 @@ import com.sacco.mvp.accounting.management.service.ManagementReportExcel;
 import com.sacco.mvp.service.ApplicationClock;
 import com.sacco.mvp.service.ReportExportLimiter;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
-import org.apache.poi.xssf.usermodel.XSSFColor;
 import org.apache.poi.ss.usermodel.*;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.support.ResourceBundleMessageSource;
@@ -81,8 +80,9 @@ class LoanReportExcelTest {
                     assertGrid(firstRow.getCell(0));
                     if(audit)assertThat(firstRow.getCell(0).getNumericCellValue()).isEqualTo(1);
                     if(kind==Kind.LOAN_REPAYMENT_TRANSACTIONS){
-                        assertThat(((XSSFColor)tableHeader.getCell(tableHeader.getLastCellNum()-1).getCellStyle().getFillForegroundColorColor()).getRGB())
-                            .containsExactly((byte)255,(byte)223,(byte)191);
+                        assertThat((int)tableHeader.getLastCellNum()).isEqualTo(10);
+                        assertThat(tableHeader.getCell(9).getStringCellValue())
+                            .isEqualTo(m.getMessage("management.pdf.repayment.closingInterest",null,l));
                         assertThat(firstRow.getCell(0).getStringCellValue()).doesNotContain("RC-0","Configured loan repayment");
                         assertThat(firstRow.getCell(1).getStringCellValue()).isEqualTo("RC-0");
                     }

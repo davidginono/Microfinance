@@ -22,7 +22,7 @@ public final class AccountingReportWorkbook implements AutoCloseable {
     private final CellStyle caption, section, fact, factText, factLabel, factDate, factEmphasis;
     private final CellStyle text, literal, date, integer, total;
     private final CellStyle[] factMoney, money, totalMoney;
-    private final XSSFCellStyle heading, accentHeading;
+    private final XSSFCellStyle heading;
     private boolean exactText;
 
     public AccountingReportWorkbook(String family) {
@@ -67,8 +67,6 @@ public final class AccountingReportWorkbook implements AutoCloseable {
         heading = table(factLabel);
         heading.setBorderBottom(BorderStyle.MEDIUM);
         fill(heading, 0xEEF1F4);
-        accentHeading = copy(heading);
-        fill(accentHeading, 0xFFDFBF);
     }
 
     private CellStyle[] amountStyles(CellStyle base, DataFormat formats) {
@@ -177,7 +175,6 @@ public final class AccountingReportWorkbook implements AutoCloseable {
     public void headings(String family, boolean shaded) {
         var font = font(family, 10, true);
         heading.setFont(font);
-        accentHeading.setFont(font);
         if (shaded) fill(heading, 0xEAEAEA);
     }
 
@@ -202,17 +199,13 @@ public final class AccountingReportWorkbook implements AutoCloseable {
     }
 
     public int headers(Sheet sheet, List<String> labels) {
-        return headers(sheet, labels, -1);
-    }
-
-    public int headers(Sheet sheet, List<String> labels, int accentColumn) {
         var row = append(sheet);
         int lines = 2;
         for (int column = 0; column < labels.size(); column++) {
             var cell = row.createCell(column);
             String label = labels.get(column);
             cell.setCellValue(label);
-            cell.setCellStyle(column == accentColumn ? accentHeading : heading);
+            cell.setCellStyle(heading);
             lines = Math.max(lines, lineCount(sheet, column, label));
         }
         row.setHeightInPoints(Math.min(409, 13 * lines + 5));

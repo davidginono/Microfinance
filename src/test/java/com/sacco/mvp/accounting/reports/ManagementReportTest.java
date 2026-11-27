@@ -178,7 +178,7 @@ class ManagementReportTest {
                 if(result.isReferenceLayout())assertThat(text).contains("Page 1").doesNotContain("Grand total","0.00");
                 if(kind==Kind.DISBURSED_LOANS_AUDIT)
                     assertThat(text).contains("Institution name","Branch name").doesNotContain("Institution code","Branch code");
-                if(kind==Kind.LOAN_REPAYMENT_TRANSACTIONS)assertThat(text).contains("Transaction","Excluded");
+                if(kind==Kind.LOAN_REPAYMENT_TRANSACTIONS)assertThat(text).contains("Transaction","Closing").doesNotContain("Excluded");
             }
         }
     }
@@ -187,7 +187,7 @@ class ManagementReportTest {
         assertThat(ManagementReports.documentColumns(Kind.EXPECTED_REPAYMENTS).stream().map(Column::key)).containsExactly("clientNumber","loanId","name","phone","dueDate","principalBalance","principalDue","interestDue","expectedTotal");
         assertThat(ManagementReports.documentColumns(Kind.LOAN_REPAYMENT_TRANSACTIONS).stream().map(Column::key))
             .containsExactly("date","reference","openingPrincipal","principalDue","interestDue","principalPaid","interestPaid",
-                "payment","closingPrincipal","closingInterest","interestExcluded");
+                "payment","closingPrincipal","closingInterest");
     }
     @Test void partialPageCannotBecomeACompletePdf(){var messages=new ResourceBundleMessageSource();var exporter=new ManagementReportPdf(messages,new ReportExportLimiter(1),new com.sacco.mvp.service.ApplicationClock("Africa/Dar_es_Salaam"));var r=new Result(Kind.CASHBOOK,parameters(1),"Institution","Branch",ManagementReports.columns(Kind.CASHBOOK),List.of(),List.of(),Map.of(),100,0,true,"","");assertThatThrownBy(()->exporter.build(r,Locale.ENGLISH)).hasMessage("management.error.large");}
     static BudgetForm budget(){var f=new BudgetForm();f.setAccountId(UUID.randomUUID());f.setDate(DAY);f.setYear(2027);f.setAmounts(new ArrayList<>(Collections.nCopies(12,new BigDecimal("10.01"))));return f;}

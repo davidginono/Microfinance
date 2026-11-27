@@ -574,7 +574,7 @@ public class ManagementReportRepository {
                 t.payment_date date,receipt.number reference,t.kind as "entryKind",original.number as "reversesReference",
                 repayment_activity.name activity_name,repayment_activity.name_sw activity_name_sw,
                 v.balance-v.change as "openingPrincipal",t.sign*t.principal_amount as "principalPaid",t.sign*t.interest_amount as "interestPaid",
-                t.sign*t.amount as payment,t.sign*t.future_interest_excluded as "interestExcluded",v.balance as "closingPrincipal",
+                t.sign*t.amount as payment,v.balance as "closingPrincipal",
                 e.scheduled_interest-b.reduced as "closingInterest",e.original_principal disbursed,e.principal as "principalBalance",
                 e.scheduled_interest-e.paid_interest-e.excluded_interest-e.waived_interest as "interestBalance",
                 m.member_no as "clientNumber",m.full_name name,e.loan_id as "loanId",coalesce(r.product_name,a.loan_type) product,initial.due_date as "startDate"

@@ -77,7 +77,7 @@ class ManagementControllerTest {
             .andExpect(status().isOk()).andExpect(view().name("accounting/management/report"))
             .andExpect(model().attribute("report",report))
             .andExpect(model().attribute("referenceHeadings",org.hamcrest.Matchers.hasEntry("date","Transaction\ndate")))
-            .andExpect(model().attribute("referenceWidths",List.of(72,108,76,60,58,61,58,68,74,74,65)));
+            .andExpect(model().attribute("referenceWidths",List.of(72,113,82,67,65,67,64,73,81,90)));
         verifyNoInteractions(pdf);
         mvc.perform(get(url+"/print").locale(Locale.ENGLISH))
             .andExpect(status().isOk()).andExpect(content().contentType("application/pdf")).andExpect(content().bytes(new byte[]{3,4}));

@@ -121,7 +121,7 @@ public final class ManagementReports {
                 money("principalBalance"),money("principalDue"),money("interestDue"),money("expectedTotal"));
             case LOAN_REPAYMENT_TRANSACTIONS -> List.of(text("date",1.1f),text("reference",1.7f),money("openingPrincipal"),
                 money("principalDue"),money("interestDue"),money("principalPaid"),money("interestPaid"),money("payment"),
-                money("closingPrincipal"),money("closingInterest"),money("interestExcluded"));
+                money("closingPrincipal"),money("closingInterest"));
             case DAILY_COLLECTIONS -> List.of(text("clientNumber",.8f),text("loanId",.9f),text("name",1.6f),text("documentNumber",1.25f),text("documentReference",1),
                 text("date",1),text("postingAccount",1.4f),text("transaction",1.65f),money("debit"),money("credit"),text("recordedBy",1));
             case CASHBOOK -> List.of(text("date",1),new Column("clientNumber",false,1.15f,"clientNumberOrAccount"),text("name",1.4f),text("particulars",2),text("reference",1.2f),

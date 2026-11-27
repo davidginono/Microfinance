@@ -57,7 +57,7 @@ public final class AccountingPdfDocument implements AutoCloseable {
         return switch(style){
             case AUDIT -> new float[]{0,23,123,230,276,361,462,570,656,732,811,910,950,1000};
             case EXPECTED -> new float[]{9,141,181,330,420,503,587,664,810,877};
-            case REPAYMENT -> new float[]{9,81,189,265,325,383,444,502,570,644,718,783};
+            case REPAYMENT -> new float[]{9,81,194,276,343,408,475,539,612,693,783};
             default -> new float[0];
         };
     }
@@ -269,12 +269,6 @@ public final class AccountingPdfDocument implements AutoCloseable {
             if(style==Style.REPAYMENT)stream.addRect(tableLeft(),y-count*12+2,width(),count*12+7);
             else stream.addRect(32,y-count*12-2,width(),count*12+12);
             stream.fill();
-            if(style==Style.REPAYMENT){
-                float highlight=sourceEdges[headers.size()-1];
-                stream.setNonStrokingColor(1f,223/255f,191/255f);
-                stream.addRect(highlight,y-count*12+2,sourceEdges[headers.size()]-highlight,count*12+7);
-                stream.fill();
-            }
         }
         float x=tableLeft();
         for(int i=0;i<lines.size();i++){
