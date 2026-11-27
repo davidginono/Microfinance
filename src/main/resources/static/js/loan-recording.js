@@ -108,6 +108,8 @@
     const initialProduct = product.value, initialUnit = unit.value;
     const region = recordForm.querySelector('[data-interest-preview]'), spinner = region.querySelector('[data-interest-spinner]'), output = region.querySelector('[data-interest-value]'), description = region.querySelector('[data-interest-description]');
     const schedule = recordForm.querySelector('[data-schedule-preview]'), rows = schedule?.querySelector('[data-schedule-rows]'), summary = schedule?.querySelector('[data-schedule-summary]');
+    const principalTotal = schedule?.querySelector('[data-schedule-principal-total]');
+    const interestTotal = schedule?.querySelector('[data-schedule-interest-total]');
     const money = value => new Intl.NumberFormat(document.documentElement.lang || 'en', {minimumFractionDigits:2,maximumFractionDigits:2}).format(value);
     let timer, controller, version = 0;
     const quoteLoading = waiting => {spinner.hidden = !waiting;region.setAttribute('aria-busy',String(waiting));};
@@ -177,6 +179,8 @@
           recordForm.dispatchEvent(new CustomEvent('loan:quote',{detail:quote}));output.textContent = money(quote.interest);
           const approvedRate=recordForm.querySelector('[data-approved-rate]');if(approvedRate){approvedRate.hidden=custom;if(!custom)approvedRate.textContent=approvedRate.dataset.label+': '+quote.ratePercent+'% · '+approvedRate.dataset.basis;}
           if(schedule && quote.schedule?.length){
+            principalTotal.textContent=money(quote.scheduleTotals.principal);
+            interestTotal.textContent=money(quote.scheduleTotals.interest);
             rows.replaceChildren(...quote.schedule.map(payment => {
               const row = document.createElement('tr');
               const period = summary.dataset[quote.frequency.toLowerCase() + 'Period'].replace('{0}', String(payment.number));

@@ -203,10 +203,21 @@ public final class LoanRecordingDtos {
     public record DetailPage(Detail detail, Page<ScheduleRow> repaymentSchedule, Page<RepaymentHistoryRow> repaymentHistory) {}
     public record RepaymentHistoryRow(UUID postingId, LocalDate date, String kind, String reference, boolean reversed,
                                       BigDecimal amount, BigDecimal principal, BigDecimal interest,
-                                      BigDecimal remainingPrincipal, BigDecimal remainingInterest, BigDecimal remainingTotal) {}
+                                      BigDecimal remainingPrincipal, BigDecimal remainingInterest, BigDecimal remainingTotal,
+                                      BigDecimal principalDue, BigDecimal interestDue) {}
     public record ScheduleRow(int number, LocalDate date, BigDecimal principal, BigDecimal interest, BigDecimal amount,
                               BigDecimal beginningBalance, BigDecimal endingBalance) {
         public ScheduleRow(int number,LocalDate date,BigDecimal principal,BigDecimal interest,BigDecimal amount){this(number,date,principal,interest,amount,null,null);}
+    }
+    public record ScheduleTotals(BigDecimal principal, BigDecimal interest) {
+        public static ScheduleTotals of(List<ScheduleRow> rows) {
+            BigDecimal principal = BigDecimal.ZERO, interest = BigDecimal.ZERO;
+            for (var row : rows) {
+                principal = principal.add(row.principal());
+                interest = interest.add(row.interest());
+            }
+            return new ScheduleTotals(principal, interest);
+        }
     }
     public record CollectionAmount(UUID loanId,UUID clientId,BigDecimal amount) {}
     public record AllocationPreview(BigDecimal principal,BigDecimal interest,BigDecimal principalBalance,BigDecimal charges,BigDecimal feesRecovered) {

@@ -278,6 +278,8 @@ public class LoanRecordingController {
                 "schedule",q.schedule().stream().map(r->Map.of("number",r.number(),"principal",r.principal().toPlainString(),
                     "interest",r.interest().toPlainString(),"amount",r.amount().toPlainString(),
                     "beginningBalance",r.beginningBalance().toPlainString(),"endingBalance",r.endingBalance().toPlainString())).toList()));
+            var totals=ScheduleTotals.of(q.schedule());
+            response.put("scheduleTotals",Map.of("principal",totals.principal().toPlainString(),"interest",totals.interest().toPlainString()));
             if(applicationSnapshot!=null)response.put("applicationFees",applicationSnapshot);
             var chargeQuote=topUp?topUpPricing.charges():applicationSnapshot==null?service.chargeQuote(a,recordForm):null;
             if(chargeQuote!=null)response.put("charges",chargeView(chargeQuote,locale));
@@ -328,6 +330,7 @@ public class LoanRecordingController {
         }catch(IllegalArgumentException e){model.addAttribute("topUpError",error(e));}
         model.addAttribute("attachments",service.attachments(a,id));
         model.addAttribute("repaymentSchedule",page.repaymentSchedule());
+        model.addAttribute("scheduleTotals",ScheduleTotals.of(detail.schedule()));
         model.addAttribute("repaymentHistory",page.repaymentHistory());
         return "accounting/loans/details";
     }

@@ -1,6 +1,9 @@
 package com.sacco.mvp.accounting.loans;
 
 import com.sacco.mvp.domain.*;
+import com.sacco.mvp.accounting.management.dto.ManagementReports.Kind;
+import com.sacco.mvp.accounting.management.dto.ManagementReports.Parameters;
+import com.sacco.mvp.accounting.reports.ManagementReportRepository;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -8,6 +11,7 @@ import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.util.*;
 import static org.assertj.core.api.Assertions.*;
 
@@ -30,6 +34,7 @@ class LoanPrepaymentPostgresTest {
     @Test void partialFlatAdvanceRebatesOnlyUnearnedInterestAndCurrentProjectionsUseTheEffectiveDate(){
         var loan=loan(InterestMethod.FLAT_RATE);
         var original=f.service.detailPage(f.actor,loan,0,0).repaymentSchedule().rows();
+        var dueBefore=f.ledger.paymentBalance(loan,f.actor,PAYMENT);
         var post=payment(loan,"410.00",PAYMENT);
         assertThat(post.interest()).isEqualByComparingTo("10.00");assertThat(post.principal()).isEqualByComparingTo("400.00");
         var page=f.service.detailPage(f.actor,loan,0,0);
@@ -50,7 +55,17 @@ class LoanPrepaymentPostgresTest {
             assertThat(movement.postingId()).isEqualTo(post.id());
             assertThat(movement.principal()).isEqualByComparingTo("400.00");
             assertThat(movement.interest()).isEqualByComparingTo("10.00");
+            assertThat(movement.principalDue()).isEqualByComparingTo(dueBefore.duePrincipal());
+            assertThat(movement.interestDue()).isEqualByComparingTo(dueBefore.dueInterest());
             assertThat(movement.remainingTotal()).isEqualByComparingTo("618.00");
+        });
+        var report=new ManagementReportRepository(new org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate(f.jdbc))
+            .read(f.actor,Kind.LOAN_REPAYMENT_TRANSACTIONS,
+                new Parameters(PAYMENT,PAYMENT,OffsetDateTime.now().plusSeconds(5),null,null,f.client,"",0),false);
+        assertThat(report.rows()).singleElement().satisfies(row->{
+            assertThat((BigDecimal)row.get("principalDue")).isEqualByComparingTo(dueBefore.duePrincipal());
+            assertThat((BigDecimal)row.get("interestDue")).isEqualByComparingTo(dueBefore.dueInterest());
+            assertThat((BigDecimal)row.get("closingInterest")).isEqualByComparingTo("18.00");
         });
         var request=new MockHttpServletRequest("GET","/finance/loan-records/"+loan);
         request.setParameter("tableSort[loan-repayment-history]","remainingTotal");

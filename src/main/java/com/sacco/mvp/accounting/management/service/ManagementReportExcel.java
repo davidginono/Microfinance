@@ -14,7 +14,6 @@ import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
 import java.text.MessageFormat;
-import java.time.LocalDate;
 import java.util.*;
 
 @Service
@@ -58,7 +57,7 @@ public class ManagementReportExcel {
         int columns = reportColumns(result);
         short paper = repayment ? PrintSetup.LETTER_PAPERSIZE
             : result.isReferenceLayout() ? PrintSetup.LEGAL_PAPERSIZE : PrintSetup.A3_PAPERSIZE;
-        var sheet = book.sheet(label("sheet.report", locale), columns, !repayment, paper);
+        var sheet = book.sheet(label("sheet.report", locale), columns, true, paper);
         reportWidths(sheet, result);
         reportContext(book, sheet, result, locale);
         int contextEnd = sheet.getLastRowNum() + 1;
@@ -88,7 +87,8 @@ public class ManagementReportExcel {
                 var cells = new ArrayList<Object>();
                 if (audit) cells.add(++record);
                 for (var column : documentColumns)
-                    cells.add(repayment && column.key().equals("date") ? repaymentDate(row, locale)
+                    cells.add(repayment && column.key().equals("reference") ? LoanReportReferenceText.repaymentReference(row,key->label(key,locale))
+                        : repayment && column.key().equals("date") && row.get("date")!=null ? LoanReportReferenceText.referenceDate(row.get("date"),locale)
                         : result.isReferenceLayout() && row.get(column.key()) == null ? "—"
                         : value(row.get(column.key()), column.key(), locale));
                 book.row(sheet, cells, amounts, false);
@@ -115,9 +115,9 @@ public class ManagementReportExcel {
 
     private void reportWidths(Sheet sheet, Result result) {
         int[] widths = switch (result.kind()) {
-            case DISBURSED_LOANS_AUDIT -> new int[]{7, 15, 25, 13, 20, 21, 21, 20, 17, 17, 19, 12, 11};
-            case EXPECTED_REPAYMENTS -> new int[]{13, 14, 30, 20, 25, 21, 20, 19, 21};
-            case LOAN_REPAYMENT_TRANSACTIONS -> new int[]{27, 20, 21, 24, 21, 23, 20};
+            case DISBURSED_LOANS_AUDIT -> new int[]{7, 24, 25, 13, 20, 21, 21, 20, 17, 17, 19, 12, 11};
+            case EXPECTED_REPAYMENTS -> new int[]{24, 14, 30, 20, 25, 21, 20, 19, 21};
+            case LOAN_REPAYMENT_TRANSACTIONS -> new int[]{19, 29, 24, 20, 20, 20, 20, 20, 23, 23, 20};
             default -> result.columns().stream()
                 .mapToInt(column -> (int) Math.max(16, Math.min(40, column.width() * 20))).toArray();
         };
@@ -197,10 +197,11 @@ public class ManagementReportExcel {
                     Set.of(), Set.of(0, 2, 5));
                 book.space(sheet);
                 book.facts(sheet, Arrays.asList(field("loanId", locale).toUpperCase(locale), label("pdf.loanType", locale).toUpperCase(locale),
-                    null, label("pdf.disbursedLoanAmount", locale).toUpperCase(locale), null, field("principalBalance", locale).toUpperCase(locale)),
-                    Set.of(), Set.of(0, 1, 3, 5));
+                    null, label("pdf.disbursedLoanAmount", locale).toUpperCase(locale), null, field("principalBalance", locale).toUpperCase(locale),
+                    null, label("pdf.interestToPay",locale).toUpperCase(locale)),
+                    Set.of(), Set.of(0, 1, 3, 5, 7));
                 book.facts(sheet, Arrays.asList(first.get("loanId"), first.get("product"), null, first.get("disbursed"),
-                    null, first.get("principalBalance")), Set.of(3, 5), Set.of());
+                    null, first.get("principalBalance"), null, first.get("interestBalance")), Set.of(3, 5, 7), Set.of());
             }
             default -> throw new IllegalArgumentException("Reference layout required");
         }
@@ -220,17 +221,18 @@ public class ManagementReportExcel {
         var extra = new ArrayList<>(List.of("groupName", "product"));
         if (result.kind() == Kind.LOAN_REPAYMENT_TRANSACTIONS)
             extra.addAll(List.of("clientNumber", "name", "loanId", "startDate", "disbursed", "principalBalance",
-                "reference", "entryKind", "reversesReference"));
+                "interestBalance", "entryKind", "reversesReference"));
         if (result.kind() == Kind.DISBURSED_LOANS_AUDIT) extra.addAll(List.of("month", "disbursementAccount"));
         for (var key : extra) if (!keys.contains(key)) keys.add(key);
 
         var data = book.sheet(label("sheet.data", locale), keys.size(), true, PrintSetup.A3_PAPERSIZE);
+        if(keys.contains("clientNumber"))data.setColumnWidth(keys.indexOf("clientNumber"),24*256);
         fullContext(book, data, result, keys.size(), locale);
         book.line(data, label("sheet.unknown", locale), keys.size(), false);
         int header = book.headers(data, keys.stream().map(key -> field(key, locale)).toList());
         var amounts = monetaryColumns(result.columns(), 0);
         for (int column = result.columns().size(); column < keys.size(); column++)
-            if (Set.of("disbursed", "principalBalance").contains(keys.get(column))) amounts.add(column);
+            if (Set.of("disbursed", "principalBalance", "interestBalance").contains(keys.get(column))) amounts.add(column);
         for (var row : result.rows())
             book.row(data, keys.stream().map(key -> key.equals("entryKind") ? repaymentDescription(row, locale)
                 : value(row.get(key), key, locale)).toList(), amounts, false);
@@ -260,16 +262,6 @@ public class ManagementReportExcel {
             book.line(sheet, label("client", locale) + ": " + result.clientSelection(), columns, false);
         if (!result.parameters().product().isBlank())
             book.line(sheet, label("productSearch", locale) + ": " + result.parameters().product(), columns, false);
-    }
-
-    private String repaymentDate(Map<String, Object> row, Locale locale) {
-        Object date = value(row.get("date"), "date", locale);
-        var text = new StringBuilder(date instanceof LocalDate day ? LoanReportReferenceText.date(day, locale) : Objects.toString(date, "—"));
-        if (row.get("entryKind") != null)
-            text.append('\n').append(repaymentDescription(row, locale)).append(' ').append(Objects.toString(row.get("reference"), "—"));
-        if (row.get("reversesReference") != null)
-            text.append('\n').append(field("reversesReference", locale)).append(": ").append(row.get("reversesReference"));
-        return text.toString();
     }
 
     private Object repaymentDescription(Map<String, Object> row, Locale locale) {

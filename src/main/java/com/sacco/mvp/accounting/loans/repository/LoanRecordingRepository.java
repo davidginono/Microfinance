@@ -723,16 +723,20 @@ public class LoanRecordingRepository {
         var parameters=Map.of("loan",loan,"institution",actor.getSaccoId(),"branch",actor.getStationId(),
             "limit",limit,"offset",offset);
         return new org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate(jdbc).query(POSTED_LOAN_MOVEMENTS+"""
+            , history_page as materialized (
             select id,effective_date,kind,display_reference,reversed_by is not null as reversed,
+                loan_id as loan_application_id,transaction_id,recorded_at,movement_sequence,
                 cash_amount,principal_amount,interest_amount,principal_balance,outstanding_interest,
                 principal_balance+outstanding_interest as remaining_total
             from posted
             order by
-            """+order+" limit :limit offset :offset",parameters,(row,n)->new RepaymentHistoryRow(
+            """+order+" limit :limit offset :offset) select r.*,repayment_due.principal_due,repayment_due.interest_due from history_page r "
+            +LoanRepaymentReportingSql.dueBeforePayment()+" order by "+order,parameters,(row,n)->new RepaymentHistoryRow(
                 row.getObject("id",UUID.class),row.getObject("effective_date",LocalDate.class),row.getString("kind"),
                 row.getString("display_reference"),row.getBoolean("reversed"),row.getBigDecimal("cash_amount"),
                 row.getBigDecimal("principal_amount"),row.getBigDecimal("interest_amount"),row.getBigDecimal("principal_balance"),
-                row.getBigDecimal("outstanding_interest"),row.getBigDecimal("remaining_total")));
+                row.getBigDecimal("outstanding_interest"),row.getBigDecimal("remaining_total"),row.getBigDecimal("principal_due"),
+                row.getBigDecimal("interest_due")));
     }
     public List<Posting> clientPosts(AppUserPrincipal a, UUID client, MovementFilter filter, int limit, int offset) {
         return jdbc.query(POSTS+"""

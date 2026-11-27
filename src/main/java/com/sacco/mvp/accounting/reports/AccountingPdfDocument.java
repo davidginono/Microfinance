@@ -55,9 +55,9 @@ public final class AccountingPdfDocument implements AutoCloseable {
     /** Column boundaries measured in points on the Legal and Letter reference pages. */
     public static float[] sourceEdges(Style style) {
         return switch(style){
-            case AUDIT -> new float[]{0,23,91,230,276,361,462,570,656,732,811,910,950,1000};
-            case EXPECTED -> new float[]{9,54,94,243,333,416,500,577,723,790};
-            case REPAYMENT -> new float[]{9,76,153,220,292,378,472,544};
+            case AUDIT -> new float[]{0,23,123,230,276,361,462,570,656,732,811,910,950,1000};
+            case EXPECTED -> new float[]{9,141,181,330,420,503,587,664,810,877};
+            case REPAYMENT -> new float[]{9,81,189,265,325,383,444,502,570,644,718,783};
             default -> new float[0];
         };
     }
@@ -65,8 +65,7 @@ public final class AccountingPdfDocument implements AutoCloseable {
     private float tableLeft(){return sourceLayout?sourceEdges[0]:style==Style.EQUITY?20:32;}
     private float columnWidth(int column){return sourceLayout?sourceEdges[column+1]-sourceEdges[column]:width()*weights[column];}
     private float rowRight(int column,float left){
-        if(style==Style.EXPECTED && column==7)return 648;
-        return left+columnWidth(column)-(sourceLayout?4:5);
+        return left+columnWidth(column)-(style==Style.EXPECTED && column==7?75:sourceLayout?4:5);
     }
     private float rowWidth(int column){
         if(!sourceLayout)return columnWidth(column)-10;
@@ -147,20 +146,20 @@ public final class AccountingPdfDocument implements AutoCloseable {
     }
     /** Reference metadata stays above its table and repeats on continuation pages. */
     public void sourceGroup(List<String> labels,List<String> values)throws IOException {
-        if(!sourceLayout||labels.size()!=values.size()||values.size()!=(style==Style.EXPECTED?1:style==Style.AUDIT?5:7))throw new IllegalArgumentException("Group metadata mismatch");
+        if(!sourceLayout||labels.size()!=values.size()||values.size()!=(style==Style.EXPECTED?1:style==Style.AUDIT?5:8))throw new IllegalArgumentException("Group metadata mismatch");
         groupLabels=style==Style.REPAYMENT||style==Style.EXPECTED?labels.stream().map(v->v.toUpperCase(Locale.ROOT)).toList():List.copyOf(labels);groupValues=List.copyOf(values);
         // Repayment rows can carry several lines of receipt and correction references.
         float reserve=style==Style.REPAYMENT?205:120;
         if(y-sourceGroupHeight()<reserve){next();return;}drawSourceGroup();
     }
-    private static final float[] REPAYMENT_IDENTITY={9,139,405,603};
-    private static final float[] REPAYMENT_FACTS={9,76,202,362,544};
+    private static final float[] REPAYMENT_IDENTITY={9,226,523,783};
+    private static final float[] REPAYMENT_FACTS={9,78,260,425,596,783};
 
     private float sourceGroupHeight()throws IOException {
         if(style==Style.REPAYMENT){
             int identityLines=1,labelLines=1,valueLines=1;
             for(int n=0;n<3;n++)identityLines=Math.max(identityLines,repaymentIdentityValue(n).size());
-            for(int n=0;n<4;n++){
+            for(int n=0;n<REPAYMENT_FACTS.length-1;n++){
                 labelLines=Math.max(labelLines,repaymentFact(groupLabels.get(n+3),n,headingFont).size());
                 valueLines=Math.max(valueLines,repaymentFact(groupValues.get(n+3),n,metadataFont).size());
             }
@@ -217,18 +216,18 @@ public final class AccountingPdfDocument implements AutoCloseable {
             }
             y-=lines*12+20;
             var labels=new ArrayList<List<String>>();var values=new ArrayList<List<String>>();int labelLines=1,valueLines=1;
-            for(int n=0;n<4;n++){
+            for(int n=0;n<REPAYMENT_FACTS.length-1;n++){
                 var l=repaymentFact(groupLabels.get(n+3),n,headingFont);var v=repaymentFact(groupValues.get(n+3),n,metadataFont);
                 labels.add(l);values.add(v);labelLines=Math.max(labelLines,l.size());valueLines=Math.max(valueLines,v.size());
             }
-            float[] centers={37,148,283,453};
-            for(int n=0;n<4;n++){
-                for(int p=0;p<labels.get(n).size();p++)drawCentered(labels.get(n).get(p),centers[n],y-p*12,10,headingFont,REPAYMENT_FACTS[n]+2);
+            for(int n=0;n<labels.size();n++){
+                float center=(REPAYMENT_FACTS[n]+REPAYMENT_FACTS[n+1])/2;
+                for(int p=0;p<labels.get(n).size();p++)drawCentered(labels.get(n).get(p),center,y-p*12,10,headingFont,REPAYMENT_FACTS[n]+2);
                 for(int p=0;p<values.get(n).size();p++){
                     String value=values.get(n).get(p);
                     float top=y-labelLines*12-6-p*12;
                     if(n<2)drawWith(value,REPAYMENT_FACTS[n],top,10,metadataFont,false,false,false);
-                    else drawCentered(value,centers[n],top,10,metadataFont,REPAYMENT_FACTS[n]+2);
+                    else drawCentered(value,center,top,10,metadataFont,REPAYMENT_FACTS[n]+2);
                 }
             }
             y-=labelLines*12+6+valueLines*12+10;

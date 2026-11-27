@@ -60,7 +60,6 @@
         <th scope="col" data-table-order="number">#</th>
         <th scope="col" data-table-order="date" data-table-column-locked><spring:message code="${datedSchedule?'repayment.dueDate':'recording.schedule.period'}" /></th>
         <th scope="col"><spring:message code="voucher.type" /></th>
-        <th scope="col"><spring:message code="voucher.reference" /></th>
         <th scope="col" data-table-order="beginning" data-table-column-locked><spring:message code="repayment.beginningBalance" /> (TZS)</th>
         <th scope="col" data-table-order="payment" data-table-column-locked><spring:message code="voucher.total" /> (TZS)</th>
         <th scope="col" data-table-order="principal" data-table-column-locked><spring:message code="recording.principal" /> (TZS)</th>
@@ -76,7 +75,6 @@
               <c:otherwise><c:out value="${appTime:display(row.date)}" /></c:otherwise>
             </c:choose></td>
             <td><spring:message code="recording.schedule.instalment" /></td>
-            <td>&mdash;</td>
             <c:forEach items="${[row.beginningBalance, row.amount, row.principal, row.interest, row.endingBalance]}" var="amount">
               <td><c:choose>
                 <c:when test="${amount ne null}"><fmt:formatNumber value="${amount}" minFractionDigits="2" maxFractionDigits="2" /></c:when>
@@ -85,8 +83,16 @@
             </c:forEach>
           </tr>
         </c:forEach>
-        <c:if test="${empty repaymentSchedule.rows}"><tr><td colspan="9" class="erp-table-empty"><spring:message code="recording.scheduleEmptyPage" /></td></tr></c:if>
+        <c:if test="${empty repaymentSchedule.rows}"><tr><td colspan="8" class="erp-table-empty"><spring:message code="recording.scheduleEmptyPage" /></td></tr></c:if>
       </tbody>
+      <c:if test="${not empty detail.schedule}">
+        <tfoot><tr>
+          <th scope="row" colspan="5"><spring:message code="voucher.total" /></th>
+          <td><strong><fmt:formatNumber value="${scheduleTotals.principal}" minFractionDigits="2" maxFractionDigits="2" /></strong></td>
+          <td><strong><fmt:formatNumber value="${scheduleTotals.interest}" minFractionDigits="2" maxFractionDigits="2" /></strong></td>
+          <td></td>
+        </tr></tfoot>
+      </c:if>
     </table>
   </div>
   <div data-table-pagination data-page="${repaymentSchedule.page}" data-table-for="loan-repayment-schedule">
@@ -105,6 +111,8 @@
         <th scope="col" data-table-order="kind"><spring:message code="voucher.type" /></th>
         <th scope="col" data-table-order="reference" data-table-column-locked><spring:message code="voucher.reference" /></th>
         <th scope="col" data-table-order="payment" data-table-column-locked><spring:message code="voucher.total" /> (TZS)</th>
+        <th scope="col" data-table-column-locked><spring:message code="management.field.principalDue" /> (TZS)</th>
+        <th scope="col" data-table-column-locked><spring:message code="management.field.interestDue" /> (TZS)</th>
         <th scope="col" data-table-order="principal" data-table-column-locked><spring:message code="recording.principal" /> (TZS)</th>
         <th scope="col" data-table-order="interest" data-table-column-locked><spring:message code="recording.interest" /> (TZS)</th>
         <th scope="col" data-table-order="remainingPrincipal" data-table-column-locked><spring:message code="recording.remainingPrincipal" /> (TZS)</th>
@@ -120,7 +128,7 @@
               <c:if test="${row.reversed}"> · <span data-resource-status="REVERSED"><spring:message code="voucher.status.REVERSED" /></span></c:if>
             </td>
             <td><a class="resource-table-id-link" href="<c:url value='/finance/loan-postings/${row.postingId}' />"><c:out value="${row.reference}" /></a></td>
-            <c:forEach items="${[row.amount, row.principal, row.interest, row.remainingPrincipal, row.remainingInterest, row.remainingTotal]}" var="amount">
+            <c:forEach items="${[row.amount, row.principalDue, row.interestDue, row.principal, row.interest, row.remainingPrincipal, row.remainingInterest, row.remainingTotal]}" var="amount">
               <td><c:choose>
                 <c:when test="${amount ne null}"><fmt:formatNumber value="${amount}" minFractionDigits="2" maxFractionDigits="2" /></c:when>
                 <c:otherwise><span role="img" aria-label="<spring:message code='common.notAvailable' />">&mdash;</span></c:otherwise>
@@ -128,7 +136,7 @@
             </c:forEach>
           </tr>
         </c:forEach>
-        <c:if test="${empty repaymentHistory.rows}"><tr><td colspan="9" class="erp-table-empty"><spring:message code="recording.repaymentHistory.empty" /></td></tr></c:if>
+        <c:if test="${empty repaymentHistory.rows}"><tr><td colspan="11" class="erp-table-empty"><spring:message code="recording.repaymentHistory.empty" /></td></tr></c:if>
       </tbody>
     </table>
   </div>

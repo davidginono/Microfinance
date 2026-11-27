@@ -1,5 +1,7 @@
 package com.sacco.mvp.accounting.reports;
 
+import com.sacco.mvp.accounting.loans.repository.LoanRepaymentReportingSql;
+
 import com.sacco.mvp.accounting.management.dto.ManagementReports.*;
 import com.sacco.mvp.security.AppUserPrincipal;
 import lombok.RequiredArgsConstructor;
@@ -266,7 +268,13 @@ public class ManagementReportRepository {
                     to_jsonb(r)->>'reversesReference')), :previewSearch)>0
                 """.formatted(account);
         }
-        var rows=jdbc.query(source+" select r.* from report_rows r "+searchFilter+" order by \"groupName\",\"rowOrder\" limit :limit offset :offset",m,(r,n)->reportRow(r,kind));
+        String selected=" select r.* from report_rows r "+searchFilter+" order by \"groupName\",\"rowOrder\" limit :limit offset :offset";
+        String rowsSql=kind==Kind.LOAN_REPAYMENT_TRANSACTIONS
+            ?source+", selected_rows as materialized ("+selected+") "
+                +"select r.*,repayment_due.principal_due as \"principalDue\",repayment_due.interest_due as \"interestDue\" from selected_rows r "
+                +LoanRepaymentReportingSql.dueBeforePayment()+" order by r.\"groupName\",r.\"rowOrder\""
+            :source+selected;
+        var rows=jdbc.query(rowsSql,m,(r,n)->reportRow(r,kind));
         var groups=jdbc.query(source+" select \"groupName\",count(*) count,"+sums+" from report_rows group by \"groupName\" order by \"groupName\" limit 1001",m,(r,n)->new Group(r.getString("groupName"),r.getLong("count"),totals(row(r),money)));
         long excluded=kind==Kind.DAILY_COLLECTIONS?jdbc.queryForObject("""
             select count(*) from loan_repayment_transactions t
@@ -300,6 +308,8 @@ public class ManagementReportRepository {
             String activity=(String)values.remove("activity_name"),activitySw=(String)values.remove("activity_name_sw");
             if("PAYMENT".equals(values.get("entryKind")))values.put("entryDescription",PostingDescription.resolveWithActivity(
                 "LOAN_REPAYMENT",null,(String)values.get("reference"),activity,activitySw));
+            values.remove("transaction_id");
+            values.remove("loan_application_id");
         }
         return values;
     }
@@ -512,7 +522,8 @@ public class ManagementReportRepository {
         var candidates=jdbc.query(LOAN_SOURCE+"""
             select m.member_no as "clientNumber",m.full_name as name,e.loan_id as "loanId",
               coalesce(r.product_name,a.loan_type) product,initial.due_date as "startDate",
-              case when e.complete then e.original_principal end disbursed,case when e.complete then e.principal end as "principalBalance"
+              case when e.complete then e.original_principal end disbursed,case when e.complete then e.principal end as "principalBalance",
+              case when e.complete then e.scheduled_interest-e.paid_interest-e.excluded_interest-e.waived_interest end as "interestBalance"
             from exposure e
             """+CLIENT_JOINS+"""
             left join loan_ledger_installments initial on initial.loan_application_id=e.loan_application_id
@@ -545,13 +556,27 @@ public class ManagementReportRepository {
             ), running_principal as (
               select v.*,e.original_principal+sum(v.change) over(partition by v.loan_application_id order by v.date,v.posted_at,v.sequence,v.id rows unbounded preceding) balance
               from principal_events v join exposure e on e.loan_application_id=v.loan_application_id
+            ), interest_events as (
+              select t.loan_application_id,t.id transaction_id,t.sequence,
+                t.sign*(t.interest_amount-t.interest_returned+t.future_interest_excluded) reduction
+              from transactions t join exposure e on e.loan_application_id=t.loan_application_id and e.complete
+              union all
+              select w.loan_id,null::uuid,w.sequence,(case when w.kind='WAIVER' then 1 else -1 end)*w.amount
+              from loan_interest_waiver w join exposure e on e.loan_application_id=w.loan_id and e.complete
+              where w.sacco_id=:institution and w.station_id=:branch and w.created_at<=:cutoff and w.effective_date<=:through
+            ), running_interest as (
+              select transaction_id,sum(reduction) over(partition by loan_application_id order by sequence rows unbounded preceding) reduced
+              from interest_events
             ), report_rows as (
               select m.member_no||' | '||m.full_name||' | '||e.loan_id||' | '||coalesce(r.product_name,a.loan_type) as "groupName",
                 t.payment_date::text||t.posted_at::text||lpad(t.sequence::text,20,'0')||t.id::text as "rowOrder",
+                t.id transaction_id,t.loan_application_id,
                 t.payment_date date,receipt.number reference,t.kind as "entryKind",original.number as "reversesReference",
                 repayment_activity.name activity_name,repayment_activity.name_sw activity_name_sw,
                 v.balance-v.change as "openingPrincipal",t.sign*t.principal_amount as "principalPaid",t.sign*t.interest_amount as "interestPaid",
-                t.sign*t.amount as payment,t.sign*t.future_interest_excluded as "interestExcluded",v.balance as "closingPrincipal",e.original_principal disbursed,e.principal as "principalBalance",
+                t.sign*t.amount as payment,t.sign*t.future_interest_excluded as "interestExcluded",v.balance as "closingPrincipal",
+                e.scheduled_interest-b.reduced as "closingInterest",e.original_principal disbursed,e.principal as "principalBalance",
+                e.scheduled_interest-e.paid_interest-e.excluded_interest-e.waived_interest as "interestBalance",
                 m.member_no as "clientNumber",m.full_name name,e.loan_id as "loanId",coalesce(r.product_name,a.loan_type) product,initial.due_date as "startDate"
               from exposure e
             """+CLIENT_JOINS+"""
@@ -559,6 +584,7 @@ public class ManagementReportRepository {
               left join gl_activity repayment_activity on repayment_activity.sacco_id=t.sacco_id
                 and repayment_activity.system_key='LOAN_REPAYMENT' and t.kind='PAYMENT'
               join running_principal v on v.transaction_id=t.id
+              join running_interest b on b.transaction_id=t.id
               left join loan_ledger_installments initial on initial.loan_application_id=e.loan_application_id and initial.installment_number=1
               join receipt_numbers receipt on receipt.id=t.id
               left join receipt_numbers original on original.id=t.reverses_transaction_id

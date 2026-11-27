@@ -12,6 +12,8 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 
@@ -81,7 +83,8 @@ public final class LoanReportReferenceText {
         }
         if (kind == Kind.LOAN_REPAYMENT_TRANSACTIONS) {
             return switch (key) {
-                case "date", "openingPrincipal", "principalPaid", "interestPaid", "payment", "closingPrincipal", "interestExcluded" ->
+                case "date", "reference", "openingPrincipal", "principalDue", "interestDue", "principalPaid",
+                    "interestPaid", "payment", "closingPrincipal", "closingInterest", "interestExcluded" ->
                     label.apply("pdf.repayment." + key);
                 default -> heading(kind, key, label);
             };
@@ -89,6 +92,14 @@ public final class LoanReportReferenceText {
         return heading(kind, key, label);
     }
 
+    static String repaymentReference(Map<String,Object> row, Function<String,String> label) {
+        var text=new StringBuilder(Objects.toString(row.get("reference"),"—"));
+        if (row.get("entryKind") instanceof String kind && !kind.equals("PAYMENT"))
+            text.append('\n').append(label.apply("entry."+kind));
+        if (row.get("reversesReference") != null)
+            text.append('\n').append(label.apply("field.reversesReference")).append(" ").append(row.get("reversesReference"));
+        return text.toString();
+    }
 
     public static String printed(Kind kind, OffsetDateTime time, Locale locale, Function<String, String> label) {
         String stamp = time.format(DateTimeFormatter.ofPattern("EEEE MMMM d uuuu h:mm a", locale));

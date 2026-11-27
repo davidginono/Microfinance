@@ -98,7 +98,7 @@ public final class ManagementReports {
     public static boolean spreadsheetSupported(Kind kind){return Set.of(Kind.DISBURSED_LOANS_AUDIT,Kind.EXPECTED_REPAYMENTS,Kind.LOAN_REPAYMENT_TRANSACTIONS,Kind.LOAN_PORTFOLIO,Kind.PORTFOLIO_RISK,Kind.PORTFOLIO_ANALYSIS).contains(kind);}
     public static List<String> totalFields(Kind kind) {
         var nonAdditive = kind==Kind.DISBURSED_LOANS_AUDIT || kind==Kind.LOAN_PORTFOLIO ? Set.of("instalment") : kind==Kind.EXPECTED_REPAYMENTS ? Set.of("principalBalance") :
-            kind==Kind.LOAN_REPAYMENT_TRANSACTIONS ? Set.of("openingPrincipal","closingPrincipal") : Set.<String>of();
+            kind==Kind.LOAN_REPAYMENT_TRANSACTIONS ? Set.of("openingPrincipal","closingPrincipal","closingInterest","principalDue","interestDue") : Set.<String>of();
         var totals=new ArrayList<>(columns(kind).stream().filter(c->c.money() && !nonAdditive.contains(c.key())).map(Column::key).toList());
         if(kind==Kind.DISBURSED_LOANS_AUDIT)totals.add("netDisbursed");
         return List.copyOf(totals);
@@ -110,8 +110,6 @@ public final class ManagementReports {
                 text("disbursementDate",1),text("maturity",1),text("reference",1),text("loanRate",.8f),text("periods",.7f));
             case EXPECTED_REPAYMENTS -> List.of(text("clientNumber",.8f),text("loanId",.9f),text("name",1.8f),text("phone",1.2f),text("dueDate",1),
                 money("principalBalance"),money("principalDue"),money("interestDue"),money("expectedTotal"));
-            case LOAN_REPAYMENT_TRANSACTIONS -> List.of(text("date",1.4f),money("openingPrincipal"),money("principalPaid"),money("interestPaid"),
-                money("payment"),money("closingPrincipal"),money("interestExcluded"));
             default -> columns(kind);
         };
     }
@@ -121,8 +119,9 @@ public final class ManagementReports {
                 money("totalInterest"),money("instalment"),text("disbursementDate",1),text("maturity",1),text("reference",1.1f),text("periods",1),text("frequency",.8f));
             case EXPECTED_REPAYMENTS -> List.of(text("clientNumber",.8f),text("loanId",.9f),text("name",1.8f),text("phone",1.2f),text("dueDate",1),
                 money("principalBalance"),money("principalDue"),money("interestDue"),money("expectedTotal"));
-            case LOAN_REPAYMENT_TRANSACTIONS -> List.of(text("date",1.4f),money("openingPrincipal"),money("principalPaid"),money("interestPaid"),
-                money("payment"),money("closingPrincipal"),money("interestExcluded"));
+            case LOAN_REPAYMENT_TRANSACTIONS -> List.of(text("date",1.1f),text("reference",1.7f),money("openingPrincipal"),
+                money("principalDue"),money("interestDue"),money("principalPaid"),money("interestPaid"),money("payment"),
+                money("closingPrincipal"),money("closingInterest"),money("interestExcluded"));
             case DAILY_COLLECTIONS -> List.of(text("clientNumber",.8f),text("loanId",.9f),text("name",1.6f),text("documentNumber",1.25f),text("documentReference",1),
                 text("date",1),text("postingAccount",1.4f),text("transaction",1.65f),money("debit"),money("credit"),text("recordedBy",1));
             case CASHBOOK -> List.of(text("date",1),new Column("clientNumber",false,1.15f,"clientNumberOrAccount"),text("name",1.4f),text("particulars",2),text("reference",1.2f),

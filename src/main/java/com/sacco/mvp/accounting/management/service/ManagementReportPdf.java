@@ -43,7 +43,7 @@ public class ManagementReportPdf {
                 if(!r.clientSelection().isBlank())context.add(message("client",locale)+": "+r.clientSelection());
                 if(!r.parameters().product().isBlank())context.add(message("productSearch",locale)+": "+r.parameters().product());
             }
-            try(var page=new AccountingPdfDocument(document,font,r.kind()!=Kind.LOAN_REPAYMENT_TRANSACTIONS,message("title."+r.kind(),locale),context,null,LoanReportReferenceText.style(r.kind()))){
+            try(var page=new AccountingPdfDocument(document,font,true,message("title."+r.kind(),locale),context,null,LoanReportReferenceText.style(r.kind()))){
                 boolean audit=r.kind()==Kind.DISBURSED_LOANS_AUDIT;
                 if(r.isReferenceLayout())page.sourcePageNumbers(message(r.kind()==Kind.LOAN_REPAYMENT_TRANSACTIONS?"pdf.page":"pdf.pageOf",locale));
                 var columns=r.getDocumentColumns();
@@ -108,9 +108,11 @@ public class ManagementReportPdf {
         switch(r.kind()){
             case LOAN_REPAYMENT_TRANSACTIONS -> page.sourceGroup(
                 List.of(message("field.clientNumber",locale),message("field.name",locale),message("startDate",locale),
-                    message("field.loanId",locale),message("pdf.loanType",locale),message("pdf.disbursedLoanAmount",locale),message("pdf.loanBalance",locale)),
+                    message("field.loanId",locale),message("pdf.loanType",locale),message("pdf.disbursedLoanAmount",locale),
+                    message("pdf.loanBalance",locale),message("pdf.interestToPay",locale)),
                 List.of(value(facts.get("clientNumber"),locale),value(facts.get("name"),locale),sourceValue(facts.get("startDate"),locale),
-                    value(facts.get("loanId"),locale),value(facts.get("product"),locale),value(facts.get("disbursed"),locale),value(facts.get("principalBalance"),locale)));
+                    value(facts.get("loanId"),locale),value(facts.get("product"),locale),value(facts.get("disbursed"),locale),
+                    value(facts.get("principalBalance"),locale),value(facts.get("interestBalance"),locale)));
             case DISBURSED_LOANS_AUDIT -> page.sourceGroup(
                 List.of(message("month",locale),message("productSearch",locale),message("pdf.institutionName",locale),
                     message("pdf.branchName",locale),message("field.disbursementAccount",locale)),
@@ -125,12 +127,8 @@ public class ManagementReportPdf {
     private String cell(Result r,Map<String,Object> row,Column c,Locale locale){
         Object amount=row.get(c.key());
         String text=r.isReferenceLayout()?sourceValue(amount,locale):value(amount,locale);
-        if(r.kind()==Kind.LOAN_REPAYMENT_TRANSACTIONS && c.key().equals("date")){
-            if(row.get("entryKind")!=null){
-                String description=(String)row.get("entryDescription");
-                text+="\n"+(description!=null?description:message("entry."+row.get("entryKind"),locale))+" "+value(row.get("reference"),locale);
-            }
-            if(row.get("reversesReference")!=null)text+="\n"+message("field.reversesReference",locale)+": "+value(row.get("reversesReference"),locale);
+        if(r.kind()==Kind.LOAN_REPAYMENT_TRANSACTIONS && c.key().equals("reference")){
+            return LoanReportReferenceText.repaymentReference(row,key->message(key,locale));
         }else if(c.key().equals("frequency") && Set.of("MONTHLY","WEEKLY").contains(Objects.toString(row.get(c.key()),"")))return messages.getMessage("recording.frequency."+row.get(c.key()),null,locale);
         else if(c.key().equals("transaction") && Set.of("PRINCIPAL","INTEREST","CHARGES").contains(Objects.toString(row.get("component"),"")))return message("component."+row.get("component"),locale)+" — "+text;
         return text;

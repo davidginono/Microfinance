@@ -80,7 +80,7 @@ function fixture(withCharges=false) {
     <label data-custom-percentage><select id="interestBasis" name="interestBasis"><option value="WHOLE_LOAN">For the whole loan</option><option value="ANNUAL">Annual rate</option></select><small data-reducing-terms-note hidden>Reducing balance uses an annual percentage. For whole-loan interest, select Flat rate.</small></label>
     <label data-custom-amount><input id="interestAmount" name="interestAmount"></label><select id="customFrequency" name="customFrequency"><option>MONTHLY</option></select></div>
     <div data-interest-preview data-error="Check the loan terms" data-days="Days" data-months="Months" data-years="Years"><span data-interest-spinner hidden><span class="app-loading-spinner" data-loading-size="small"></span></span><output data-interest-value></output><p data-interest-description></p></div>
-    <section data-schedule-preview hidden><span data-schedule-summary data-monthly="Monthly" data-weekly="Weekly" data-monthly-period="Month {0}" data-weekly-period="Week {0}"></span><table><tbody data-schedule-rows></tbody></table></section>
+    <section data-schedule-preview hidden><span data-schedule-summary data-monthly="Monthly" data-weekly="Weekly" data-monthly-period="Month {0}" data-weekly-period="Week {0}"></span><table><tbody data-schedule-rows></tbody><tfoot><tr><td data-schedule-principal-total></td><td data-schedule-interest-total></td></tr></tfoot></table></section>
     ${withCharges ? '<section data-charge-preview data-custom-allowed="true"><h2>Charges<span data-charge-loading data-ui-loading-region hidden></span></h2><div data-charge-kind="APPLICATION"><input name="customApplicationCharge" data-charge-amount></div></section><p data-charge-error hidden></p>' : ''}
     <button name="action" value="save">Save</button><button disabled>Restricted</button>
   </form></html>`, {runScripts:'outside-only',url:'http://localhost/finance/loan-records/new'});
@@ -93,7 +93,7 @@ function fixture(withCharges=false) {
   if(withCharges)w.eval(fs.readFileSync('src/main/resources/static/js/loan-charges.js','utf8'));
   const set=(id,value)=>{w.document.getElementById(id).value=value;w.document.getElementById(id).dispatchEvent(new w.Event('change',{bubbles:true}));};
   const run=()=>{const fn=[...timers.values()].at(-1);timers.clear();return fn();};
-  const respond=(index,interest,ok=true,schedule=[],method='FLAT_RATE',frequency='MONTHLY')=>requests[index].resolve({ok,redirected:false,json:async()=>ok?{interest,method,product:'Business loan',tenureUnit:'MONTHS',tenureValue:6,frequency,schedule}:{error:'Invalid loan terms'}});
+  const respond=(index,interest,ok=true,schedule=[],method='FLAT_RATE',frequency='MONTHLY',scheduleTotals={principal:'0.00',interest})=>requests[index].resolve({ok,redirected:false,json:async()=>ok?{interest,method,product:'Business loan',tenureUnit:'MONTHS',tenureValue:6,frequency,schedule,scheduleTotals}:{error:'Invalid loan terms'}});
   return {w,set,run,respond,requests,dom};
 }
 
@@ -153,9 +153,11 @@ test('weekly estimates use localized repayment periods and principal-plus-intere
   const pending=run();respond(0,'183.45',true,[
     {number:1,beginningBalance:'10183.45',amount:'5091.73',principal:'4969.68',interest:'122.05',endingBalance:'5091.72'},
     {number:2,beginningBalance:'5091.72',amount:'5091.72',principal:'5030.32',interest:'61.40',endingBalance:'0.00'}
-  ],'REDUCING_BALANCE','WEEKLY');await pending;
+  ],'REDUCING_BALANCE','WEEKLY',{principal:'10000.00',interest:'183.45'});await pending;
   const rows=[...w.document.querySelectorAll('[data-schedule-rows] tr')].map(row=>[...row.cells].map(cell=>cell.textContent));
   assert.deepEqual(rows,[['1','Wiki 1','10,183.45','5,091.73','4,969.68','122.05','5,091.72'],['2','Wiki 2','5,091.72','5,091.72','5,030.32','61.40','0.00']]);
+  assert.equal(w.document.querySelector('[data-schedule-principal-total]').textContent,'10,000.00');
+  assert.equal(w.document.querySelector('[data-schedule-interest-total]').textContent,'183.45');
   dom.window.close();
 });
 

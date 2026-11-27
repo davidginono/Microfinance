@@ -67,7 +67,8 @@ class ReportTotalsTest {
         assertThat(ManagementReports.documentColumns(Kind.DISBURSED_LOANS_AUDIT)).extracting(Column::key).contains("instalment").doesNotContain("principalInstallment");
         assertThat(ManagementReports.totalFields(Kind.LOAN_PORTFOLIO)).doesNotContain("instalment");
         assertThat(ManagementReports.totalFields(Kind.EXPECTED_REPAYMENTS)).doesNotContain("principalBalance");
-        assertThat(ManagementReports.totalFields(Kind.LOAN_REPAYMENT_TRANSACTIONS)).doesNotContain("openingPrincipal","closingPrincipal");
+        assertThat(ManagementReports.totalFields(Kind.LOAN_REPAYMENT_TRANSACTIONS))
+            .doesNotContain("openingPrincipal","closingPrincipal","closingInterest","principalDue","interestDue");
     }
     @Test void pdfAndExcelUseOnlyOneOverallTotalForOneGroupInBothLanguages() throws Exception {
         var messages=LoanReportExcelTest.messages();var clock=new ApplicationClock("Africa/Dar_es_Salaam");
@@ -142,8 +143,9 @@ class ReportTotalsTest {
                 assertThat(response.statusCode()).as(kind+" "+response.body()).isEqualTo(200);
                 assertThat(response.body().split("<tr class=\"reference-total\"",-1)).as(kind+" HTML "+language).hasSize(2);
                 assertThat(response.body()).contains(LoanReportExcelTest.messages().getMessage("management.total",null,Locale.forLanguageTag(language)));
-                if(kind==Kind.LOAN_REPAYMENT_TRANSACTIONS)assertThat(response.body()).contains("Configured loan repayment")
-                    .doesNotContain(new LoanReportExcelTest().result(kind,1).clientSelection());
+                if(kind==Kind.LOAN_REPAYMENT_TRANSACTIONS)assertThat(response.body())
+                    .contains("RC-0","principalDue","interestDue","closingInterest")
+                    .doesNotContain("Configured loan repayment",new LoanReportExcelTest().result(kind,1).clientSelection());
             }
             var empty=client.send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:"+tomcat.getConnector().getLocalPort()
                 +"/preview?kind=LOAN_REPAYMENT_TRANSACTIONS&empty=true")).header("Accept-Language","en").GET().build(),HttpResponse.BodyHandlers.ofString());

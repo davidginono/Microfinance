@@ -18,6 +18,7 @@
 .reference-table th {font-family:'Times New Roman',Times,serif; font-size:12px; font-weight:bold; text-align:left; vertical-align:top; padding:8px 10px; overflow-wrap:break-word;}
 .reference-table td {padding:4px 10px; vertical-align:top; overflow-wrap:anywhere;}
 .reference-table .reference-money {font-variant-numeric:tabular-nums; white-space:nowrap; text-align:left;}
+.reference-table .reference-client-number {min-inline-size:9rem;}
 .reference-group th{padding-top:25px;padding-bottom:12px}.reference-total td{font-weight:700;padding-top:9px;padding-bottom:16px}.reference-total .reference-money{text-decoration:underline;text-underline-offset:3px}
 .reference-day-total td{padding-top:12px;padding-bottom:30px}.reference-CASHBOOK{min-width:1180px}.reference-CASHBOOK .reference-table tbody tr:not(.reference-group):not(.reference-total){border-bottom:1px solid #999}
 .reference-table th:nth-child(3){width:10%}.reference-LOAN_PORTFOLIO .reference-table th:nth-child(3){width:13%}.reference-PORTFOLIO_ANALYSIS .reference-table th:nth-child(2){width:13%}
@@ -41,7 +42,7 @@
   .reference-stamp {text-align:right;}
 }
 
-/* Reference reports use the same Legal and Letter dimensions as their PDFs. */
+/* Reference reports use the same landscape Legal and Letter dimensions as their PDFs. */
 .reference-source-layout {
   box-sizing:border-box; width:1008pt; min-width:1008pt; margin-inline:auto; padding:0;
   font-size:10pt; line-height:13.5pt;
@@ -54,7 +55,7 @@
 .reference-sheet-header .reference-period {inset-inline-start:382pt; inset-block-start:39pt;}
 .reference-header-details {margin:0 9pt 6pt; font-size:9pt; line-height:11pt;}
 .reference-header-details p {margin:0;}
-.reference-source-layout .reference-table {width:var(--reference-table-width); margin-inline-start:var(--reference-table-start);}
+.reference-source-layout .reference-table {width:var(--reference-table-width); margin-inline-start:var(--reference-table-start); table-layout:fixed;}
 .reference-source-layout .reference-table th {width:auto; font-size:10pt; line-height:11pt; padding:0 var(--reference-gutter,4pt) 3pt 0; white-space:pre-line;}
 .reference-source-layout .reference-table td {padding:0 var(--reference-gutter,4pt) 0 0; overflow-wrap:anywhere;}
 .reference-source-layout .reference-table .reference-money {text-align:right;}
@@ -76,13 +77,13 @@
 .reference-audit-month em {margin-inline-start:8pt;}
 .reference-audit-institution {margin:0 10pt 24pt 14pt;}
 .reference-audit-branch {margin:0 10pt 10pt 27pt; grid-template-columns:351pt 1fr;}
-.reference-EXPECTED_REPAYMENTS {--reference-table-start:9pt; --reference-table-width:781pt;}
+.reference-EXPECTED_REPAYMENTS {--reference-table-start:9pt; --reference-table-width:868pt;}
 .reference-EXPECTED_REPAYMENTS .reference-table th:nth-child(3) {text-align:center;}
 .reference-EXPECTED_REPAYMENTS .reference-table :is(th,td):nth-child(8) {padding-inline-end:75pt;}
 .reference-product-facts {grid-template-columns:112pt 1fr; margin:0 10pt 15pt 9pt; text-transform:uppercase;}
 .reference-LOAN_REPAYMENT_TRANSACTIONS {
-  --reference-table-start:9pt; --reference-table-width:535pt;
-  width:612pt; min-width:612pt; font:10pt/12pt Arial,sans-serif;
+  --reference-table-start:9pt; --reference-table-width:774pt;
+  width:792pt; min-width:792pt; font:10pt/12pt Arial,sans-serif;
 }
 .reference-LOAN_REPAYMENT_TRANSACTIONS .reference-sheet-header {block-size:76pt;}
 .reference-LOAN_REPAYMENT_TRANSACTIONS .reference-sheet-header h2 {
@@ -92,11 +93,11 @@
   inset-inline-start:368pt; inset-block-start:30pt; font:10pt/12pt 'Courier New',Courier,monospace;
 }
 .reference-client-facts,.reference-loan-facts {display:grid; margin-inline-start:9pt;}
-.reference-client-facts {grid-template-columns:130pt 266pt 198pt; margin-block:0 20pt;}
+.reference-client-facts {grid-template-columns:217pt 297pt 260pt; margin-block:0 20pt;}
 .reference-client-facts>div {display:flex; gap:9pt; padding-inline-end:8pt;}
 .reference-client-facts dt,.reference-loan-facts dt {font-weight:bold; text-transform:uppercase;}
 .reference-client-facts dd,.reference-loan-facts dd {margin:0; overflow-wrap:anywhere;}
-.reference-loan-facts {grid-template-columns:67pt 126pt 160pt 182pt; margin-block:0 10pt;}
+.reference-loan-facts {grid-template-columns:69pt 182pt 165pt 171pt 187pt; margin-block:0 10pt;}
 .reference-loan-facts dt {margin-block-end:6pt;}
 .reference-loan-facts :is(dt,dd) {padding-inline-end:4pt;}
 .reference-loan-facts div:nth-child(n+3) {text-align:center;}

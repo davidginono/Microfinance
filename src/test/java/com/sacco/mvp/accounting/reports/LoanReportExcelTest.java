@@ -81,12 +81,13 @@ class LoanReportExcelTest {
                     assertGrid(firstRow.getCell(0));
                     if(audit)assertThat(firstRow.getCell(0).getNumericCellValue()).isEqualTo(1);
                     if(kind==Kind.LOAN_REPAYMENT_TRANSACTIONS){
-                        assertThat(((XSSFColor)tableHeader.getCell(6).getCellStyle().getFillForegroundColorColor()).getRGB())
+                        assertThat(((XSSFColor)tableHeader.getCell(tableHeader.getLastCellNum()-1).getCellStyle().getFillForegroundColorColor()).getRGB())
                             .containsExactly((byte)255,(byte)223,(byte)191);
-                        assertThat(firstRow.getCell(0).getStringCellValue()).contains("RC-0");
+                        assertThat(firstRow.getCell(0).getStringCellValue()).doesNotContain("RC-0","Configured loan repayment");
+                        assertThat(firstRow.getCell(1).getStringCellValue()).isEqualTo("RC-0");
                     }
                 }
-                assertThat(report.getPrintSetup().getLandscape()).isEqualTo(kind!=Kind.LOAN_REPAYMENT_TRANSACTIONS);
+                assertThat(report.getPrintSetup().getLandscape()).isTrue();
                 assertThat(book.getFontAt(data.getRow(header+1).getCell(money).getCellStyle().getFontIndex()).getFontName())
                     .isEqualTo(kind==Kind.LOAN_REPAYMENT_TRANSACTIONS?"Arial":"Courier New");
             }

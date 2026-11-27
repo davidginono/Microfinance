@@ -103,11 +103,11 @@ class ManagementReportTest {
             var result=new Result(kind,parameters(0),"Synthetic reference institution","Main branch",columns,rows,List.of(group),totals,60,0,false,"111000 Cash and bank","");
             byte[] bytes=exporter.build(result,Locale.forLanguageTag(language));
             try(var doc=Loader.loadPDF(bytes)){
-                if(kind==Kind.LOAN_REPAYMENT_TRANSACTIONS){assertThat(doc.getPage(0).getMediaBox().getWidth()).isEqualTo(612);assertThat(doc.getPage(0).getMediaBox().getHeight()).isEqualTo(792);}
+                if(kind==Kind.LOAN_REPAYMENT_TRANSACTIONS){assertThat(doc.getPage(0).getMediaBox().getWidth()).isEqualTo(792);assertThat(doc.getPage(0).getMediaBox().getHeight()).isEqualTo(612);}
                 if(kind==Kind.DISBURSED_LOANS_AUDIT || kind==Kind.EXPECTED_REPAYMENTS){assertThat(doc.getPage(0).getMediaBox().getWidth()).isEqualTo(1008);assertThat(doc.getPage(0).getMediaBox().getHeight()).isEqualTo(612);}
                 String text=new PDFTextStripper().getText(doc);assertThat(text).contains("REF-59","15/10/2026").doesNotContain("2026-10-15").contains("5,999,999,999,999,999.4").doesNotContain("5,999,999,999,999,999.40");
                 if(kind==Kind.LOAN_REPAYMENT_TRANSACTIONS)
-                    assertThat(text.replaceAll("\\s+"," ")).contains(language.equals("sw")?"Marejesho ya mkopo":"Loan repayment");
+                    assertThat(text.replaceAll("\\s+"," ")).doesNotContain(language.equals("sw")?"Marejesho ya mkopo":"Loan repayment");
                 if(kind==Kind.EXPECTED_REPAYMENTS){
                     String productLabel=exporter.message("pdf.loanTypeName",Locale.forLanguageTag(language)).toUpperCase(Locale.ROOT);
                     assertThat(text.replaceAll("\\s+","")).contains(productLabel.replace(" ",""))
@@ -185,7 +185,9 @@ class ManagementReportTest {
     @Test void sourceFieldOrderMatchesTheRetainedReferenceColumns(){
         assertThat(ManagementReports.documentColumns(Kind.DISBURSED_LOANS_AUDIT).stream().map(Column::key)).containsExactly("clientNumber","name","loanId","netDisbursed","disbursed","totalInterest","instalment","disbursementDate","maturity","reference","loanRate","periods");
         assertThat(ManagementReports.documentColumns(Kind.EXPECTED_REPAYMENTS).stream().map(Column::key)).containsExactly("clientNumber","loanId","name","phone","dueDate","principalBalance","principalDue","interestDue","expectedTotal");
-        assertThat(ManagementReports.documentColumns(Kind.LOAN_REPAYMENT_TRANSACTIONS).stream().map(Column::key)).containsExactly("date","openingPrincipal","principalPaid","interestPaid","payment","closingPrincipal","interestExcluded");
+        assertThat(ManagementReports.documentColumns(Kind.LOAN_REPAYMENT_TRANSACTIONS).stream().map(Column::key))
+            .containsExactly("date","reference","openingPrincipal","principalDue","interestDue","principalPaid","interestPaid",
+                "payment","closingPrincipal","closingInterest","interestExcluded");
     }
     @Test void partialPageCannotBecomeACompletePdf(){var messages=new ResourceBundleMessageSource();var exporter=new ManagementReportPdf(messages,new ReportExportLimiter(1),new com.sacco.mvp.service.ApplicationClock("Africa/Dar_es_Salaam"));var r=new Result(Kind.CASHBOOK,parameters(1),"Institution","Branch",ManagementReports.columns(Kind.CASHBOOK),List.of(),List.of(),Map.of(),100,0,true,"","");assertThatThrownBy(()->exporter.build(r,Locale.ENGLISH)).hasMessage("management.error.large");}
     static BudgetForm budget(){var f=new BudgetForm();f.setAccountId(UUID.randomUUID());f.setDate(DAY);f.setYear(2027);f.setAmounts(new ArrayList<>(Collections.nCopies(12,new BigDecimal("10.01"))));return f;}

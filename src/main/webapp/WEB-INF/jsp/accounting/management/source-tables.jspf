@@ -18,6 +18,7 @@
           <div><dt><spring:message code="management.pdf.loanType" /></dt><dd><c:out value="${facts.product}" default="—" /></dd></div>
           <div><dt><spring:message code="management.pdf.disbursedLoanAmount" /></dt><dd><c:choose><c:when test="${facts.disbursed!=null}"><fmt:formatNumber value="${facts.disbursed}" minFractionDigits="0" maxFractionDigits="2" /></c:when><c:otherwise>—</c:otherwise></c:choose></dd></div>
           <div><dt><spring:message code="management.pdf.loanBalance" /></dt><dd><c:choose><c:when test="${facts.principalBalance!=null}"><fmt:formatNumber value="${facts.principalBalance}" minFractionDigits="0" maxFractionDigits="2" /></c:when><c:otherwise>—</c:otherwise></c:choose></dd></div>
+          <div><dt><spring:message code="management.pdf.interestToPay" /></dt><dd><c:choose><c:when test="${facts.interestBalance!=null}"><fmt:formatNumber value="${facts.interestBalance}" minFractionDigits="0" maxFractionDigits="2" /></c:when><c:otherwise>—</c:otherwise></c:choose></dd></div>
         </dl>
       </c:when>
       <c:when test="${auditSource}">
@@ -58,9 +59,9 @@
                   <c:when test="${column.key=='frequency' and (row[column.key]=='MONTHLY' or row[column.key]=='WEEKLY')}"><spring:message code="recording.frequency.${row[column.key]}" /></c:when>
                   <c:otherwise><c:out value="${appTime:referenceDate(row[column.key],referenceLocale)}" /></c:otherwise>
                 </c:choose>
-                <c:if test="${report.kind=='LOAN_REPAYMENT_TRANSACTIONS' and column.key=='date' and not empty row.entryKind}">
-                  <span class="reference-entry"><c:choose><c:when test="${not empty row.entryDescription}"><c:out value="${row.entryDescription}" /></c:when><c:otherwise><spring:message code="management.entry.${row.entryKind}" /></c:otherwise></c:choose> <c:out value="${row.reference}" /></span>
-                  <c:if test="${not empty row.reversesReference}"><span class="reference-entry"><spring:message code="management.field.reversesReference" />: <c:out value="${row.reversesReference}" /></span></c:if>
+                <c:if test="${report.kind=='LOAN_REPAYMENT_TRANSACTIONS' and column.key=='reference'}">
+                  <c:if test="${not empty row.entryKind and row.entryKind!='PAYMENT'}"><span class="reference-entry"><spring:message code="management.entry.${row.entryKind}" /></span></c:if>
+                  <c:if test="${not empty row.reversesReference}"><span class="reference-entry"><spring:message code="management.field.reversesReference" /> <c:out value="${row.reversesReference}" /></span></c:if>
                 </c:if>
               </td>
             </c:forEach>
