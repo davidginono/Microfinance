@@ -302,10 +302,11 @@ public class LoanRecordingController {
     }
     @GetMapping("/loan-records/{id}")
     public String detail(@AuthenticationPrincipal AppUserPrincipal a,@PathVariable UUID id,
-                         @RequestParam(defaultValue="0") int schedulePage,Model model){
+                         @RequestParam(defaultValue="0") int schedulePage,
+                         @RequestParam(defaultValue="0") int repaymentHistoryPage, Model model){
         model.addAttribute("supportingDetails",service.supportingDetails(a,id));
         model.addAttribute("evidenceGuarantorLabels",service.supportingGuarantors(a,id));
-        var page=service.detailPage(a,id,schedulePage);
+        var page=service.detailPage(a,id,schedulePage,repaymentHistoryPage);
         var detail=page.detail();
         model.addAttribute("detail",detail);
         model.addAttribute("canEdit",service.editable(a,id));
@@ -327,6 +328,7 @@ public class LoanRecordingController {
         }catch(IllegalArgumentException e){model.addAttribute("topUpError",error(e));}
         model.addAttribute("attachments",service.attachments(a,id));
         model.addAttribute("repaymentSchedule",page.repaymentSchedule());
+        model.addAttribute("repaymentHistory",page.repaymentHistory());
         return "accounting/loans/details";
     }
     @GetMapping({"/loan-disbursements/new","/loan-repayments/new"}) public String postingForm(@AuthenticationPrincipal AppUserPrincipal actor,@RequestParam(required=false) UUID loanId,jakarta.servlet.http.HttpServletRequest request,Model model) {

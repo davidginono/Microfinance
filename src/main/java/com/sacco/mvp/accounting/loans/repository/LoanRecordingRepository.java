@@ -714,37 +714,25 @@ public class LoanRecordingRepository {
             (row,n)->new StatementMovement(posting(row,n),row.getBigDecimal("outstanding_interest")));
     }
 
-    public List<RepaymentScheduleRow> repaymentSchedule(AppUserPrincipal actor,UUID loan,String plan,int limit,int offset) {
-        var columns=Map.ofEntries(Map.entry("number","number"),Map.entry("date","date"),Map.entry("kind","kind"),
-            Map.entry("reference","reference"),Map.entry("beginning","beginning_balance"),Map.entry("payment","amount"),
-            Map.entry("principal","principal"),Map.entry("interest","interest"),Map.entry("ending","ending_balance"),
-            Map.entry("remainingPrincipal","remaining_principal"),Map.entry("remainingInterest","remaining_interest"),
-            Map.entry("remainingTotal","remaining_total"));
-        String tie="number nulls last,recorded_at,posting_id";
-        String order=com.sacco.mvp.support.ResourceTableSort.order("loan-repayment-schedule",columns,tie,"date nulls last,"+tie);
+    public List<RepaymentHistoryRow> repaymentHistory(AppUserPrincipal actor, UUID loan, int limit, int offset) {
+        var columns=Map.of("date","effective_date","kind","kind","reference","display_reference","payment","cash_amount",
+            "principal","principal_amount","interest","interest_amount","remainingPrincipal","principal_balance",
+            "remainingInterest","outstanding_interest","remainingTotal","remaining_total");
+        String order=com.sacco.mvp.support.ResourceTableSort.order("loan-repayment-history",columns,"id",
+            "effective_date,recorded_at,case kind when 'CHARGE_ASSESS' then 0 when 'DISBURSEMENT' then 1 else 2 end,movement_sequence nulls last,id");
         var parameters=Map.of("loan",loan,"institution",actor.getSaccoId(),"branch",actor.getStationId(),
-            "plan",plan,"limit",limit,"offset",offset);
+            "limit",limit,"offset",offset);
         return new org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate(jdbc).query(POSTED_LOAN_MOVEMENTS+"""
-            , schedule_rows as (
-                select s.number,s.date,'SCHEDULED' as kind,null::uuid as posting_id,null::text as reference,false as reversed,
-                    s.beginning_balance,s.amount,s.principal,s.interest,s.ending_balance,s.remaining_principal,s.remaining_interest,
-                    null::timestamptz as recorded_at
-                from jsonb_to_recordset(cast(:plan as jsonb)) as s(number int,date date,beginning_balance numeric,amount numeric,
-                    principal numeric,interest numeric,ending_balance numeric,remaining_principal numeric,remaining_interest numeric)
-                union all
-                select null,p.effective_date,p.kind,p.id,p.display_reference,p.reversed_by is not null,
-                    null,p.cash_amount,p.principal_amount,p.interest_amount,null,p.principal_balance,p.outstanding_interest,p.recorded_at
-                from posted p
-            )
-            select *, remaining_principal+remaining_interest as remaining_total
-            from schedule_rows
+            select id,effective_date,kind,display_reference,reversed_by is not null as reversed,
+                cash_amount,principal_amount,interest_amount,principal_balance,outstanding_interest,
+                principal_balance+outstanding_interest as remaining_total
+            from posted
             order by
-            """+order+" limit :limit offset :offset",parameters,(row,n)->new RepaymentScheduleRow(
-                row.getObject("number",Integer.class),row.getObject("date",LocalDate.class),row.getString("kind"),
-                row.getObject("posting_id",UUID.class),row.getString("reference"),row.getBoolean("reversed"),
-                row.getBigDecimal("beginning_balance"),row.getBigDecimal("amount"),row.getBigDecimal("principal"),
-                row.getBigDecimal("interest"),row.getBigDecimal("ending_balance"),row.getBigDecimal("remaining_principal"),
-                row.getBigDecimal("remaining_interest"),row.getBigDecimal("remaining_total")));
+            """+order+" limit :limit offset :offset",parameters,(row,n)->new RepaymentHistoryRow(
+                row.getObject("id",UUID.class),row.getObject("effective_date",LocalDate.class),row.getString("kind"),
+                row.getString("display_reference"),row.getBoolean("reversed"),row.getBigDecimal("cash_amount"),
+                row.getBigDecimal("principal_amount"),row.getBigDecimal("interest_amount"),row.getBigDecimal("principal_balance"),
+                row.getBigDecimal("outstanding_interest"),row.getBigDecimal("remaining_total")));
     }
     public List<Posting> clientPosts(AppUserPrincipal a, UUID client, MovementFilter filter, int limit, int offset) {
         return jdbc.query(POSTS+"""

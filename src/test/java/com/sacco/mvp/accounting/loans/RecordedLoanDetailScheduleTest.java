@@ -55,10 +55,13 @@ class RecordedLoanDetailScheduleTest {
 
     @Test void reviewDetailsShowStoredInstalmentAmountsWithoutInventingDatesOrPosting() throws Exception {
         var loan=fixture(false);
-        var detail=service.detail(actor,loan.getId());
+        var page=service.detailPage(actor,loan.getId(),0,0);
+        var detail=page.detail();
         assertThat(detail.loan().status()).isEqualTo("READY_FOR_MANAGER");
         assertThat(detail.firstPaymentDate()).isNull();
         assertThat(detail.schedule()).containsExactly(new ScheduleRow(1,null,money("1000.00"),money("17.03"),money("1017.03"),money("1017.03"),money("0.00")));
+        assertThat(page.repaymentSchedule().rows()).isEqualTo(detail.schedule());
+        assertThat(page.repaymentHistory().rows()).isEmpty();
         assertThat(detail.contractualInterest()).isEqualByComparingTo("17.03");
         assertThat(loan.getStatus()).isEqualTo(LoanStatus.READY_FOR_MANAGER);
         assertThat(loan.getFirstRepaymentDate()).isNull();
@@ -70,8 +73,7 @@ class RecordedLoanDetailScheduleTest {
         var loan=fixture(true);
         var detail=service.detail(actor,loan.getId());
         assertThat(detail.schedule()).containsExactly(new ScheduleRow(1,today.plusMonths(1),money("1000.00"),money("17.03"),money("1017.03"),money("1017.03"),money("0.00")));
-        when(records.repaymentSchedule(eq(actor),eq(loan.getId()),anyString(),eq(26),eq(0))).thenReturn(List.of());
-        assertThat(service.detailPage(actor,loan.getId(),0).detail().schedule()).isEqualTo(detail.schedule());
+        assertThat(service.detailPage(actor,loan.getId(),0,0).repaymentSchedule().rows()).isEqualTo(detail.schedule());
         verify(repayments,never()).schedule(loan.getId(),actor);
         assertThat(detail.firstPaymentDate()).isEqualTo(today.plusMonths(1));
         verify(loans,never()).save(any());

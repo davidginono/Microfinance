@@ -15,6 +15,7 @@ import com.sacco.mvp.domain.*;
 import com.sacco.mvp.repository.*;
 import com.sacco.mvp.security.AppUserPrincipal;
 import com.sacco.mvp.service.*;
+import com.sacco.mvp.support.ResourceTableSort;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.security.access.AccessDeniedException;
@@ -792,41 +793,41 @@ public class LoanRecordingService {
     }
 
     @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ)
-    public DetailPage detailPage(AppUserPrincipal a,UUID id,int schedulePage){
-        check(schedulePage>=0 && schedulePage<=10000,"filter");
-        var detail=detail(a,id,true);
-        var plan=json.createArrayNode();
-        for(var row:detail.schedule()){
-            plan.addObject().put("number",row.number())
-                .put("date",row.date()==null?null:row.date().toString())
-                .put("beginning_balance",row.beginningBalance()).put("amount",row.amount())
-                .put("principal",row.principal()).put("interest",row.interest()).put("ending_balance",row.endingBalance())
-                .put("remaining_principal",row.remainingPrincipal()).put("remaining_interest",row.remainingInterest());
-        }
-        var rows=records.repaymentSchedule(a,id,write(plan),26,schedulePage*25);
-        return new DetailPage(detail,new Page<>(rows.stream().limit(25).toList(),schedulePage,rows.size()>25));
+    public DetailPage detailPage(AppUserPrincipal actor, UUID id, int schedulePage, int repaymentHistoryPage) {
+        check(schedulePage>=0 && schedulePage<=10000 && repaymentHistoryPage>=0 && repaymentHistoryPage<=10000,"filter");
+        var detail=detail(actor,id,true);
+        Comparator<ScheduleRow> byNumber=Comparator.comparingInt(ScheduleRow::number);
+        var byDate=detail.firstPaymentDate()==null ? byNumber
+            : Comparator.comparing(ScheduleRow::date,Comparator.nullsLast(Comparator.naturalOrder()));
+        var schedule=ResourceTableSort.rows("loan-repayment-schedule",detail.schedule(),Map.of(
+            "number",byNumber,"date",byDate,
+            "beginning",Comparator.comparing(ScheduleRow::beginningBalance),
+            "payment",Comparator.comparing(ScheduleRow::amount),
+            "principal",Comparator.comparing(ScheduleRow::principal),
+            "interest",Comparator.comparing(ScheduleRow::interest),
+            "ending",Comparator.comparing(ScheduleRow::endingBalance)),byNumber);
+        int pageSize=25;
+        int start=Math.min(schedulePage*pageSize,schedule.size());
+        int end=Math.min(start+pageSize,schedule.size());
+        var contractual=new Page<>(schedule.subList(start,end),schedulePage,end<schedule.size());
+        var posted=records.repaymentHistory(actor,id,pageSize+1,repaymentHistoryPage*pageSize);
+        var history=new Page<>(posted.stream().limit(pageSize).toList(),repaymentHistoryPage,posted.size()>pageSize);
+        return new DetailPage(detail,contractual,history);
     }
 
-    private Detail detail(AppUserPrincipal a,UUID id,boolean includeRemainingSchedule){
+    private Detail detail(AppUserPrincipal a,UUID id,boolean useLedgerSchedule){
         authorize(a,"VIEW");var record=records.record(a,id,false);var loan=loans.findById(id).orElseThrow();var f=read(record.get("metadata").toString(),RecordForm.class);
         var snapshot=schedules.parseSummary(loan.getFinancialSnapshot());var calc=LoanAmortizationCalculator.estimate(loan.getAmount(),loan.getTenorMonths(),snapshot);
-        var schedule=includeRemainingSchedule && loan.getDisbursementDate()!=null && repayments.hasLedger(id)
-            ?remainingSchedule(a,loan)
+        var schedule=useLedgerSchedule && loan.getDisbursementDate()!=null && repayments.hasLedger(id)
+            ?repayments.schedule(id,a).stream().map(row->new ScheduleRow(
+                row.number(),row.dueDate(),row.principal(),row.interest(),row.scheduledPayment(),
+                row.beginningBalance(),row.endingBalance())).toList()
             :scheduleRows(calc,loan.getFirstRepaymentDate()==null?null:loan);
         return new Detail(records.loan(a,id,clock.today()),record.get("sacco_name").toString(),record.get("branch_name").toString(),record.get("actor_name").toString(),time(record.get("recorded_at")),
             f.getPurpose(),f.getBusiness(),f.getIncome(),f.getOtherDebt(),f.getInformationSource(),f.getGuarantors(),f.getCollateral(),f.getEvidence(),f.getNotes(),
             new BigDecimal(snapshot.get("interestRate").toString()),snapshot.get("interestMethod").toString(),snapshot.get("repaymentFrequency").toString(),loan.getTenorMonths(),loan.getFirstRepaymentDate(),calc.installment(),calc.totalInterest(),schedule,tenure(f).unit(),tenure(f).value(),f.getInterestBasis(),f.getLoanMode(),f.getInterestEntry());
     }
 
-    private List<ScheduleRow> remainingSchedule(AppUserPrincipal actor,LoanApplication loan){
-        UUID id=loan.getId();
-        var status=loan.getStatus();
-        boolean cancelled=status==LoanStatus.DISBURSEMENT_REVERSED;
-        boolean settledByTopUp=status==LoanStatus.PAID && records.sourceTopUp(actor,id).isPresent();
-        return repayments.schedule(id,actor).stream().map(row->new ScheduleRow(
-            row.number(),row.dueDate(),row.principal(),row.interest(),row.scheduledPayment(),row.beginningBalance(),row.endingBalance(),
-            cancelled?null:row.remainingPrincipal(),cancelled?null:settledByTopUp?ZERO:row.remainingInterest())).toList();
-    }
     @Transactional(readOnly=true)
     public ApplicationDetails supportingDetails(AppUserPrincipal actor,UUID id) {
         authorize(actor,"VIEW");

@@ -620,6 +620,7 @@ class LoanRecordingPostgresTest {
     }
     @Test void topUpSeparatesInternalSettlementFromCashAndExcludesFutureInterest(){
         var source=topUpSource();assertThat(service.detail(actor,source).loan().topUpEligible()).isTrue();
+        var originalSchedule=service.detailPage(actor,source,0,0).repaymentSchedule().rows();
         var loan=recordTopUp(source);assertThat(service.detail(actor,source).loan().topUpEligible()).isFalse();var f=topUpPost(loan);var q=service.disbursementTopUp(actor,loan,TODAY).orElseThrow();
         assertThat(q.principal()).isEqualByComparingTo("1000.00");assertThat(q.interest()).isEqualByComparingTo("24.52");assertThat(q.excludedInterest()).isEqualByComparingTo("15.48");
         var p=service.disburse(actor,f);assertThat(service.disburse(actor,f).id()).isEqualTo(p.id());
@@ -636,13 +637,13 @@ class LoanRecordingPostgresTest {
         });
         assertThat(ledger.riskBalance(source,TODAY).orElseThrow().currentOutstanding()).isZero();assertThat(ledger.view(source,actor,0,0).futureInterest()).isZero();
         assertThat(service.detail(actor,source).loan().futureInterest()).isZero();assertThat(service.detail(actor,loan).loan().outstandingPrincipal()).isEqualByComparingTo("1500.00");
-        assertThat(service.detailPage(actor,source,0).detail().schedule()).isNotEmpty().allSatisfy(row->
-            assertThat(row.remainingTotal()).isZero());
+        var sourceDetail=service.detailPage(actor,source,0,0);
+        assertThat(sourceDetail.repaymentSchedule().rows()).isNotEmpty().isEqualTo(originalSchedule);
         assertThat(jdbc.queryForObject("select sum(credit-debit) from gl_journal_line where journal_id=? and account_id=?",BigDecimal.class,p.journalId(),cash)).isEqualByComparingTo("475.48");
         assertThat(jdbc.queryForObject("select count(*) from loan_repayment_transactions where loan_application_id=? and kind='PAYMENT'",Integer.class,source)).isZero();
-        assertThat(service.detailPage(actor,source,0).repaymentSchedule().rows())
+        assertThat(sourceDetail.repaymentHistory().rows())
             .filteredOn(row->row.kind().equals("SETTLEMENT")).singleElement()
-            .satisfies(row->assertThat(row.remainingInterest()).isZero());
+            .satisfies(row->assertThat(row.remainingTotal()).isZero());
         assertThat(service.loanStatement(actor,client,source,0,true).source().movements())
             .filteredOn(row->row.posting().kind().equals("SETTLEMENT")).singleElement()
             .satisfies(row->assertThat(row.outstandingInterest()).isZero());
@@ -660,17 +661,16 @@ class LoanRecordingPostgresTest {
     }
     @Test void topUpCorrectionIsIndependentLinkedIdempotentAndRestoresSource(){
         var source=topUpSource();var loan=recordTopUp(source);service.disburse(actor,topUpPost(loan));var original=service.topUp(actor,loan).orElseThrow();
+        var originalSchedule=service.detailPage(actor,loan,0,0).repaymentSchedule().rows();
         assertThatThrownBy(()->service.reverseTopUp(actor,loan,UUID.randomUUID(),TODAY,"Correct transfer","Synthetic cash return proof")).hasMessage("recording.error.checker");
         var other=operator("B1");var key=UUID.randomUUID();var reversal=service.reverseTopUp(other,loan,key,TODAY,"Correct transfer","Synthetic cash return proof");
         assertThat(service.reverseTopUp(other,loan,key,TODAY,"Correct transfer","Synthetic cash return proof").id()).isEqualTo(reversal.id());
         assertThat(status(source)).isEqualTo("DISBURSED");assertThat(status(loan)).isEqualTo("DISBURSEMENT_REVERSED");
         assertThat(service.detail(actor,source).loan().outstandingPrincipal()).isEqualByComparingTo("1000.00");assertThat(service.detail(actor,source).loan().futureInterest()).isEqualByComparingTo("15.48");
-        assertThat(service.detailPage(actor,source,0).detail().schedule()).isNotEmpty().allSatisfy(row->
-            assertThat(row.remainingTotal()).isEqualByComparingTo(row.amount()));
-        assertThat(service.detailPage(actor,loan,0).detail().schedule()).isNotEmpty().allSatisfy(row->{
-            assertThat(row.amount()).isPositive();
-            assertThat(row.remainingTotal()).isNull();
-        });
+        assertThat(service.detailPage(actor,source,0,0).repaymentHistory().rows())
+            .filteredOn(row->row.kind().equals("SETTLEMENT_UNDO")).singleElement()
+            .satisfies(row->assertThat(row.remainingTotal()).isEqualByComparingTo("1040.00"));
+        assertThat(service.detailPage(actor,loan,0,0).repaymentSchedule().rows()).isNotEmpty().isEqualTo(originalSchedule);
         assertThat(service.detail(actor,loan).loan().outstandingPrincipal()).isZero();assertThat(service.topUp(actor,loan).orElseThrow().reversedBy()).isEqualTo(reversal.id());
         assertThat(jdbc.queryForObject("select (financial_snapshot->>'paymentSummaryTotalOutstanding')::numeric from loan_applications where id=?",BigDecimal.class,loan)).isZero();
         assertThat(jdbc.queryForObject("select sum(debit-credit) from gl_journal_line where journal_id in (?,?)",BigDecimal.class,original.journalId(),reversal.journalId())).isZero();
@@ -842,16 +842,32 @@ class LoanRecordingPostgresTest {
         var collection=post(id,"100.00","R-SCHEDULE-BALANCES");
         collection.setPrincipalAccountId(null);
         var payment=service.repay(actor,collection);
-        var first=service.detailPage(actor,id,0).repaymentSchedule();
-        var second=service.detailPage(actor,id,1).repaymentSchedule();
-        var third=service.detailPage(actor,id,2).repaymentSchedule();
-        assertThat(first.rows()).hasSize(25).anySatisfy(row->assertThat(row.postingId()).isEqualTo(payment.id()));
+        for(int number=1;number<=25;number++){
+            var extra=post(id,"1.00","R-SCHEDULE-BALANCES-"+number);
+            extra.setPrincipalAccountId(null);
+            service.repay(actor,extra);
+        }
+        var firstPage=service.detailPage(actor,id,0,0);
+        var secondPage=service.detailPage(actor,id,1,1);
+        var first=firstPage.repaymentSchedule();
+        var second=secondPage.repaymentSchedule();
+        var third=service.detailPage(actor,id,2,0).repaymentSchedule();
+        assertThat(first.rows()).hasSize(25);
         assertThat(second.rows()).hasSize(25);
         assertThat(first.hasNext() && second.hasNext()).isTrue();
         assertThat(third.hasNext()).isFalse();
         assertThat(java.util.stream.Stream.of(first,second,third).flatMap(p->p.rows().stream())
-            .map(RepaymentScheduleRow::number).filter(Objects::nonNull))
+            .map(ScheduleRow::number))
             .containsExactlyElementsOf(complete.stream().map(ScheduleRow::number).toList());
+        var firstHistory=firstPage.repaymentHistory();
+        var secondHistory=secondPage.repaymentHistory();
+        assertThat(firstHistory.rows()).hasSize(25).anySatisfy(row->assertThat(row.postingId()).isEqualTo(payment.id()));
+        assertThat(secondHistory.rows()).hasSize(2);
+        assertThat(firstHistory.hasNext()).isTrue();
+        assertThat(secondHistory.hasNext()).isFalse();
+        assertThat(firstHistory.rows()).doesNotContainAnyElementsOf(secondHistory.rows());
+        assertThat(service.detailPage(actor,id,1,0).repaymentSchedule()).isEqualTo(second);
+        assertThat(service.detailPage(actor,id,2,0).repaymentHistory()).isEqualTo(firstHistory);
     }
     @Test void repaymentFactsDescribeTheSelectedLoanBeforeAnyTransactions(){
         disbursed("D-REPORT-PARAMETERS");
@@ -1654,12 +1670,12 @@ class LoanRecordingPostgresTest {
         assertThat(statement).extracting(row->row.posting().kind()).containsExactly("DISBURSEMENT","PAYMENT","REVERSAL");
         assertThat(statement).extracting(StatementMovement::outstandingInterest)
             .containsExactly(new BigDecimal("20.00"),new BigDecimal("0.00"),new BigDecimal("20.00"));
-        var schedule=service.detailPage(actor,id,0).repaymentSchedule().rows();
-        assertThat(schedule).filteredOn(row->row.postingId()!=null)
-            .extracting(RepaymentScheduleRow::kind,RepaymentScheduleRow::remainingInterest)
+        var history=service.detailPage(actor,id,0,0).repaymentHistory().rows();
+        assertThat(history)
+            .extracting(RepaymentHistoryRow::kind,RepaymentHistoryRow::remainingInterest)
             .containsExactlyInAnyOrder(tuple("DISBURSEMENT",new BigDecimal("20.00")),
                 tuple("PAYMENT",new BigDecimal("0.00")),tuple("REVERSAL",new BigDecimal("20.00")));
-        assertThat(schedule).filteredOn(row->row.kind().equals("PAYMENT")).singleElement()
+        assertThat(history).filteredOn(row->row.kind().equals("PAYMENT")).singleElement()
             .satisfies(row->assertThat(row.reversed()).isTrue());
         var filter=new Filter("R1",TODAY,TODAY,"","newest",0,null);
         assertThat(service.report(actor,"PAYMENT",filter)).hasSize(2);
@@ -1717,7 +1733,7 @@ class LoanRecordingPostgresTest {
         var funded=service.chargeSummary(actor,id);
         assertThat(funded.plan().supported()).isTrue();
         assertThat(funded.balance().assessed()).isEqualByComparingTo("10.00");
-        assertThat(service.detailPage(actor,id,0).repaymentSchedule().rows())
+        assertThat(service.detailPage(actor,id,0,0).repaymentHistory().rows())
             .filteredOn(row->row.kind().equals("CHARGE_ASSESS")).singleElement()
             .satisfies(row->assertThat(row.remainingInterest()).isNull());
     }
@@ -1748,16 +1764,16 @@ class LoanRecordingPostgresTest {
             .containsExactly(new BigDecimal("20.00"),new BigDecimal("0.00"));
 
         var request=new org.springframework.mock.web.MockHttpServletRequest("GET","/finance/loan-records/"+id);
-        request.addParameter("tableSort[loan-repayment-schedule]","remainingInterest");
-        request.addParameter("tableDirection[loan-repayment-schedule]","asc");
+        request.addParameter("tableSort[loan-repayment-history]","remainingInterest");
+        request.addParameter("tableDirection[loan-repayment-history]","asc");
         org.springframework.web.context.request.RequestContextHolder.setRequestAttributes(
             new org.springframework.web.context.request.ServletRequestAttributes(request));
         try {
-            assertThat(service.detailPage(actor,id,0).repaymentSchedule().rows()).filteredOn(row->row.postingId()!=null)
-                .extracting(RepaymentScheduleRow::remainingInterest)
+            assertThat(service.detailPage(actor,id,0,0).repaymentHistory().rows())
+                .extracting(RepaymentHistoryRow::remainingInterest)
                 .containsExactly(new BigDecimal("0.00"),new BigDecimal("20.00"));
-            assertThat(service.detailPage(actor,id,1).repaymentSchedule().rows()).isEmpty();
-            assertThatThrownBy(()->service.detailPage(operator("B2"),id,0)).isInstanceOf(AccessDeniedException.class);
+            assertThat(service.detailPage(actor,id,0,1).repaymentHistory().rows()).isEmpty();
+            assertThatThrownBy(()->service.detailPage(operator("B2"),id,0,0)).isInstanceOf(AccessDeniedException.class);
             assertThat(service.loanStatement(actor,client,id,0,true).source().movements())
                 .extracting(StatementMovement::outstandingInterest)
                 .containsExactly(new BigDecimal("20.00"),new BigDecimal("0.00"));

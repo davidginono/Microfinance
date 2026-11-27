@@ -200,22 +200,13 @@ public final class LoanRecordingDtos {
         String tenureUnit,int tenureValue,String interestBasis,String loanMode,String interestEntry) {
         public Detail(LoanRow loan,String institution,String branch,String recordedBy,OffsetDateTime recordedAt,String purpose,String business,BigDecimal income,BigDecimal otherDebt,String informationSource,String guarantors,String collateral,String evidence,String notes,BigDecimal rate,String method,String frequency,int months,LocalDate firstPaymentDate,BigDecimal installment,BigDecimal contractualInterest,List<ScheduleRow> schedule){this(loan,institution,branch,recordedBy,recordedAt,purpose,business,income,otherDebt,informationSource,guarantors,collateral,evidence,notes,rate,method,frequency,months,firstPaymentDate,installment,contractualInterest,schedule,"MONTHS",months,"ANNUAL","CONFIGURED","PERCENTAGE");}
     }
-    public record DetailPage(Detail detail, Page<RepaymentScheduleRow> repaymentSchedule) {}
-    public record RepaymentScheduleRow(Integer number, LocalDate date, String kind, UUID postingId, String reference,
-                                      boolean reversed, BigDecimal beginningBalance, BigDecimal amount, BigDecimal principal,
-                                      BigDecimal interest, BigDecimal endingBalance, BigDecimal remainingPrincipal,
-                                      BigDecimal remainingInterest, BigDecimal remainingTotal) {}
+    public record DetailPage(Detail detail, Page<ScheduleRow> repaymentSchedule, Page<RepaymentHistoryRow> repaymentHistory) {}
+    public record RepaymentHistoryRow(UUID postingId, LocalDate date, String kind, String reference, boolean reversed,
+                                      BigDecimal amount, BigDecimal principal, BigDecimal interest,
+                                      BigDecimal remainingPrincipal, BigDecimal remainingInterest, BigDecimal remainingTotal) {}
     public record ScheduleRow(int number, LocalDate date, BigDecimal principal, BigDecimal interest, BigDecimal amount,
-                              BigDecimal beginningBalance, BigDecimal endingBalance,
-                              BigDecimal remainingPrincipal, BigDecimal remainingInterest) {
-        public ScheduleRow(int number,LocalDate date,BigDecimal principal,BigDecimal interest,BigDecimal amount,
-                           BigDecimal beginningBalance,BigDecimal endingBalance) {
-            this(number,date,principal,interest,amount,beginningBalance,endingBalance,null,null);
-        }
+                              BigDecimal beginningBalance, BigDecimal endingBalance) {
         public ScheduleRow(int number,LocalDate date,BigDecimal principal,BigDecimal interest,BigDecimal amount){this(number,date,principal,interest,amount,null,null);}
-        public BigDecimal remainingTotal() {
-            return remainingPrincipal==null || remainingInterest==null ? null : remainingPrincipal.add(remainingInterest);
-        }
     }
     public record CollectionAmount(UUID loanId,UUID clientId,BigDecimal amount) {}
     public record AllocationPreview(BigDecimal principal,BigDecimal interest,BigDecimal principalBalance,BigDecimal charges,BigDecimal feesRecovered) {

@@ -746,6 +746,33 @@ test('paging one detail table retains the other tab’s current filters',async()
     dom.window.close();
 });
 
+test('overlapping page requests retain both detail table pages',async()=>{
+    const paged=(key,pageParam,page)=>table(key,row,`data-table-page-param="${pageParam}" data-table-preserve-page-query="true"`)
+        .replace('</section>',`<div data-table-pagination data-page="${page}"><a data-page-direction="next" href="?${pageParam}=${page+1}">Next</a></div></section>`);
+    const markup=(schedule,history)=>paged('schedule','schedulePage',schedule)+paged('history','repaymentHistoryPage',history);
+    const {dom,window:w,document:d}=await setup(markup(0,0),loadingSource);
+    try {
+        const responses=[];
+        w.fetch=url=>new Promise(resolve=>{
+            const query=new URL(url).searchParams;
+            const fresh=markup(Number(query.get('schedulePage')),Number(query.get('repaymentHistoryPage')));
+            responses.push(()=>resolve({ok:true,redirected:false,text:async()=>fresh}));
+        });
+        const schedule=d.querySelector('[data-resource-table="schedule"]');
+        const history=d.querySelector('[data-resource-table="history"]');
+        schedule.querySelector('.resource-table-pagination a').click();
+        history.querySelector('.resource-table-pagination a').click();
+        assert.equal(responses.length,2);
+        responses[1]();await settle();
+        responses[0]();await settle();
+        const query=new URL(w.location.href).searchParams;
+        assert.equal(query.get('schedulePage'),'1');
+        assert.equal(query.get('repaymentHistoryPage'),'1');
+        assert.equal(schedule.querySelector('[aria-current="page"]').textContent,'2');
+        assert.equal(history.querySelector('[aria-current="page"]').textContent,'2');
+    } finally {dom.window.close();}
+});
+
 test('a server response can change a conditional reference heading without leaving its old sort key',async()=>{
     const markup=table('conditional',row).replace('<th>Reference</th>','<th data-table-order="number">Application number</th>');
     const {dom,window:w,document:d}=await setup(markup,loadingSource);

@@ -263,7 +263,7 @@ class LoanRecordingMvcTest {
     }
     @Test void loanDetailsIncludeTheCurrentStaffReviewEligibility() throws Exception {
         var id=UUID.randomUUID();var detail=mock(Detail.class);
-        when(service.detailPage(actor,id,0)).thenReturn(new DetailPage(detail,new Page<>(List.of(),0,false)));
+        when(service.detailPage(actor,id,0,0)).thenReturn(new DetailPage(detail,new Page<>(List.of(),0,false),new Page<>(List.of(),0,false)));
         when(detail.schedule()).thenReturn(List.of());
         var approvals=context.getBean(LoanGroupApprovalService.class);reset(approvals);
         var review=new com.sacco.mvp.accounting.loans.dto.LoanRecordingDtos.GroupReview(null,List.of(),List.of(),0,false,false,false);
@@ -273,16 +273,17 @@ class LoanRecordingMvcTest {
         verify(approvals).review(actor,id);
     }
 
-    @Test void loanDetailsShowsScheduledAndPostedRowsOnOnePage() throws Exception {
+    @Test void loanDetailsExposesIndependentScheduleAndHistoryPages() throws Exception {
         var id=UUID.randomUUID();
         var detail=mock(Detail.class);
-        var scheduled=mock(RepaymentScheduleRow.class);
-        var payment=mock(RepaymentScheduleRow.class);
-        var schedule=new Page<>(List.of(scheduled,payment),1,true);
-        when(service.detailPage(actor,id,1)).thenReturn(new DetailPage(detail,schedule));
-        mvc.perform(get("/finance/loan-records/"+id).with(user(actor)).param("schedulePage","1"))
-            .andExpect(status().isOk()).andExpect(model().attribute("repaymentSchedule",schedule));
-        verify(service).detailPage(actor,id,1);
+        var schedule=new Page<>(List.of(mock(ScheduleRow.class)),1,true);
+        var history=new Page<>(List.of(mock(RepaymentHistoryRow.class)),2,false);
+        when(service.detailPage(actor,id,1,2)).thenReturn(new DetailPage(detail,schedule,history));
+        mvc.perform(get("/finance/loan-records/"+id).with(user(actor)).param("schedulePage","1").param("repaymentHistoryPage","2"))
+            .andExpect(status().isOk())
+            .andExpect(model().attribute("repaymentSchedule",schedule))
+            .andExpect(model().attribute("repaymentHistory",history));
+        verify(service).detailPage(actor,id,1,2);
     }
     @Test void topUpPreviewIsScopedUncacheableAndPreservesDecimalStrings() throws Exception {
         var source=UUID.randomUUID();var date=java.time.LocalDate.of(2026,10,8);

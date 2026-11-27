@@ -29,44 +29,41 @@ class LoanPrepaymentPostgresTest {
     }
     @Test void partialFlatAdvanceRebatesOnlyUnearnedInterestAndCurrentProjectionsUseTheEffectiveDate(){
         var loan=loan(InterestMethod.FLAT_RATE);
-        var original=f.service.detailPage(f.actor,loan,0).detail().schedule();
+        var original=f.service.detailPage(f.actor,loan,0,0).repaymentSchedule().rows();
         var post=payment(loan,"410.00",PAYMENT);
         assertThat(post.interest()).isEqualByComparingTo("10.00");assertThat(post.principal()).isEqualByComparingTo("400.00");
-        var page=f.service.detailPage(f.actor,loan,0);
-        var remaining=page.detail().schedule();
-        assertThat(remaining).hasSameSizeAs(original);
-        assertThat(remaining.getFirst().remainingTotal()).isEqualByComparingTo("506.00");
+        var page=f.service.detailPage(f.actor,loan,0,0);
+        assertThat(page.repaymentSchedule().rows()).isEqualTo(original);
+        var remaining=f.ledger.schedule(loan,f.actor);
+        assertThat(remaining.getFirst().remainingPayment()).isEqualByComparingTo("506.00");
         var finalInstalment=remaining.getLast();
-        assertThat(finalInstalment.date()).isEqualTo(original.getLast().date());
-        assertThat(finalInstalment.amount()).isEqualByComparingTo("520.00");
+        assertThat(finalInstalment.dueDate()).isEqualTo(original.getLast().date());
+        assertThat(finalInstalment.scheduledPayment()).isEqualByComparingTo("520.00");
         assertThat(finalInstalment.principal()).isEqualByComparingTo("500.00");
         assertThat(finalInstalment.interest()).isEqualByComparingTo("20.00");
         assertThat(finalInstalment.remainingPrincipal()).isEqualByComparingTo("100.00");
         assertThat(finalInstalment.remainingInterest()).isEqualByComparingTo("12.00");
-        assertThat(finalInstalment.remainingTotal()).isEqualByComparingTo("112.00");
-        assertThat(page.repaymentSchedule().rows()).extracting(row->row.kind())
-            .containsExactly("DISBURSEMENT","PAYMENT","SCHEDULED","SCHEDULED");
-        assertThat(page.repaymentSchedule().rows().get(1)).satisfies(movement->{
+        assertThat(finalInstalment.remainingPayment()).isEqualByComparingTo("112.00");
+        assertThat(page.repaymentHistory().rows()).extracting(row->row.kind())
+            .containsExactly("DISBURSEMENT","PAYMENT");
+        assertThat(page.repaymentHistory().rows().get(1)).satisfies(movement->{
             assertThat(movement.postingId()).isEqualTo(post.id());
             assertThat(movement.principal()).isEqualByComparingTo("400.00");
             assertThat(movement.interest()).isEqualByComparingTo("10.00");
             assertThat(movement.remainingTotal()).isEqualByComparingTo("618.00");
         });
-        assertThat(page.repaymentSchedule().rows().getLast()).satisfies(row->{
-            assertThat(row.amount()).isEqualByComparingTo("520.00");
-            assertThat(row.remainingTotal()).isEqualByComparingTo("112.00");
-        });
         var request=new MockHttpServletRequest("GET","/finance/loan-records/"+loan);
-        request.setParameter("tableSort[loan-repayment-schedule]","remainingTotal");
+        request.setParameter("tableSort[loan-repayment-history]","remainingTotal");
         RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));
         try {
-            var sorted=f.service.detailPage(f.actor,loan,0).repaymentSchedule().rows();
-            assertThat(sorted.stream().map(row->row.remainingTotal()).toList()).usingElementComparator(BigDecimal::compareTo)
-                .containsExactly(m("112.00"),m("506.00"),m("618.00"),m("1040.00"));
+            var sorted=f.service.detailPage(f.actor,loan,0,0);
+            assertThat(sorted.repaymentHistory().rows().stream().map(row->row.remainingTotal()).toList())
+                .usingElementComparator(BigDecimal::compareTo).containsExactly(m("618.00"),m("1040.00"));
+            assertThat(sorted.repaymentSchedule().rows()).isEqualTo(original);
         } finally {
             RequestContextHolder.resetRequestAttributes();
         }
-        assertThatThrownBy(()->f.service.detailPage(f.operator("B2"),loan,0))
+        assertThatThrownBy(()->f.service.detailPage(f.operator("B2"),loan,0,0))
             .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
         assertThat(f.jdbc.queryForObject("select sum(interest_excluded) from loan_ledger_installments where loan_application_id=?",BigDecimal.class,loan)).isEqualByComparingTo("12.00");
         assertThat(f.ledger.paymentBalance(loan,f.actor,PAYMENT).dueInterest()).isZero();
@@ -77,18 +74,23 @@ class LoanPrepaymentPostgresTest {
     }
     @Test void reducingBalanceAdvanceRecomputesFutureInterestAndAnIndependentReversalRestoresIt(){
         var loan=loan(InterestMethod.REDUCING_BALANCE);
-        var originalSchedule=f.service.detailPage(f.actor,loan,0).detail().schedule();
+        var originalSchedule=f.service.detailPage(f.actor,loan,0,0).repaymentSchedule().rows();
         var post=payment(loan,"410.00",PAYMENT);
-        var finalInstalment=f.service.detailPage(f.actor,loan,0).detail().schedule().getLast();
-        assertThat(finalInstalment.amount()).isEqualByComparingTo(originalSchedule.getLast().amount());
+        assertThat(f.service.detailPage(f.actor,loan,0,0).repaymentSchedule().rows()).isEqualTo(originalSchedule);
+        var finalInstalment=f.ledger.schedule(loan,f.actor).getLast();
         assertThat(finalInstalment.remainingPrincipal()).isEqualByComparingTo("104.95");
         assertThat(finalInstalment.remainingInterest()).isEqualByComparingTo("2.10");
-        assertThat(finalInstalment.remainingTotal()).isEqualByComparingTo("107.05");
+        assertThat(finalInstalment.remainingPayment()).isEqualByComparingTo("107.05");
         var original=f.jdbc.queryForObject("select sum(interest) from loan_ledger_installments where loan_application_id=?",BigDecimal.class,loan);
         assertThat(original).isGreaterThan(m("20.00"));
         assertThat(f.jdbc.queryForObject("select interest_excluded from loan_ledger_installments where loan_application_id=? and installment_number=2",BigDecimal.class,loan)).isEqualByComparingTo("8.00");
         f.service.reverse(f.operator("B1"),post.id(),UUID.randomUUID(),LoanRecordingPostgresTest.TODAY,"Independent servicing correction");
-        assertThat(f.service.detailPage(f.actor,loan,0).detail().schedule()).isEqualTo(originalSchedule);
+        var corrected=f.service.detailPage(f.actor,loan,0,0);
+        assertThat(corrected.repaymentSchedule().rows()).isEqualTo(originalSchedule);
+        assertThat(corrected.repaymentHistory().rows()).anySatisfy(row->{
+            assertThat(row.postingId()).isEqualTo(post.id());
+            assertThat(row.reversed()).isTrue();
+        }).anySatisfy(row->assertThat(row.kind()).isEqualTo("REVERSAL"));
         assertThat(f.jdbc.queryForObject("select sum(interest_excluded) from loan_ledger_installments where loan_application_id=?",BigDecimal.class,loan)).isZero();
         assertThat(f.jdbc.queryForObject("select sum(interest) from loan_ledger_installments where loan_application_id=?",BigDecimal.class,loan)).isEqualByComparingTo(original);
     }

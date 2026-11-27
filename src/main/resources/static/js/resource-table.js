@@ -542,7 +542,18 @@
                     }
                     if (link && freshLink) {link.href=new URL(freshLink.getAttribute('href'),url).href;header.setAttribute('aria-sort',source.getAttribute('aria-sort') || 'none');}
                 });
-                new URL(location.href).searchParams.forEach((value,name)=>{
+                const latestQuery = new URL(location.href).searchParams;
+                if (region.dataset.tablePreservePageQuery === 'true') {
+                    // Another table may have moved to a new page while this request was in flight.
+                    for (const sibling of region.parentElement.querySelectorAll(':scope > [data-table-preserve-page-query="true"][data-table-page-param]')) {
+                        const siblingPage = sibling.dataset.tablePageParam;
+                        if (siblingPage === pageParam) continue;
+                        const value = latestQuery.get(siblingPage);
+                        if (value === null) url.searchParams.delete(siblingPage);
+                        else url.searchParams.set(siblingPage,value);
+                    }
+                }
+                latestQuery.forEach((value,name)=>{
                     if(isOrder(name) && name!==sortParam && name!==directionParam)url.searchParams.set(name,value);
                 });
                 queryUrl=url;
