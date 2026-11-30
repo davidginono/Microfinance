@@ -157,8 +157,13 @@ public class OnboardingService {
     }
     @Transactional(readOnly=true) public ProfileForm profileForm(AppUserPrincipal a,UUID id) {
         authorize(a,"UPDATE");var c=records.client(a,id,today());var f=new ProfileForm();f.setExpectedSequence(c.sequence());var latest=records.latest(a,id);latest.ifPresent(r->f.setProfile(r.profile()));
-        f.getProfile().setSourceOfFunds(Objects.toString(fundsChoice(f.getProfile().getSourceOfFunds()),""));
-        identityFields(f.getProfile(),c);f.getProfile().setEmployeeNumber(registration.employeeNumber(a,id));return f;
+        var profile=f.getProfile();
+        profile.setSourceOfFunds(Objects.toString(fundsChoice(profile.getSourceOfFunds()),""));
+        var sources=new LinkedHashSet<>(profile.getIncomeActivities());
+        boolean businessAdded=Boolean.TRUE.equals(profile.getHasBusiness())&&sources.add("BUSINESS");
+        boolean employmentAdded=profile.getEmployerName()!=null&&!profile.getEmployerName().isBlank()&&sources.add("EMPLOYMENT");
+        if(businessAdded||employmentAdded)profile.setIncomeActivities(List.copyOf(sources));
+        identityFields(profile,c);profile.setEmployeeNumber(registration.employeeNumber(a,id));return f;
     }
 
     @Transactional(readOnly=true) public List<GroupChoice> groups(AppUserPrincipal a,UUID client,String search,int page) {

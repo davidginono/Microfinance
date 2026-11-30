@@ -67,6 +67,7 @@ public final class OnboardingDtos {
         }
         public void setIncomeActivities(List<String> choices) {
             activity=choices==null?"":choices.stream().map(value->switch(value) {case "BUSINESS" -> "Business";case "EMPLOYMENT" -> "Employment";case "OTHER" -> "Other";default -> value;}).distinct().collect(java.util.stream.Collectors.joining("; "));
+            hasBusiness=choices!=null&&choices.contains("BUSINESS");
         }
         @DateTimeFormat(iso=DateTimeFormat.ISO.DATE) private LocalDate birthDate, identityExpiresOn;
         private boolean identityNoExpiry;

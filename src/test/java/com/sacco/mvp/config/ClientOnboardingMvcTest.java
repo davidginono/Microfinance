@@ -81,6 +81,22 @@ class ClientOnboardingMvcTest {
         mvc.perform(get("/finance/clients/onboarding/new")).andExpect(status().is3xxRedirection());
         mvc.perform(post("/finance/clients/onboarding/new").with(user(actor))).andExpect(status().isForbidden());
     }
+    @Test void incomeSourceCheckboxesBindTogetherAndClearWhenNoneAreSelected() throws Exception {
+        var path="/finance/clients/onboarding/"+client+"/edit";
+        mvc.perform(post(path).with(user(actor)).with(csrf())
+                .param("profile.incomeActivities","BUSINESS","EMPLOYMENT").param("_profile.incomeActivities","on"))
+            .andExpect(redirectedUrl("/finance/clients/onboarding/"+client));
+        mvc.perform(post(path).with(user(actor)).with(csrf()).param("_profile.incomeActivities","on"))
+            .andExpect(redirectedUrl("/finance/clients/onboarding/"+client));
+        var forms=org.mockito.ArgumentCaptor.forClass(ProfileForm.class);
+        verify(service,times(2)).save(eq(actor),eq(client),forms.capture());
+        var selected=forms.getAllValues().getFirst().getProfile();
+        Assertions.assertEquals(List.of("BUSINESS","EMPLOYMENT"),selected.getIncomeActivities());
+        Assertions.assertEquals(Boolean.TRUE,selected.getHasBusiness());
+        var cleared=forms.getAllValues().getLast().getProfile();
+        Assertions.assertTrue(cleared.getIncomeActivities().isEmpty());
+        Assertions.assertEquals(Boolean.FALSE,cleared.getHasBusiness());
+    }
     @Configuration @EnableWebMvc static class Config {
         @Bean("access") @Primary AccessControlService access(){return new AccessControlService();}
         @Bean OnboardingService service(){return mock(OnboardingService.class);}

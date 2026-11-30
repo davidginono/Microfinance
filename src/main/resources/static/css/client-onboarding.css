@@ -104,7 +104,7 @@
 .kyc-profile-note { grid-column:1 / -1; margin:0; color:var(--aws-muted,#545b64); font-size:14px; }
 @media(max-width:640px) { .kyc-profile-grid { grid-template-columns:minmax(0,1fr); } }
 
-.kyc-client-form :is([data-profile-business-fields],[data-profile-spouse-section])[hidden] { display: none !important; }
+.kyc-client-form :is(#profile-business-details,[data-profile-income-details],[data-profile-spouse-section])[hidden] { display: none !important; }
 
 .kyc-form-workspace:has([data-profile-wizard]) { max-width: 1160px; }
 .kyc-profile-wizard {

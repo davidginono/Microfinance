@@ -65,14 +65,48 @@
     const ready = window.WorkspaceNavigation?.onReady || (fn => document.addEventListener('DOMContentLoaded', fn, {once: true}));
     ready(() => document.querySelectorAll('form').forEach(form => {
         contacts(form);
-        const business=form.querySelector('[data-profile-business-choice]'), businessFields=form.querySelector('[data-profile-business-fields]');
+        form.querySelectorAll('[data-profile-legal-name]').forEach(input => {
+            if (input.readOnly || input.matches(':disabled')) return;
+            const uppercase = event => {
+                if (event?.isComposing) return;
+                const value = input.value;
+                const capitals = value.toUpperCase();
+                if (value === capitals) return;
+                const {selectionStart, selectionEnd, selectionDirection} = input;
+                input.value = capitals;
+                input.setSelectionRange(value.slice(0, selectionStart).toUpperCase().length,
+                    value.slice(0, selectionEnd).toUpperCase().length, selectionDirection);
+            };
+            input.addEventListener('input', uppercase);
+            input.addEventListener('compositionend', uppercase);
+            uppercase();
+        });
+        const incomeSources = [...form.querySelectorAll('[data-profile-income-source]')];
+        const incomeDetails = [...form.querySelectorAll('[data-profile-income-details]')];
+        let incomeChanged = false;
         const marital=form.querySelector('[data-profile-marital-status]'), spouse=form.querySelector('[data-profile-spouse-section]'), spouseFields=form.querySelector('[data-profile-spouse-fields]');
         const refreshProfile=()=>{
-            if(business && businessFields){const hide=business.value!=='true';businessFields.hidden=hide;businessFields.disabled=hide;}
+            const selected = new Set(incomeSources.filter(source => source.checked).map(source => source.value));
+            incomeDetails.forEach(fields => {
+                const hasSource = fields.dataset.profileIncomeDetails.split(' ').some(source => selected.has(source));
+                const hasSavedAddress = !incomeChanged && fields.dataset.profileSavedAddress === 'true';
+                const panel = fields.closest('#profile-business-details') || fields;
+                panel.hidden = fields.disabled = !hasSource && !hasSavedAddress;
+            });
             if(marital && spouse && spouseFields){const hide=['SINGLE','DIVORCED','WIDOWED'].includes(marital.value);spouse.hidden=hide;spouseFields.disabled=hide;}
         };
-        business?.addEventListener('change',refreshProfile);marital?.addEventListener('change',refreshProfile);
-        if(business || marital){refreshProfile();form.addEventListener('reset',()=>queueMicrotask(refreshProfile));}
+        incomeSources.forEach(source => source.addEventListener('change', () => {
+            incomeChanged = true;
+            refreshProfile();
+        }));
+        marital?.addEventListener('change',refreshProfile);
+        if (incomeSources.length || marital) {
+            refreshProfile();
+            form.addEventListener('reset', () => queueMicrotask(() => {
+                incomeChanged = false;
+                refreshProfile();
+            }));
+        }
         if(!form.hasAttribute('data-onboarding-form'))return;
         const category=form.querySelector('[name="category"]'), expires=form.querySelector('[name="expiresOn"]'), file=form.querySelector('[name="file"]');
         if(category && expires && file) {

@@ -2,7 +2,9 @@
 (() => {
  'use strict';
  if(window.VoucherBalance)return;
- const ownedErrors=new WeakMap(),bound=new WeakSet();
+ const bound=new WeakSet(),checkedRows=new WeakSet(),submittedRows=new WeakSet();
+ const rowSelector='[data-voucher-row],[data-editor-line]';
+ const amountName=/^rows\[\d+\]\.(?:entries\[\d+\]\.)?amount$/;
  const cents=value=>{
   const match=/^(\d*)(?:\.(\d*))?(?:[eE]([+-]?\d+))?$/.exec(value);
   if(!match||!(match[1]||match[2]))return null;
@@ -13,61 +15,74 @@
  };
  const raw=value=>(value/100n).toString()+'.'+(value%100n).toString().padStart(2,'0');
  const format=value=>(value/100n).toLocaleString(document.documentElement.lang||'en')+'.'+(value%100n).toString().padStart(2,'0');
- const visible=field=>field.parentElement?.querySelector('[data-amount-display]')||field;
+ const visible=field=>field.closest('.erp-amount-control')?.querySelector('[data-amount-display]')||field;
+ const amountControl=target=>{
+  const field=target?.matches?.('[data-amount-display]')
+   ?target.closest('.erp-amount-control')?.querySelector('input[name]')
+   :target;
+  return field?.matches?.('input:not([type="hidden"]):enabled')&&amountName.test(field.name)?field:null;
+ };
  function refresh(form,attempt=false){
-  let invalid=false,shown=false,first;
-  const message=form.dataset.balanceError;
-  form.querySelectorAll('[data-voucher-row],[data-editor-line]').forEach((row,index)=>{
+  let invalid=false,first;
+  const readOnly=form.dataset.readonly==='true',errorPrefix=(form.id||'voucher')+'-balance-';
+  form.querySelectorAll(rowSelector).forEach((row,index)=>{
    const fields=[...row.querySelectorAll('input[name]')],amount=fields.find(f=>/^rows\[\d+\]\.amount$/.test(f.name));
-   fields.forEach(field=>{
-    const previous=ownedErrors.get(field);
-    if(previous && (field.validationMessage===previous||field.disabled))field.setCustomValidity('');
-    ownedErrors.delete(field);
-   });
-   const sides=fields.filter(f=>/\.entries\[\d+\]\.side$/.test(f.name)&&!f.disabled);
    const error=row.querySelector('[data-balance-error]');
-   let debit=0n,credit=0n,complete=true,entered=false;
+   const visibleSplit=!row.querySelector('[data-split-totals][hidden]');
+   const sides=fields.filter(f=>/\.entries\[\d+\]\.side$/.test(f.name)&&!f.matches(':disabled'));
+   let debit=0n,credit=0n,complete=true,missing;
    const amounts=[];
    sides.forEach(side=>{
     const field=fields.find(f=>f.name===side.name.replace(/\.side$/,'.amount'));if(!field){complete=false;return;}
-    amounts.push(field);entered||=field.value!=='';const value=cents(field.value);
-    if(value===null||value<=0n||!['DEBIT','CREDIT'].includes(side.value))complete=false;
+    amounts.push(field);const value=cents(field.value);
+    if(value===null||value<=0n||!['DEBIT','CREDIT'].includes(side.value)){complete=false;missing||=field;}
     else if(side.value==='DEBIT')debit+=value;else credit+=value;
    });
    if(sides.length && amount?.type==='hidden')amount.value=raw(debit);
-   const balanced=!sides.length || complete&&debit>0n&&debit===credit&&debit===cents(amount?.value||'');
-   const show=!balanced&&(entered||attempt);
-   if(error){error.id=(form.id||'voucher')+'-balance-'+index;error.hidden=!show;}
+   if(amount&&amount.type!=='hidden'){
+    amounts.unshift(amount);
+    const total=cents(amount.value);
+    if(total===null||total<=0n){complete=false;missing||=amount;}
+   }
+   const unbalanced=visibleSplit&&sides.length>0&&(!complete||debit<=0n||debit!==credit||debit!==cents(amount?.value||''));
+   if(attempt&&unbalanced){invalid=true;submittedRows.add(row);first||=missing||amounts[0];}
+   const show=unbalanced&&(submittedRows.has(row)||complete&&(checkedRows.has(row)||readOnly));
+   if(error){error.id=errorPrefix+index;error.setAttribute('aria-hidden',String(!show));}
    row.querySelectorAll('[data-debit-total]').forEach(output=>output.value=format(debit));
    row.querySelectorAll('[data-credit-total]').forEach(output=>output.value=format(credit));
-   if(show){invalid=true;shown=true;first||=amounts[0];}
-   if(form.dataset.readonly!=='true' && amounts[0] && message){
-    const control=amounts[0],proxy=visible(control),id=error?.id;
-    if(show && !control.validity.customError){control.setCustomValidity(message);ownedErrors.set(control,message);}
-    if(id)for(const node of new Set([control,proxy])){
-     const descriptions=(node.getAttribute('aria-describedby')||'').split(/\s+/).filter(value=>value&&!value.startsWith((form.id||'voucher')+'-balance-'));
-     if(show)descriptions.push(id);
+   for(const control of amounts){
+    for(const node of new Set([control,visible(control)])){
+     const descriptions=(node.getAttribute('aria-describedby')||'').split(/\s+/).filter(value=>value&&!value.startsWith(errorPrefix));
+     if(show&&error)descriptions.push(error.id);
      if(descriptions.length)node.setAttribute('aria-describedby',descriptions.join(' '));else node.removeAttribute('aria-describedby');
     }
    }
-  });
-  const alert=form.querySelector('[data-voucher-balance-error]');if(alert){alert.hidden=!shown;if(shown)window.ConsoleResourceDetails?.init(alert);}
-  form.querySelectorAll('button[name="action"][value="post"],button[data-form-command="SUBMIT"],[data-editor-submit]').forEach(button=>{
-   if(invalid&&!button.disabled){button.disabled=true;button.dataset.balanceBlocked='true';}
-   else if(!invalid&&button.dataset.balanceBlocked==='true'&&form.getAttribute('aria-busy')!=='true'&&button.getAttribute('aria-busy')!=='true'){button.disabled=false;delete button.dataset.balanceBlocked;}
   });
   return {invalid,first};
  }
  function bind(form){
   if(bound.has(form))return;bound.add(form);
+  form.addEventListener('input',event=>{
+   const row=amountControl(event.target)?.closest(rowSelector);
+   if(row){checkedRows.delete(row);submittedRows.delete(row);}
+  },true);
+  form.addEventListener('focusout',event=>{
+   const row=amountControl(event.target)?.closest(rowSelector);
+   if(!row||amountControl(event.relatedTarget)?.closest(rowSelector)===row)return;
+   checkedRows.add(row);
+   refresh(form);
+  });
   form.addEventListener('submit',event=>{
    if(event.submitter?.formNoValidate)return;
-   const result=refresh(form,true);if(!result.invalid)return;
+   const {invalid,first}=refresh(form,true);if(!invalid)return;
    event.preventDefault();event.stopImmediatePropagation();
-   if(result.first){const control=visible(result.first);control.focus({preventScroll:true});control.scrollIntoView?.({block:'center',behavior:'instant'});}
+   if(first){const control=visible(first);control.focus({preventScroll:true});control.scrollIntoView?.({block:'center',behavior:'instant'});}
   },true);
   window.addEventListener('pageshow',()=>setTimeout(()=>{if(form.isConnected)refresh(form);},0));
-  form.addEventListener('reset',()=>setTimeout(()=>refresh(form),0));
+  form.addEventListener('reset',()=>{
+   form.querySelectorAll(rowSelector).forEach(row=>{checkedRows.delete(row);submittedRows.delete(row);});
+   setTimeout(()=>refresh(form),0);
+  });
   refresh(form);
  }
  window.VoucherBalance={cents,format,refresh,bind};
