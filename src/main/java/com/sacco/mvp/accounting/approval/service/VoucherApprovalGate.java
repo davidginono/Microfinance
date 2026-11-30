@@ -7,6 +7,7 @@ import com.sacco.mvp.accounting.dto.VoucherDtos.*;
 import com.sacco.mvp.accounting.service.GeneralLedgerService;
 import com.sacco.mvp.security.AppUserPrincipal;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
@@ -21,8 +22,22 @@ public class VoucherApprovalGate {
     private final GeneralLedgerService access;
     public void authorize(AppUserPrincipal actor,String claim) { access.requireActor(actor,claim); }
     public static boolean canSendIndividual(AppUserPrincipal actor,Type type) {
-        String voucherScope=type==Type.JOURNAL?"ACCOUNTING_JOURNALS_":"ACCOUNTING_BUSINESS_";
+        String voucherScope=voucherClaimPrefix(type);
         return actor!=null && actor.isStaffSession() && actor.getClaims().containsAll(Set.of(voucherScope+"VIEW",voucherScope+"CREATE"));
+    }
+    private static String voucherClaimPrefix(Type type) {
+        return type==Type.JOURNAL?"ACCOUNTING_JOURNALS_":"ACCOUNTING_BUSINESS_";
+    }
+    /** Read-side posting access after the voucher and approval workspace View checks. */
+    public boolean hasLivePostingAccess(AppUserPrincipal actor,Type type) {
+        if(!canSendIndividual(actor,type) || !actor.getClaims().contains("VOUCHER_WORKSPACE_POST"))return false;
+        try {
+            authorize(actor,"VOUCHER_WORKSPACE_POST");
+            authorize(actor,voucherClaimPrefix(type)+"CREATE");
+            return true;
+        }catch(AccessDeniedException denied){
+            return false;
+        }
     }
     public static boolean canCaptureDraft(AppUserPrincipal actor,Type type) {
         return canSendIndividual(actor,type) && actor.getClaims().containsAll(Set.of("VOUCHER_WORKSPACE_VIEW","VOUCHER_WORKSPACE_CREATE"));

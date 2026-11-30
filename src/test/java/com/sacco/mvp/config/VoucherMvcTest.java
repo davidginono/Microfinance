@@ -273,6 +273,11 @@ class VoucherMvcTest {
    .andExpect(redirectedUrl("/finance/approval/"+id)).andExpect(flash().attribute("workflowError","approval.error.stale"))
    .andExpect(flash().attributeCount(1));
  }
+ @Test void postingAnApprovedVoucherConfirmsAfterThePostingServiceCompletes()throws Exception {
+  mvc.perform(post("/finance/approval/"+id+"/actions").with(user(actor)).with(csrf()).param("version","2").param("action","POST"))
+   .andExpect(redirectedUrl("/finance/approval/"+id)).andExpect(flash().attribute("successMessageCode","voucher.posted"));
+  verify(workflowPosting).post(actor,id,2);
+ }
  @Test void approvalCommandsRequireCsrfAndPassOnlyTheirScopedRecordContext()throws Exception{
   mvc.perform(post("/finance/approval/"+id+"/actions").with(user(actor)).param("version","2").param("action","APPROVE")).andExpect(status().isForbidden());
   mvc.perform(post("/finance/approval/"+id+"/actions").with(user(actor)).with(csrf()).param("version","2").param("action","REJECT").param("comments","Wrong reference").param("saccoId","FOREIGN"))

@@ -357,6 +357,32 @@ test('header selection cooperates with existing voucher command rules', async ()
     dom.window.close();
 });
 
+test('voucher register Post opens confirmation for the eligible selected voucher', async () => {
+    const commands = '<button data-table-command data-selection-action="post" disabled>Post</button>';
+    const rows = '<tr data-voucher-id="ready" data-record-url="/finance/approval/ready" data-record-postable="true"><td><input type="checkbox"></td><td><a>AW-001</a></td><td>100</td></tr>'
+      + '<tr data-voucher-id="restricted" data-record-url="/finance/approval/restricted" data-record-postable="false"><td><input type="checkbox"></td><td><a>AW-002</a></td><td>200</td></tr>';
+    const markup = '<div data-voucher-register data-base="/finance/vouchers/journals">'
+      + table('vouchers',rows,'data-table-selection="single"').replace('<a class="app-btn btn-primary"',commands+'<a class="app-btn btn-primary"')
+      + '<span data-selection-status data-empty="" data-selected="Selected"></span></div>';
+    const {dom,window:w,document:d}=await setup(markup,voucherSource);
+    try {
+        const navigated=[];
+        w.WorkspaceNavigation={navigate:url=>navigated.push(url)};
+        const post=d.querySelector('[data-selection-action=post]');
+        const rows=d.querySelectorAll('tbody input');
+        rows[1].click();
+        assert.equal(post.disabled,true);
+        rows[0].click();
+        assert.equal(post.disabled,false);
+        post.click();
+        assert.deepEqual(navigated,['/finance/approval/ready#post-voucher']);
+        d.querySelector('[data-resource-table]').dispatchEvent(new w.CustomEvent('resource-table:reset',{bubbles:true}));
+        assert.equal(post.disabled,true);
+    } finally {
+        dom.window.close();
+    }
+});
+
 test('selected loan View, PDF, Print and top-up commands share one menu and retain controller rules', async () => {
     const commands = '<button data-table-command data-selection-action="details" disabled>View</button><button data-table-command data-selection-action="pdf" disabled>Download PDF</button><button data-table-command data-selection-action="print" disabled>Print</button><button data-table-command data-selection-action="topup" disabled>Top up</button>';
     const rows = '<tr data-voucher-id="first" data-topup-eligible="true"><td><input type="checkbox"></td><td><a class="resource-table-id-link" href="/loans/first">L001</a></td><td>100</td></tr><tr data-voucher-id="second" data-topup-eligible="false"><td><input type="checkbox"></td><td><a class="resource-table-id-link" href="/loans/second">L002</a></td><td>200</td></tr>';

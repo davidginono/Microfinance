@@ -18,14 +18,15 @@ final class VoucherRegisterQuery {
     private static final String POSTED = """
         select p.id,p.sacco_id,p.station_id,p.number,p.effective_date,p.party,p.reference,p.transaction_count,p.total,
                case when p.reverses_id is not null then 'REVERSAL' when p.reversed_by is not null then 'REVERSED' else 'POSTED' end status,
-               false approval_record
+               false approval_record,false postable
         from (%s) p
         """;
     private static final String APPROVALS = """
         select w.id,w.sacco_id,w.station_id,w.number,nullif(i.form_json->>'effectiveDate','')::date,
                coalesce(i.form_json->>'party',''),coalesce(i.form_json->>'reference',''),
                jsonb_array_length(i.form_json->'rows'),w.total,
-               case when w.posting='FAILED' then 'POSTING_FAILED' else 'APPROVED_NOT_POSTED' end,true
+               case when w.posting='FAILED' then 'POSTING_FAILED' else 'APPROVED_NOT_POSTED' end,true,
+               coalesce(w.owner_id=?::uuid,false)
         from voucher_workflow w
         join voucher_workflow_item i on (i.workflow_id,i.sacco_id,i.station_id)=(w.id,w.sacco_id,w.station_id)
            and i.line=1 and i.voucher_id is null
@@ -53,6 +54,7 @@ final class VoucherRegisterQuery {
         String sources = POSTED.formatted(postedSql);
         if (scope.canViewApprovals() && (filter.status().isEmpty() || isApprovalStatus(filter.status()))) {
             sources += " union all " + APPROVALS;
+            args.add(scope.postingMaker());
             args.addAll(List.of(scope.institution(),scope.branch(),scope.type().name()));
             args.add(scope.allApprovals());
             args.add(scope.approvalOwner());
@@ -82,7 +84,8 @@ final class VoucherRegisterQuery {
             """.formatted(searchAlias)+" order by "+RegisterSort.order(filter.sort(),SORT_COLUMNS,"v.id")+" limit ? offset ?",
             (r,n)->new RegisterRow(r.getObject("id",UUID.class),r.getString("number"),
                 r.getObject("effective_date",LocalDate.class),r.getString("party"),r.getString("reference"),
-                r.getInt("transaction_count"),r.getBigDecimal("total"),r.getString("status"),r.getBoolean("approval_record")),
+                r.getInt("transaction_count"),r.getBigDecimal("total"),r.getString("status"),
+                r.getBoolean("approval_record"),r.getBoolean("postable")),
             args.toArray());
     }
 

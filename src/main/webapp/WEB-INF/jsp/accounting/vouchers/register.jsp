@@ -14,6 +14,9 @@
 <div class="app-table-titlebar voucher-toolbar" data-aws-action-pin="true"><h2 class="erp-panel-title" data-workspace-title><spring:message code="voucher.register.${voucherType}" /></h2><div class="accounting-actions">
 <button type="button" class="app-btn btn-neutral" data-aws-table-refresh><spring:message code="common.refresh" /></button>
 <button type="button" class="app-btn btn-neutral" data-table-command data-selection-action="details" disabled><spring:message code="common.view" /></button>
+<sec:authorize access="@access.has(principal, 'VOUCHER_WORKSPACE_VIEW') and @access.has(principal, 'VOUCHER_WORKSPACE_POST') and @access.has(principal, '${createClaim}')">
+    <button type="button" class="app-btn btn-neutral" data-table-command data-selection-action="post" disabled><spring:message code="approval.action.POST" /></button>
+</sec:authorize>
 <sec:authorize access="@access.has(principal, 'FINANCIAL_REPORTS_EXPORT')"><button type="button" class="app-btn btn-neutral" data-table-command data-selection-action="pdf" disabled><spring:message code="voucher.pdf" /></button><button type="button" class="app-btn btn-neutral" data-table-command data-selection-action="print" disabled><spring:message code="voucher.print" /></button></sec:authorize>
 <sec:authorize access="@access.has(principal, '${createClaim}')"><c:if test="${batchEnabled}"><form method="post" action="<c:url value='${base}/batches' />"><input type="hidden" name="${_csrf.parameterName}" value="${_csrf.token}" /><input type="hidden" name="requestKey" value="${batchRequestKey}" /><button class="app-btn btn-launch"><spring:message code="approval.newBatch" /></button></form></c:if></sec:authorize>
 <sec:authorize access="@access.has(principal, '${createClaim}')"><a class="app-btn btn-launch" href="<c:url value='${base}/new' />"><spring:message code="voucher.create.${voucherType}" /></a></sec:authorize>
@@ -30,7 +33,8 @@
 <div class="erp-table-scroll" data-view-position-key="core-vouchers-${voucherKind}"><table class="erp-table"><caption class="sr-only"><spring:message code="voucher.register.${voucherType}" /></caption><thead><tr><th class="voucher-select-col"><spring:message code="voucher.select" /></th><th data-table-sort-asc="number_asc" data-table-sort-desc="number_desc"><spring:message code="voucher.number" /></th><th data-table-sort-asc="oldest" data-table-sort-desc="newest"><spring:message code="voucher.date" /></th><th data-table-sort-asc="party_asc" data-table-sort-desc="party_desc"><spring:message code="voucher.party" /></th><th data-table-sort-asc="reference_asc" data-table-sort-desc="reference_desc"><spring:message code="voucher.reference" /></th><th data-table-sort-asc="transactions_asc" data-table-sort-desc="transactions_desc"><spring:message code="voucher.transactions" /></th><th class="voucher-numeric" data-table-sort-asc="amount_asc" data-table-sort-desc="amount"><spring:message code="voucher.total" /> (TZS)</th><th data-table-sort-asc="status_asc" data-table-sort-desc="status_desc"><spring:message code="voucher.status" /></th></tr></thead><tbody>
 <c:forEach items="${vouchers.rows}" var="v">
     <c:url value="${v.approvalRecord ? '/finance/approval' : base}/${v.id}" var="recordUrl" />
-    <tr data-voucher-id="${v.id}" data-record-url="<c:out value='${recordUrl}' />" data-record-exportable="${not v.approvalRecord}">
+    <tr data-voucher-id="${v.id}" data-record-url="<c:out value='${recordUrl}' />"
+        data-record-postable="${v.postable}" data-record-exportable="${not v.approvalRecord}">
         <td><input type="checkbox" class="voucher-select" aria-label="<spring:message code='voucher.select' /> <c:out value='${v.number}' />" /></td>
         <td><a class="resource-table-id-link" href="<c:out value='${recordUrl}' />"><c:out value="${v.number}" /></a></td>
         <td><c:out value="${appTime:display(v.effectiveDate)}" /></td><td><c:out value="${v.party}" /></td>

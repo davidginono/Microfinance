@@ -70,6 +70,34 @@ for(const approval of [false,true])test(`${approval?'approval':'ordinary'} vouch
   d.querySelector('[data-client-clear]').click();assert.equal(d.querySelector('[name=clientId]').value,'');assert.equal(control.value,'');
  }finally{dom.window.close();}
 });
+test('the posting shortcut opens the workflow confirmation only when Post is available', () => {
+ for (const postable of [true, false]) {
+  const dom = new JSDOM(`<main>
+    ${postable ? '<button type="button" data-workflow-action="POST" data-action-label="Post">Post</button>' : ''}
+    <dialog class="approval-dialog" data-action-dialog>
+      <h2 data-dialog-title></h2>
+      <form><input type="hidden" name="action"><textarea name="comments"></textarea>
+        <p data-post-warning hidden>Post to the ledger</p><button data-confirm-action></button>
+      </form>
+    </dialog>
+  </main>`, {url: 'http://localhost/finance/approval/1#post-voucher', runScripts: 'outside-only'});
+  const {window} = dom;
+  try {
+   const {document} = window;
+   const dialog = document.querySelector('dialog');
+   let submits = 0;
+   dialog.showModal = () => { dialog.open = true; };
+   dialog.querySelector('form').addEventListener('submit', event => { event.preventDefault(); submits++; });
+   window.eval(read('voucher-approval.js'));
+   assert.equal(dialog.open, postable);
+   assert.equal(dialog.querySelector('[name=action]').value, postable ? 'POST' : '');
+   assert.equal(dialog.querySelector('[data-post-warning]').hidden, !postable);
+   assert.equal(submits, 0);
+  } finally {
+   window.close();
+  }
+ }
+});
 test('review-only voucher warnings focus their posting without initializing edit controls', () => {
  const accountPath = 'rows[0].entries[1].accountId';
  const targetId = 'field-' + accountPath;

@@ -836,6 +836,10 @@ class VoucherPostgresTest {
    var search=new Filter(approvalNumber,day,day,"","newest",0);
    assertThat(registerRows(receiptRegister,actor,type,search)).isEmpty();
    command(reviewer,id,"APPROVE");
+   assertThat(registerRows(receiptRegister,actor,type,search)).extracting(RegisterRow::postable).containsExactly(true);
+   assertThat(workflows.details(actor,id).actions()).contains("POST");
+   assertThat(registerRows(receiptRegister,reviewer,type,search)).extracting(RegisterRow::postable).containsExactly(false);
+   assertThat(workflows.details(reviewer,id).actions()).doesNotContain("POST");
 
    var makerClaims=type==Type.JOURNAL
        ?Set.of(UserClaim.ACCOUNTING_JOURNALS_VIEW,UserClaim.ACCOUNTING_JOURNALS_CREATE)
@@ -846,6 +850,7 @@ class VoucherPostgresTest {
     assertThat(row.number()).isEqualTo(approvalNumber);
     assertThat(row.status()).isEqualTo("APPROVED_NOT_POSTED");
     assertThat(row.approvalRecord()).isTrue();
+    assertThat(row.postable()).isFalse();
     assertThat(row.reference()).isEqualTo(input.getReference());
     assertThat(row.total()).isEqualByComparingTo("30.03");
     assertThat(row.transactionCount()).isEqualTo(2);
@@ -855,9 +860,16 @@ class VoucherPostgresTest {
    assertThat(registerRows(receiptRegister,reviewer,type,
        new Filter(approvalNumber,day,day,"POSTED","newest",0))).isEmpty();
 
+   var revoked=EnumSet.allOf(UserClaim.class);revoked.remove(UserClaim.VOUCHER_WORKSPACE_POST);
+   when(claims.effectiveClaims(eq(actor.getMemberId()),anyCollection(),anyBoolean())).thenReturn(revoked);
+   assertThat(registerRows(receiptRegister,actor,type,search)).extracting(RegisterRow::postable).containsExactly(false);
+   assertThat(workflows.details(actor,id).actions()).doesNotContain("POST");
+   when(claims.effectiveClaims(eq(actor.getMemberId()),anyCollection(),anyBoolean())).thenReturn(EnumSet.allOf(UserClaim.class));
+
    workflowPosting.failed(actor,id,version(id),new Invalid("","period"));
    assertThat(registerRows(receiptRegister,maker,type,
        new Filter(approvalNumber,day,day,"POSTING_FAILED","newest",0))).extracting(RegisterRow::status).containsExactly("POSTING_FAILED");
+   assertThat(registerRows(receiptRegister,actor,type,search)).extracting(RegisterRow::postable).containsExactly(true);
 
    workflowPosting.post(actor,id,version(id));
    UUID postedId=workflows.details(actor,id).items().getFirst().voucherId();
@@ -865,6 +877,7 @@ class VoucherPostgresTest {
     assertThat(row.id()).isEqualTo(postedId);
     assertThat(row.status()).isEqualTo("POSTED");
     assertThat(row.approvalRecord()).isFalse();
+    assertThat(row.postable()).isFalse();
    });
   }
  }

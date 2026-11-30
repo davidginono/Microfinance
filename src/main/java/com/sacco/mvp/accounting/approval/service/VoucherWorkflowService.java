@@ -82,7 +82,7 @@ public class VoucherWorkflowService {
             if(owner && w.approval()==Approval.REQUIRED && a.getClaims().contains("VOUCHER_APPROVAL_HOLD"))actions.add("HOLD");
             if(!owner && assigned(a,w) && !repository.alreadyApproved(w,a.getMemberId())) {if(a.getClaims().contains("VOUCHER_APPROVAL_REJECT"))actions.add("REJECT");actions.add("APPROVE");}
             if(w.modelVersion()<2 && w.forceAllowed() && "VALIDATED".equals(w.validation()) && !w.approval().approved() && a.getClaims().contains("VOUCHER_APPROVAL_FORCE"))actions.add("FORCE");
-            if(owner && w.approval().approved() && "VALIDATED".equals(w.validation()) && a.getClaims().contains("VOUCHER_WORKSPACE_POST"))actions.add("POST");
+            if(owner && w.approval().approved() && "VALIDATED".equals(w.validation()) && gate.hasLivePostingAccess(a,w.type()))actions.add("POST");
             if(owner && w.scope().equals("BATCH") && w.itemCount()<50 && w.approval()!=Approval.INITIATED && a.getClaims().contains("VOUCHER_WORKSPACE_UPDATE"))actions.add("ADD");
         }
         if(editable && owner && w.approval()!=Approval.INITIATED && !w.approval().approved()

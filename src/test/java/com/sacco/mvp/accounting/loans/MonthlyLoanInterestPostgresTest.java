@@ -172,7 +172,7 @@ class MonthlyLoanInterestPostgresTest {
         assertThat(netDebit(posted.journal(),fixture.cash)).isEqualByComparingTo(quote.total());
         var vouchers=fixture.context.getBean(VoucherService.class);
         assertThat(vouchers.view(fixture.actor,Type.RECEIPT,posted.journal()).total()).isEqualByComparingTo(quote.total());
-        var scope=new RegisterScope(fixture.actor.getSaccoId(),fixture.actor.getStationId(),Type.RECEIPT,false,null);
+        var scope=new RegisterScope(fixture.actor.getSaccoId(),fixture.actor.getStationId(),Type.RECEIPT,false,null,null);
         var rows=new com.sacco.mvp.accounting.repository.LoanReceiptRepository(fixture.jdbc).list(scope,
             new com.sacco.mvp.accounting.dto.VoucherDtos.Filter("",null,null,"","newest",0),true,false);
         assertThat(rows).anySatisfy(row -> {

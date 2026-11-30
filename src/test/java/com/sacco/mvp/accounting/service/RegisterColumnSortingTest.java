@@ -16,7 +16,7 @@ import static org.mockito.Mockito.*;
 
 class RegisterColumnSortingTest {
     @Test void combinedReceiptRegisterAppliesEveryColumnSortAcrossAllReceiptSources() {
-        var scope = new VoucherDtos.RegisterScope("institution","branch",VoucherDtos.Type.RECEIPT,false,null);
+        var scope = new VoucherDtos.RegisterScope("institution","branch",VoucherDtos.Type.RECEIPT,false,null,null);
         for (String column : List.of("number", "date", "party", "reference", "transactions", "amount", "status")) {
             for (String direction : List.of("asc", "desc")) {
                 var jdbc = mock(JdbcTemplate.class);
@@ -35,7 +35,7 @@ class RegisterColumnSortingTest {
                 var jdbc = mock(JdbcTemplate.class);
                 var filter = new VoucherDtos.Filter("payer", null, null, "POSTED", column+"_"+direction, 2, 30);
                 VoucherService.validateFilter(filter);
-                var scope = new VoucherDtos.RegisterScope("institution","branch",VoucherDtos.Type.PAYMENT,false,null);
+                var scope = new VoucherDtos.RegisterScope("institution","branch",VoucherDtos.Type.PAYMENT,false,null,null);
                 new VoucherRepository(jdbc).list(scope,filter,true);
                 var call = mockingDetails(jdbc).getInvocations().iterator().next();
                 assertThat((String)call.getArgument(0)).contains("where v.sacco_id=? and v.station_id=? and v.type=?")

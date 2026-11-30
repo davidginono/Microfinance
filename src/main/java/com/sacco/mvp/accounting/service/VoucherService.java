@@ -72,16 +72,17 @@ public class VoucherService {
     RegisterScope registerScope(AppUserPrincipal actor,Type type){
         if(actor.getClaims().contains("VOUCHER_WORKSPACE_VIEW"))try {
             approvals.authorize(actor,"VOUCHER_WORKSPACE_VIEW");
-            return new RegisterScope(actor.getSaccoId(),actor.getStationId(),type,true,null);
+            UUID postingMaker=approvals.hasLivePostingAccess(actor,type)?actor.getMemberId():null;
+            return new RegisterScope(actor.getSaccoId(),actor.getStationId(),type,true,null,postingMaker);
         }catch(AccessDeniedException denied){
-            return new RegisterScope(actor.getSaccoId(),actor.getStationId(),type,false,null);
+            return new RegisterScope(actor.getSaccoId(),actor.getStationId(),type,false,null,null);
         }
         UUID owner=null;
         if(VoucherApprovalGate.canSendIndividual(actor,type))try {
             authorize(actor,type,"CREATE");
             owner=actor.getMemberId();
         }catch(AccessDeniedException denied){/* The posted register is still available. */}
-        return new RegisterScope(actor.getSaccoId(),actor.getStationId(),type,false,owner);
+        return new RegisterScope(actor.getSaccoId(),actor.getStationId(),type,false,owner,null);
     }
     @Transactional(readOnly=true)
     public Voucher view(AppUserPrincipal actor,Type type,UUID id){authorize(actor,type,"VIEW");return readDocument(actor,type,id,false);}
