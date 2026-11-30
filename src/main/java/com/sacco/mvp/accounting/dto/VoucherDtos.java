@@ -128,7 +128,12 @@ public final class VoucherDtos {
     public record Filter(String search,LocalDate from,LocalDate through,String status,String sort,int page,int size) {
         public Filter(String search,LocalDate from,LocalDate through,String status,String sort,int page) {this(search,from,through,status,sort,page,25);}
     }
-    public record Page(List<Voucher> rows,int page,boolean hasNext) {}
+    public record RegisterScope(String institution,String branch,Type type,boolean allApprovals,UUID approvalOwner) {
+        public boolean canViewApprovals(){return allApprovals || approvalOwner!=null;}
+    }
+    public record RegisterRow(UUID id,String number,LocalDate effectiveDate,String party,String reference,
+                              int transactionCount,BigDecimal total,String status,boolean approvalRecord) {}
+    public record Page(List<RegisterRow> rows,int page,boolean hasNext) {}
     public record Preview(List<Transaction> rows,BigDecimal total,Classification equityClassification) {
         public Preview(List<Transaction> rows,BigDecimal total){this(rows,total,null);}
     }

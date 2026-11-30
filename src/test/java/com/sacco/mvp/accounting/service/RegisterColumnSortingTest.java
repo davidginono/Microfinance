@@ -16,13 +16,12 @@ import static org.mockito.Mockito.*;
 
 class RegisterColumnSortingTest {
     @Test void combinedReceiptRegisterAppliesEveryColumnSortAcrossAllReceiptSources() {
-        var actor = mock(AppUserPrincipal.class);
-        when(actor.getSaccoId()).thenReturn("institution"); when(actor.getStationId()).thenReturn("branch");
+        var scope = new VoucherDtos.RegisterScope("institution","branch",VoucherDtos.Type.RECEIPT,false,null);
         for (String column : List.of("number", "date", "party", "reference", "transactions", "amount", "status")) {
             for (String direction : List.of("asc", "desc")) {
                 var jdbc = mock(JdbcTemplate.class);
                 var filter = new VoucherDtos.Filter("payer", null, null, "POSTED", column+"_"+direction, 2, 30);
-                new LoanReceiptRepository(jdbc).list(actor,filter,true);
+                new LoanReceiptRepository(jdbc).list(scope,filter,true,false);
                 var call = mockingDetails(jdbc).getInvocations().iterator().next();
                 assertThat((String)call.getArgument(0)).contains("union all", "from accountant_loan_receipt", "from accountant_loan_post")
                     .endsWith(" "+direction+",v.id "+direction+" limit ? offset ?");
@@ -36,7 +35,8 @@ class RegisterColumnSortingTest {
                 var jdbc = mock(JdbcTemplate.class);
                 var filter = new VoucherDtos.Filter("payer", null, null, "POSTED", column+"_"+direction, 2, 30);
                 VoucherService.validateFilter(filter);
-                new VoucherRepository(jdbc).list("institution", "branch", VoucherDtos.Type.PAYMENT, filter, true);
+                var scope = new VoucherDtos.RegisterScope("institution","branch",VoucherDtos.Type.PAYMENT,false,null);
+                new VoucherRepository(jdbc).list(scope,filter,true);
                 var call = mockingDetails(jdbc).getInvocations().iterator().next();
                 assertThat((String)call.getArgument(0)).contains("where v.sacco_id=? and v.station_id=? and v.type=?")
                     .contains("order by ").endsWith(" "+direction+",v.id "+direction+" limit ? offset ?");

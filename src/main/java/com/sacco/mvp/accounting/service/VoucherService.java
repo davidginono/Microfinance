@@ -1,5 +1,6 @@
 package com.sacco.mvp.accounting.service;
 
+import com.sacco.mvp.accounting.approval.service.VoucherApprovalGate;
 import com.sacco.mvp.accounting.dto.VoucherDtos.*;
 import com.sacco.mvp.accounting.repository.VoucherRepository;
 import com.sacco.mvp.accounting.statements.service.EquityMovementService;
@@ -28,7 +29,7 @@ public class VoucherService {
     private final ApplicationClock clock;
     private final AuditService audit;
     private final JsonMapper json;
-    private final com.sacco.mvp.accounting.approval.service.VoucherApprovalGate approvals;
+    private final VoucherApprovalGate approvals;
     private final EquityMovementService equityMovements;
     private static final Set<String> COMPONENTS=Set.of("TOTAL","PRINCIPAL","INTEREST","FEES","TAX");
     public void authorize(AppUserPrincipal actor,Type type,String action){
@@ -65,8 +66,22 @@ public class VoucherService {
     @Transactional(readOnly=true)
     public Page list(AppUserPrincipal actor,Type type,Filter filter){
         authorize(actor,type,"VIEW");validateFilter(filter);
-        var rows=vouchers.list(actor.getSaccoId(),actor.getStationId(),type,filter,type!=Type.RECEIPT && canViewLoanVouchers(actor));
+        var rows=vouchers.list(registerScope(actor,type),filter,type!=Type.RECEIPT && canViewLoanVouchers(actor));
         return new Page(rows.stream().limit(filter.size()).toList(),filter.page(),rows.size()>filter.size());
+    }
+    RegisterScope registerScope(AppUserPrincipal actor,Type type){
+        if(actor.getClaims().contains("VOUCHER_WORKSPACE_VIEW"))try {
+            approvals.authorize(actor,"VOUCHER_WORKSPACE_VIEW");
+            return new RegisterScope(actor.getSaccoId(),actor.getStationId(),type,true,null);
+        }catch(AccessDeniedException denied){
+            return new RegisterScope(actor.getSaccoId(),actor.getStationId(),type,false,null);
+        }
+        UUID owner=null;
+        if(VoucherApprovalGate.canSendIndividual(actor,type))try {
+            authorize(actor,type,"CREATE");
+            owner=actor.getMemberId();
+        }catch(AccessDeniedException denied){/* The posted register is still available. */}
+        return new RegisterScope(actor.getSaccoId(),actor.getStationId(),type,false,owner);
     }
     @Transactional(readOnly=true)
     public Voucher view(AppUserPrincipal actor,Type type,UUID id){authorize(actor,type,"VIEW");return readDocument(actor,type,id,false);}
@@ -411,6 +426,6 @@ public class VoucherService {
     }catch(java.security.NoSuchAlgorithmException e){throw new IllegalStateException(e);}}
     private static void text(String s,int max,boolean required,String field){boolean multiline=field.equals("equityReason")||field.equals("description")||field.endsWith(".description");require(s!=null && (!required || !s.isBlank()) && s.length()<=max && s.chars().noneMatch(c->c<32 && !(multiline && (c=='\n'||c=='\r'||c=='\t'))),field,"text");}
     private static void query(String search,int page){require(search!=null && search.length()<=100 && page>=0 && page<=1000,"","filter");}
-    static void validateFilter(Filter f){require(f!=null,"","filter");query(f.search(),f.page());require(Set.of(10,25,30,50).contains(f.size()),"","filter");require(Set.of("","POSTED","REVERSED","REVERSAL").contains(f.status()) && com.sacco.mvp.accounting.dto.RegisterSort.valid(f.sort(),Set.of("number","date","party","reference","transactions","amount","status")) && (f.from()==null || f.through()==null || !f.through().isBefore(f.from())),"","filter");}
+    static void validateFilter(Filter f){require(f!=null,"","filter");query(f.search(),f.page());require(Set.of(10,25,30,50).contains(f.size()),"","filter");require(Set.of("","POSTED","REVERSED","REVERSAL","APPROVED_NOT_POSTED","POSTING_FAILED").contains(f.status()) && com.sacco.mvp.accounting.dto.RegisterSort.valid(f.sort(),Set.of("number","date","party","reference","transactions","amount","status")) && (f.from()==null || f.through()==null || !f.through().isBefore(f.from())),"","filter");}
     private static void require(boolean ok,String field,String code){if(!ok)throw new Invalid(field,code);}
 }

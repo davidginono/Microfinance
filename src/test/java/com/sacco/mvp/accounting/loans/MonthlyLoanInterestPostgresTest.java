@@ -10,6 +10,7 @@ import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import com.sacco.mvp.accounting.dto.VoucherDtos.Form;
+import com.sacco.mvp.accounting.dto.VoucherDtos.RegisterScope;
 import com.sacco.mvp.accounting.dto.VoucherDtos.Type;
 import com.sacco.mvp.accounting.repayment.service.LoanPrepaymentService;
 import com.sacco.mvp.accounting.service.VoucherService;
@@ -171,8 +172,9 @@ class MonthlyLoanInterestPostgresTest {
         assertThat(netDebit(posted.journal(),fixture.cash)).isEqualByComparingTo(quote.total());
         var vouchers=fixture.context.getBean(VoucherService.class);
         assertThat(vouchers.view(fixture.actor,Type.RECEIPT,posted.journal()).total()).isEqualByComparingTo(quote.total());
-        var rows=new com.sacco.mvp.accounting.repository.LoanReceiptRepository(fixture.jdbc).list(fixture.actor,
-            new com.sacco.mvp.accounting.dto.VoucherDtos.Filter("",null,null,"","newest",0),true);
+        var scope=new RegisterScope(fixture.actor.getSaccoId(),fixture.actor.getStationId(),Type.RECEIPT,false,null);
+        var rows=new com.sacco.mvp.accounting.repository.LoanReceiptRepository(fixture.jdbc).list(scope,
+            new com.sacco.mvp.accounting.dto.VoucherDtos.Filter("",null,null,"","newest",0),true,false);
         assertThat(rows).anySatisfy(row -> {
             assertThat(row.id()).isEqualTo(posted.journal());
             assertThat(row.total()).isEqualByComparingTo(quote.total());

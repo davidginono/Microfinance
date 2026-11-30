@@ -819,6 +819,58 @@ class VoucherPostgresTest {
   assertThat(workflows.action(maker,id,version(id),"SEND","")).isTrue();
   assertThat(workflows.details(maker,id).workflow().approval()).isEqualTo(Approval.INITIATED);
  }
+ @Test void approvedIndividualVouchersAppearInEachRegisterAndResolveToOnePostedVoucher(){
+  var reviewer=approver(Position.MANAGER);
+  var foreign=operator("B2");
+  var sameBranchMember=directory.find(operator("B1").getMemberId()).orElseThrow();
+  var owner=directory.find(actor.getMemberId()).orElseThrow();
+  var receiptRegister=new LoanReceiptService(new LoanReceiptRepository(jdbc),new VoucherRepository(jdbc),service,
+   mock(com.sacco.mvp.accounting.loans.service.LoanRecordingService.class),mock(ApplicationClock.class),audit,
+   JsonMapper.builder().findAndAddModules().build(),mock(com.sacco.mvp.grouplending.service.GroupCollectionService.class));
+
+  for(var type:Type.values()){
+   var ruleForm=new RuleForm();ruleForm.setType(type);
+   ruleForm.setRules(List.of(rule("SINGLE",false,Position.MANAGER,1)));workflows.configure(actor,ruleForm);
+   var input=form(type);UUID id=workflows.capture(actor,type,input);
+   String approvalNumber=workflows.details(actor,id).workflow().number();
+   var search=new Filter(approvalNumber,day,day,"","newest",0);
+   assertThat(registerRows(receiptRegister,actor,type,search)).isEmpty();
+   command(reviewer,id,"APPROVE");
+
+   var makerClaims=type==Type.JOURNAL
+       ?Set.of(UserClaim.ACCOUNTING_JOURNALS_VIEW,UserClaim.ACCOUNTING_JOURNALS_CREATE)
+       :Set.of(UserClaim.ACCOUNTING_BUSINESS_VIEW,UserClaim.ACCOUNTING_BUSINESS_CREATE);
+   var maker=new AppUserPrincipal(owner,makerClaims);
+   assertThat(registerRows(receiptRegister,maker,type,search)).singleElement().satisfies(row->{
+    assertThat(row.id()).isEqualTo(id);
+    assertThat(row.number()).isEqualTo(approvalNumber);
+    assertThat(row.status()).isEqualTo("APPROVED_NOT_POSTED");
+    assertThat(row.approvalRecord()).isTrue();
+    assertThat(row.reference()).isEqualTo(input.getReference());
+    assertThat(row.total()).isEqualByComparingTo("30.03");
+    assertThat(row.transactionCount()).isEqualTo(2);
+   });
+   assertThat(registerRows(receiptRegister,new AppUserPrincipal(sameBranchMember,makerClaims),type,search)).isEmpty();
+   assertThat(registerRows(receiptRegister,foreign,type,search)).isEmpty();
+   assertThat(registerRows(receiptRegister,reviewer,type,
+       new Filter(approvalNumber,day,day,"POSTED","newest",0))).isEmpty();
+
+   workflowPosting.failed(actor,id,version(id),new Invalid("","period"));
+   assertThat(registerRows(receiptRegister,maker,type,
+       new Filter(approvalNumber,day,day,"POSTING_FAILED","newest",0))).extracting(RegisterRow::status).containsExactly("POSTING_FAILED");
+
+   workflowPosting.post(actor,id,version(id));
+   UUID postedId=workflows.details(actor,id).items().getFirst().voucherId();
+   assertThat(registerRows(receiptRegister,maker,type,search)).singleElement().satisfies(row->{
+    assertThat(row.id()).isEqualTo(postedId);
+    assertThat(row.status()).isEqualTo("POSTED");
+    assertThat(row.approvalRecord()).isFalse();
+   });
+  }
+ }
+ private List<RegisterRow> registerRows(LoanReceiptService receipts,AppUserPrincipal user,Type type,Filter filter) {
+  return (type==Type.RECEIPT?receipts.list(user,filter):service.list(user,type,filter)).rows();
+ }
  @Test void receiptAndPaymentViewAndCreateAlsoAllowIndividualSend(){
   approver(Position.MANAGER);
   var permissions=EnumSet.of(UserClaim.ACCOUNTING_BUSINESS_VIEW,UserClaim.ACCOUNTING_BUSINESS_CREATE);

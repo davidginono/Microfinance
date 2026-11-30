@@ -1,7 +1,6 @@
 package com.sacco.mvp.accounting.repository;
 
 import com.sacco.mvp.accounting.dto.VoucherDtos.*;
-import com.sacco.mvp.accounting.dto.RegisterSort;
 import com.sacco.mvp.security.AppUserPrincipal;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -85,10 +84,9 @@ public class LoanReceiptRepository {
         jdbc.batchUpdate("insert into accountant_loan_receipt_row(receipt_id,sacco_id,station_id,line_no,posting_id,description) values(?,?,?,?,?,?)",
             rows.stream().map(r->new Object[]{v.id(),a.getSaccoId(),a.getStationId(),r.lineNo(),r.postingId(),r.description()}).toList());
     }
-    public List<Voucher> list(AppUserPrincipal a,Filter f,boolean includeLoans){return list(a,f,includeLoans,false);}
-    public List<Voucher> list(AppUserPrincipal a,Filter f,boolean includeLoans,boolean includeGroups){
-        String order=RegisterSort.order(f.sort(),Map.of("number","v.number","date","v.effective_date","party","v.party","reference","nullif(v.reference,v.number)","transactions","v.transaction_count","amount","v.total","status","case when v.reverses_id is not null then 'REVERSAL' when v.reversed_by is not null then 'REVERSED' else 'POSTED' end"),"v.id");
-        return jdbc.query("""
+    public List<RegisterRow> list(RegisterScope scope,Filter filter,boolean includeLoans,boolean includeGroups){
+        String institution=scope.institution(),branch=scope.branch();
+        String posted="""
             with receipts as not materialized (
               select id,sacco_id,station_id,number,request_key,effective_date,party,reference,description,evidence,money_account_id,
               total,transaction_count,journal_id,posted_by,posted_at,reverses_id,client_id as borrower_party_id,client_number from accounting_voucher where type='RECEIPT' and sacco_id=? and station_id=?
@@ -123,18 +121,13 @@ public class LoanReceiptRepository {
               from receipts v join members m on m.id=v.posted_by join registered_saccos i on i.sacco_id=v.sacco_id
               join sacco_stations s on s.sacco_id=v.sacco_id and s.station_id=v.station_id
             ) select v.* from all_receipts v
-            where (?='' or strpos(lower(v.number||' '||v.party||' '||v.reference),?)>0)
-            and (?::date is null or v.effective_date>=?::date) and (?::date is null or v.effective_date<=?::date)
-            and (?='' or (case when v.reverses_id is not null then 'REVERSAL' when v.reversed_by is not null then 'REVERSED' else 'POSTED' end)=?)
-            """.formatted(RECEIPT_REFERENCE,RECEIPT_JOINS,POST_ITEM_ID)+" order by "+order+" limit ? offset ?",(r,n)->header(r),
-            a.getSaccoId(),a.getStationId(),a.getSaccoId(),a.getStationId(),includeLoans,includeGroups,
-            a.getSaccoId(),a.getStationId(),includeLoans,includeGroups,a.getSaccoId(),a.getStationId(),includeLoans,
-            a.getSaccoId(),a.getStationId(),includeGroups,f.search().toLowerCase(Locale.ROOT),
-            f.search().toLowerCase(Locale.ROOT),f.from(),f.from(),f.through(),f.through(),f.status(),f.status(),f.size()+1,f.page()*f.size());
+            """.formatted(RECEIPT_REFERENCE,RECEIPT_JOINS,POST_ITEM_ID);
+        return VoucherRegisterQuery.list(jdbc,scope,filter,posted,List.of(
+            institution,branch,institution,branch,includeLoans,includeGroups,institution,branch,includeLoans,includeGroups,
+            institution,branch,includeLoans,institution,branch,includeGroups));
     }
     private LoanReceiptRow row(ResultSet r,String referenceColumn)throws SQLException{return row(r,referenceColumn,r.getString("description"));}
     private LoanReceiptRow row(ResultSet r,String referenceColumn,String description)throws SQLException{return new LoanReceiptRow(r.getInt("line_no"),r.getObject("posting_id",UUID.class),r.getObject("loan_id",UUID.class),r.getString("loan_number"),description,r.getBigDecimal("amount"),r.getBigDecimal("principal_amount"),r.getBigDecimal("interest_amount"),r.getBigDecimal("principal_balance"),r.getString("money_account_name"),r.getString("principal_account_name"),r.getString("interest_account_name"),r.getString(referenceColumn),r.getBigDecimal("amount").subtract(r.getBigDecimal("principal_amount")).subtract(r.getBigDecimal("interest_amount")).signum()>0?r.getString("charge_account"):"");}
-    private Voucher header(ResultSet r)throws SQLException{return header(r,"reference");}
     private Voucher header(ResultSet r,String referenceColumn)throws SQLException{return header(r,referenceColumn,r.getString("description"));}
     private Voucher header(ResultSet r,String referenceColumn,String description)throws SQLException{return new Voucher(r.getObject("id",UUID.class),r.getString("number"),Type.RECEIPT,r.getObject("effective_date",LocalDate.class),r.getString("party"),r.getString(referenceColumn),description,r.getString("evidence"),r.getObject("money_account_id",UUID.class),r.getBigDecimal("total"),r.getInt("transaction_count"),r.getObject("journal_id",UUID.class),r.getObject("posted_by",UUID.class),r.getString("posted_by_name"),r.getObject("posted_at",OffsetDateTime.class),r.getObject("reverses_id",UUID.class),r.getObject("reversed_by",UUID.class),r.getString("institution_name"),r.getString("branch_name"),List.of(),r.getObject("borrower_party_id",UUID.class),r.getString("client_number"));}
 }

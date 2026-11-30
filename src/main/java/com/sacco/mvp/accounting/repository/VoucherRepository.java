@@ -1,7 +1,6 @@
 package com.sacco.mvp.accounting.repository;
 
 import com.sacco.mvp.accounting.dto.VoucherDtos.*;
-import com.sacco.mvp.accounting.dto.RegisterSort;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
@@ -98,16 +97,10 @@ public class VoucherRepository {
                 return new Entry(debit?"DEBIT":"CREDIT",account,r.getBigDecimal(debit?"debit":"credit"));
             },institution,branch,journal);
     }
-    public List<Voucher> list(String institution,String branch,Type type,Filter f,boolean includeSystem){
-        String status="case when v.reverses_id is not null then 'REVERSAL' when v.reversed_by is not null then 'REVERSED' else 'POSTED' end";
-        String order=RegisterSort.order(f.sort(),Map.of("number","v.number","date","v.effective_date","party","v.party","reference","nullif(v.reference,v.number)","transactions","v.transaction_count","amount","v.total","status",status),"v.id");
+    public List<RegisterRow> list(RegisterScope scope,Filter filter,boolean includeSystem){
         String headers=includeSystem?HEAD+" union all "+SYSTEM_HEAD:HEAD;
-        return jdbc.query("select v.* from ("+headers+") v "+"""
-            where v.sacco_id=? and v.station_id=? and v.type=?
-            and (?='' or strpos(lower(v.number||' '||v.party||' '||v.reference),?)>0)
-            and (?::date is null or v.effective_date>=?::date) and (?::date is null or v.effective_date<=?::date)
-            and (?='' or (%s)=?)
-            """.formatted(status)+" order by "+order+" limit ? offset ?",this::voucher,institution,branch,type.name(),f.search().toLowerCase(Locale.ROOT),f.search().toLowerCase(Locale.ROOT),f.from(),f.from(),f.through(),f.through(),f.status(),f.status(),f.size()+1,f.page()*f.size());
+        String posted="select v.* from ("+headers+") v where v.sacco_id=? and v.station_id=? and v.type=?";
+        return VoucherRegisterQuery.list(jdbc,scope,filter,posted,List.of(scope.institution(),scope.branch(),scope.type().name()));
     }
     public List<Account> accounts(String institution,String search,int offset){return accounts(institution,search,offset,"");}
     public List<Account> accounts(String institution,String search,int offset,String purpose){
