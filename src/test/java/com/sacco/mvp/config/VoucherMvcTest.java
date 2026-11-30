@@ -264,6 +264,15 @@ class VoucherMvcTest {
     .param("version","1").param("itemVersion","1").param("command","SUBMIT"))
    .andExpect(redirectedUrl("/finance/approval/"+id)).andExpect(flash().attribute("successMessageCode","approval.sentForApproval"));
  }
+ @Test void approvingAVoucherConfirmsOnlyWhenTheDecisionIsRecorded()throws Exception {
+  when(workflows.action(actor,id,2,"APPROVE","")).thenReturn(false).thenThrow(
+      new com.sacco.mvp.accounting.approval.dto.VoucherWorkflowDtos.Invalid("stale"));
+  mvc.perform(post("/finance/approval/"+id+"/actions").with(user(actor)).with(csrf()).param("version","2").param("action","APPROVE"))
+   .andExpect(redirectedUrl("/finance/approval/"+id)).andExpect(flash().attribute("successMessageCode","approval.approvalRecorded"));
+  mvc.perform(post("/finance/approval/"+id+"/actions").with(user(actor)).with(csrf()).param("version","2").param("action","APPROVE"))
+   .andExpect(redirectedUrl("/finance/approval/"+id)).andExpect(flash().attribute("workflowError","approval.error.stale"))
+   .andExpect(flash().attributeCount(1));
+ }
  @Test void approvalCommandsRequireCsrfAndPassOnlyTheirScopedRecordContext()throws Exception{
   mvc.perform(post("/finance/approval/"+id+"/actions").with(user(actor)).param("version","2").param("action","APPROVE")).andExpect(status().isForbidden());
   mvc.perform(post("/finance/approval/"+id+"/actions").with(user(actor)).with(csrf()).param("version","2").param("action","REJECT").param("comments","Wrong reference").param("saccoId","FOREIGN"))

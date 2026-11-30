@@ -10,8 +10,6 @@ import java.util.*;
 
 /** Allowlisted navigation context only; destination services still authorize every read and command. */
 public class OfficeNavigation implements HandlerInterceptor {
-    private static final Set<String> SOURCES=Set.of("loan-reviews","voucher-reviews","vouchers","account-reviews","accounts",
-        "clients","loans","funding","collections","collateral","staff","support");
     public static Navigation context(HttpServletRequest request,AppUserPrincipal actor) {
         if(actor==null||!actor.isStaffSession())return null;
         var office=StaffOffice.fromSlug(Objects.toString(request.getParameter("office"),"")).orElse(null);
@@ -20,9 +18,9 @@ public class OfficeNavigation implements HandlerInterceptor {
         String sort=Objects.toString(request.getParameter("officeSort"),"number");
         int page;
         try {page=Integer.parseInt(Objects.toString(request.getParameter("officePage"),"0"));}catch(NumberFormatException invalid){return null;}
-        if(office==null||!StaffOffice.assigned(actor.getStaffRoles()).contains(office)||!SOURCES.contains(source)
+        if(office==null||!StaffOffice.assigned(actor.getStaffRoles()).contains(office)||!"loan-reviews".equals(source)
             ||search.length()>100||!Set.of("number","number_desc","newest","oldest").contains(sort)||page<0||page>10000)return null;
-        return new Navigation(office,source,search,sort,page);
+        return new Navigation(office,search,sort,page);
     }
     @Override public void postHandle(HttpServletRequest request,HttpServletResponse response,Object handler,ModelAndView view) {
         if(view==null||view.getViewName()==null||!view.getViewName().startsWith("redirect:/")||view.getViewName().startsWith("redirect://"))return;

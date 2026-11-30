@@ -17,15 +17,14 @@ public final class OfficeWork {
     public record Page(List<Task> rows, int page, boolean hasNext) {
         public static Page empty(int page) { return new Page(List.of(),page,false); }
     }
-    public record Source(String key, String labelKey, boolean chronological) {}
-    public record Navigation(StaffOffice office,String source,String search,String sort,int page) {
+    public record Navigation(StaffOffice office,String search,String sort,int page) {
         public Map<String,String> parameters() {
-            return Map.of("office",office.getSlug(),"officeSource",source,"officeSearch",search,"officeSort",sort,"officePage",Integer.toString(page));
+            return Map.of("office",office.getSlug(),"officeSource","loan-reviews","officeSearch",search,"officeSort",sort,"officePage",Integer.toString(page));
         }
         public Map<String,String> getParameters() { return parameters(); }
         public String href() {
             var url=UriComponentsBuilder.fromPath(office.getBase()+"/queue")
-                .queryParam("source",source).queryParam("search",search).queryParam("sort",sort).queryParam("page",page);
+                .queryParam("search",search).queryParam("sort",sort).queryParam("page",page);
             return url.build().encode().toUriString();
         }
         public String getHref() { return href(); }

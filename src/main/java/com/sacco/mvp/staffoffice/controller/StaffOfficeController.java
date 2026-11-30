@@ -39,10 +39,10 @@ public class StaffOfficeController {
     }
     @GetMapping("/{office}/queue")
     public String queue(@AuthenticationPrincipal AppUserPrincipal actor,@PathVariable String office,
-            @RequestParam(defaultValue="") String source,@RequestParam(defaultValue="") String search,
+            @RequestParam(defaultValue="") String search,
             @RequestParam(defaultValue="") String sort,@RequestParam(defaultValue="0") int page,Model model,HttpServletResponse response) {
         response.setHeader("Cache-Control","no-store");
-        try {model.addAttribute("officeView",offices.queue(actor,office,source,search,sort,page));}
+        try {model.addAttribute("officeView",offices.queue(actor,office,search,sort,page));}
         catch(IllegalArgumentException invalid) {throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST,null,invalid);}
         model.addAttribute("search",search);model.addAttribute("sort",sort.isBlank()?"number":sort);
         return "staff/office";

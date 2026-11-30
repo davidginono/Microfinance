@@ -22,10 +22,6 @@
 
 @media(max-width:600px){.approval-editor-toolbar .approval-warning-popover{flex-basis:100%;min-width:0}.approval-editor-toolbar .approval-warning-popover>summary{display:inline-block}.approval-editor-toolbar .approval-warning-list{position:static;box-sizing:border-box;width:100%;max-width:100%;margin-top:6px}}
 
-/* Approved status uses the bundled Lucide check; CSS survives table refreshes. */
-.approval-status[data-state=WORKFLOW_APPROVED]{display:inline-flex;align-items:center;gap:6px;color:#176b45;white-space:nowrap}
-.approval-status[data-state=WORKFLOW_APPROVED]::before{content:"";display:inline-block;flex:0 0 18px;width:18px;height:18px;background-color:currentColor;mask:url('../images/icons/lucide-check.svg') center/contain no-repeat}
-
 .approval-account>[hidden]{display:none!important}
 .approval-account>.neo-select{flex:1 1 0;min-width:0;max-width:100%}
 

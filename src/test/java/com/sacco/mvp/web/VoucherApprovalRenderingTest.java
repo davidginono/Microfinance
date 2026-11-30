@@ -118,6 +118,7 @@ class VoucherApprovalRenderingTest {
                         controller.details(actor, voucher.id(), model);
                     model.forEach(request::setAttribute);
                     if (request.getParameter("sent") != null) request.setAttribute("successMessageCode", "approval.sentForApproval");
+                    if (request.getParameter("approved") != null) request.setAttribute("successMessageCode", "approval.approvalRecorded");
                     request.setAttribute("currentMember", CurrentUserView.builder().fullName(actor.getFullName())
                         .position(actor.getPosition()).staffSession(true).build());
                     response.setLocale(request.getLocale());
@@ -162,6 +163,9 @@ class VoucherApprovalRenderingTest {
                     .split("2,000,000\\.00", -1)).hasSize(3);
                 assertThat(get(client, base + "/" + voucher.id() + "?sent=1", language)).contains(
                     "data-toast-message=\"" + messages.getMessage("approval.sentForApproval", null, locale) + "\"",
+                    "data-toast-type=\"success\" data-toast-placement=\"workspace\"");
+                assertThat(get(client, base + "/" + voucher.id() + "?approved=1", language)).contains(
+                    "data-toast-message=\"" + messages.getMessage("approval.approvalRecorded", null, locale) + "\"",
                     "data-toast-type=\"success\" data-toast-placement=\"workspace\"");
             }
         } finally {

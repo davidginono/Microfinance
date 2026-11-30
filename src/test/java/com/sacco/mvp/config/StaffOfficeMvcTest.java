@@ -9,6 +9,7 @@ import com.sacco.mvp.lending.controls.service.CreditControlService;
 import com.sacco.mvp.security.AppUserPrincipal;
 import com.sacco.mvp.service.*;
 import com.sacco.mvp.staffoffice.controller.StaffOfficeController;
+import com.sacco.mvp.staffoffice.dto.OfficeWork;
 import com.sacco.mvp.staffoffice.model.StaffOffice;
 import com.sacco.mvp.staffoffice.service.StaffOfficeService;
 import org.junit.jupiter.api.*;
@@ -20,6 +21,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 import org.springframework.web.servlet.config.annotation.EnableWebMvc;
 import java.util.*;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.*;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.*;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
@@ -32,16 +34,39 @@ class StaffOfficeMvcTest {
     @Autowired MemberDirectoryService members;
     @Autowired UserClaimService claims;
     @Autowired SaccoRegistryService institutions;
+    @Autowired LoanGroupApprovalService reviews;
+    @Autowired VoucherWorkflowService vouchers;
     MockMvc mvc;
-    @BeforeEach void setup(){reset(members,claims,institutions);mvc=MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();}
-    AppUserPrincipal actor(Position role,String branch) {
+    @BeforeEach void setup(){reset(members,claims,institutions,reviews,vouchers);mvc=MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();}
+    AppUserPrincipal actor(Position role,String branch,UserClaim... permissions) {
         var member=Member.builder().id(UUID.randomUUID()).saccoId("I1").stationId(branch).position(role)
             .status(MemberStatus.ACTIVE).staffAccessStatus(StaffAccessStatus.ACTIVE).staffNo("NEW").build();
         when(members.find(member.getId())).thenReturn(Optional.of(member));
-        when(claims.effectiveClaims(member.getId(),member.getActiveStaffRolesResolved(),false)).thenReturn(Set.of());
+        when(claims.effectiveClaims(member.getId(),member.getActiveStaffRolesResolved(),false)).thenReturn(Set.of(permissions));
         when(institutions.findActiveSacco("I1")).thenReturn(Optional.of(RegisteredSacco.builder().saccoId("I1").active(true).build()));
         when(institutions.findStation("I1","B1")).thenReturn(Optional.of(SaccoStation.builder().stationId("B1").active(true).accessStatus(SaccoAccessStatus.ACTIVE).build()));
-        return new AppUserPrincipal(member,Set.of());
+        return new AppUserPrincipal(member,Set.of(permissions));
+    }
+    @Test void oldVoucherQueueUrlsUseTheLoanQueueAndNeverLoadVouchers()throws Exception {
+        var voucherOnly=actor(Position.LOAN_OFFICER,"B1",UserClaim.VOUCHER_WORKSPACE_VIEW,UserClaim.ACCOUNTING_JOURNALS_VIEW);
+        String url="/staff/offices/loan-officer/queue";
+        var empty=mvc.perform(get(url).with(user(voucherOnly)).param("source","voucher-reviews"))
+            .andExpect(status().isOk()).andExpect(view().name("staff/office")).andReturn();
+        var emptyQueue=(StaffOfficeService.View)empty.getModelAndView().getModel().get("officeView");
+        assertThat(emptyQueue.canReview()).isFalse();
+        assertThat(emptyQueue.work().rows()).isEmpty();
+        verifyNoInteractions(reviews,vouchers);
+
+        var reviewer=actor(Position.LOAN_OFFICER,"B1",UserClaim.VOUCHER_WORKSPACE_VIEW,UserClaim.ACCOUNTING_JOURNALS_VIEW,
+            UserClaim.LOAN_RECORDING_VIEW,UserClaim.LOAN_RECORDING_APPROVE);
+        when(reviews.officeReviews(any(),eq(Position.LOAN_OFFICER),eq("LN-1"),eq("oldest"),eq(0)))
+            .thenReturn(new OfficeWork.Page(List.of(new OfficeWork.Task("LN-1","Borrower","office.readyReview",null,"/finance/loan-records/1")),0,false));
+        var result=mvc.perform(get(url).with(user(reviewer)).param("source","voucher-reviews").param("search","LN-1").param("sort","oldest"))
+            .andExpect(status().isOk()).andReturn();
+        var queue=(StaffOfficeService.View)result.getModelAndView().getModel().get("officeView");
+        assertThat(queue.canReview()).isTrue();
+        assertThat(queue.work().rows()).extracting(OfficeWork.Task::number).containsExactly("LN-1");
+        verifyNoInteractions(vouchers);
     }
     @Test void assignedOfficesKeepQueuesAndRetireReportCatalogues()throws Exception {
         for(var office:StaffOffice.values()) {
@@ -55,7 +80,6 @@ class StaffOfficeMvcTest {
     @Test void officeUrlsDenyPlatformRetiredUnassignedAndUnscopedSessions()throws Exception {
         var current=actor(Position.CUSTOMER_CARE,"B1");
         mvc.perform(get("/staff/offices/ict-manager/queue").with(user(current))).andExpect(status().isForbidden());
-        mvc.perform(get("/staff/offices/customer-care/queue").with(user(current)).param("source","loan-reviews")).andExpect(status().isForbidden());
         mvc.perform(get("/staff/offices/customer-care/dashboard").with(user(actor(Position.ADMIN,"B1")))).andExpect(status().isForbidden());
         mvc.perform(get("/staff/offices/customer-care/dashboard").with(user(actor(Position.CUSTOMER_CARE,null)))).andExpect(status().isForbidden());
         var retired=MvcSecurityTestConfiguration.formerClient(Member.builder().id(UUID.randomUUID()).build(),Set.of());

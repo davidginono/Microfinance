@@ -140,6 +140,17 @@ test('office status keys use the same icons in either language and update withou
   assert.equal(states[0].dataset.statusType,'error');assert.equal(states[0].textContent,'Imekataliwa');assert.equal(states[0].querySelectorAll('.console-icon').length,1);
  }finally{dom.window.close();}
 });
+test('completed voucher approval states use one success icon',async()=>{
+ const {dom,w,d}=await setup('<span class="approval-status" data-state="WORKFLOW_APPROVED"><span data-resource-status="WORKFLOW_APPROVED">Approved</span></span><span data-resource-status="MANUALLY_APPROVED">Imeidhinishwa</span>');
+ try {
+  w.ConsoleResourceDetails.init();
+  for(const status of d.querySelectorAll('[data-resource-status]')){
+   assert.equal(status.dataset.statusType,'success');
+   assert.equal(status.querySelectorAll('.console-icon').length,1);
+   assert.ok(status.querySelector('.console-icon circle'));
+  }
+ }finally{dom.window.close();}
+});
 test('copy has a localized accessible name, copies the value once and preserves resource links',async()=>{
  const {dom,w,d}=await setup('<section class="accounting-section"><h2>Details</h2><dl class="erp-detail-facts"><div><dt>Client</dt><dd><a href="/clients/1" target="_blank">CL001</a></dd></div><div><dt>Status</dt><dd><span data-resource-status="ACTIVE">Active</span></dd></div></dl></section>');let copied=[];Object.defineProperty(w.navigator,'clipboard',{value:{writeText:async text=>copied.push(text)}});
  const button=d.querySelector('button.console-copy');assert.equal(button.getAttribute('aria-label'),'Copy: Client');button.click();await settle();assert.deepEqual(copied,['CL001']);assert.equal(d.querySelector('#console-copy-feedback').textContent,'Copied');assert.equal(d.querySelector('a').getAttribute('href'),'/clients/1');assert.equal(d.querySelector('a').querySelectorAll('svg').length,1);assert.equal(d.querySelectorAll('.console-copy').length,1);w.ConsoleResourceDetails.init();assert.equal(d.querySelectorAll('.console-copy').length,1);dom.window.close();

@@ -53,6 +53,7 @@ public class VoucherWorkflowController {
             } else sentForApproval=workflows.action(a,id,version,action,comments);
             automatic.attempt(id);
             if(sentForApproval)flash.addFlashAttribute("successMessageCode","approval.sentForApproval");
+            else if(action.equals("APPROVE"))flash.addFlashAttribute("successMessageCode","approval.approvalRecorded");
         }catch(IllegalArgumentException e){flash.addFlashAttribute("workflowError",VoucherWorkflowService.safeError(e));}
          catch(org.springframework.dao.DataIntegrityViolationException e){flash.addFlashAttribute("workflowError","approval.error.duplicate");}
         return redirect(id);

@@ -3,8 +3,6 @@ package com.sacco.mvp.staffoffice;
 import com.sacco.mvp.domain.*;
 import com.sacco.mvp.security.AppUserPrincipal;
 import com.sacco.mvp.staffoffice.controller.OfficeNavigation;
-import com.sacco.mvp.staffoffice.dto.OfficeWork.Navigation;
-import com.sacco.mvp.staffoffice.model.StaffOffice;
 import org.junit.jupiter.api.*;
 import org.springframework.mock.web.*;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -29,7 +27,7 @@ class OfficeNavigationTest {
         var context=OfficeNavigation.context(request,actor);
         assertThat(context).isNotNull();
         var uri=URLDecoder.decode(context.getHref(),StandardCharsets.UTF_8);
-        assertThat(uri).startsWith("/staff/offices/credit-officer/queue?").contains("source=loan-reviews","search=LN-5 & test","sort=oldest","page=2").doesNotContain("FOREIGN","outside");
+        assertThat(uri).startsWith("/staff/offices/credit-officer/queue?").contains("search=LN-5 & test","sort=oldest","page=2").doesNotContain("source=","FOREIGN","outside");
         var record=context.attach("/finance/loan-records/123");
         assertThat(UriComponentsBuilder.fromUriString(record).build().getQueryParams().getFirst("officeSearch")).isEqualTo("LN-5%20%26%20test");
     }
@@ -37,6 +35,7 @@ class OfficeNavigationTest {
         var r=request();r.setParameter("office","chief-accountant");assertThat(OfficeNavigation.context(r,actor)).isNull();
         r=request();r.setParameter("officePage","-1");assertThat(OfficeNavigation.context(r,actor)).isNull();
         r=request();r.setParameter("officeSource","https://outside.invalid");assertThat(OfficeNavigation.context(r,actor)).isNull();
+        r=request();r.setParameter("officeSource","voucher-reviews");assertThat(OfficeNavigation.context(r,actor)).isNull();
     }
     @Test void commandRedirectPreservesQueueContextAndExistingDestinationParameters() {
         SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(actor,null,List.of()));
