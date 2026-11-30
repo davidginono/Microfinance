@@ -776,6 +776,23 @@ class VoucherPostgresTest {
   assertThat(workflows.details(actor,id).workflow().posting()).isEqualTo("POSTED");
   assertThat(service.post(actor,Type.JOURNAL,f).id()).isEqualTo(workflows.details(actor,id).items().getFirst().voucherId());
  }
+ @Test void makerWithoutPostingClaimCanSaveButCannotSendAJournalForApproval(){
+  approver(Position.MANAGER);configure(rule("SINGLE",false,Position.MANAGER,1));
+  var draftClaims=EnumSet.allOf(UserClaim.class);draftClaims.remove(UserClaim.VOUCHER_WORKSPACE_POST);
+  var draftMaker=new AppUserPrincipal(directory.find(actor.getMemberId()).orElseThrow(),draftClaims);
+  var journal=form(Type.JOURNAL);
+  assertThatThrownBy(()->workflows.capture(draftMaker,Type.JOURNAL,journal))
+   .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
+  assertThat(workflowRepository.request(actor,journal.getRequestKey())).isEmpty();
+  UUID id=workflows.capture(draftMaker,Type.JOURNAL,journal,false);
+  var draft=workflows.details(draftMaker,id);
+  assertThat(draft.actions()).contains("EDIT").doesNotContain("SEND");
+  assertThatThrownBy(()->workflows.action(draftMaker,id,draft.workflow().version(),"SEND",""))
+   .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
+  assertThat(workflows.details(actor,id).workflow().approval()).isEqualTo(draft.workflow().approval());
+  command(actor,id,"SEND");
+  assertThat(workflows.details(actor,id).workflow().approval()).isEqualTo(Approval.INITIATED);
+ }
  @Test void automaticPostingUsesMakerPermissionsAndPostsOnce(){
   var reviewer=approver(Position.MANAGER);configure(rule("SINGLE",true,Position.MANAGER,1));UUID id=workflows.capture(actor,Type.JOURNAL,form(Type.JOURNAL));
   command(reviewer,id,"APPROVE");automatic().attempt(id);automatic().attempt(id);

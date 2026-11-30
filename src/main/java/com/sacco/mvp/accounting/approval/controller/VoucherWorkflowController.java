@@ -61,8 +61,12 @@ public class VoucherWorkflowController {
         if(!errors.hasErrors())try{
             VoucherApprovalGate.require(Set.of("SAVE","CLOSE","VALIDATE","SUBMIT","REMOVE").contains(command),"input");
             if(command.equals("REMOVE")){workflows.remove(a,id,item,version,itemVersion);return redirect(id);}
-            if(command.equals("VALIDATE") || command.equals("SUBMIT"))workflows.authorize(a,"VOUCHER_WORKSPACE_VALIDATE");if(command.equals("SUBMIT"))workflows.authorize(a,"VOUCHER_APPROVAL_INITIATE");
-            if(command.equals("SUBMIT"))VoucherApprovalGate.require(before.workflow().scope().equals("SINGLE"),"transition");
+            if(command.equals("VALIDATE") || command.equals("SUBMIT"))workflows.authorize(a,"VOUCHER_WORKSPACE_VALIDATE");
+            if(command.equals("SUBMIT")){
+                VoucherApprovalGate.require(before.workflow().scope().equals("SINGLE"),"transition");
+                workflows.authorize(a,"VOUCHER_APPROVAL_INITIATE");
+                workflows.authorize(a,"VOUCHER_WORKSPACE_POST");
+            }
             workflows.save(a,id,item,version,itemVersion,f);saved=true;
             if(command.equals("VALIDATE") || command.equals("SUBMIT")) {
                 var latest=workflows.details(a,id);workflows.validate(a,id,latest.workflow().version());

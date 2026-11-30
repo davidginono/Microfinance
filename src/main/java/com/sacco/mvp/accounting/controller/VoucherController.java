@@ -2,15 +2,18 @@ package com.sacco.mvp.accounting.controller;
 
 import com.sacco.mvp.accounting.dto.VoucherDtos.*;
 import com.sacco.mvp.accounting.dto.VoucherDtos.Mapping;
+import com.sacco.mvp.accounting.approval.service.VoucherApprovalGate;
 import com.sacco.mvp.accounting.service.VoucherService;
 import com.sacco.mvp.accounting.service.VoucherPdfService;
 import com.sacco.mvp.security.AppUserPrincipal;
 import com.sacco.mvp.service.ApplicationClock;
 import com.sacco.mvp.service.SaccoLogoStorageService;
+import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.*;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -30,7 +33,7 @@ public class VoucherController {
     private final SaccoLogoStorageService logos;
     private final com.sacco.mvp.accounting.service.LoanReceiptService loanReceipts;
     private final com.sacco.mvp.accounting.service.LoanReceiptPdfService loanPdf;
-    private final com.sacco.mvp.accounting.approval.service.VoucherApprovalGate approvalGate;
+    private final VoucherApprovalGate approvalGate;
     private final com.sacco.mvp.accounting.approval.service.VoucherWorkflowService approvalWorkflows;
     private final com.sacco.mvp.accounting.pettycash.service.PettyCashService pettyCash;
     @ExceptionHandler({Invalid.class, org.springframework.beans.InvalidPropertyException.class})
@@ -75,15 +78,26 @@ public class VoucherController {
     }
     @PostMapping
     public String post(@PathVariable String kind,@AuthenticationPrincipal AppUserPrincipal actor,@ModelAttribute("voucherForm") Form form,
-                       BindingResult errors,@RequestParam(defaultValue="post") String action,Model model,RedirectAttributes flash){
+                       BindingResult errors,@RequestParam(defaultValue="post") String action,Model model,RedirectAttributes flash,HttpServletResponse response){
         vouchers.authorize(actor,type(kind),"CREATE");context(kind,model);boolean loan=type(kind)==Type.RECEIPT && "LOAN_REPAYMENT".equals(form.getReceiptPurpose());
         if(!errors.hasErrors())try{
             if("preview".equals(action)){if(loan)model.addAttribute("loanPreview",loanReceipts.preview(actor,form));else model.addAttribute("preview",vouchers.preview(actor,type(kind),form));if(form.getPayoffRefundId()!=null && type(kind)==Type.PAYMENT)return refundForm(actor,model);formContext(kind,actor,form,model);return "accounting/vouchers/form";}
-            if("draft".equals(action) && !loan && approvalGate.required(actor,type(kind)))return "redirect:/finance/approval/"+approvalWorkflows.capture(actor,type(kind),form,false);
-            if(!"post".equals(action))throw new Invalid("","request");
-            if(!loan && approvalGate.required(actor,type(kind)))return "redirect:/finance/approval/"+approvalWorkflows.capture(actor,type(kind),form);
-            if(loan)loanReceipts.post(actor,form);else vouchers.post(actor,type(kind),form);
-            flash.addFlashAttribute("successMessageCode","voucher.posted");return "redirect:/finance/vouchers/"+kind;
+            boolean send="post".equals(action);
+            if(!send && !"draft".equals(action))throw new Invalid("","request");
+            if(!loan && approvalGate.required(actor,type(kind))){
+                try{
+                    var workflow=send?approvalWorkflows.capture(actor,type(kind),form):approvalWorkflows.capture(actor,type(kind),form,false);
+                    return "redirect:/finance/approval/"+workflow;
+                }catch(AccessDeniedException denied){
+                    response.setStatus(HttpStatus.FORBIDDEN.value());
+                    errors.reject(send?"approval.error.sendDenied":"approval.error.draftDenied");
+                    model.addAttribute("deniedApprovalAction",action);
+                }
+            }else{
+                if(!send)throw new Invalid("","request");
+                if(loan)loanReceipts.post(actor,form);else vouchers.post(actor,type(kind),form);
+                flash.addFlashAttribute("successMessageCode","voucher.posted");return "redirect:/finance/vouchers/"+kind;
+            }
         }catch(Invalid invalid){if(invalid.field().isEmpty())errors.reject(invalid.getMessage());else errors.rejectValue(invalid.field(),invalid.getMessage());}
          catch(DataIntegrityViolationException duplicate){errors.reject("voucher.error.duplicate");}
          catch(IllegalArgumentException invalid){errors.reject(accountingError(invalid));}
@@ -155,7 +169,12 @@ public class VoucherController {
         model.addAttribute("voucherActivities",vouchers.selectedActivities(actor,type,form));
         model.addAttribute("voucherMappings",vouchers.selectedMappings(actor,type,form));
         boolean repayment="LOAN_REPAYMENT".equals(form.getReceiptPurpose());
-        model.addAttribute("approvalRequired",!repayment&&approvalGate.required(actor,type));
+        boolean approvalRequired=approvalGate.required(actor,type);
+        Object deniedApprovalAction=model.getAttribute("deniedApprovalAction");
+        boolean canSaveApprovalDraft=approvalRequired&&!"draft".equals(deniedApprovalAction)&&VoucherApprovalGate.canCaptureDraft(actor,type);
+        model.addAttribute("approvalRequired",approvalRequired);
+        model.addAttribute("canSaveApprovalDraft",canSaveApprovalDraft);
+        model.addAttribute("canSendForApproval",canSaveApprovalDraft&&!"post".equals(deniedApprovalAction)&&actor.getClaims().contains("VOUCHER_WORKSPACE_POST"));
         model.addAttribute("selectedAccounts",vouchers.selectedAccounts(actor,type,form));
         if(!repayment)model.addAttribute("voucherClient",vouchers.selectedClient(actor,type,form.getClientId()).orElse(null));
         if(type==Type.RECEIPT){

@@ -56,6 +56,12 @@ class VoucherFormRenderingTest {
                     request.setAttribute("equityOptions",List.of(option));
                 }
                 request.setAttribute("canEquityVoucher",true);request.setAttribute("equityTypes",com.sacco.mvp.accounting.dto.VoucherDtos.equityTypes(Type.valueOf(request.getParameter("type"))));request.setAttribute("voucherForm",form);request.setAttribute("voucherType",request.getParameter("type"));request.setAttribute("base","/finance/vouchers/test");
+                String approval=request.getParameter("approval");
+                if(approval!=null){
+                    request.setAttribute("approvalRequired",true);
+                    request.setAttribute("canSaveApprovalDraft",!"unavailable".equals(approval));
+                    request.setAttribute("canSendForApproval","send".equals(approval));
+                }
                 if(request.getParameter("split")!=null){
                     var amount=java.math.BigDecimal.ONE;
                     var debit=new Account(UUID.randomUUID(),"111001","Test bank","BANK");var credit=new Account(UUID.randomUUID(),"411001","Test account","OTHER");
@@ -80,6 +86,13 @@ class VoucherFormRenderingTest {
         });context.addServletMappingDecoded("/form","form");
         try {
             tomcat.start();var client=HttpClient.newHttpClient();
+            String journalUrl="http://127.0.0.1:"+tomcat.getConnector().getLocalPort()+"/form?type=JOURNAL&approval=";
+            for(String permission:List.of("unavailable","draft","send")){
+                var response=client.send(HttpRequest.newBuilder(URI.create(journalUrl+permission)).timeout(Duration.ofSeconds(60)).GET().build(),HttpResponse.BodyHandlers.ofString());
+                assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
+                assertThat(response.body().contains("name=\"action\" value=\"draft\"")).isEqualTo(!"unavailable".equals(permission));
+                assertThat(response.body().contains("name=\"action\" value=\"post\"")).isEqualTo("send".equals(permission));
+            }
             for(String language:List.of("en","sw"))for(Type type:Type.values())for(String split:List.of("","&split=true","&equity=true","&activities=true")){
                 var response=client.send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:"+tomcat.getConnector().getLocalPort()+"/form?type="+type+split)).header("Accept-Language",language).timeout(Duration.ofSeconds(60)).GET().build(),HttpResponse.BodyHandlers.ofString());
                 assertThat(response.statusCode()).as(response.body()).isEqualTo(200);

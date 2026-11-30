@@ -83,7 +83,8 @@ public class VoucherWorkflowService {
             if(!owner && assigned(a,w) && !repository.alreadyApproved(w,a.getMemberId())) {if(a.getClaims().contains("VOUCHER_APPROVAL_REJECT"))actions.add("REJECT");actions.add("APPROVE");}
             if(w.modelVersion()<2 && w.forceAllowed() && "VALIDATED".equals(w.validation()) && !w.approval().approved() && a.getClaims().contains("VOUCHER_APPROVAL_FORCE"))actions.add("FORCE");
             if(owner && w.approval().approved() && "VALIDATED".equals(w.validation()) && a.getClaims().contains("VOUCHER_WORKSPACE_POST"))actions.add("POST");
-            if(owner && w.approval()!=Approval.INITIATED && !w.approval().approved() && a.getClaims().contains("VOUCHER_APPROVAL_INITIATE"))actions.add("SEND");
+            if(owner && w.approval()!=Approval.INITIATED && !w.approval().approved()
+                && a.getClaims().containsAll(Set.of("VOUCHER_APPROVAL_INITIATE","VOUCHER_WORKSPACE_POST")))actions.add("SEND");
             if(owner && w.scope().equals("BATCH") && w.itemCount()<50 && w.approval()!=Approval.INITIATED && a.getClaims().contains("VOUCHER_WORKSPACE_UPDATE"))actions.add("ADD");
         }
         return new Details(w,repository.items(id),repository.history(id),Set.copyOf(actions),repository.responses(w));
