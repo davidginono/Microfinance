@@ -38,8 +38,13 @@ public class VoucherWorkflowController {
     }
     @GetMapping("/{id}") public String details(@AuthenticationPrincipal AppUserPrincipal a,@PathVariable UUID id,Model m) {
         var d=workflows.details(a,id);
+        var voucher=d.workflow();
         boolean browse=a.getClaims().contains("VOUCHER_WORKSPACE_VIEW");
         m.addAttribute("details",d);m.addAttribute("canBrowseApprovals",browse);support(a,id,m);
+        m.addAttribute("postingAccessNeeded",voucher.owner().equals(a.getMemberId()) && !voucher.autoPost()
+            && voucher.approval().approved() && "VALIDATED".equals(voucher.validation())
+            && Set.of("NOT_POSTED","FAILED").contains(voucher.posting()) && !d.actions().contains("POST")
+            && VoucherApprovalGate.canSendIndividual(a,voucher.type()));
         m.addAttribute("ownerNames",browse?workflows.ownerNames(a,List.of(d.workflow())):java.util.Map.of(a.getMemberId(),java.util.Objects.toString(a.getFullName(),"")));
         return "accounting/approval/details";
     }

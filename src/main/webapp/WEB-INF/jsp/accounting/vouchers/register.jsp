@@ -14,7 +14,7 @@
 <div class="app-table-titlebar voucher-toolbar" data-aws-action-pin="true"><h2 class="erp-panel-title" data-workspace-title><spring:message code="voucher.register.${voucherType}" /></h2><div class="accounting-actions">
 <button type="button" class="app-btn btn-neutral" data-aws-table-refresh><spring:message code="common.refresh" /></button>
 <button type="button" class="app-btn btn-neutral" data-table-command data-selection-action="details" disabled><spring:message code="common.view" /></button>
-<sec:authorize access="@access.has(principal, 'VOUCHER_WORKSPACE_VIEW') and @access.has(principal, 'VOUCHER_WORKSPACE_POST') and @access.has(principal, '${createClaim}')">
+<sec:authorize access="@access.has(principal, '${createClaim}')">
     <button type="button" class="app-btn btn-neutral" data-table-command data-selection-action="post" disabled><spring:message code="approval.action.POST" /></button>
 </sec:authorize>
 <sec:authorize access="@access.has(principal, 'FINANCIAL_REPORTS_EXPORT')"><button type="button" class="app-btn btn-neutral" data-table-command data-selection-action="pdf" disabled><spring:message code="voucher.pdf" /></button><button type="button" class="app-btn btn-neutral" data-table-command data-selection-action="print" disabled><spring:message code="voucher.print" /></button></sec:authorize>

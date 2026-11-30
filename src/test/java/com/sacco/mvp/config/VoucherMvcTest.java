@@ -1,5 +1,8 @@
 package com.sacco.mvp.config;
+import com.sacco.mvp.accounting.approval.dto.VoucherWorkflowDtos.Approval;
 import com.sacco.mvp.accounting.approval.dto.VoucherWorkflowDtos.CaptureResult;
+import com.sacco.mvp.accounting.approval.dto.VoucherWorkflowDtos.Details;
+import com.sacco.mvp.accounting.approval.dto.VoucherWorkflowDtos.Workflow;
 import com.sacco.mvp.accounting.controller.VoucherController;
 import com.sacco.mvp.accounting.controller.VoucherLaunchController;
 import com.sacco.mvp.accounting.dto.VoucherDtos.*;
@@ -205,11 +208,14 @@ class VoucherMvcTest {
   when(workflows.captureForApproval(eq(maker),eq(Type.JOURNAL),any())).thenReturn(new CaptureResult(id,true));
   mvc.perform(post("/finance/vouchers/journals").with(user(maker)).with(csrf()).param("action","send"))
    .andExpect(redirectedUrl("/finance/approval/"+id));
-  var details=mock(com.sacco.mvp.accounting.approval.dto.VoucherWorkflowDtos.Details.class);
+  var pending=new Workflow(id,"AW-TEST",Type.JOURNAL,"SINGLE","",maker.getMemberId(),1,
+   Approval.INITIATED,"VALIDATED","NOT_POSTED",BigDecimal.ONE,BigDecimal.ONE,1,0,1,1,List.of(),false,"",null,null,false,2,"Rule 1");
+  var details=new Details(pending,List.of(),List.of(),Set.of(),Map.of());
   when(workflows.details(maker,id)).thenReturn(details);
   mvc.perform(get("/finance/approval/"+id).with(user(maker))).andExpect(status().isOk())
    .andExpect(model().attribute("ownerNames",Map.of(maker.getMemberId(),"Journal maker")))
-   .andExpect(model().attribute("canBrowseApprovals",false));
+   .andExpect(model().attribute("canBrowseApprovals",false))
+   .andExpect(model().attribute("postingAccessNeeded",false));
   verify(workflows,never()).ownerNames(eq(maker),any());
   verify(service,never()).post(any(),any(),any());
  }

@@ -6,6 +6,7 @@ import com.sacco.mvp.accounting.approval.service.VoucherWorkflowService;
 import com.sacco.mvp.accounting.dto.VoucherDtos.Account;
 import com.sacco.mvp.accounting.dto.VoucherDtos.Client;
 import com.sacco.mvp.accounting.dto.VoucherDtos.EntryForm;
+import com.sacco.mvp.accounting.dto.VoucherDtos.Filter;
 import com.sacco.mvp.accounting.dto.VoucherDtos.Form;
 import com.sacco.mvp.accounting.dto.VoucherDtos.ReviewLines;
 import com.sacco.mvp.accounting.dto.VoucherDtos.Type;
@@ -45,6 +46,7 @@ class VoucherApprovalRenderingTest {
 
     @Test void scopedStaffCanReadRulesAndReviewCurrentAndHistoricalGroupsInBothLanguages() throws Exception {
         var admin = actor(Position.ICT_MANAGER, UserClaim.VOUCHER_RULE_VIEW);
+        var maker = actor(Position.ACCOUNTS_CLERK, UserClaim.ACCOUNTING_JOURNALS_VIEW, UserClaim.ACCOUNTING_JOURNALS_CREATE);
         var reviewer = actor(Position.FINANCE_MANAGER, UserClaim.VOUCHER_WORKSPACE_VIEW,
             UserClaim.VOUCHER_APPROVAL_APPROVE, UserClaim.ACCOUNTING_JOURNALS_VIEW);
         var stages = List.of(new Stage("VOUCHER_APPROVAL_APPROVE", null, Position.FINANCE_MANAGER, 1),
@@ -53,6 +55,9 @@ class VoucherApprovalRenderingTest {
         var voucher = new Workflow(UUID.randomUUID(), "JV-TEST", Type.JOURNAL, "SINGLE", "", admin.getMemberId(),
             1, Approval.INITIATED, "VALIDATED", "NOT_POSTED", amount, amount,
             1, 0, 1, 1, stages, false, "", null, null, false, 2, "Rule 1");
+        var approved = new Workflow(UUID.randomUUID(), "AW-TEST", Type.JOURNAL, "SINGLE", "", maker.getMemberId(),
+            2, Approval.WORKFLOW_APPROVED, "VALIDATED", "NOT_POSTED", amount, amount,
+            1, 1, 1, 1, stages, false, "", null, null, false, 2, "Rule 1");
         var bank = new Account(UUID.randomUUID(), "111001", "NMB", "BANK");
         var capital = new Account(UUID.randomUUID(), "311001", "Running Capital", "EQUITY");
         var income = new Account(UUID.randomUUID(), "411001", "Other Income", "INCOME");
@@ -74,6 +79,7 @@ class VoucherApprovalRenderingTest {
         when(workflows.reviewActions(reviewer, List.of(voucher))).thenReturn(Map.of(voucher.id(), Set.of("APPROVE")));
         when(workflows.details(reviewer, voucher.id())).thenReturn(new Details(voucher, List.of(item), List.of(),
             Set.of("APPROVE", "REJECT"), Map.of()));
+        when(workflows.details(maker, approved.id())).thenReturn(new Details(approved, List.of(), List.of(), Set.of(), Map.of()));
         when(workflows.reviewLines(reviewer, Type.JOURNAL, form)).thenReturn(new ReviewLines(Map.of(
             "rows[0].entries[0].accountId", bank, "rows[0].entries[1].accountId", capital,
             "rows[0].entries[2].accountId", income), Map.of()));
@@ -108,14 +114,28 @@ class VoucherApprovalRenderingTest {
             @Override protected void doGet(HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException {
                 String path = request.getRequestURI();
                 boolean rules = path.endsWith("/configuration");
-                var actor = rules ? admin : reviewer;
+                boolean makerRegister = path.endsWith("/maker-register");
+                boolean makerDetails = path.endsWith("/" + approved.id());
+                var actor = rules ? admin : makerRegister || makerDetails ? maker : reviewer;
                 SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(actor, null, actor.getAuthorities()));
                 try {
                     var model = new ExtendedModelMap();
-                    String view = rules ? controller.configuration(actor, Type.JOURNAL, model) :
-                        path.endsWith("/approval") ? controller.list(actor, null, "", "", 0, 30, "updated_desc", 0, model) :
-                        path.contains("/vouchers/") ? controller.edit(actor, voucher.id(), item.id(), model) :
-                        controller.details(actor, voucher.id(), model);
+                    String view;
+                    if (makerRegister) {
+                        model.addAttribute("base", "/finance/vouchers/journals");
+                        model.addAttribute("voucherType", "JOURNAL");
+                        model.addAttribute("createClaim", "ACCOUNTING_JOURNALS_CREATE");
+                        model.addAttribute("filter", new Filter("", null, null, "", "newest", 0));
+                        var rowModel = new com.sacco.mvp.accounting.dto.VoucherDtos.RegisterRow(approved.id(), approved.number(),
+                            form.getEffectiveDate(), "", "", 1, amount, "APPROVED_NOT_POSTED", true, false);
+                        model.addAttribute("vouchers", new com.sacco.mvp.accounting.dto.VoucherDtos.Page(List.of(rowModel), 0, false));
+                        view = "accounting/vouchers/register";
+                    } else {
+                        view = rules ? controller.configuration(actor, Type.JOURNAL, model) :
+                            path.endsWith("/approval") ? controller.list(actor, null, "", "", 0, 30, "updated_desc", 0, model) :
+                            path.contains("/vouchers/") ? controller.edit(actor, voucher.id(), item.id(), model) :
+                            controller.details(actor, makerDetails ? approved.id() : voucher.id(), model);
+                    }
                     model.forEach(request::setAttribute);
                     if (request.getParameter("sent") != null) request.setAttribute("successMessageCode", "approval.sentForApproval");
                     if (request.getParameter("approved") != null) request.setAttribute("successMessageCode", "approval.approvalRecorded");
@@ -145,7 +165,13 @@ class VoucherApprovalRenderingTest {
                 String details = get(client, base + "/" + voucher.id(), language);
                 assertThat(details).contains("data-workflow-action=\"APPROVE\"", "data-workflow-action=\"REJECT\"",
                     messages.getMessage("userGroup.FINANCE_MANAGER", null, locale), messages.getMessage("admin.role.CHAIRPERSON", null, locale))
-                    .doesNotContain(messages.getMessage("approval.sentForApproval", null, locale));
+                    .doesNotContain(messages.getMessage("approval.sentForApproval", null, locale),
+                        messages.getMessage("approval.postAccessNeeded", null, locale));
+                assertThat(get(client, base + "/maker-register", language)).contains(approved.number(),
+                    "data-selection-action=\"post\" disabled", "data-record-postable=\"false\"");
+                assertThat(get(client, base + "/" + approved.id(), language))
+                    .contains(messages.getMessage("approval.postAccessNeeded", null, locale))
+                    .doesNotContain("data-workflow-action=\"POST\"");
                 assertThat(details.substring(details.indexOf("<footer class=\"accounting-actions approval-footer\""),
                     details.indexOf("<dialog class=\"approval-dialog\"")))
                     .contains("data-workflow-action=\"APPROVE\"", "data-workflow-action=\"REJECT\"");
