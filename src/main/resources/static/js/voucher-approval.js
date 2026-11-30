@@ -59,7 +59,45 @@ function selection(region,prefix){if(!region)return;const button=qs(`[data-${pre
 selection(qs('[data-approval-register]'),'approval');selection(qs('[data-resource-table="voucher-approval-items"]'),'item');
 const register=qs('[data-approval-register]');if(register){const table=qs('[data-resource-table=voucher-approval-register]',register);const updateCards=()=>{const category=qs('[name=category]',table)?.value;all('.approval-tile',register).forEach(tile=>{let active=false;all('a[data-table-query-param]',tile).forEach(link=>{const current=!!category&&new URL(link.href,location.href).searchParams.get('category')===category;link.toggleAttribute('aria-current',current);if(current)link.setAttribute('aria-current','page');active||=current;const url=new URL(link.href);const type=qs('[name=type]',table)?.value;if(type)url.searchParams.set('type',type);else url.searchParams.delete('type');link.href=url.href;});tile.classList.toggle('is-active',active);});};table?.addEventListener('resource-table:updated',updateCards);updateCards();}
 const editor=qs('[data-approval-editor]');
-if(editor){const rows=qs('[data-editor-lines]',editor),template=rows.firstElementChild.cloneNode(true),readonly=editor.dataset.readonly==='true',configured=editor.dataset.configuredVoucher==='true',pickers=new WeakMap();
+const editorRows=editor?.querySelector('[data-editor-lines]');
+if (editor?.querySelector('[data-review-postings]')) {
+    const reviewTarget = field => {
+        const direct = document.getElementById('field-' + field);
+        if (direct && editor.contains(direct)) return direct;
+        const row = field.match(/^rows\[\d+\]/)?.[0];
+        if (row) {
+            const account = field.match(/^rows\[\d+\]\.entries\[\d+\]/)?.[0];
+            return (account && document.getElementById('field-' + account + '.accountId'))
+                || document.getElementById('field-' + row + '.amount');
+        }
+        const input = editor.elements.namedItem(field);
+        if (!(input instanceof HTMLElement)) return null;
+        if (input.type === 'hidden') return input.parentElement.querySelector('[data-account-label]');
+        return input.parentElement.querySelector('[data-date-display]') || input;
+    };
+    const focusWarning = target => {
+        const panel = target.closest('details');
+        if (panel) panel.open = true;
+        target.scrollIntoView({block: 'center'});
+        target.focus({preventScroll: true});
+    };
+    all('[data-issue-field]', editor).forEach(link => {
+        const target = reviewTarget(link.dataset.issueField);
+        if (!target) return;
+        target.closest('tr')?.classList.add('approval-warning-row');
+        link.addEventListener('click', event => {
+            event.preventDefault();
+            focusWarning(target);
+        });
+    });
+    if (location.hash.startsWith('#field-')) {
+        let field;
+        try { field = decodeURIComponent(location.hash.slice(7)); } catch { field = ''; }
+        const target = field && reviewTarget(field);
+        if (target) focusWarning(target);
+    }
+}
+if(editorRows){const rows=editorRows,template=rows.firstElementChild.cloneNode(true),readonly=editor.dataset.readonly==='true',configured=editor.dataset.configuredVoucher==='true',pickers=new WeakMap();
  window.VoucherSelect.cleanClone(template);
  const visibleField=field=>{if(field.hasAttribute('data-amount-input'))return qs('[data-amount-display]',field.parentElement)||field;if(field.hasAttribute('data-date-native'))return qs('[data-date-display]',field.parentElement);if(field.type!=='hidden')return field;const select=qs('select[data-voucher-select]',field.parentElement);return select?.closest('.neo-select')?.querySelector('button')||select||qs('[data-account-label]',field.parentElement)||qs('[data-mapping-clear]',field.closest('tr')||editor)||qs('[name$=".description"]',field.closest('tr')||editor);};
  const renumber=()=>{all('[data-editor-line]',rows).forEach((r,n)=>{const number=qs('[data-line-number]',r);number.firstChild.textContent=String(n+1);const checkbox=qs('[data-line-select]',r);if(checkbox)checkbox.setAttribute('aria-label',`${editor.dataset.lineLabel} ${n+1}`);all('[aria-label]',r).forEach(i=>i.setAttribute('aria-label',i.getAttribute('aria-label').replace(/\d+$/,String(n+1))));all('[name]',r).forEach(i=>{i.name=i.name.replace(/rows\[\d+\]/,`rows[${n}]`);i.id=`field-${i.name}`;});const remove=qs('[data-line-remove]',r);if(remove)remove.disabled=rows.children.length<=1;});const add=qs('[data-line-add]',editor);if(add)add.disabled=rows.children.length>=50;bindChoices();};

@@ -122,6 +122,7 @@ public class VoucherWorkflowService {
         require(form.isEquity()==prior.form().isEquity(),"changed");
         vouchers.authorizeEquitySelection(a,form);
         form.setReference(prior.form().getReference());
+        form.setDescription(prior.form().getDescription());
         form.setActivityId(prior.form().getActivityId());
         form.setActivityIds(prior.form().getActivityIds());
         repository.save(w,a,item,prior.line(),form,false);repository.invalidate(id);changed(w,w.itemCount());event(a,w,"CORRECTED","");return item;

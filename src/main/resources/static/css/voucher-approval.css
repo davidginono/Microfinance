@@ -47,3 +47,46 @@
 
 .approval-activity-list{margin:0;padding-inline-start:18px;overflow-wrap:anywhere}
 .approval-editor-page .accounting-actions>.neo-select:has(.approval-transaction-picker){flex:1 1 200px;min-width:0;max-width:100%}
+
+.approval-review-lines > .erp-table-wrap {
+    border: 0;
+    margin: 0;
+    box-shadow: none;
+}
+.approval-review-postings {
+    min-width: 36rem;
+}
+.approval-review-postings td {
+    vertical-align: top;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+.approval-review-value {
+    display: block;
+    padding: 5px 8px;
+    border: 1px solid #d5dbdb;
+    border-radius: 2px;
+    background: #fafafa;
+}
+.approval-review-postings .approval-review-money,
+.approval-review-totals dd {
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+.approval-review-totals {
+    display: grid;
+    gap: 10px;
+    margin: 0;
+    padding: 14px 16px;
+    border-top: 1px solid #d5dbdb;
+}
+.approval-review-totals > div {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(8rem, max-content);
+    gap: 12px;
+    align-items: baseline;
+}
+.approval-review-totals dd {
+    margin: 0;
+    font-weight: 700;
+}

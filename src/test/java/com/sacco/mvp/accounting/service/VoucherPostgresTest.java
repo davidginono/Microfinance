@@ -894,10 +894,15 @@ class VoucherPostgresTest {
   assertThatThrownBy(()->jdbc.update("delete from voucher_approval_configuration_history where sacco_id=?",institution)).isInstanceOf(org.springframework.dao.DataAccessException.class);
  }
  @Test void draftsStayEditableUntilSentAndCorrectionsStartANewRound(){
-  var reviewer=approver(Position.MANAGER);configure(rule("SINGLE",false,Position.MANAGER,1));UUID id=workflows.capture(actor,Type.JOURNAL,form(Type.JOURNAL),false);
+  var reviewer=approver(Position.MANAGER);configure(rule("SINGLE",false,Position.MANAGER,1));
+  var draft=form(Type.JOURNAL);draft.setDescription("Existing voucher narration");
+  UUID id=workflows.capture(actor,Type.JOURNAL,draft,false);
   assertThat(workflows.details(actor,id).workflow().approval()).isEqualTo(Approval.REQUIRED);command(actor,id,"SEND");
   assertThatThrownBy(()->workflows.save(actor,id,workflows.details(actor,id).items().getFirst().id(),version(id),0,form(Type.JOURNAL))).hasMessage("approval.error.stale");
-  command(actor,id,"WITHDRAW");var d=workflows.details(actor,id);var item=d.items().getFirst();item.form().getRows().getFirst().setAmount(new BigDecimal("11"));workflows.save(actor,id,item.id(),version(id),item.version(),item.form());
+  command(actor,id,"WITHDRAW");var d=workflows.details(actor,id);var item=d.items().getFirst();
+  item.form().getRows().getFirst().setAmount(new BigDecimal("11"));item.form().setDescription("");
+  workflows.save(actor,id,item.id(),version(id),item.version(),item.form());
+  assertThat(workflows.details(actor,id).items().getFirst().form().getDescription()).isEqualTo("Existing voucher narration");
   command(actor,id,"SEND");command(reviewer,id,"REJECT");command(actor,id,"SEND");command(reviewer,id,"APPROVE");
   assertThat(workflows.details(actor,id).workflow().round()).isEqualTo(3);
   assertThat(jdbc.queryForObject("select context->'vouchers'->0->'form'->'rows'->0->>'amount' from voucher_workflow_history where workflow_id=? and action='INITIATE' and round=1",String.class,id)).isEqualTo("10.01");

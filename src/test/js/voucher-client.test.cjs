@@ -70,6 +70,31 @@ for(const approval of [false,true])test(`${approval?'approval':'ordinary'} vouch
   d.querySelector('[data-client-clear]').click();assert.equal(d.querySelector('[name=clientId]').value,'');assert.equal(control.value,'');
  }finally{dom.window.close();}
 });
+test('review-only voucher warnings focus their posting without initializing edit controls', () => {
+ const accountPath = 'rows[0].entries[1].accountId';
+ const targetId = 'field-' + accountPath;
+ const dom = new JSDOM(`
+  <form data-approval-editor>
+   <a href="#${targetId}" data-issue-field="${accountPath}">Check account</a>
+   <section data-review-postings>
+    <table><tbody><tr><td id="${targetId}" tabindex="-1">Account</td></tr></tbody></table>
+   </section>
+  </form>`, {url: 'http://localhost/finance/approval/vouchers/1#' + targetId, runScripts: 'outside-only'});
+ const {window} = dom;
+ try {
+  const {document} = window;
+  window.HTMLElement.prototype.scrollIntoView = function () {};
+  window.eval(read('voucher-approval.js'));
+  const target = document.getElementById(targetId);
+  assert.equal(document.activeElement, target);
+  assert.ok(target.closest('tr').classList.contains('approval-warning-row'));
+  target.blur();
+  document.querySelector('[data-issue-field]').click();
+  assert.equal(document.activeElement, target);
+ } finally {
+  window.close();
+ }
+});
 test('repayment hides Received from for individuals and makes row descriptions optional',async()=>{
  const clients=[
   {id:'individual',label:'Individual client',purpose:'PERSON'},

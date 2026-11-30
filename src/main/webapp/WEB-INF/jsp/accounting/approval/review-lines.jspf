@@ -1,0 +1,60 @@
+<%@ page pageEncoding="UTF-8" %>
+<section class="approval-panel approval-review-lines" data-review-postings aria-labelledby="approval-review-lines-heading">
+    <div class="app-table-titlebar">
+        <h2 id="approval-review-lines-heading" class="erp-panel-title">
+            <spring:message code="approval.voucherLines" /> <span class="resource-table-count">(<fmt:formatNumber value="${reviewPostings.lines.size()}" />)</span>
+        </h2>
+    </div>
+    <div class="erp-table-wrap" data-aws-no-titlebar="true">
+        <div class="erp-table-scroll" role="region" aria-labelledby="approval-review-lines-heading" tabindex="0">
+            <table class="erp-table approval-review-postings" data-table-sort-mode="none" aria-labelledby="approval-review-lines-heading">
+                <thead>
+                    <tr>
+                        <th scope="col">#</th>
+                        <th scope="col"><spring:message code="voucher.description" /></th>
+                        <th scope="col"><spring:message code="statement.account" /></th>
+                        <th scope="col"><spring:message code="accounting.debit" /></th>
+                        <th scope="col"><spring:message code="accounting.credit" /></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <c:forEach items="${reviewPostings.lines}" var="posting" varStatus="position">
+                        <tr data-review-posting <c:if test="${posting.firstInTransaction}">id="field-${posting.transactionPath}.amount" tabindex="-1"</c:if>>
+                            <td>${position.count}</td>
+                            <td <c:if test="${posting.firstInTransaction}">id="field-${posting.transactionPath}.description" tabindex="-1"</c:if>>
+                                <span class="approval-review-value"><c:out value="${empty posting.description ? '—' : posting.description}" /></span>
+                            </td>
+                            <td id="field-${posting.accountPath}" tabindex="-1">
+                                <span class="approval-review-value"><c:choose>
+                                    <c:when test="${not empty posting.account}"><c:out value="${posting.account.code} ${posting.account.name}" /></c:when>
+                                    <c:otherwise>—</c:otherwise>
+                                </c:choose></span>
+                            </td>
+                            <c:forEach items="${['DEBIT','CREDIT']}" var="postingSide">
+                                <td class="approval-review-money" <c:if test="${posting.side == postingSide and not empty posting.amountPath}">id="field-${posting.amountPath}" tabindex="-1"</c:if>>
+                                    <span class="approval-review-value"><c:choose>
+                                        <c:when test="${posting.side == postingSide and not empty posting.amount}">
+                                            <fmt:formatNumber value="${posting.amount}" minFractionDigits="2" maxFractionDigits="2" />
+                                        </c:when>
+                                        <c:otherwise>—</c:otherwise>
+                                    </c:choose></span>
+                                </td>
+                            </c:forEach>
+                        </tr>
+                    </c:forEach>
+                    <c:if test="${empty reviewPostings.lines}"><tr><td colspan="5"><spring:message code="approval.noLines" /></td></tr></c:if>
+                </tbody>
+            </table>
+        </div>
+    </div>
+    <dl class="approval-review-totals">
+        <div>
+            <dt><spring:message code="voucher.print.totalDebit" /> (TZS)</dt>
+            <dd><c:choose><c:when test="${not empty reviewPostings.totalDebit}"><fmt:formatNumber value="${reviewPostings.totalDebit}" minFractionDigits="2" maxFractionDigits="2" /></c:when><c:otherwise>—</c:otherwise></c:choose></dd>
+        </div>
+        <div>
+            <dt><spring:message code="voucher.print.totalCredit" /> (TZS)</dt>
+            <dd><c:choose><c:when test="${not empty reviewPostings.totalCredit}"><fmt:formatNumber value="${reviewPostings.totalCredit}" minFractionDigits="2" maxFractionDigits="2" /></c:when><c:otherwise>—</c:otherwise></c:choose></dd>
+        </div>
+    </dl>
+</section>

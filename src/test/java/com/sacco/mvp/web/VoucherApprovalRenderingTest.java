@@ -3,6 +3,11 @@ package com.sacco.mvp.web;
 import com.sacco.mvp.accounting.approval.controller.VoucherWorkflowController;
 import com.sacco.mvp.accounting.approval.dto.VoucherWorkflowDtos.*;
 import com.sacco.mvp.accounting.approval.service.VoucherWorkflowService;
+import com.sacco.mvp.accounting.dto.VoucherDtos.Account;
+import com.sacco.mvp.accounting.dto.VoucherDtos.Client;
+import com.sacco.mvp.accounting.dto.VoucherDtos.EntryForm;
+import com.sacco.mvp.accounting.dto.VoucherDtos.Form;
+import com.sacco.mvp.accounting.dto.VoucherDtos.ReviewLines;
 import com.sacco.mvp.accounting.dto.VoucherDtos.Type;
 import com.sacco.mvp.domain.*;
 import com.sacco.mvp.security.AppUserPrincipal;
@@ -29,6 +34,7 @@ import java.net.URI;
 import java.net.http.*;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.time.LocalDate;
 import java.util.*;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -43,15 +49,35 @@ class VoucherApprovalRenderingTest {
             UserClaim.VOUCHER_APPROVAL_APPROVE, UserClaim.ACCOUNTING_JOURNALS_VIEW);
         var stages = List.of(new Stage("VOUCHER_APPROVAL_APPROVE", null, Position.FINANCE_MANAGER, 1),
             new Stage("VOUCHER_APPROVAL_APPROVE", null, Position.CHAIRPERSON, 1));
+        var amount = new BigDecimal("2000000.00");
         var voucher = new Workflow(UUID.randomUUID(), "JV-TEST", Type.JOURNAL, "SINGLE", "", admin.getMemberId(),
-            1, Approval.INITIATED, "VALIDATED", "NOT_POSTED", BigDecimal.TEN, BigDecimal.TEN,
+            1, Approval.INITIATED, "VALIDATED", "NOT_POSTED", amount, amount,
             1, 0, 1, 1, stages, false, "", null, null, false, 2, "Rule 1");
+        var bank = new Account(UUID.randomUUID(), "111001", "NMB", "BANK");
+        var capital = new Account(UUID.randomUUID(), "311001", "Running Capital", "EQUITY");
+        var income = new Account(UUID.randomUUID(), "411001", "Other Income", "INCOME");
+        var clientRecord = new Client(UUID.randomUUID(), "C001", "Fixture Client");
+        var form = new Form();
+        form.setEffectiveDate(LocalDate.of(2026, 11, 30));
+        form.setClientId(clientRecord.id());
+        form.setDescription("Saved header narration");
+        var row = form.getRows().getFirst();
+        row.setDescription("Capital injection");
+        row.setAmount(amount);
+        row.setEntries(List.of(entry("DEBIT", bank, "2000000.00"), entry("CREDIT", capital, "1500000.25"),
+            entry("CREDIT", income, "499999.75")));
+        var item = new Item(UUID.randomUUID(), voucher.id(), 1, 1, form, List.of(), "validated-plan", null);
         var workflows = mock(VoucherWorkflowService.class);
         when(workflows.configuration(admin, Type.JOURNAL)).thenReturn(new Configuration(Type.JOURNAL, 0, false, false, false, List.of()));
         when(workflows.register(reviewer, null, "", "", "updated_desc", 0, 0, 30))
             .thenReturn(new Page(List.of(voucher), 0, 30, false, Map.of()));
         when(workflows.reviewActions(reviewer, List.of(voucher))).thenReturn(Map.of(voucher.id(), Set.of("APPROVE")));
-        when(workflows.details(reviewer, voucher.id())).thenReturn(new Details(voucher, List.of(), List.of(), Set.of("APPROVE"), Map.of()));
+        when(workflows.details(reviewer, voucher.id())).thenReturn(new Details(voucher, List.of(item), List.of(),
+            Set.of("APPROVE", "REJECT"), Map.of()));
+        when(workflows.reviewLines(reviewer, Type.JOURNAL, form)).thenReturn(new ReviewLines(Map.of(
+            "rows[0].entries[0].accountId", bank, "rows[0].entries[1].accountId", capital,
+            "rows[0].entries[2].accountId", income), Map.of()));
+        when(workflows.selectedClient(reviewer, voucher.id(), form)).thenReturn(clientRecord);
         var controller = new VoucherWorkflowController(workflows, null, null, null);
 
         var tomcat = new Tomcat();
@@ -88,6 +114,7 @@ class VoucherApprovalRenderingTest {
                     var model = new ExtendedModelMap();
                     String view = rules ? controller.configuration(actor, Type.JOURNAL, model) :
                         path.endsWith("/approval") ? controller.list(actor, null, "", "", 0, 30, "updated_desc", 0, model) :
+                        path.contains("/vouchers/") ? controller.edit(actor, voucher.id(), item.id(), model) :
                         controller.details(actor, voucher.id(), model);
                     model.forEach(request::setAttribute);
                     if (request.getParameter("sent") != null) request.setAttribute("successMessageCode", "approval.sentForApproval");
@@ -114,9 +141,25 @@ class VoucherApprovalRenderingTest {
                 String register = get(client, base, language);
                 assertThat(register).contains("JV-TEST", "data-can-approve=\"true\"", "data-register-action=\"APPROVE\"", "value=\"JOURNAL\"")
                     .doesNotContain("value=\"PAYMENT\"", "value=\"RECEIPT\"", "data-register-action=\"REJECT\"");
-                assertThat(get(client, base + "/" + voucher.id(), language)).contains("data-workflow-action=\"APPROVE\"",
+                String details = get(client, base + "/" + voucher.id(), language);
+                assertThat(details).contains("data-workflow-action=\"APPROVE\"", "data-workflow-action=\"REJECT\"",
                     messages.getMessage("userGroup.FINANCE_MANAGER", null, locale), messages.getMessage("admin.role.CHAIRPERSON", null, locale))
                     .doesNotContain(messages.getMessage("approval.sentForApproval", null, locale));
+                assertThat(details.substring(details.indexOf("<footer class=\"accounting-actions approval-footer\""),
+                    details.indexOf("<dialog class=\"approval-dialog\"")))
+                    .contains("data-workflow-action=\"APPROVE\"", "data-workflow-action=\"REJECT\"");
+                assertThat(details.substring(0, details.indexOf("class=\"approval-history")))
+                    .doesNotContain("data-workflow-action=\"APPROVE\"", "data-workflow-action=\"REJECT\"");
+
+                String review = get(client, base + "/" + voucher.id() + "/vouchers/" + item.id(), language);
+                assertThat(review).contains("id=\"field-clientId\" data-native-select=\"true\" disabled", "Fixture Client · C001",
+                    "111001 NMB", "311001 Running Capital", "411001 Other Income", "1,500,000.25", "499,999.75",
+                    messages.getMessage("voucher.print.totalDebit", null, locale),
+                    messages.getMessage("voucher.print.totalCredit", null, locale))
+                    .doesNotContain("Saved header narration", "name=\"description\"", "data-editor-lines", "data-line-add");
+                assertThat(review.split("<tr data-review-posting", -1)).hasSize(4);
+                assertThat(review.substring(review.indexOf("<dl class=\"approval-review-totals\">"))
+                    .split("2,000,000\\.00", -1)).hasSize(3);
                 assertThat(get(client, base + "/" + voucher.id() + "?sent=1", language)).contains(
                     "data-toast-message=\"" + messages.getMessage("approval.sentForApproval", null, locale) + "\"",
                     "data-toast-type=\"success\" data-toast-placement=\"workspace\"");
@@ -126,6 +169,14 @@ class VoucherApprovalRenderingTest {
             tomcat.destroy();
             spring.close();
         }
+    }
+
+    private static EntryForm entry(String side, Account account, String amount) {
+        var entry = new EntryForm();
+        entry.setSide(side);
+        entry.setAccountId(account.id());
+        entry.setAmount(new BigDecimal(amount));
+        return entry;
     }
 
     private static String get(HttpClient client, String url, String language) throws Exception {

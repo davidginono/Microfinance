@@ -1,5 +1,6 @@
 package com.sacco.mvp.accounting.approval.controller;
 
+import com.sacco.mvp.accounting.approval.dto.VoucherPostingDisplay;
 import com.sacco.mvp.accounting.approval.dto.VoucherWorkflowDtos.*;
 import com.sacco.mvp.accounting.approval.service.*;
 import com.sacco.mvp.accounting.dto.VoucherDtos.Form;
@@ -22,7 +23,7 @@ public class VoucherWorkflowController {
     private final VoucherDocumentService documents;
     private final VoucherAutomaticPostingService automatic;
     @InitBinder("voucherForm") void formBinder(WebDataBinder b) {
-        b.setAutoGrowCollectionLimit(50);b.setAllowedFields("equity","equityMovement","equityChoice","equityReason","requestKey","effectiveDate","party","description","evidence","moneyAccountId","clientId",
+        b.setAutoGrowCollectionLimit(50);b.setAllowedFields("equity","equityMovement","equityChoice","equityReason","requestKey","effectiveDate","party","evidence","moneyAccountId","clientId",
             "rows[*].description","rows[*].amount","rows[*].debitAccountId","rows[*].creditAccountId","rows[*].transactionId","rows[*].templateKey","rows[*].component","rows[*].entries[*].side","rows[*].entries[*].accountId","rows[*].entries[*].amount");
     }
     @InitBinder("ruleForm") void ruleBinder(WebDataBinder b) {b.setAutoGrowCollectionLimit(20);b.setAllowedFields("type","version","rules[*].minimum","rules[*].maximum","rules[*].scope","rules[*].autoPost","rules[*].stages[*].role","rules[*].stages[*].approvals");}
@@ -93,10 +94,12 @@ public class VoucherWorkflowController {
             .orElseThrow(()->new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.NOT_FOUND));
     }
     private void editor(AppUserPrincipal a,Details d,UUID item,int itemVersion,Model m) {
-        support(a,d.workflow().id(),m);m.addAttribute("readOnly",!d.actions().contains("EDIT"));m.addAttribute("details",d);m.addAttribute("itemId",item);m.addAttribute("itemVersion",itemVersion);
+        boolean readOnly=!d.actions().contains("EDIT");
+        support(a,d.workflow().id(),m);m.addAttribute("readOnly",readOnly);m.addAttribute("details",d);m.addAttribute("itemId",item);m.addAttribute("itemVersion",itemVersion);
         var f=(Form)m.getAttribute("voucherForm");
         var recorded=existingItem(d,item);
         var lines=workflows.reviewLines(a,d.workflow().type(),f);
+        if(readOnly)m.addAttribute("reviewPostings",VoucherPostingDisplay.from(d.workflow().type(),f,lines));
         m.addAttribute("accounts",lines.accounts());
         m.addAttribute("voucherMappings",lines.mappings());
         m.addAttribute("voucherActivityIds",recorded.form().selectedActivityIds());
