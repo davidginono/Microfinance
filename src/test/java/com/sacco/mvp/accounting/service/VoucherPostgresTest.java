@@ -776,22 +776,57 @@ class VoucherPostgresTest {
   assertThat(workflows.details(actor,id).workflow().posting()).isEqualTo("POSTED");
   assertThat(service.post(actor,Type.JOURNAL,f).id()).isEqualTo(workflows.details(actor,id).items().getFirst().voucherId());
  }
- @Test void makerWithoutPostingClaimCanSaveButCannotSendAJournalForApproval(){
-  approver(Position.MANAGER);configure(rule("SINGLE",false,Position.MANAGER,1));
-  var draftClaims=EnumSet.allOf(UserClaim.class);draftClaims.remove(UserClaim.VOUCHER_WORKSPACE_POST);
-  var draftMaker=new AppUserPrincipal(directory.find(actor.getMemberId()).orElseThrow(),draftClaims);
+ @Test void journalViewAndCreateAllowIndividualSendAndOwnStatusOnly(){
+  var reviewer=approver(Position.MANAGER);configure(rule("SINGLE",false,Position.MANAGER,1));
+  var makerClaims=EnumSet.of(UserClaim.ACCOUNTING_JOURNALS_VIEW,UserClaim.ACCOUNTING_JOURNALS_CREATE);
+  var maker=new AppUserPrincipal(directory.find(actor.getMemberId()).orElseThrow(),makerClaims);
+  when(claims.effectiveClaims(eq(actor.getMemberId()),anyCollection(),anyBoolean())).thenReturn(makerClaims);
   var journal=form(Type.JOURNAL);
-  assertThatThrownBy(()->workflows.capture(draftMaker,Type.JOURNAL,journal))
+  var id=workflows.capture(maker,Type.JOURNAL,journal);
+  assertThat(workflows.capture(maker,Type.JOURNAL,journal)).isEqualTo(id);
+  var submitted=workflows.details(maker,id);
+  assertThat(submitted.workflow().approval()).isEqualTo(Approval.INITIATED);
+  assertThat(submitted.actions()).isEmpty();
+  var otherMaker=new AppUserPrincipal(directory.find(reviewer.getMemberId()).orElseThrow(),makerClaims);
+  assertThatThrownBy(()->workflows.details(otherMaker,id))
    .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
-  assertThat(workflowRepository.request(actor,journal.getRequestKey())).isEmpty();
-  UUID id=workflows.capture(draftMaker,Type.JOURNAL,journal,false);
-  var draft=workflows.details(draftMaker,id);
-  assertThat(draft.actions()).contains("EDIT").doesNotContain("SEND");
-  assertThatThrownBy(()->workflows.action(draftMaker,id,draft.workflow().version(),"SEND",""))
+  assertThatThrownBy(()->workflows.register(maker,Type.JOURNAL,"","","updated_desc",0,0,30))
    .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
-  assertThat(workflows.details(actor,id).workflow().approval()).isEqualTo(draft.workflow().approval());
-  command(actor,id,"SEND");
-  assertThat(workflows.details(actor,id).workflow().approval()).isEqualTo(Approval.INITIATED);
+  assertThatThrownBy(()->workflows.action(maker,id,submitted.workflow().version(),"APPROVE",""))
+   .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
+  command(reviewer,id,"APPROVE");
+  var approved=workflows.details(maker,id).workflow();
+  assertThat(approved.approval()).isEqualTo(Approval.WORKFLOW_APPROVED);
+  assertThatThrownBy(()->workflowPosting.post(maker,id,approved.version()))
+   .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
+  assertThat(workflows.details(maker,id).workflow().posting()).isEqualTo("NOT_POSTED");
+ }
+ @Test void savedIndividualVoucherUsesVoucherViewAndCreateWhenSentFromDetails(){
+  approver(Position.MANAGER);configure(rule("SINGLE",false,Position.MANAGER,1));
+  UUID id=workflows.capture(actor,Type.JOURNAL,form(Type.JOURNAL),false);
+  var member=directory.find(actor.getMemberId()).orElseThrow();
+  var viewOnly=new AppUserPrincipal(member,EnumSet.of(UserClaim.ACCOUNTING_JOURNALS_VIEW,UserClaim.VOUCHER_WORKSPACE_VIEW));
+  var draft=workflows.details(viewOnly,id);
+  assertThat(draft.actions()).doesNotContain("SEND");
+  assertThatThrownBy(()->workflows.action(viewOnly,id,draft.workflow().version(),"SEND",""))
+   .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
+  var maker=new AppUserPrincipal(member,EnumSet.of(UserClaim.ACCOUNTING_JOURNALS_VIEW,UserClaim.ACCOUNTING_JOURNALS_CREATE));
+  assertThat(workflows.details(maker,id).actions()).containsExactly("SEND");
+  command(maker,id,"SEND");
+  assertThat(workflows.details(maker,id).workflow().approval()).isEqualTo(Approval.INITIATED);
+ }
+ @Test void receiptAndPaymentViewAndCreateAlsoAllowIndividualSend(){
+  approver(Position.MANAGER);
+  var permissions=EnumSet.of(UserClaim.ACCOUNTING_BUSINESS_VIEW,UserClaim.ACCOUNTING_BUSINESS_CREATE);
+  var maker=new AppUserPrincipal(directory.find(actor.getMemberId()).orElseThrow(),permissions);
+  for(var type:List.of(Type.RECEIPT,Type.PAYMENT)){
+   var rules=new RuleForm();rules.setType(type);
+   rules.setVersion(workflows.configuration(actor,type).version());
+   rules.setRules(new ArrayList<>(List.of(rule("SINGLE",false,Position.MANAGER,1))));
+   workflows.configure(actor,rules);
+   var id=workflows.capture(maker,type,form(type));
+   assertThat(workflows.details(maker,id).workflow().approval()).isEqualTo(Approval.INITIATED);
+  }
  }
  @Test void automaticPostingUsesMakerPermissionsAndPostsOnce(){
   var reviewer=approver(Position.MANAGER);configure(rule("SINGLE",true,Position.MANAGER,1));UUID id=workflows.capture(actor,Type.JOURNAL,form(Type.JOURNAL));

@@ -206,7 +206,7 @@ public class VoucherService {
         }
         return new ReviewLines(result,mappings);
     }
-    @Transactional
+    @Transactional(noRollbackFor=IllegalArgumentException.class)
     public Preview preview(AppUserPrincipal actor,Type type,Form form){authorize(actor,type,"CREATE");authorizeEquitySelection(actor,form);validate(form,type,clock.today());return plan(actor,type,form);}
     public void authorizeEquitySelection(AppUserPrincipal actor,Form form){if(form!=null && form.isEquity())equityMovements.authorize(actor);}
     public List<MovementOption> equityOptions(AppUserPrincipal actor,Type type,Form form){

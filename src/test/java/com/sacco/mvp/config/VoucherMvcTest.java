@@ -189,13 +189,36 @@ class VoucherMvcTest {
   mvc.perform(post("/finance/vouchers/journals").with(user(actor)).with(csrf()).param("party","Prepared voucher").param("rows[0].amount","1.00"))
    .andExpect(redirectedUrl("/finance/approval/"+workflow));verify(service,never()).post(any(),any(),any());
  }
- @Test void journalMakerWithoutApprovalPostingAccessCanStillSaveADraft()throws Exception{
+ @Test void journalMakerCanSendWithOnlyVoucherViewAndCreate()throws Exception{
+  var member=Member.builder().id(UUID.randomUUID()).saccoId("I1").stationId("B1").memberNo("MAKER").fullName("Journal maker")
+   .position(Position.ACCOUNTANT).staffAccessStatus(StaffAccessStatus.ACTIVE).status(MemberStatus.ACTIVE).build();
+  var maker=new AppUserPrincipal(member,EnumSet.of(UserClaim.ACCOUNTING_JOURNALS_CREATE,UserClaim.ACCOUNTING_JOURNALS_VIEW));
+  when(gate.required(maker,Type.JOURNAL)).thenReturn(true);
+  mvc.perform(get("/finance/vouchers/journals/new").with(user(maker)))
+   .andExpect(model().attribute("canSaveApprovalDraft",false)).andExpect(model().attribute("canSendForApproval",true));
+  when(workflows.capture(eq(maker),eq(Type.JOURNAL),any())).thenReturn(id);
+  mvc.perform(post("/finance/vouchers/journals").with(user(maker)).with(csrf()).param("action","send"))
+   .andExpect(redirectedUrl("/finance/approval/"+id));
+  var details=mock(com.sacco.mvp.accounting.approval.dto.VoucherWorkflowDtos.Details.class);
+  when(workflows.details(maker,id)).thenReturn(details);
+  mvc.perform(get("/finance/approval/"+id).with(user(maker))).andExpect(status().isOk())
+   .andExpect(model().attribute("ownerNames",Map.of(maker.getMemberId(),"Journal maker")))
+   .andExpect(model().attribute("canBrowseApprovals",false));
+  verify(workflows,never()).ownerNames(eq(maker),any());
+  verify(service,never()).post(any(),any(),any());
+ }
+ @Test void explicitSendNeverFallsBackToDirectPostingWhenApprovalIsOff()throws Exception{
+  mvc.perform(post("/finance/vouchers/journals").with(user(actor)).with(csrf()).param("action","send"))
+   .andExpect(status().isOk()).andExpect(view().name("accounting/vouchers/form")).andExpect(model().attributeHasErrors("voucherForm"));
+  verify(service,never()).post(any(),any(),any());verifyNoInteractions(workflows);
+ }
+ @Test void journalMakerCanStillSaveADraftWhenGrantedWorkspaceAccess()throws Exception{
   var maker=new AppUserPrincipal(Member.builder().id(UUID.randomUUID()).saccoId("I1").stationId("B1").memberNo("DRAFT-MAKER")
    .position(Position.ACCOUNTANT).staffAccessStatus(StaffAccessStatus.ACTIVE).status(MemberStatus.ACTIVE).build(),
    EnumSet.of(UserClaim.ACCOUNTING_JOURNALS_CREATE,UserClaim.ACCOUNTING_JOURNALS_VIEW,UserClaim.VOUCHER_WORKSPACE_CREATE,UserClaim.VOUCHER_WORKSPACE_VIEW));
   when(gate.required(maker,Type.JOURNAL)).thenReturn(true);
   mvc.perform(get("/finance/vouchers/journals/new").with(user(maker)))
-   .andExpect(model().attribute("canSaveApprovalDraft",true)).andExpect(model().attribute("canSendForApproval",false));
+   .andExpect(model().attribute("canSaveApprovalDraft",true)).andExpect(model().attribute("canSendForApproval",true));
   when(workflows.capture(eq(maker),eq(Type.JOURNAL),any(),eq(false))).thenReturn(id);
   mvc.perform(post("/finance/vouchers/journals").with(user(maker)).with(csrf()).param("action","draft"))
    .andExpect(redirectedUrl("/finance/approval/"+id));
@@ -206,7 +229,7 @@ class VoucherMvcTest {
   when(workflows.capture(eq(actor),eq(Type.JOURNAL),any()))
    .thenThrow(new org.springframework.security.access.AccessDeniedException("Voucher approval posting permission revoked"));
   var result=mvc.perform(post("/finance/vouchers/journals").with(user(actor)).with(csrf())
-    .param("action","post").param("rows[0].description","Retained journal line").param("rows[0].amount","2.00"))
+    .param("action","send").param("rows[0].description","Retained journal line").param("rows[0].amount","2.00"))
    .andExpect(status().isForbidden()).andExpect(view().name("accounting/vouchers/form"))
    .andExpect(model().attribute("canSendForApproval",false)).andExpect(model().attributeHasErrors("voucherForm")).andReturn();
   var form=(Form)result.getModelAndView().getModel().get("voucherForm");

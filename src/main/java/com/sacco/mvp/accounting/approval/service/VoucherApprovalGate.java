@@ -20,10 +20,12 @@ public class VoucherApprovalGate {
     private final VoucherWorkflowRepository repository;
     private final GeneralLedgerService access;
     public void authorize(AppUserPrincipal actor,String claim) { access.requireActor(actor,claim); }
-    public static boolean canCaptureDraft(AppUserPrincipal actor,Type type) {
+    public static boolean canSendIndividual(AppUserPrincipal actor,Type type) {
         String voucherScope=type==Type.JOURNAL?"ACCOUNTING_JOURNALS_":"ACCOUNTING_BUSINESS_";
-        return actor.getClaims().containsAll(Set.of(voucherScope+"VIEW",voucherScope+"CREATE",
-            "VOUCHER_WORKSPACE_VIEW","VOUCHER_WORKSPACE_CREATE"));
+        return actor!=null && actor.isStaffSession() && actor.getClaims().containsAll(Set.of(voucherScope+"VIEW",voucherScope+"CREATE"));
+    }
+    public static boolean canCaptureDraft(AppUserPrincipal actor,Type type) {
+        return canSendIndividual(actor,type) && actor.getClaims().containsAll(Set.of("VOUCHER_WORKSPACE_VIEW","VOUCHER_WORKSPACE_CREATE"));
     }
     @Transactional(readOnly=true)
     public boolean required(AppUserPrincipal a,Type type) {

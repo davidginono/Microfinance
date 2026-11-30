@@ -20,10 +20,10 @@ public class VoucherDocumentService {
     private final ApplicationClock clock;
     private final AuditService audit;
     @Transactional(readOnly=true)
-    public List<Document> list(AppUserPrincipal a,UUID id) {workflows.authorize(a,"VOUCHER_DOCUMENT_VIEW");workflows.details(a,id);return repository.documents(id);}
+    public List<Document> list(AppUserPrincipal a,UUID id) {workflows.authorize(a,"VOUCHER_WORKSPACE_VIEW");workflows.authorize(a,"VOUCHER_DOCUMENT_VIEW");workflows.details(a,id);return repository.documents(id);}
     @Transactional(readOnly=true)
     public Document get(AppUserPrincipal a,UUID workflow,UUID id) {
-        workflows.authorize(a,"VOUCHER_DOCUMENT_VIEW");workflows.details(a,workflow);
+        workflows.authorize(a,"VOUCHER_WORKSPACE_VIEW");workflows.authorize(a,"VOUCHER_DOCUMENT_VIEW");workflows.details(a,workflow);
         return repository.document(workflow,id).orElseThrow(()->new org.springframework.security.access.AccessDeniedException("Supporting document unavailable"));
     }
     @Transactional

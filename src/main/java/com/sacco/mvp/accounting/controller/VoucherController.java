@@ -82,19 +82,20 @@ public class VoucherController {
         vouchers.authorize(actor,type(kind),"CREATE");context(kind,model);boolean loan=type(kind)==Type.RECEIPT && "LOAN_REPAYMENT".equals(form.getReceiptPurpose());
         if(!errors.hasErrors())try{
             if("preview".equals(action)){if(loan)model.addAttribute("loanPreview",loanReceipts.preview(actor,form));else model.addAttribute("preview",vouchers.preview(actor,type(kind),form));if(form.getPayoffRefundId()!=null && type(kind)==Type.PAYMENT)return refundForm(actor,model);formContext(kind,actor,form,model);return "accounting/vouchers/form";}
-            boolean send="post".equals(action);
-            if(!send && !"draft".equals(action))throw new Invalid("","request");
+            boolean draft="draft".equals(action);
+            if(!draft && !"post".equals(action) && !"send".equals(action))throw new Invalid("","request");
             if(!loan && approvalGate.required(actor,type(kind))){
                 try{
-                    var workflow=send?approvalWorkflows.capture(actor,type(kind),form):approvalWorkflows.capture(actor,type(kind),form,false);
+                    var workflow=draft?approvalWorkflows.capture(actor,type(kind),form,false):approvalWorkflows.capture(actor,type(kind),form);
                     return "redirect:/finance/approval/"+workflow;
                 }catch(AccessDeniedException denied){
                     response.setStatus(HttpStatus.FORBIDDEN.value());
-                    errors.reject(send?"approval.error.sendDenied":"approval.error.draftDenied");
-                    model.addAttribute("deniedApprovalAction",action);
+                    errors.reject(draft?"approval.error.draftDenied":"approval.error.sendDenied");
+                    model.addAttribute("deniedApprovalAction",draft?"draft":"send");
                 }
             }else{
-                if(!send)throw new Invalid("","request");
+                if("send".equals(action))throw new com.sacco.mvp.accounting.approval.dto.VoucherWorkflowDtos.Invalid("configuration");
+                if(draft)throw new Invalid("","request");
                 if(loan)loanReceipts.post(actor,form);else vouchers.post(actor,type(kind),form);
                 flash.addFlashAttribute("successMessageCode","voucher.posted");return "redirect:/finance/vouchers/"+kind;
             }
@@ -174,7 +175,7 @@ public class VoucherController {
         boolean canSaveApprovalDraft=approvalRequired&&!"draft".equals(deniedApprovalAction)&&VoucherApprovalGate.canCaptureDraft(actor,type);
         model.addAttribute("approvalRequired",approvalRequired);
         model.addAttribute("canSaveApprovalDraft",canSaveApprovalDraft);
-        model.addAttribute("canSendForApproval",canSaveApprovalDraft&&!"post".equals(deniedApprovalAction)&&actor.getClaims().contains("VOUCHER_WORKSPACE_POST"));
+        model.addAttribute("canSendForApproval",approvalRequired&&!"send".equals(deniedApprovalAction)&&VoucherApprovalGate.canSendIndividual(actor,type));
         model.addAttribute("selectedAccounts",vouchers.selectedAccounts(actor,type,form));
         if(!repayment)model.addAttribute("voucherClient",vouchers.selectedClient(actor,type,form.getClientId()).orElse(null));
         if(type==Type.RECEIPT){

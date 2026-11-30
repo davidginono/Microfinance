@@ -1,3 +1,7 @@
+# Individual voucher maker access (2026-11-30)
+
+Staff with View and Create for a voucher type can send their own individual receipt, payment, or journal voucher into the branch's configured approval workflow. They can open the approval status for that voucher within their current institution and branch. The approval register, draft saving and editing, supporting documents, batch submission, approval decisions, and ledger posting use their own permissions. Automatic posting still checks the maker's posting access at the time of posting.
+
 # Role-based voucher approval rules (2026-10-23)
 
 This user-authorized replacement supersedes the configuration and routing described in the historical sections below. It applies to ordinary receipt, payment and journal vouchers. Specialized loan receipts and loan collection batches retain their existing ledger safeguards.

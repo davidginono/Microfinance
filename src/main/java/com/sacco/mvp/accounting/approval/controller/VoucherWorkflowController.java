@@ -36,7 +36,11 @@ public class VoucherWorkflowController {
         m.addAttribute("sort",sort);m.addAttribute("type",type);m.addAttribute("search",search);m.addAttribute("category",category);m.addAttribute("approvalStates",Approval.values());return "accounting/approval/register";
     }
     @GetMapping("/{id}") public String details(@AuthenticationPrincipal AppUserPrincipal a,@PathVariable UUID id,Model m) {
-        var d=workflows.details(a,id);m.addAttribute("details",d);support(a,id,m);m.addAttribute("ownerNames",workflows.ownerNames(a,List.of(d.workflow())));return "accounting/approval/details";
+        var d=workflows.details(a,id);
+        boolean browse=a.getClaims().contains("VOUCHER_WORKSPACE_VIEW");
+        m.addAttribute("details",d);m.addAttribute("canBrowseApprovals",browse);support(a,id,m);
+        m.addAttribute("ownerNames",browse?workflows.ownerNames(a,List.of(d.workflow())):java.util.Map.of(a.getMemberId(),java.util.Objects.toString(a.getFullName(),"")));
+        return "accounting/approval/details";
     }
     @PostMapping("/{id}/actions") public String action(@AuthenticationPrincipal AppUserPrincipal a,@PathVariable UUID id,@RequestParam int version,@RequestParam String action,
                                                       @RequestParam(defaultValue="") String comments,RedirectAttributes flash) {
@@ -51,30 +55,36 @@ public class VoucherWorkflowController {
         return redirect(id);
     }
     @GetMapping("/{id}/vouchers/{item}") public String edit(@AuthenticationPrincipal AppUserPrincipal a,@PathVariable UUID id,@PathVariable UUID item,Model m) {
-        var d=workflows.details(a,id);var row=existingItem(d,item);
+        var d=editorDetails(a,id);var row=existingItem(d,item);
         m.addAttribute("voucherForm",row.form());editor(a,d,item,row.version(),m);return "accounting/approval/editor";
     }
     @PostMapping("/{id}/vouchers/{item}") public String save(@AuthenticationPrincipal AppUserPrincipal a,@PathVariable UUID id,@PathVariable UUID item,
         @RequestParam int version,@RequestParam int itemVersion,@RequestParam(defaultValue="CLOSE") String command,@ModelAttribute("voucherForm") Form f,BindingResult errors,Model m,RedirectAttributes flash) {
-        var before=workflows.details(a,id);existingItem(before,item);
+        var before=editorDetails(a,id);existingItem(before,item);
         boolean saved=false;
         if(!errors.hasErrors())try{
             VoucherApprovalGate.require(Set.of("SAVE","CLOSE","VALIDATE","SUBMIT","REMOVE").contains(command),"input");
             if(command.equals("REMOVE")){workflows.remove(a,id,item,version,itemVersion);return redirect(id);}
-            if(command.equals("VALIDATE") || command.equals("SUBMIT"))workflows.authorize(a,"VOUCHER_WORKSPACE_VALIDATE");
+            if(command.equals("VALIDATE"))workflows.authorize(a,"VOUCHER_WORKSPACE_VALIDATE");
             if(command.equals("SUBMIT")){
-                VoucherApprovalGate.require(before.workflow().scope().equals("SINGLE"),"transition");
-                workflows.authorize(a,"VOUCHER_APPROVAL_INITIATE");
-                workflows.authorize(a,"VOUCHER_WORKSPACE_POST");
+                VoucherApprovalGate.require(before.workflow().scope().equals("SINGLE") && before.actions().contains("SEND"),"transition");
             }
             workflows.save(a,id,item,version,itemVersion,f);saved=true;
             if(command.equals("VALIDATE") || command.equals("SUBMIT")) {
-                var latest=workflows.details(a,id);workflows.validate(a,id,latest.workflow().version());
-                if(command.equals("SUBMIT")){latest=workflows.details(a,id);VoucherApprovalGate.require(latest.workflow().validation().equals("VALIDATED"),"validate");if(!latest.workflow().approval().approved())workflows.action(a,id,latest.workflow().version(),"SEND","");}
+                var latest=workflows.details(a,id);
+                if(command.equals("SUBMIT")){
+                    workflows.action(a,id,latest.workflow().version(),"SEND","");
+                    VoucherApprovalGate.require(workflows.details(a,id).workflow().validation().equals("VALIDATED"),"validate");
+                }else workflows.validate(a,id,latest.workflow().version());
             }
             return command.equals("CLOSE") || command.equals("SUBMIT")?redirect(id):"redirect:/finance/approval/"+id+"/vouchers/"+item;
         }catch(IllegalArgumentException e){if(saved){flash.addFlashAttribute("workflowError",VoucherWorkflowService.safeError(e));return "redirect:/finance/approval/"+id+"/vouchers/"+item;}errors.reject(VoucherWorkflowService.safeError(e));}
         var d=workflows.details(a,id);editor(a,d,item,itemVersion,m);return "accounting/approval/editor";
+    }
+    private Details editorDetails(AppUserPrincipal a,UUID id) {
+        if(a==null || !a.getClaims().contains("VOUCHER_WORKSPACE_VIEW"))
+            throw new org.springframework.security.access.AccessDeniedException("Voucher approval workspace access required");
+        return workflows.details(a,id);
     }
     private Item existingItem(Details details,UUID item) {
         return details.items().stream().filter(row->row.id().equals(item)).findFirst()
@@ -120,7 +130,7 @@ public class VoucherWorkflowController {
         return "redirect:/finance/approval/"+id+"/vouchers/"+workflows.add(a,id,version);
     }
     private void support(AppUserPrincipal a,UUID id,Model m) {
-        if(a.getClaims().contains("VOUCHER_DOCUMENT_VIEW"))m.addAttribute("documents",documents.list(a,id));
+        if(a.getClaims().containsAll(Set.of("VOUCHER_WORKSPACE_VIEW","VOUCHER_DOCUMENT_VIEW")))m.addAttribute("documents",documents.list(a,id));
     }
     @GetMapping("/{id}/documents/{document}") @ResponseBody
     public org.springframework.http.ResponseEntity<byte[]> document(@AuthenticationPrincipal AppUserPrincipal a,@PathVariable UUID id,@PathVariable UUID document) {
