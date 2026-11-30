@@ -90,6 +90,7 @@ class VoucherApprovalRenderingTest {
                         path.endsWith("/approval") ? controller.list(actor, null, "", "", 0, 30, "updated_desc", 0, model) :
                         controller.details(actor, voucher.id(), model);
                     model.forEach(request::setAttribute);
+                    if (request.getParameter("sent") != null) request.setAttribute("successMessageCode", "approval.sentForApproval");
                     request.setAttribute("currentMember", CurrentUserView.builder().fullName(actor.getFullName())
                         .position(actor.getPosition()).staffSession(true).build());
                     response.setLocale(request.getLocale());
@@ -114,7 +115,11 @@ class VoucherApprovalRenderingTest {
                 assertThat(register).contains("JV-TEST", "data-can-approve=\"true\"", "data-register-action=\"APPROVE\"", "value=\"JOURNAL\"")
                     .doesNotContain("value=\"PAYMENT\"", "value=\"RECEIPT\"", "data-register-action=\"REJECT\"");
                 assertThat(get(client, base + "/" + voucher.id(), language)).contains("data-workflow-action=\"APPROVE\"",
-                    messages.getMessage("userGroup.FINANCE_MANAGER", null, locale), messages.getMessage("admin.role.CHAIRPERSON", null, locale));
+                    messages.getMessage("userGroup.FINANCE_MANAGER", null, locale), messages.getMessage("admin.role.CHAIRPERSON", null, locale))
+                    .doesNotContain(messages.getMessage("approval.sentForApproval", null, locale));
+                assertThat(get(client, base + "/" + voucher.id() + "?sent=1", language)).contains(
+                    "data-toast-message=\"" + messages.getMessage("approval.sentForApproval", null, locale) + "\"",
+                    "data-toast-type=\"success\" data-toast-placement=\"workspace\"");
             }
         } finally {
             tomcat.stop();

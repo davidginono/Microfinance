@@ -86,8 +86,10 @@ public class VoucherController {
             if(!draft && !"post".equals(action) && !"send".equals(action))throw new Invalid("","request");
             if(!loan && approvalGate.required(actor,type(kind))){
                 try{
-                    var workflow=draft?approvalWorkflows.capture(actor,type(kind),form,false):approvalWorkflows.capture(actor,type(kind),form);
-                    return "redirect:/finance/approval/"+workflow;
+                    if(draft)return "redirect:/finance/approval/"+approvalWorkflows.capture(actor,type(kind),form,false);
+                    var result=approvalWorkflows.captureForApproval(actor,type(kind),form);
+                    if(result.sentForApproval())flash.addFlashAttribute("successMessageCode","approval.sentForApproval");
+                    return "redirect:/finance/approval/"+result.workflowId();
                 }catch(AccessDeniedException denied){
                     response.setStatus(HttpStatus.FORBIDDEN.value());
                     errors.reject(draft?"approval.error.draftDenied":"approval.error.sendDenied");

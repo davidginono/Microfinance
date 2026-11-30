@@ -782,8 +782,12 @@ class VoucherPostgresTest {
   var maker=new AppUserPrincipal(directory.find(actor.getMemberId()).orElseThrow(),makerClaims);
   when(claims.effectiveClaims(eq(actor.getMemberId()),anyCollection(),anyBoolean())).thenReturn(makerClaims);
   var journal=form(Type.JOURNAL);
-  var id=workflows.capture(maker,Type.JOURNAL,journal);
-  assertThat(workflows.capture(maker,Type.JOURNAL,journal)).isEqualTo(id);
+  var result=workflows.captureForApproval(maker,Type.JOURNAL,journal);
+  assertThat(result.sentForApproval()).isTrue();
+  var id=result.workflowId();
+  var replay=workflows.captureForApproval(maker,Type.JOURNAL,journal);
+  assertThat(replay.workflowId()).isEqualTo(id);
+  assertThat(replay.sentForApproval()).isFalse();
   var submitted=workflows.details(maker,id);
   assertThat(submitted.workflow().approval()).isEqualTo(Approval.INITIATED);
   assertThat(submitted.actions()).isEmpty();
@@ -812,7 +816,7 @@ class VoucherPostgresTest {
    .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
   var maker=new AppUserPrincipal(member,EnumSet.of(UserClaim.ACCOUNTING_JOURNALS_VIEW,UserClaim.ACCOUNTING_JOURNALS_CREATE));
   assertThat(workflows.details(maker,id).actions()).containsExactly("SEND");
-  command(maker,id,"SEND");
+  assertThat(workflows.action(maker,id,version(id),"SEND","")).isTrue();
   assertThat(workflows.details(maker,id).workflow().approval()).isEqualTo(Approval.INITIATED);
  }
  @Test void receiptAndPaymentViewAndCreateAlsoAllowIndividualSend(){
@@ -974,7 +978,8 @@ class VoucherPostgresTest {
   assertThat(workflows.details(actor,id).responses()).containsEntry(0,2L);assertThat(workflows.details(actor,id).workflow().approval()).isEqualTo(Approval.WORKFLOW_APPROVED);
  }
  @Test void sendingAnIncompleteBatchKeepsFieldErrorsWithoutOpeningApproval(){
-  approver(Position.MANAGER);configure(rule("BATCH",false,Position.MANAGER,1));UUID id=workflows.batch(actor,Type.JOURNAL,UUID.randomUUID());command(actor,id,"SEND");
+  approver(Position.MANAGER);configure(rule("BATCH",false,Position.MANAGER,1));UUID id=workflows.batch(actor,Type.JOURNAL,UUID.randomUUID());
+  assertThat(workflows.action(actor,id,version(id),"SEND","")).isFalse();
   var d=workflows.details(actor,id);assertThat(d.workflow().validation()).isEqualTo("ERROR");assertThat(d.workflow().approval()).isEqualTo(Approval.REQUIRED);assertThat(d.items().getFirst().issues()).isNotEmpty();
  }
  @Test void legacyRuleAndStepSnapshotsStillReadWithoutInventingDecisions(){

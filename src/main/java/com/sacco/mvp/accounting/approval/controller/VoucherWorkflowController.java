@@ -45,11 +45,13 @@ public class VoucherWorkflowController {
     @PostMapping("/{id}/actions") public String action(@AuthenticationPrincipal AppUserPrincipal a,@PathVariable UUID id,@RequestParam int version,@RequestParam String action,
                                                       @RequestParam(defaultValue="") String comments,RedirectAttributes flash) {
         try {
+            boolean sentForApproval=false;
             if(action.equals("VALIDATE"))workflows.validate(a,id,version);
             else if(action.equals("POST")) {
                 try{posting.post(a,id,version);}catch(RuntimeException e){posting.failed(a,id,version,e);throw e;}
-            } else workflows.action(a,id,version,action,comments);
+            } else sentForApproval=workflows.action(a,id,version,action,comments);
             automatic.attempt(id);
+            if(sentForApproval)flash.addFlashAttribute("successMessageCode","approval.sentForApproval");
         }catch(IllegalArgumentException e){flash.addFlashAttribute("workflowError",VoucherWorkflowService.safeError(e));}
          catch(org.springframework.dao.DataIntegrityViolationException e){flash.addFlashAttribute("workflowError","approval.error.duplicate");}
         return redirect(id);
@@ -73,8 +75,8 @@ public class VoucherWorkflowController {
             if(command.equals("VALIDATE") || command.equals("SUBMIT")) {
                 var latest=workflows.details(a,id);
                 if(command.equals("SUBMIT")){
-                    workflows.action(a,id,latest.workflow().version(),"SEND","");
-                    VoucherApprovalGate.require(workflows.details(a,id).workflow().validation().equals("VALIDATED"),"validate");
+                    VoucherApprovalGate.require(workflows.action(a,id,latest.workflow().version(),"SEND",""),"validate");
+                    flash.addFlashAttribute("successMessageCode","approval.sentForApproval");
                 }else workflows.validate(a,id,latest.workflow().version());
             }
             return command.equals("CLOSE") || command.equals("SUBMIT")?redirect(id):"redirect:/finance/approval/"+id+"/vouchers/"+item;

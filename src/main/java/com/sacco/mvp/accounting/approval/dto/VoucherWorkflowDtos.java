@@ -41,6 +41,7 @@ public final class VoucherWorkflowDtos {
     public record History(UUID id, String action, String actorName, String comments, OffsetDateTime time) {}
     public record Document(UUID id, String filename, String mediaType, byte[] content) {}
     public record Details(Workflow workflow, List<Item> items, List<History> history, Set<String> actions, Map<Integer,Long> responses) {}
+    public record CaptureResult(UUID workflowId, boolean sentForApproval) {}
     public record Page(List<Workflow> rows, int page, int size, boolean hasNext, Map<String, Long> counts) {}
     public record Proof(String planHash) {}
     public record AutomaticRequest(UUID id,UUID owner,String institution,String branch,int version) {}

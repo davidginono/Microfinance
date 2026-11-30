@@ -1,4 +1,5 @@
 package com.sacco.mvp.config;
+import com.sacco.mvp.accounting.approval.dto.VoucherWorkflowDtos.CaptureResult;
 import com.sacco.mvp.accounting.controller.VoucherController;
 import com.sacco.mvp.accounting.controller.VoucherLaunchController;
 import com.sacco.mvp.accounting.dto.VoucherDtos.*;
@@ -185,9 +186,14 @@ class VoucherMvcTest {
    .andExpect(status().isOk()).andExpect(view().name("accounting/vouchers/loan-details")).andExpect(model().attribute("reverseError","group.error.correction")).andExpect(model().attribute("reason","Retained correction reason"));
  }
  @Test void configuredJournalSendsForApprovalWithoutPosting()throws Exception{
-  UUID workflow=UUID.randomUUID();when(gate.required(actor,Type.JOURNAL)).thenReturn(true);when(workflows.capture(eq(actor),eq(Type.JOURNAL),any())).thenReturn(workflow);
+  UUID workflow=UUID.randomUUID();when(gate.required(actor,Type.JOURNAL)).thenReturn(true);
+  when(workflows.captureForApproval(eq(actor),eq(Type.JOURNAL),any()))
+   .thenReturn(new CaptureResult(workflow,true),new CaptureResult(workflow,false));
   mvc.perform(post("/finance/vouchers/journals").with(user(actor)).with(csrf()).param("party","Prepared voucher").param("rows[0].amount","1.00"))
-   .andExpect(redirectedUrl("/finance/approval/"+workflow));verify(service,never()).post(any(),any(),any());
+   .andExpect(redirectedUrl("/finance/approval/"+workflow)).andExpect(flash().attribute("successMessageCode","approval.sentForApproval"));
+  mvc.perform(post("/finance/vouchers/journals").with(user(actor)).with(csrf()).param("action","send").param("party","Prepared voucher").param("rows[0].amount","1.00"))
+   .andExpect(redirectedUrl("/finance/approval/"+workflow)).andExpect(flash().attributeCount(0));
+  verify(service,never()).post(any(),any(),any());
  }
  @Test void journalMakerCanSendWithOnlyVoucherViewAndCreate()throws Exception{
   var member=Member.builder().id(UUID.randomUUID()).saccoId("I1").stationId("B1").memberNo("MAKER").fullName("Journal maker")
@@ -196,7 +202,7 @@ class VoucherMvcTest {
   when(gate.required(maker,Type.JOURNAL)).thenReturn(true);
   mvc.perform(get("/finance/vouchers/journals/new").with(user(maker)))
    .andExpect(model().attribute("canSaveApprovalDraft",false)).andExpect(model().attribute("canSendForApproval",true));
-  when(workflows.capture(eq(maker),eq(Type.JOURNAL),any())).thenReturn(id);
+  when(workflows.captureForApproval(eq(maker),eq(Type.JOURNAL),any())).thenReturn(new CaptureResult(id,true));
   mvc.perform(post("/finance/vouchers/journals").with(user(maker)).with(csrf()).param("action","send"))
    .andExpect(redirectedUrl("/finance/approval/"+id));
   var details=mock(com.sacco.mvp.accounting.approval.dto.VoucherWorkflowDtos.Details.class);
@@ -221,22 +227,42 @@ class VoucherMvcTest {
    .andExpect(model().attribute("canSaveApprovalDraft",true)).andExpect(model().attribute("canSendForApproval",true));
   when(workflows.capture(eq(maker),eq(Type.JOURNAL),any(),eq(false))).thenReturn(id);
   mvc.perform(post("/finance/vouchers/journals").with(user(maker)).with(csrf()).param("action","draft"))
-   .andExpect(redirectedUrl("/finance/approval/"+id));
+   .andExpect(redirectedUrl("/finance/approval/"+id)).andExpect(flash().attributeCount(0));
   verify(service,never()).post(any(),any(),any());
  }
  @Test void deniedJournalSendKeepsTheEnteredVoucherAndTheForbiddenStatus()throws Exception{
   when(gate.required(actor,Type.JOURNAL)).thenReturn(true);
-  when(workflows.capture(eq(actor),eq(Type.JOURNAL),any()))
+  when(workflows.captureForApproval(eq(actor),eq(Type.JOURNAL),any()))
    .thenThrow(new org.springframework.security.access.AccessDeniedException("Voucher approval posting permission revoked"));
   var result=mvc.perform(post("/finance/vouchers/journals").with(user(actor)).with(csrf())
     .param("action","send").param("rows[0].description","Retained journal line").param("rows[0].amount","2.00"))
-   .andExpect(status().isForbidden()).andExpect(view().name("accounting/vouchers/form"))
+   .andExpect(status().isForbidden()).andExpect(view().name("accounting/vouchers/form")).andExpect(flash().attributeCount(0))
    .andExpect(model().attribute("canSendForApproval",false)).andExpect(model().attributeHasErrors("voucherForm")).andReturn();
   var form=(Form)result.getModelAndView().getModel().get("voucherForm");
   assertThat(form.getRows().getFirst().getDescription()).isEqualTo("Retained journal line");
   var errors=(org.springframework.validation.BindingResult)result.getModelAndView().getModel().get(org.springframework.validation.BindingResult.MODEL_KEY_PREFIX+"voucherForm");
   assertThat(errors.getGlobalError().getCode()).isEqualTo("approval.error.sendDenied");
   verify(service,never()).post(any(),any(),any());
+ }
+ @Test void savedVoucherOnlyConfirmsWhenTheApprovalWorkflowStarts()throws Exception{
+  when(workflows.action(actor,id,2,"SEND","")).thenReturn(true,false);
+  mvc.perform(post("/finance/approval/"+id+"/actions").with(user(actor)).with(csrf()).param("version","2").param("action","SEND"))
+   .andExpect(redirectedUrl("/finance/approval/"+id)).andExpect(flash().attribute("successMessageCode","approval.sentForApproval"));
+  mvc.perform(post("/finance/approval/"+id+"/actions").with(user(actor)).with(csrf()).param("version","2").param("action","SEND"))
+   .andExpect(redirectedUrl("/finance/approval/"+id)).andExpect(flash().attributeCount(0));
+ }
+ @Test void sendingAnEditedVoucherConfirmsOnItsDetailsPage()throws Exception{
+  var details=mock(com.sacco.mvp.accounting.approval.dto.VoucherWorkflowDtos.Details.class);
+  var workflow=mock(com.sacco.mvp.accounting.approval.dto.VoucherWorkflowDtos.Workflow.class);
+  var item=mock(com.sacco.mvp.accounting.approval.dto.VoucherWorkflowDtos.Item.class);
+  var itemId=UUID.randomUUID();
+  when(item.id()).thenReturn(itemId);when(details.items()).thenReturn(List.of(item));
+  when(details.workflow()).thenReturn(workflow);when(workflow.scope()).thenReturn("SINGLE");when(workflow.version()).thenReturn(2);
+  when(details.actions()).thenReturn(Set.of("EDIT","SEND"));when(workflows.details(actor,id)).thenReturn(details);
+  when(workflows.action(actor,id,2,"SEND","")).thenReturn(true);
+  mvc.perform(post("/finance/approval/"+id+"/vouchers/"+itemId).with(user(actor)).with(csrf())
+    .param("version","1").param("itemVersion","1").param("command","SUBMIT"))
+   .andExpect(redirectedUrl("/finance/approval/"+id)).andExpect(flash().attribute("successMessageCode","approval.sentForApproval"));
  }
  @Test void approvalCommandsRequireCsrfAndPassOnlyTheirScopedRecordContext()throws Exception{
   mvc.perform(post("/finance/approval/"+id+"/actions").with(user(actor)).param("version","2").param("action","APPROVE")).andExpect(status().isForbidden());

@@ -94,15 +94,24 @@ public class VoucherWorkflowService {
     public UUID capture(AppUserPrincipal a,Type type,Form source) {return capture(a,type,source,true);}
     @Transactional
     public UUID capture(AppUserPrincipal a,Type type,Form source,boolean send) {
+        return captureResult(a,type,source,send).workflowId();
+    }
+    @Transactional
+    public CaptureResult captureForApproval(AppUserPrincipal a,Type type,Form source) {
+        return captureResult(a,type,source,true);
+    }
+    private CaptureResult captureResult(AppUserPrincipal a,Type type,Form source,boolean send) {
         if(!send){authorize(a,"VOUCHER_WORKSPACE_CREATE");authorize(a,"VOUCHER_WORKSPACE_VIEW");}
         vouchers.authorize(a,type,"VIEW");vouchers.authorize(a,type,"CREATE");
         vouchers.authorizeEquitySelection(a,source);
         vouchers.validateDraftActivities(a,type,source);
         repository.policyLock(a,false);var form=gate.canonical(source,source.getRequestKey());repository.requestLock(a,source.getRequestKey());var existing=repository.request(a,source.getRequestKey());
-        if(existing.isPresent()) {var w=existing.get();require(w.owner().equals(a.getMemberId()) && w.type()==type && w.scope().equals("SINGLE"),"retry");var items=repository.items(w.id());require(items.size()==1 && gate.formHash(type,items.getFirst().form()).equals(gate.formHash(type,form)),"retry");return w.id();}
+        if(existing.isPresent()) {var w=existing.get();require(w.owner().equals(a.getMemberId()) && w.type()==type && w.scope().equals("SINGLE"),"retry");var items=repository.items(w.id());require(items.size()==1 && gate.formHash(type,items.getFirst().form()).equals(gate.formHash(type,form)),"retry");return new CaptureResult(w.id(),false);}
         if(send)vouchers.preview(a,type,form);
         var w=repository.create(a,source.getRequestKey(),type,"SINGLE",form.getReference().isBlank()?type.name():form.getReference(),clock.now());
-        repository.save(w,a,form.getRequestKey(),1,form,true);changed(w,1);event(a,w,"CREATED","");if(send)assessAndRoute(a,scoped(a,w.id(),true),true);return w.id();
+        repository.save(w,a,form.getRequestKey(),1,form,true);changed(w,1);event(a,w,"CREATED","");
+        boolean sent=send && assessAndRoute(a,scoped(a,w.id(),true),true);
+        return new CaptureResult(w.id(),sent);
     }
     @Transactional
     public UUID save(AppUserPrincipal a,UUID id,UUID item,int expectedVersion,int itemVersion,Form source) {
@@ -140,15 +149,16 @@ public class VoucherWorkflowService {
         repository.update(w,Approval.REQUIRED,valid?"VALIDATED":"ERROR","NOT_POSTED",total,total,items.size(),0,0,List.of(),false,null,clock.now());
         event(a,w,valid?"VALIDATED":"VALIDATION_FAILED","");
     }
-    private void assessAndRoute(AppUserPrincipal a,Workflow w,boolean individualSubmission) {
+    private boolean assessAndRoute(AppUserPrincipal a,Workflow w,boolean individualSubmission) {
         if(!individualSubmission)gate.authorize(a,"VOUCHER_WORKSPACE_POST");
-        assess(a,w,individualSubmission);w=scoped(a,w.id(),true);if(!w.validation().equals("VALIDATED"))return;
+        assess(a,w,individualSubmission);w=scoped(a,w.id(),true);if(!w.validation().equals("VALIDATED"))return false;
         var config=repository.configuration(a,w.type());require(config.modelVersion()==2 && config.enabled(w.scope()),"configuration");
         var rule=match(config,w.scope(),w.total());
         checkCapacity(a,w.type(),rule.stages(),a.getMemberId(),new HashMap<>());
         repository.beginRound(w.id());repository.route(w.id(),rule);
         repository.update(w,Approval.INITIATED,"VALIDATED","NOT_POSTED",w.total(),w.total(),w.itemCount(),0,config.version(),rule.stages(),false,null,clock.now());
         event(a,w,"INITIATE","");
+        return true;
     }
     @Transactional
     public UUID batch(AppUserPrincipal a,Type type,UUID key) {
@@ -197,7 +207,7 @@ public class VoucherWorkflowService {
         }return result;
     }
     @Transactional(timeout=60)
-    public void action(AppUserPrincipal a,UUID id,int version,String action,String comments) {
+    public boolean action(AppUserPrincipal a,UUID id,int version,String action,String comments) {
         require(comments!=null && comments.length()<=1000 && Set.of("SEND","INITIATE","RESUBMIT","WITHDRAW","HOLD","APPROVE","REJECT","FORCE").contains(action),"input");
         boolean send=action.equals("SEND");
         if(send){
@@ -215,7 +225,7 @@ public class VoucherWorkflowService {
             boolean individual=w.scope().equals("SINGLE");
             if(individual)vouchers.authorize(a,w.type(),"CREATE");else authorize(a,"VOUCHER_APPROVAL_INITIATE");
             require(w.approval()!=Approval.INITIATED && !w.approval().approved(),"transition");
-            assessAndRoute(a,w,individual);return;
+            return assessAndRoute(a,w,individual);
         }
         if(Set.of("REJECT","FORCE","HOLD").contains(action))require(!comments.isBlank(),"comments");
         Approval status=w.approval();int stage=w.stage(),revision=w.configVersion();List<Stage> stages=w.stages();boolean force=w.forceAllowed();
@@ -223,7 +233,7 @@ public class VoucherWorkflowService {
             require(action.equals("INITIATE")?status==Approval.REQUIRED:Set.of(Approval.REJECTED,Approval.WITHDRAWN,Approval.HELD_FROM_APPROVAL,Approval.RESUBMIT_FOR_APPROVAL).contains(status),"transition");
             require(w.validation().equals("VALIDATED"),"validate");
             var config=repository.configuration(a,w.type());require(config.enabled(w.scope()),"configuration");
-            if(config.modelVersion()==2){assessAndRoute(a,w,false);return;}
+            if(config.modelVersion()==2)return assessAndRoute(a,w,false);
             throw new Invalid("configuration");
 
         } else if(action.equals("WITHDRAW")) {require(status==Approval.INITIATED,"transition");status=Approval.WITHDRAWN;}
@@ -238,6 +248,7 @@ public class VoucherWorkflowService {
             else {checkPlans(a,w);long votes=repository.responses(w).getOrDefault(stage,0L)+1;if(votes>=stages.get(stage).required())stage++;status=stage==stages.size()?Approval.WORKFLOW_APPROVED:Approval.INITIATED;}
         }
         repository.update(w,status,w.validation(),w.posting(),w.total(),w.assessmentAmount(),w.itemCount(),stage,revision,stages,force,null,clock.now());if(action.equals("APPROVE")){repository.decisionStage(id,w.round(),a.getMemberId(),w.stage(),comments.strip());audit.logEvent("ACCOUNTING",id,"VOUCHER_WORKFLOW_APPROVE",a.getMemberId(),AuditEventStatus.SUCCESS,"Voucher approval","VOUCHER_WORKFLOW",w.number(),a.getSaccoId(),a.getStationId(),Map.of("step",w.stage()+1));}else event(a,w,action,comments.strip());
+        return false;
     }
     private void checkPlans(AppUserPrincipal a,Workflow w) {
         var items=repository.items(w.id());require(!items.isEmpty() && items.size()==w.itemCount(),"changed");
