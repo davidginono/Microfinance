@@ -1,0 +1,204 @@
+package com.sacco.mvp.accounting.service;
+
+import com.sacco.mvp.accounting.dto.OpeningBalanceDtos.*;
+import com.sacco.mvp.accounting.repository.OpeningBalanceRepository;
+import com.sacco.mvp.accounting.repository.VoucherRepository;
+import com.sacco.mvp.domain.AuditEventStatus;
+import com.sacco.mvp.security.AppUserPrincipal;
+import com.sacco.mvp.service.ApplicationClock;
+import com.sacco.mvp.service.AuditService;
+import lombok.RequiredArgsConstructor;
+import org.apache.pdfbox.Loader;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
+import tools.jackson.databind.ObjectMapper;
+
+import java.io.IOException;
+import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.*;
+
+@Service
+@RequiredArgsConstructor
+public class OpeningBalanceService {
+    private static final int MAX_PDF_SIZE=5*1024*1024;
+    private final OpeningBalanceRepository openings;
+    private final VoucherRepository vouchers;
+    private final GeneralLedgerService ledger;
+    private final AuditService audit;
+    private final ApplicationClock clock;
+    private final ObjectMapper json;
+
+    @Transactional(readOnly=true)
+    public List<Proposal> proposals(AppUserPrincipal actor,int page) {
+        authorize(actor,"VIEW");
+        require(page>=0 && page<=10000,"input");
+        return openings.list(actor,page*25);
+    }
+
+    @Transactional(readOnly=true)
+    public Optional<Baseline> baseline(AppUserPrincipal actor) {
+        authorize(actor,"VIEW");
+        return openings.baseline(actor);
+    }
+
+    @Transactional(readOnly=true)
+    public Proposal proposal(AppUserPrincipal actor,UUID id) {
+        authorize(actor,"VIEW");
+        return scoped(actor,id);
+    }
+
+    @Transactional(readOnly=true)
+    public List<Entry> entries(AppUserPrincipal actor,UUID id) {
+        proposal(actor,id);
+        return openings.entries(actor,id);
+    }
+
+    @Transactional(readOnly=true)
+    public byte[] evidence(AppUserPrincipal actor,UUID id) {
+        proposal(actor,id);
+        var file=openings.evidence(actor,id);
+        if(!checksum(file.bytes()).equals(file.checksum()))throw new IllegalStateException("Opening evidence integrity check failed");
+        return file.bytes();
+    }
+
+    public void authorize(AppUserPrincipal actor,String action) {
+        ledger.requireActor(actor,"ACCOUNTING_OPENING_BALANCES_VIEW");
+        if(!"VIEW".equals(action))ledger.requireActor(actor,"ACCOUNTING_OPENING_BALANCES_"+action);
+    }
+
+    @Transactional(timeout=25)
+    public UUID submit(AppUserPrincipal actor,Form form,MultipartFile file) {
+        authorize(actor,"CREATE");
+        require(form.getRequestKey()!=null && form.getDate()!=null && !form.getDate().isAfter(clock.today()),"input");
+        var reference=text(form.getReference(),160);
+        var lines=parse(form.getEntries());
+        byte[] pdf=pdf(file);
+        String evidenceHash=checksum(pdf);
+        String amounts=json.writeValueAsString(lines);
+        String hash=checksum(json.writeValueAsBytes(Arrays.asList(form.getDate(),reference,form.getReplaces(),evidenceHash,lines)));
+        openings.lockBranch(actor);
+        var prior=openings.find(actor,form.getRequestKey());
+        if(prior.isPresent()){
+            require(prior.get().maker().equals(actor.getMemberId()) && hash.equals(openings.fingerprint(actor,form.getRequestKey())),"changed");
+            return prior.get().id();
+        }
+        require(!openings.pending(actor),"pending");
+        verifyBoundary(actor,form.getDate(),form.getReplaces());
+        openings.submit(actor,form,reference,hash,pdf,evidenceHash,amounts,clock.now());
+        require(openings.entries(actor,form.getRequestKey()).size()==lines.size(),"account");
+        require(openings.controlsAgree(actor,form.getRequestKey(),form.getDate()),"controls");
+        log(actor,form.getRequestKey(),"SUBMITTED");
+        return form.getRequestKey();
+    }
+
+    @Transactional(timeout=25)
+    public void review(AppUserPrincipal actor,UUID id,boolean approved,String reason) {
+        authorize(actor,"APPROVE");
+        require(reason!=null && !reason.isBlank(),"reason");
+        String note=text(reason,500);
+        openings.lockBranch(actor);
+        var request=scoped(actor,id);
+        if(actor.getMemberId().equals(request.maker()))throw new AccessDeniedException("Independent opening reviewer required");
+        var state=approved?"POSTED":"RETURNED";
+        if(state.equals(request.state()) && actor.getMemberId().equals(request.reviewer()) && note.equals(request.reason()))return;
+        require("SUBMITTED".equals(request.state()),"changed");
+        var now=clock.now();
+        if(!approved){
+            openings.decide(actor,id,state,note,null,null,now);
+            log(actor,id,state);
+            return;
+        }
+        var baseline=verifyBoundary(actor,request.date(),request.replaces());
+        require(openings.controlsAgree(actor,id,request.date()),"controls");
+        UUID period;
+        try{period=vouchers.period(actor.getSaccoId(),request.date(),actor.getMemberId(),now);}
+        catch(com.sacco.mvp.accounting.dto.VoucherDtos.Invalid failure){throw new IllegalArgumentException("openings.error.period",failure);}
+        UUID journal=UUID.randomUUID();
+        UUID reversal=baseline==null?null:UUID.randomUUID();
+        if(reversal!=null)openings.journal(actor,request,reversal,period,baseline.journal(),note,now);
+        openings.journal(actor,request,journal,period,null,note,now);
+        openings.decide(actor,id,state,note,journal,reversal,now);
+        log(actor,id,state);
+    }
+
+    private Proposal scoped(AppUserPrincipal actor,UUID id) {
+        return openings.find(actor,id).orElseThrow(()->new AccessDeniedException("Opening balance unavailable"));
+    }
+
+    private Baseline verifyBoundary(AppUserPrincipal actor,java.time.LocalDate date,UUID replaces) {
+        var baseline=openings.baseline(actor).orElse(null);
+        require(baseline==null ? replaces==null : !baseline.archived() && baseline.id().equals(replaces)
+            && baseline.date().equals(date),"boundary");
+        require(!openings.hasEarlierActivity(actor,date),"overlap");
+        return baseline;
+    }
+
+    static List<Line> parse(String raw) {
+        require(raw!=null && raw.length()<=200000,"entries");
+        var rows=raw.lines().filter(line->!line.isBlank()).limit(2001).toList();
+        require(rows.size()>=2 && rows.size()<=2000,"entries");
+        var entries=new ArrayList<Line>();
+        var codes=new HashSet<String>();
+        var debit=BigDecimal.ZERO;
+        var credit=BigDecimal.ZERO;
+        for(String row:rows){
+            String[] values=row.split("[,\t]",-1);
+            require(values.length==3,"entries");
+            String code=text(values[0],40);
+            require(codes.add(code),"entries");
+            BigDecimal dr=amount(values[1]);
+            BigDecimal cr=amount(values[2]);
+            require((dr.signum()==0)!=(cr.signum()==0),"entries");
+            entries.add(new Line(code,dr,cr));
+            debit=debit.add(dr);
+            credit=credit.add(cr);
+        }
+        require(debit.compareTo(credit)==0,"balance");
+        return entries.stream().sorted(Comparator.comparing(Line::code)).toList();
+    }
+
+    private static BigDecimal amount(String raw) {
+        String value=raw.strip();
+        if(value.isEmpty())return BigDecimal.ZERO.setScale(2);
+        require(value.matches("[0-9]{1,16}(\\.[0-9]{1,2})?"),"entries");
+        return new BigDecimal(value).setScale(2);
+    }
+
+    private static String text(String raw,int max) {
+        String value=raw==null?"":raw.strip();
+        require(!value.isEmpty() && value.length()<=max && value.chars().noneMatch(Character::isISOControl),"input");
+        return value;
+    }
+
+    private static byte[] pdf(MultipartFile file) {
+        require(file!=null && !file.isEmpty() && file.getSize()<=MAX_PDF_SIZE,"pdf");
+        try{
+            byte[] bytes=file.getBytes();
+            require(bytes.length<=MAX_PDF_SIZE && bytes.length>=5
+                && new String(bytes,0,5,StandardCharsets.US_ASCII).equals("%PDF-"),"pdf");
+            try(var document=Loader.loadPDF(bytes)){
+                require(document.getNumberOfPages()>=1 && document.getNumberOfPages()<=100,"pdf");
+            }
+            return bytes;
+        }catch(IOException failure){throw new IllegalArgumentException("openings.error.pdf",failure);}
+    }
+
+    private static void require(boolean condition,String key) {
+        if(!condition)throw new IllegalArgumentException("openings.error."+key);
+    }
+
+    private static String checksum(byte[] bytes) {
+        try{return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));}
+        catch(NoSuchAlgorithmException failure){throw new IllegalStateException(failure);}
+    }
+
+    private void log(AppUserPrincipal actor,UUID id,String state) {
+        audit.logEvent("ACCOUNTING",id,"OPENING_BALANCE_"+state,actor.getMemberId(),AuditEventStatus.SUCCESS,state,
+            "OPENING_BALANCE",id.toString(),actor.getSaccoId(),actor.getStationId(),Map.of());
+    }
+}

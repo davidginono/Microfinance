@@ -36,7 +36,7 @@ public class LoanRecordingRepository {
             select g.value,m.id from jsonb_array_elements_text(?::jsonb) g cross join lateral(
               select u.id from members u where u.sacco_id=? and u.station_id=? and u.status='ACTIVE'
               and u.id is distinct from ?::uuid and u.id is distinct from ?::uuid and u.id is distinct from ?::uuid
-               and not loan_group_related(?::uuid,u.id)
+               and not coalesce(loan_group_related(?::uuid,u.id),false)
               and (u.staff_access_status='ACTIVE' or (u.staff_access_status='NONE' and coalesce(u.staff_no,'')='' and u.staff_access_assigned_at is null and u.staff_access_activated_at is null))
               and (u.position=g.value or exists(select 1 from member_staff_roles r where r.member_id=u.id and r.role_name=g.value))
               and exists(select 1 from member_access_claims c where c.member_id=u.id and c.claim_name='LOAN_RECORDING_VIEW')
@@ -44,7 +44,7 @@ public class LoanRecordingRepository {
               and u.position<>'ADMIN' and not exists(select 1 from member_staff_roles r where r.member_id=u.id and r.role_name='ADMIN')
               order by u.id limit 51) m
             """,(org.springframework.jdbc.core.RowCallbackHandler) r->candidates.computeIfAbsent(com.sacco.mvp.domain.Position.valueOf(r.getString(1)),k->new ArrayList<>()).add(r.getObject(2,UUID.class)),
-            groups,a.getSaccoId(),a.getStationId(),a.getMemberId(),loan.client(),loan.recorder(),loan.id());
+            groups,a.getSaccoId(),a.getStationId(),loan==null?null:a.getMemberId(),loan==null?null:loan.client(),loan==null?null:loan.recorder(),loan==null?null:loan.id());
         return candidates;
     }
     public int draftVersion(AppUserPrincipal a,UUID id){return jdbc.queryForObject("select coalesce(max(version),0) from client_application_command where application_id=? and sacco_id=? and station_id=?",Integer.class,id,a.getSaccoId(),a.getStationId());}
@@ -337,6 +337,7 @@ public class LoanRecordingRepository {
         var parameters = new ArrayList<Object>();
         parameters.add(actor.getSaccoId());
         parameters.add(actor.getStationId());
+        parameters.add(actor.getClaims().contains("GROUP_LENDING_POST"));
         String filter = "true";
         if (!numbers.isEmpty()) {
             filter = "loan_id in (" + String.join(",", Collections.nCopies(numbers.size(), "?")) + ")";
@@ -352,12 +353,14 @@ public class LoanRecordingRepository {
         }
         return jdbc.query("""
             with scoped_loans as (
-                select l.id, m.party_id, l.loan_id, m.full_name, m.member_no, r.product_name, b.disbursement_date
+                select l.id, m.party_id, l.loan_id, m.full_name, m.member_no, r.product_name, b.disbursement_date, m.kind
                 from accountant_loan_record r
                 join loan_applications l on l.id=r.loan_id and l.sacco_id=r.sacco_id and l.station_id=r.station_id
-                join loan_borrower_directory m on m.party_id=l.borrower_party_id and m.sacco_id=l.sacco_id and m.kind='CLIENT'
+                join loan_borrower_directory m on m.party_id=l.borrower_party_id and m.sacco_id=l.sacco_id and (m.kind='CLIENT' or (m.kind='JOINT_GROUP' and m.group_station_id=l.station_id))
                 join loan_ledgers b on b.loan_application_id=l.id and b.sacco_id=r.sacco_id and b.station_id=r.station_id
                 where r.sacco_id=? and r.station_id=? and l.status in ('DISBURSED','PAR','DEFAULTED')
+                  and (m.kind='CLIENT' or (? and exists(select 1 from staff_group_funding f
+                        where f.loan_id=l.id)))
                   and b.disbursement_date is not null and l.loan_id is not null
             )
             select eligible.*, i.due_date, i.amount
@@ -377,7 +380,7 @@ public class LoanRecordingRepository {
             """, (row, index) -> new ReceiptEntryLoan(row.getObject("id", UUID.class),
                 row.getObject("party_id", UUID.class), row.getString("loan_id"), row.getString("full_name"),
                 row.getString("member_no"), row.getString("product_name"), row.getObject("disbursement_date", LocalDate.class),
-                row.getObject("due_date", LocalDate.class), row.getBigDecimal("amount")), parameters.toArray());
+                row.getObject("due_date", LocalDate.class), row.getBigDecimal("amount"), "JOINT_GROUP".equals(row.getString("kind"))), parameters.toArray());
     }
 
     public List<ReceiptLoan> receiptLoans(AppUserPrincipal a,List<UUID> ids,LocalDate date){

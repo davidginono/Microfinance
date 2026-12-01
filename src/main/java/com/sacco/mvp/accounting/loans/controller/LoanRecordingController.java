@@ -93,8 +93,6 @@ public class LoanRecordingController {
             if(action.equals("draft"))return "redirect:/finance/loan-records/applications/"+evidence.saveApplication(a,recordForm,attachments==null?List.of():attachments)+"/edit";
             if(action.equals("preview")){model.addAttribute("quote",service.preview(a,recordForm));recordProductContext(a,recordForm,model);return "accounting/loans/record-form";}
             if(!action.equals("save"))throw new IllegalArgumentException("recording.error.request");UUID id="GROUP".equals(recordForm.getLoanFor())?service.saveGroup(a,recordForm,attachments==null?List.of():attachments,groupAgreement):service.save(a,recordForm,attachments==null?List.of():attachments);flash.addFlashAttribute("recordingSaved",true);return "redirect:/finance/loan-records/"+id;
-        }catch(SimpleGroupLoanService.ProfileIncomeException e){
-            errors.rejectValue("groupApplication.groupId",e.getMessage(),new Object[]{String.join(", ",e.clients())},null);
         }catch(SimpleGroupLoanService.GroupCreditHistoryException e){
             rejectGroupHistory(errors,recordForm,e);
         }catch(LoanRecordingEvidenceService.FieldValidation e){errors.rejectValue(e.field(),e.getMessage());}
@@ -114,8 +112,6 @@ public class LoanRecordingController {
             else service.edit(a,id,recordForm,files);
             flash.addFlashAttribute("loanEditSaved",true);
             return "redirect:/finance/loan-records/"+id;
-        }catch(SimpleGroupLoanService.ProfileIncomeException e){
-            errors.rejectValue("groupApplication.groupId",e.getMessage(),new Object[]{String.join(", ",e.clients())},null);
         }catch(SimpleGroupLoanService.GroupCreditHistoryException e){
             rejectGroupHistory(errors,recordForm,e);
         }catch(LoanRecordingEvidenceService.FieldValidation e){errors.rejectValue(e.field(),e.getMessage());}
@@ -143,10 +139,10 @@ public class LoanRecordingController {
         return switch(key){
             case "recording.error.product","recording.error.topUpReplacementProduct"->"productId";
             case "recording.error.customConfiguration","charges.error.custom"->"loanMode";
-            case "recording.error.client","recording.error.clientCashFlow","recording.error.clientBusiness","applications.error.client","applications.error.verification",
+            case "recording.error.client","recording.error.clientBusiness","applications.error.client","applications.error.verification",
                  "recording.error.sharedActiveLoan","recording.error.sharedCreditHistory","recording.error.sharedApplicationPending"->"clientId";
             case "recording.error.date","applications.error.date"->"applicationDate";
-            case "recording.error.productLimits","recording.error.amount","recording.error.topUpCash","recording.error.sharedAffordability","simpleGroup.error.affordability"
+            case "recording.error.productLimits","recording.error.amount","recording.error.topUpCash"
                 ->form.getTopUpSourceLoanId()==null?"principal":"topUpAdditionalAmount";
             case "recording.error.terms"->"CUSTOM".equals(form.getLoanMode()) && form.getInterestPercent()==null && !"AMOUNT".equals(form.getInterestEntry())?"interestPercent":"tenureValue";
             case "simpleGroup.error.changed","simpleGroup.error.inactive","simpleGroup.error.leader","simpleGroup.error.destination","simpleGroup.error.members",
@@ -184,8 +180,6 @@ public class LoanRecordingController {
             if(editId==null)service.validateStep(actor,recordForm,step,files,groupAgreement);
             else service.validateStep(actor,recordForm,step,files,groupAgreement,editId);
             return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
-        }catch(SimpleGroupLoanService.ProfileIncomeException e){
-            return invalidStep(List.of(Map.of("field","groupApplication.groupId","message",messages.getMessage(e.getMessage(),new Object[]{String.join(", ",e.clients())},locale))));
         }catch(SimpleGroupLoanService.GroupCreditHistoryException e){
             return invalidStep(List.of(Map.of("field","groupApplication.groupId","message",creditHistoryMessage(e,locale))));
         }catch(LoanRecordingEvidenceService.FieldValidation e){

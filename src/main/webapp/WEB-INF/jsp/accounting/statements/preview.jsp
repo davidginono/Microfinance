@@ -14,7 +14,11 @@
    <button type="submit" class="app-btn btn-neutral" name="format" value="XLSX" data-download-action="true"><report:reportExport format="excel" /></button>
   </form></sec:authorize>
  </div>
- <div class="fs-workspace" data-tab-loading="<spring:message code='fs.tabLoading' />" data-tab-error="<spring:message code='fs.tabError' />">
+ <c:if test="${run.snapshot.version >= 6}">
+    <p><spring:message code="${run.snapshot.openingCurrentVerified() ? 'fs.openingVerified' : 'fs.openingProvisional'}" /> ·
+        <spring:message code="${run.snapshot.openingPreviousVerified() ? 'fs.priorOpeningVerified' : 'fs.priorOpeningProvisional'}" /></p>
+</c:if>
+<div class="fs-workspace" data-tab-loading="<spring:message code='fs.tabLoading' />" data-tab-error="<spring:message code='fs.tabError' />">
  <div class="fs-tabs" role="navigation" aria-label="<spring:message code='fs.statement' />"><c:forEach items="${kinds}" var="k"><c:url value="${base}" var="tabUrl"><c:param name="kind" value="${k}" /></c:url><a data-fs-tab="${k}" data-no-page-preloader="true" href="<c:out value='${tabUrl}' />" ${kind==k?'aria-current="page"':''}><spring:message code="fs.short.${k}" /></a></c:forEach></div>
  <div class="fs-toolbar">
   <%@ include file="../report-preview-search.jspf" %>

@@ -77,8 +77,11 @@ public class OnboardingRepository {
             where r.client_id=? and r.sacco_id=? and r.station_id=? and r.mode<>'DRAFT'
             order by r.sequence desc limit 1
             """,(r,n)->{
-                var p=json.readValue(r.getString("profile"),Profile.class);
-                return new LoanProfile(r.getObject("id",UUID.class),p.getMonthlyIncome(),null,null,
+                var saved=json.readTree(r.getString("profile"));
+                var p=json.treeToValue(saved,Profile.class);
+                var expenses=saved.path("monthlyExpenses");
+                var outsideDebt=saved.path("monthlyDebtRepayments");
+                return new LoanProfile(r.getObject("id",UUID.class),p.getMonthlyIncome(),expenses.isNumber()?expenses.decimalValue():null,outsideDebt.isNumber()?outsideDebt.decimalValue():null,
                     p.getBusinessName(),p.getBusinessType(),p.getActivity(),p.getSourceOfFunds(),p.getEmployerName());
             },client,actor.getSaccoId(),actor.getStationId()).stream().findFirst();
     }

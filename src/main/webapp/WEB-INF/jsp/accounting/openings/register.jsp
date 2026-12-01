@@ -1,0 +1,38 @@
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib prefix="appTime" uri="https://sacco.local/tags/time" %>
+<%@ include file="../../fragments/header.jspf" %>
+<%@ include file="../../fragments/sidebar.jspf" %>
+<%@ include file="../../fragments/alerts.jspf" %>
+<c:if test="${not empty baseline}">
+    <p class="console-message" data-message-type="success" role="status">
+        <spring:message code="openings.verifiedOn" arguments="${appTime:display(baseline.date)}" />
+    </p>
+</c:if>
+<section class="erp-table-wrap" data-resource-table="opening-balances">
+    <div class="app-table-titlebar">
+        <h1 class="erp-panel-title"><spring:message code="openings.title" /></h1>
+        <sec:authorize access="@access.has(principal,'ACCOUNTING_OPENING_BALANCES_CREATE')">
+            <c:if test="${empty baseline or not baseline.archived}">
+                <a class="app-btn btn-launch" href="<c:url value='/finance/opening-balances/new' />">
+                    <spring:message code="${empty baseline?'openings.new':'openings.correct'}" />
+                </a>
+            </c:if>
+        </sec:authorize>
+    </div>
+    <div class="erp-table-scroll"><table class="erp-table">
+        <thead><tr><th><spring:message code="voucher.reference" /></th><th><spring:message code="openings.date" /></th><th><spring:message code="common.status" /></th></tr></thead>
+        <tbody>
+        <c:forEach items="${rows}" var="row">
+            <tr><td><a class="resource-table-id-link" href="<c:url value='/finance/opening-balances/${row.id}' />"><c:out value="${row.reference}" /></a></td>
+                <td><c:out value="${appTime:display(row.date)}" /></td>
+                <td><spring:message code="openings.state.${row.state}" /></td></tr>
+        </c:forEach>
+        <c:if test="${empty rows}"><tr><td colspan="3"><spring:message code="openings.empty" /></td></tr></c:if>
+        </tbody>
+    </table></div>
+    <div data-table-pagination data-page="${page}" data-table-for="opening-balances">
+        <c:if test="${page>0}"><a data-page-direction="previous" href="<c:url value='/finance/opening-balances?page=${page-1}' />"><spring:message code="common.previous" /></a></c:if>
+        <c:if test="${hasNext}"><a data-page-direction="next" href="<c:url value='/finance/opening-balances?page=${page+1}' />"><spring:message code="common.next" /></a></c:if>
+    </div>
+</section>
+<%@ include file="../../fragments/footer.jspf" %>

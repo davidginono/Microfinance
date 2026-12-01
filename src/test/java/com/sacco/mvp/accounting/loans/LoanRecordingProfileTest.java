@@ -59,13 +59,13 @@ class LoanRecordingProfileTest {
         assertThat(f.getApplicationDetails().getFields()).isEmpty();assertThat(f.getBusiness()).isEqualTo("Recorded shop / Retail");
         assertThat(evidence.product(actor,product).fields()).extracting("name").containsExactly("projectLocation");
     }
-    @Test void missingProfileFiguresStayUnknownAndFailRequiredAssessment() {
-        when(onboarding.loanProfile(actor,client)).thenReturn(new LoanProfile(null,null,null,null,"","","","",""));
+    @Test void missingIncomeStaysUnknownAndDoesNotBlockRecording() {
+        when(onboarding.loanProfile(actor,client)).thenReturn(new LoanProfile(revision,null,null,null,
+            "Recorded shop","Retail","Business","Sales",""));
         var f=form();evidence.applyClientProfile(actor,f);
-        assertThat(f.getIncome()).isNull();assertThat(f.getOtherDebt()).isNull();assertThat(f.getExpenses()).isNull();
-        assertThatThrownBy(()->evidence.prepare(actor,f,List.of())).isInstanceOfSatisfying(
-            LoanRecordingEvidenceService.FieldValidation.class,error->{assertThat(error.field()).isEqualTo("clientId");
-                assertThat(error).hasMessage("recording.error.clientCashFlow");});
+        evidence.prepare(actor,f,List.of());
+        assertThat(f.getIncome()).isNull();
+        assertThat(f.getApplicationDetails().getClientProfile().monthlyIncome()).isNull();
     }
 
     @Test void employmentUsesTheEmployerRecordedInTheProfile() {

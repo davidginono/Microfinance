@@ -1,5 +1,10 @@
 # Credit Estimate And Affordability Increment
 
+## Staff affordability review
+
+Staff assess affordability during application review. The loan recording flow displays available recorded income, expenses, debts and the contractual instalment for that review. Missing values remain unavailable. Automated cash-flow and repayment-ratio gates are retired on individual and group recording paths. Keep the institution's separate rules for active loans, overdue history, duplicate applications and required evidence. Previously recorded terms and assessment evidence remain historical.
+
+
 Implementation date: 2026-10-01. This closes calculation and input-trust gaps, not the complete credit assessment or regulatory release requirements.
 
 ## Supported Behaviour

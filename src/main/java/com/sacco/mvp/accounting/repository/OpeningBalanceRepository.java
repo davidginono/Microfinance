@@ -1,0 +1,134 @@
+package com.sacco.mvp.accounting.repository;
+
+import com.sacco.mvp.accounting.dto.OpeningBalanceDtos.*;
+import com.sacco.mvp.security.AppUserPrincipal;
+import lombok.RequiredArgsConstructor;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Repository;
+
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.time.*;
+import java.util.*;
+
+@Repository
+@RequiredArgsConstructor
+public class OpeningBalanceRepository {
+    private final JdbcTemplate jdbc;
+
+    public void lockBranch(AppUserPrincipal a) {
+        jdbc.queryForObject("select station_id from sacco_stations where sacco_id=? and station_id=? for update",
+            String.class,a.getSaccoId(),a.getStationId());
+    }
+
+    public List<Proposal> list(AppUserPrincipal a,int offset) {
+        return jdbc.query("""
+            select * from branch_opening_request where sacco_id=? and station_id=?
+            order by submitted_at desc,id limit 26 offset ?
+            """,this::proposal,a.getSaccoId(),a.getStationId(),offset);
+    }
+
+    public boolean pending(AppUserPrincipal a) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+            select exists(select 1 from branch_opening_request where sacco_id=? and station_id=? and state='SUBMITTED')
+            """,Boolean.class,a.getSaccoId(),a.getStationId()));
+    }
+
+    public Optional<Proposal> find(AppUserPrincipal a,UUID id) {
+        return jdbc.query("select * from branch_opening_request where sacco_id=? and station_id=? and id=?",
+            this::proposal,a.getSaccoId(),a.getStationId(),id).stream().findFirst();
+    }
+
+    public Optional<Baseline> baseline(AppUserPrincipal a) {
+        return jdbc.query("""
+            select * from verified_branch_opening where sacco_id=? and station_id=?
+            """,(r,n)->new Baseline(r.getObject("id",UUID.class),r.getObject("journal_id",UUID.class),
+                r.getObject("opening_date",LocalDate.class),r.getBoolean("archived")),a.getSaccoId(),a.getStationId()).stream().findFirst();
+    }
+
+    public boolean hasEarlierActivity(AppUserPrincipal a,LocalDate date) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+            select exists(select 1 from gl_journal where sacco_id=? and station_id=? and state='POSTED'
+                and effective_date<=? and source_type not in ('VERIFIED_OPENING','VERIFIED_OPENING_REVERSAL'))
+            """,Boolean.class,a.getSaccoId(),a.getStationId(),date));
+    }
+
+    public void submit(AppUserPrincipal a, Form form, String reference, String hash, byte[] document,
+                       String checksum, String lines, OffsetDateTime now) {
+        jdbc.update("""
+            insert into branch_opening_request(id,sacco_id,station_id,opening_date,reference,maker,submitted_at,
+                replaces,evidence,evidence_hash,payload_hash)
+            values(?,?,?,?,?,?,?,?,?,?,?)
+            """,form.getRequestKey(),a.getSaccoId(),a.getStationId(),form.getDate(),reference,a.getMemberId(),now,
+                form.getReplaces(),document,checksum,hash);
+        jdbc.update("""
+            insert into branch_opening_entry(request_id,sacco_id,account_id,debit,credit)
+            select ?,?,a.id,x.debit,x.credit from jsonb_to_recordset(?::jsonb) x(code text,debit numeric,credit numeric)
+            join gl_account a on a.code=x.code and a.sacco_id=? and a.active and a.kind<>'HEADING'
+            where a.type in ('ASSET','LIABILITY','EQUITY')
+            """,form.getRequestKey(),a.getSaccoId(),lines,a.getSaccoId());
+    }
+
+    public String fingerprint(AppUserPrincipal a,UUID id) {
+        return jdbc.queryForObject("select payload_hash from branch_opening_request where id=? and sacco_id=? and station_id=?",
+            String.class,id,a.getSaccoId(),a.getStationId());
+    }
+
+    public List<Entry> entries(AppUserPrincipal a,UUID id) {
+        return jdbc.query("""
+            select a.id,a.code,a.name,e.debit,e.credit from branch_opening_entry e
+            join branch_opening_request q on q.id=e.request_id and q.sacco_id=e.sacco_id
+            join gl_account a on a.id=e.account_id and a.sacco_id=e.sacco_id
+            where q.id=? and q.sacco_id=? and q.station_id=? order by a.code,a.id limit 2000
+            """,(r,n)->new Entry(r.getObject("id",UUID.class),r.getString("code"),r.getString("name"),
+                r.getBigDecimal("debit"),r.getBigDecimal("credit")),id,a.getSaccoId(),a.getStationId());
+    }
+
+    public boolean controlsAgree(AppUserPrincipal a,UUID id,LocalDate date) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+            select branch_opening_controls_agree(?,?,?,?)
+            """,Boolean.class,id,a.getSaccoId(),a.getStationId(),date));
+    }
+
+    public Evidence evidence(AppUserPrincipal a,UUID id) {
+        return jdbc.queryForObject("""
+            select evidence,evidence_hash from branch_opening_request where id=? and sacco_id=? and station_id=?
+            """,(r,n)->new Evidence(r.getBytes(1),r.getString(2)),id,a.getSaccoId(),a.getStationId());
+    }
+
+    public void decide(AppUserPrincipal a,UUID id,String state,String reason,UUID journal,UUID reversal,OffsetDateTime now) {
+        int changed=jdbc.update("""
+            update branch_opening_request set state=?,reason=?,journal_id=?,reversal_id=?,reviewer=?,reviewed_at=?
+            where id=? and sacco_id=? and station_id=? and state='SUBMITTED'
+            """,state,reason,journal,reversal,a.getMemberId(),now,id,a.getSaccoId(),a.getStationId());
+        if(changed!=1)throw new IllegalArgumentException("openings.error.changed");
+    }
+
+    public void journal(AppUserPrincipal a,Proposal q,UUID id,UUID period,UUID original,String reason,OffsetDateTime now) {
+        String type=original==null?"VERIFIED_OPENING":"VERIFIED_OPENING_REVERSAL";
+        jdbc.update("""
+            insert into gl_journal(id,sacco_id,station_id,policy_version,period_id,source_type,source_reference,request_key,
+                payload_hash,currency,state,evidence_reference,reason,effective_date,maker_id,recorded_at,reverses_id,direct_post)
+            values(?,?,?,1,?,?,?,?,?,'TZS','DRAFT',?,?,?,?,?,?,true)
+            """,id,a.getSaccoId(),a.getStationId(),period,type,q.id().toString(),id,fingerprint(a,q.id()),q.reference(),
+                reason,q.date(),q.maker(),now,original);
+        if(original==null)jdbc.update("""
+            insert into gl_journal_line(id,journal_id,sacco_id,station_id,account_id,debit,credit)
+            select gen_random_uuid(),?,sacco_id,?,account_id,debit,credit from branch_opening_entry where request_id=?
+            """,id,a.getStationId(),q.id());
+        else jdbc.update("""
+            insert into gl_journal_line(id,journal_id,sacco_id,station_id,account_id,debit,credit)
+            select gen_random_uuid(),?,sacco_id,station_id,account_id,credit,debit from gl_journal_line where journal_id=?
+            """,id,original);
+        jdbc.update("""
+            insert into accounting_outbox(id,journal_id,sacco_id,station_id,event_type,created_at) values(?,?,?,?,?,?)
+            """,UUID.randomUUID(),id,a.getSaccoId(),a.getStationId(),type,now);
+        jdbc.update("update gl_journal set state='POSTED',posted_at=? where id=?",now,id);
+    }
+
+    private Proposal proposal(ResultSet r,int n) throws SQLException {
+        return new Proposal(r.getObject("id",UUID.class),r.getObject("opening_date",LocalDate.class),r.getString("reference"),
+            r.getObject("maker",UUID.class),r.getObject("reviewer",UUID.class),r.getString("state"),r.getString("reason"),
+            r.getObject("replaces",UUID.class),r.getObject("journal_id",UUID.class),r.getObject("submitted_at",OffsetDateTime.class));
+    }
+}

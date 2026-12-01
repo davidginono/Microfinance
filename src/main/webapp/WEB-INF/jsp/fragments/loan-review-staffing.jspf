@@ -1,0 +1,5 @@
+<c:if test="${not empty reviewStaffing and reviewStaffing.available lt reviewStaffing.needed}">
+    <div class="console-message" data-message-type="warning" role="status">
+        <spring:message code="loanGroups.staffingWarning" arguments="${reviewStaffing.needed},${reviewStaffing.available}" />
+    </div>
+</c:if>

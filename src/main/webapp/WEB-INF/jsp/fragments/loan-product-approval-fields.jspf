@@ -1,5 +1,6 @@
 <%@ page pageEncoding="UTF-8" %>
 <sec:authorize access="@access.has(principal,'APPROVAL_FLOW_CONFIGURE')" var="canConfigureLoanApproval" />
+<%@ include file="loan-review-staffing.jspf" %>
 <input type="hidden" name="expectedRevision" value="${empty groupRuleForm ? 0 : groupRuleForm.expectedRevision}" />
 <div class="erp-table-scroll">
     <table class="erp-table" data-table-sort-mode="none" data-table-sort-reason="editor">

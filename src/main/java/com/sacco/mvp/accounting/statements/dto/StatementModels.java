@@ -34,10 +34,25 @@ public final class StatementModels {
         public EquityRow(String label,Map<String,BigDecimal> values,BigDecimal total,boolean summary){this(label,values,total,summary,null);}
     }
     public record Check(String key,BigDecimal difference) {}
+    public record OpeningSource(String branch,LocalDate date,UUID journal) {}
     public record Snapshot(int version,UUID id,Parameters parameters,OffsetDateTime generatedAt,String institution,String branch,
                            String institutionName,String branchName,List<Balance> balances,List<Row> position,List<Row> income,
                            List<Row> cashFlow,List<String> equityColumns,List<EquityRow> equity,List<Check> checks,
-                           StatementSetupModels.Setup setup,List<EquityRow> previousEquity,List<StatementSetupModels.Movement> equityMovements) {
+                           StatementSetupModels.Setup setup,List<EquityRow> previousEquity,List<StatementSetupModels.Movement> equityMovements,
+                           List<OpeningSource> openingSources) {
+        public boolean openingCurrentVerified(){return openingVerified(parameters.from());}
+        public boolean openingPreviousVerified(){return openingVerified(parameters.previousFrom());}
+        private boolean openingVerified(LocalDate start){
+            return openingSources!=null && !openingSources.isEmpty()
+                && openingSources.stream().allMatch(source->source.date()!=null && source.date().isBefore(start));
+        }
+        public Snapshot(int version,UUID id,Parameters parameters,OffsetDateTime generatedAt,String institution,String branch,
+                        String institutionName,String branchName,List<Balance> balances,List<Row> position,List<Row> income,
+                        List<Row> cashFlow,List<String> equityColumns,List<EquityRow> equity,List<Check> checks,
+                        StatementSetupModels.Setup setup,List<EquityRow> previousEquity,List<StatementSetupModels.Movement> equityMovements) {
+            this(version,id,parameters,generatedAt,institution,branch,institutionName,branchName,balances,position,income,cashFlow,
+                equityColumns,equity,checks,setup,previousEquity,equityMovements,null);
+        }
         public Snapshot(int version,UUID id,Parameters parameters,OffsetDateTime generatedAt,String institution,String branch,
                         String institutionName,String branchName,List<Balance> balances,List<Row> position,List<Row> income,
                         List<Row> cashFlow,List<String> equityColumns,List<EquityRow> equity,List<Check> checks) {

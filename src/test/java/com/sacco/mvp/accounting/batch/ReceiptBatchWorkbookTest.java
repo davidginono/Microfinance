@@ -66,6 +66,7 @@ class ReceiptBatchWorkbookTest {
             first.getCell(4).setCellValue("9007199254740993.01");
             first.getCell(5).setCellValue(date.toString());
             first.getCell(6).setCellValue("00007");
+            first.getCell(8).setCellValue("Asha, group treasurer");
             book.write(output);
             assertThat(workbook.read(batch, output.toByteArray())).singleElement().satisfies(row -> {
                 assertThat(row.loanNumber()).isEqualTo("00789");
@@ -73,6 +74,7 @@ class ReceiptBatchWorkbookTest {
                 assertThat(row.amount()).isEqualByComparingTo("9007199254740993.01");
                 assertThat(row.date()).isEqualTo(date);
                 assertThat(row.reference()).isEqualTo("00007");
+                assertThat(row.payer()).isEqualTo("Asha, group treasurer");
             });
         }
     }
@@ -103,9 +105,11 @@ class ReceiptBatchWorkbookTest {
             header.getCell(0).setCellValue(header.getCell(1).getStringCellValue());
             header.getCell(1).setCellValue(client);
             header.removeCell(header.getCell(7));
+            header.removeCell(header.getCell(8));
             for (int index = 2; index <= sheet.getLastRowNum(); index++) {
                 var row = sheet.getRow(index);
                 row.removeCell(row.getCell(7));
+                row.removeCell(row.getCell(8));
             }
             var row = sheet.getRow(2);
             row.getCell(0).setCellValue("00123");

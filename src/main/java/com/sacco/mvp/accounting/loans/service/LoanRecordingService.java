@@ -69,6 +69,7 @@ public class LoanRecordingService {
         var loan=records.groupLoan(a,id,true);check("WITHDRAWN".equals(loan.status())||loan.status().equals(state)&&loan.termsHash().equals(terms),"changed");records.withdrawGroup(a,loan,key,reason,clock.now());event(a,id,"GROUP_APPLICATION_WITHDRAWN",Map.of("reason",reason.strip(),"request",key));
     }
     @Transactional(readOnly=true) public boolean groupWithdrawalAvailable(AppUserPrincipal a,UUID id){authorize(a,"VIEW");return records.groupWithdrawalAvailable(a,id);}
+    public void requireGroupRepaymentAccess(AppUserPrincipal a){accounting.requireActor(a,"GROUP_LENDING_POST");}
     @Transactional(readOnly=true) public boolean jointGroupReceipt(AppUserPrincipal a,UUID party){authorize(a,"VIEW");return simpleGroups.partyContract(a,party);}
     @Transactional(readOnly=true) public boolean retiredGroup(AppUserPrincipal a,UUID id){authorize(a,"VIEW");return records.retiredGroup(a,id);}
     @Transactional(readOnly=true) public boolean retiredGroupForFunding(AppUserPrincipal a,UUID id){accounting.requireActor(a,"DISBURSEMENT_QUEUE_VIEW");return records.retiredGroup(a,id);}
@@ -267,6 +268,7 @@ public class LoanRecordingService {
     public List<ReceiptEntryLoan> receiptEntryLoans(AppUserPrincipal actor, String search, List<String> numbers) {
         authorize(actor, "VIEW");
         check(search != null && search.length() <= 100 && numbers.size() <= 1000, "request");
+        if(actor.getClaims().contains("GROUP_LENDING_POST"))requireGroupRepaymentAccess(actor);
         return records.receiptEntryLoans(actor, search.strip(), numbers);
     }
 
@@ -477,7 +479,7 @@ public class LoanRecordingService {
         return new Quote(p.getDisplayName(),p.getInterestRate(),p.getInterestMethod().name(),p.getResolvedRepaymentFrequency().name(),result.installment(),result.totalInterest(),scheduleRows(result,null),tenure(f).unit(),tenure(f).value());
     }
     @Transactional(readOnly=true)
-    public Quote preview(AppUserPrincipal a,RecordForm f){authorize(a,"CREATE");if(f.getTopUpSourceLoanId()!=null)deriveTopUp(a,f);boolean group="GROUP".equals(f.getLoanFor());validateRecord(f,group);check(group||records.client(a,f.getClientId()).isPresent(),"client");var product=product(a,f);var result=calculate(f,product);if(group)simpleGroups.prepare(a,f,product,result,false);
+    public Quote preview(AppUserPrincipal a,RecordForm f){authorize(a,"CREATE");if(f.getTopUpSourceLoanId()!=null)deriveTopUp(a,f);boolean group="GROUP".equals(f.getLoanFor());validateRecord(f,group);check(group||records.client(a,f.getClientId()).isPresent(),"client");var product=product(a,f);var result=calculate(f,product);if(group)simpleGroups.prepare(a,f,product,false);
         return new Quote(product.getDisplayName(),product.getInterestRate(),product.getInterestMethod().name(),product.getResolvedRepaymentFrequency().name(),result.installment(),result.totalInterest(),List.of(),tenure(f).unit(),tenure(f).value());}
 
     @Transactional(readOnly=true)
@@ -515,14 +517,11 @@ public class LoanRecordingService {
         var settlement=form.getTopUpSourceLoanId()==null?null:deriveTopUp(actor,form);
         validateRecord(form,group);
         var selected=product(actor,form);
-        var calculation=calculate(form,selected);
+        calculate(form,selected);
         if(group){
             if(form.getGroupApplication().getGroupId()==null)throw new FieldValidation("groupApplication.groupId","recording.validation.chooseGroup");
             simpleGroups.validateSigningDate(form);
-            var prepared=simpleGroups.prepare(actor,form,selected,calculation,false,editingId);
-            var sources=new HashSet<String>();
-            if(prepared.assessments().stream().anyMatch(row->row.source().length()>200 || !sources.add(row.source().toLowerCase(Locale.ROOT))))
-                throw new IllegalArgumentException("simpleGroup.error.incomeSource");
+            simpleGroups.prepare(actor,form,selected,false,editingId);
         }else{
             check(records.client(actor,form.getClientId()).isPresent(),"client");
             String kyc=records.clientKycError(actor,form.getClientId(),clock.today());
@@ -530,7 +529,7 @@ public class LoanRecordingService {
             evidence.applyClientProfile(actor,form);
             var shared=sharedCredit.summary(actor.getSaccoId(),form.getClientId(),actor.getStationId());
             check(shared.known(),"sharedCreditHistory");check(shared.pending()==0,"sharedApplicationPending");
-            validateIndividualAffordability(actor,form,selected,calculation,shared);
+            validateActiveSharedLoans(actor,form,selected,shared);
         }
         evidence.validateProductFields(actor,form,false);
         var plan=charges.validateRecordingQuote(actor,form,selected,!group);
@@ -649,7 +648,7 @@ public class LoanRecordingService {
             form.setGroupRequestHash(original.getGroupRequestHash());
             form.getGroupApplication().setRemoveAgreement(false);
             var product=product(actor,form);
-            var prepared=simpleGroups.prepare(actor,form,product,calculate(form,product),true,id);
+            var prepared=simpleGroups.prepare(actor,form,product,true,id);
             check(previous.getBorrowerPartyId().equals(prepared.party()),"state");
             boolean keepConsent=!form.getApplicationDetails().getGuarantors().isEmpty()
                 && hasGroupConsent(previous.getAttachmentsJson()) && !hasNewGroupConsent(evidence.documentUploads(form,files));
@@ -673,7 +672,7 @@ public class LoanRecordingService {
         if(paper!=null)f.setGroupAgreementChecksum(paper.checksum());
         var tx=new org.springframework.transaction.support.TransactionTemplate(transactions);tx.setTimeout(30);
         return tx.execute(status->{var retry=simpleGroups.retry(a,f);if(retry.isPresent())return retry.get();
-            var p=product(a,f);var prepared=simpleGroups.prepare(a,f,p,calculate(f,p),true);UUID draft=f.getApplicationId();int version=f.getExpectedVersion();f.setApplicationId(null);
+            var p=product(a,f);var prepared=simpleGroups.prepare(a,f,p,true);UUID draft=f.getApplicationId();int version=f.getExpectedVersion();f.setApplicationId(null);
             UUID id=saveInternal(a,f,recovered.files(),prepared.party(),prepared.destination());simpleGroups.record(a,id,prepared,f,paper);simpleGroups.recordGuarantors(a,id,f);
             if(draft!=null){f.setApplicationId(draft);f.setExpectedVersion(version);simpleGroups.consumeDraft(a,f);}return id;});
     }
@@ -712,7 +711,7 @@ public class LoanRecordingService {
         }
         var product=product(a,f);
         var calculation=calculate(f,product);
-        if(borrowerParty==null)validateIndividualAffordability(a,f,product,calculation,shared);
+        if(borrowerParty==null)validateActiveSharedLoans(a,f,product,shared);
         var chargePlan=charges.recordingQuote(a,f,product,borrowerParty==null);
         if("GROUP".equals(f.getLoanFor())&&!chargePlan.supported())throw new IllegalArgumentException("simpleGroup.error.charges");
         var now=clock.now();
@@ -775,17 +774,11 @@ public class LoanRecordingService {
         event(a,id,editing==null?"LOAN_APPLICATION_RECORDED":"LOAN_RECORD_EDITED",Map.of("principal",f.getPrincipal(),"status",loan.getStatus().name()));return id;
     }
 
-    private void validateIndividualAffordability(AppUserPrincipal actor,RecordForm form,LoanProductSetting product,
-            LoanAmortizationCalculator.Result calculation,com.sacco.mvp.grouplending.dto.SharedCreditExposure shared) {
-        if(product.isAffordabilityCheckRequired())check(form.getIncome()!=null && form.getIncome().signum()>0,"clientCashFlow");
+    private void validateActiveSharedLoans(AppUserPrincipal actor, RecordForm form, LoanProductSetting product,
+            com.sacco.mvp.grouplending.dto.SharedCreditExposure shared) {
         if(shared.active()==0)return;
         check(product.isApplicationWithActiveLoanAllowed(),"sharedActiveLoan");
         if(product.getMaximumActiveLoans()!=null)check(shared.active()+loans.countBySaccoIdAndApplicantMemberIdAndStatusIn(actor.getSaccoId(),form.getClientId(),List.of(LoanStatus.DISBURSED,LoanStatus.PAR,LoanStatus.DEFAULTED,LoanStatus.WRITTEN_OFF))<=product.getMaximumActiveLoans(),"sharedActiveLoan");
-        if(product.isAffordabilityCheckRequired()){
-            var remaining=form.getIncome().subtract(shared.monthlyPayment());
-            check(remaining.signum()>0 && LoanAmortizationCalculator.monthlyEquivalent(calculation.maximumInstallment(),product.getResolvedRepaymentFrequency())
-                .compareTo(remaining.multiply(product.getResolvedMaxRepaymentToDisposableIncomeRatio()).setScale(2,RoundingMode.DOWN))<=0,"sharedAffordability");
-        }
     }
     @Transactional(readOnly=true)
     public Detail detail(AppUserPrincipal a,UUID id){

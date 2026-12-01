@@ -205,8 +205,6 @@ public class SaccoConfigurationService {
             .interestRate(interestRate)
             .interestMethod(interestMethod == null ? InterestMethod.FLAT_RATE : interestMethod)
             .repaymentFrequency(RepaymentFrequency.MONTHLY)
-            .affordabilityCheckRequired(true)
-            .maxRepaymentToDisposableIncomeRatio(new BigDecimal("0.4000"))
             .collateralRequired(false)
             .minCollateralCoverageRatio(BigDecimal.ZERO)
             .minRepaymentMonths(minRepaymentMonths == null ? DEFAULT_MIN_REPAYMENT_MONTHS : minRepaymentMonths)

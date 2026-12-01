@@ -25,6 +25,13 @@ public class StatementExportService {
     public byte[] export(Snapshot snapshot,Document doc,String format,Locale locale){
         return limiter.run(()->{try{return format.equals("PDF")?pdf(snapshot,doc,locale):excel(snapshot,doc,locale);}catch(IOException e){throw new IllegalStateException("Statement document could not be generated",e);}});
     }
+    private String openingNotice(Snapshot s,Locale locale) {
+        if(s.version()<6)return label("fs.outputNotice",locale);
+        return label("fs.outputNotice",locale)+" · "
+            +label(s.openingCurrentVerified()?"fs.openingVerified":"fs.openingProvisional",locale)+" · "
+            +label(s.openingPreviousVerified()?"fs.priorOpeningVerified":"fs.priorOpeningProvisional",locale);
+    }
+
     private List<String> context(Snapshot s,Document document,Locale locale){
         if(document.style().equals("equity"))return List.of(label("fs.equity.forPeriod",locale)+"       "+presentation.equityPeriod(s,locale),s.institutionName()+" | "+(s.parameters().institutionWide()?label("fs.institutionScope",locale):s.branchName())+" | TZS");
         var result=new ArrayList<String>();result.add(s.institutionName()+" | "+(s.parameters().institutionWide()?label("fs.institutionScope",locale):s.branchName()));
@@ -41,7 +48,7 @@ public class StatementExportService {
                     page.columns(doc.columns().stream().map(Column::label).toList(),weights,numeric);
                     if(doc.rows().isEmpty())page.text(label("fs.noRows",locale));
                     for(var row:doc.rows())if(row.heading())page.section(row.cells().stream().map(Cell::text).filter(t->!t.isBlank()).findFirst().orElse(""));else page.row(row.cells().stream().map(Cell::text).toList(),row.total());
-                    page.endTable();if(doc.style().equals("equity"))page.text(context(s,doc,locale).get(1));page.text(label("fs.outputNotice",locale));
+                    page.endTable();if(doc.style().equals("equity"))page.text(context(s,doc,locale).get(1));page.text(openingNotice(s,locale));
                 }
             pdf.save(bytes);return bytes.toByteArray();
         }
@@ -98,8 +105,8 @@ public class StatementExportService {
                 rowNo++;
                 if(equity){
                     var footer=book.createCellStyle();footer.setFont(font);footer.setWrapText(false);
-                    rowNo=text(sheet,rowNo,context(s,doc,locale).get(1),footer,1);text(sheet,rowNo,label("fs.outputNotice",locale),footer,1);
-                }else text(sheet,rowNo,label("fs.outputNotice",locale),normal,count);
+                    rowNo=text(sheet,rowNo,context(s,doc,locale).get(1),footer,1);text(sheet,rowNo,openingNotice(s,locale),footer,1);
+                }else text(sheet,rowNo,openingNotice(s,locale),normal,count);
                 sheet.createFreezePane(equity?1:2,headerRow+1);sheet.setRepeatingRows(new CellRangeAddress(headerRow,headerRow,-1,-1));sheet.setDisplayGridlines(false);
                 sheet.getPrintSetup().setLandscape(count>5||doc.style().equals("equity"));sheet.getPrintSetup().setPaperSize(PrintSetup.A4_PAPERSIZE);sheet.getPrintSetup().setFitWidth((short)1);sheet.getPrintSetup().setFitHeight((short)0);sheet.setFitToPage(true);sheet.setAutobreaks(true);book.setPrintArea(book.getSheetIndex(sheet),0,count-1,0,sheet.getLastRowNum());sheet.getFooter().setRight("Page &P / &N");
             book.write(bytes);return bytes.toByteArray();

@@ -1,5 +1,10 @@
 # Receipt batch processing
 
+## Joint group repayments from Excel
+
+The current template supports eligible individual and joint group loans in the same branch. For a joint group, choose its Loan ID and enter the actual payer under Received from. The payer carries through the draft and onto the posted receipt. Current group repayment permissions apply. Previously downloaded templates still work for individual loans.
+
+
 2026-10-19: principal and interest routing now uses immutable loan bindings from product account links; batch entry shows the loan product without its GL mapping. The shared interest-account setup described in the historical increment below is superseded. Existing loans require explicit linking before collection. See [loan product account links](loan-product-account-links.md).
 
 The staff sidebar provides **Batch Processing → Receipt Batch Processing** at `/finance/batches/receipts`. This increment covers verified TZS repayments for directly recorded, disbursed loans with an existing ledger opening.
@@ -8,7 +13,7 @@ Choose **Create batch** in the register to open a new draft. The system assigns 
 
 ## Excel entry
 
-Open a batch you own and choose **Import repayments**. **Download template** lists eligible individual loans in your branch. Search by Loan ID or client to narrow the list. The Loan ID dropdown updates the client and first unpaid scheduled instalment shown for reference. Fill in the actual amount received, payment date and collection reference. Enter dates as YYYY-MM-DD and keep references as text to preserve leading zeros. Leave payment cells blank on rows you are skipping.
+Open a batch you own and choose **Import repayments**. **Download template** lists eligible individual and joint group loans in your branch. Search by Loan ID or client to narrow the list. The Loan ID dropdown updates the client and first unpaid scheduled instalment shown for reference. Fill in the actual amount received, payment date and collection reference. Enter dates as YYYY-MM-DD and keep references as text to preserve leading zeros. Leave payment cells blank on rows you are skipping.
 
 Choose the receiving account and upload the completed template to the same batch. The file can contain up to 1,000 rows and be up to 2 MB. Each filled row adds one draft receipt. The server resolves Loan IDs within the selected branch and rejects the entire upload on an invalid or duplicate row. Existing batch limits apply. Review the drafts, then use the existing **Validate batch** and **Post batch** actions.
 

@@ -72,6 +72,24 @@ public class LoanGroupApprovalService {
         }
         return f;
     }
+    @Transactional(readOnly=true)
+    public ReviewStaffing staffing(AppUserPrincipal actor,GroupRuleForm saved) {
+        access.requireActor(actor,"APPROVAL_FLOW_VIEW");
+        if(saved.getExpectedRevision()==0)return null;
+        var plan=new ArrayList<GroupStep>();
+        for(int i=0;i<saved.getGroups().size();i++)plan.add(new GroupStep(saved.getGroups().get(i),saved.getApprovals().get(i)));
+        var candidates=records.groupCandidates(actor,null,json.writeValueAsString(plan.stream().map(GroupStep::group).distinct().toList()));
+        return staffing(plan,candidates);
+    }
+
+    private static ReviewStaffing staffing(List<GroupStep> plan, Map<Position,List<UUID>> candidates) {
+        var slots=new ArrayList<Position>();
+        for(var step:plan)for(int i=0;i<step.approvals();i++)slots.add(step.group());
+        var assigned=new HashMap<UUID,Integer>();
+        for(int i=0;i<slots.size();i++)assign(i,slots,candidates,assigned,new HashSet<>());
+        return new ReviewStaffing(slots.size(),assigned.size());
+    }
+
     @Transactional
     public void saveRule(AppUserPrincipal a,GroupRuleForm f) {
         access.requireActor(a,"APPROVAL_FLOW_CONFIGURE");
@@ -131,9 +149,8 @@ public class LoanGroupApprovalService {
         var rule=records.groupRule(a,l.product()).orElseThrow(()->invalid("rule"));
         var plan=steps(rule.steps());
         var candidates=records.groupCandidates(a,l,json.writeValueAsString(plan.stream().map(GroupStep::group).distinct().toList()));
-        var slots=new ArrayList<Position>();for(var step:plan)for(int i=0;i<step.approvals();i++)slots.add(step.group());
-        var assigned=new HashMap<UUID,Integer>();
-        for(int i=0;i<slots.size();i++)require(assign(i,slots,candidates,assigned,new HashSet<>()),"staff");
+        var staffing=staffing(plan,candidates);
+        require(staffing.available()==staffing.needed(),"staff");
         var r=new GroupRequest(key,loan,rule.id(),a.getMemberId(),previous.map(GroupRequest::round).orElse(0)+1,l.termsHash(),l.status());
         records.groupRequest(a,r,clock.now(),documents);records.groupStatus(a,loan,"SUBMITTED",clock.now());
         event(a,loan,"LOAN_GROUP_REVIEW_STARTED",Map.of("request",key,"rule",rule.id(),"previousStatus",l.status()));

@@ -116,6 +116,9 @@ public class ReceiptBatchService {
             var matches = eligible.getOrDefault(input.loanNumber(), List.of());
             if (matches.size() != 1) throw new ImportRowError("batch.error.importLoan", input.line());
             var loan = matches.getFirst();
+            if(loan.payerRequired() && (input.payer()==null || input.payer().isBlank()))
+                throw new ImportRowError("batch.error.importPayer",input.line());
+            if(loan.payerRequired())loans.requireGroupRepaymentAccess(actor);
             if (input.clientId() != null && !input.clientId().equals(loan.clientId())) {
                 throw new ImportRowError("batch.error.importClient", input.line());
             }
@@ -127,6 +130,7 @@ public class ReceiptBatchService {
             }
             var form = new Form();
             form.setClientId(loan.clientId());
+            form.setLoanPayer(input.payer());
             form.setMoneyAccountId(accountId);
             form.setEffectiveDate(input.date());
             String loanLabel = loan.number() + " - " + loan.product();
@@ -185,7 +189,7 @@ public class ReceiptBatchService {
     }
     // Used by both synchronous estimates and the durable validator; no balances come from the browser.
     public Plan plan(AppUserPrincipal a,Item item,List<Plan> prior){
-        Form f=item.form();var policy=policies.effective(a,f.getEffectiveDate(),true);f.setInterestAccountId(null);receipts.preview(a,f);
+        Form f=item.form();if(loans.jointGroupReceipt(a,f.getClientId()))loans.requireGroupRepaymentAccess(a);var policy=policies.effective(a,f.getEffectiveDate(),true);f.setInterestAccountId(null);receipts.preview(a,f);
         var contexts=loans.receiptLoans(a,f.getRows().stream().map(RowForm::getLoanId).toList(),f.getEffectiveDate());var lines=new ArrayList<PlanLine>();BigDecimal principal=BigDecimal.ZERO,interest=BigDecimal.ZERO,fees=BigDecimal.ZERO;
         for(var row:f.getRows()){
             var loan=contexts.stream().filter(l->l.id().equals(row.getLoanId())).findFirst().orElseThrow();
@@ -228,6 +232,7 @@ public class ReceiptBatchService {
     private static void owner(AppUserPrincipal a,Batch b){if(!a.getMemberId().equals(b.owner()))throw new AccessDeniedException("Batch owner required");}
     private static Form canonical(UUID id,Form source,String reference){
         require(source.getRows()!=null && !source.getRows().isEmpty() && source.getRows().size()<=50,"limit");var f=new Form();f.setRequestKey(id);f.setReceiptPurpose("LOAN_REPAYMENT");f.setClientId(source.getClientId());f.setEffectiveDate(source.getEffectiveDate());f.setMoneyAccountId(source.getMoneyAccountId());
+        f.setLoanPayer(text(source.getLoanPayer(),160));
         f.setReference(text(reference,80));f.setDescription(text(source.getDescription(),500));f.setEvidence(text(source.getEvidence(),500));var rows=new ArrayList<RowForm>();
         for(var input:source.getRows()){require(input!=null && input.getTransactionId()==null && input.getDebitAccountId()==null && input.getCreditAccountId()==null && input.getTemplateKey()==null,"input");var r=new RowForm();r.setLoanId(input.getLoanId());r.setAmount(input.getAmount());require(r.getAmount()==null || (r.getAmount().scale()>=-16 && r.getAmount().scale()<=2 && (long)r.getAmount().precision()-r.getAmount().scale()<=16),"input");if(r.getAmount()!=null)r.setAmount(r.getAmount().setScale(2));r.setDescription(text(input.getDescription(),500));rows.add(r);}f.setRows(rows);return f;
     }

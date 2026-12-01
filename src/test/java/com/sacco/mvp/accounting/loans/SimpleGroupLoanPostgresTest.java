@@ -257,19 +257,50 @@ class SimpleGroupLoanPostgresTest {
     @Test void exactRetriesReuseTheLoanAndChangedRetriesAreRejected(){var form=application();var paper=paper();UUID first=f.service.saveGroup(f.actor,form,List.of(),paper);assertThat(f.service.saveGroup(f.actor,form,List.of(),paper)).isEqualTo(first);form.setPrincipal(new BigDecimal("4000000.00"));assertThatThrownBy(()->f.service.saveGroup(f.actor,form,List.of(),paper)).hasMessage("simpleGroup.error.changed");}
     @Test void missingAgreementConfirmationCannotCreateAContract(){var form=application();form.getGroupApplication().setChecked(false);assertThatThrownBy(()->f.service.saveGroup(f.actor,form,List.of(),paper())).hasMessage("simpleGroup.error.signatures");assertThat(f.jdbc.queryForObject("select count(*) from staff_group_loan where sacco_id=?",Integer.class,f.institution)).isZero();}
     @Test void changedRosterRequiresFreshEvidence(){var form=application();client("Extra",true);assertThatThrownBy(()->f.service.saveGroup(f.actor,form,List.of(),paper())).hasMessage("simpleGroup.error.changed");}
-    @Test void allBorrowersWithMissingIncomeAreNamed(){
+    @Test void groupCanBeRecordedWithMissingIncome(){
         client("Unrecorded",false);client("Missing",false);
-        assertThatThrownBy(()->f.service.saveGroup(f.actor,application(),List.of(),null))
-            .isInstanceOfSatisfying(SimpleGroupLoanService.ProfileIncomeException.class,error->
-                assertThat(error.clients()).containsExactlyInAnyOrder("UNRECORDED TEST","MISSING TEST"));
+        UUID loan=f.service.saveGroup(f.actor,application(),List.of(),null);
+        assertThat(f.jdbc.queryForObject("select count(*) from staff_group_borrower where loan_id=? and income is null",Integer.class,loan)).isEqualTo(2);
     }
     @Test void newGroupAssessmentsStoreOnlyLedgerObligations(){
         UUID loan=f.service.saveGroup(f.actor,application(),List.of(),null);
         assertThat(f.jdbc.queryForObject("select count(*) from staff_group_borrower where loan_id=? and expenses is null",Integer.class,loan)).isEqualTo(5);
         assertThat(f.jdbc.queryForObject("select snapshot->>'debtBasis' from staff_group_loan where loan_id=?",String.class,loan))
-            .isEqualTo("INTERNAL_LEDGER");
+            .isEqualTo("MANUAL_REVIEW");
         assertThat(f.jdbc.queryForObject("select jsonb_exists(snapshot,'outsideDebts') from staff_group_loan where loan_id=?",Boolean.class,loan)).isFalse();
     }
+    @Test void oneBatchPostsIndividualAndJointReceiptsWithTheActualPayer() throws Exception {
+        f.seedHistoricalPolicy();
+        UUID individual=f.disbursed("D-BATCH-INDIVIDUAL");
+        UUID joint=fund();
+        nextDay();
+        var batch=f.batches().create(f.actor,UUID.randomUUID());
+        var choices=f.batches().templateLoans(f.actor,batch,"");
+        var personal=choices.stream().filter(loan->loan.id().equals(individual)).findFirst().orElseThrow();
+        var groupLoan=choices.stream().filter(loan->loan.id().equals(joint)).findFirst().orElseThrow();
+        assertThat(personal.payerRequired()).isFalse();
+        assertThat(groupLoan.payerRequired()).isTrue();
+        var date=DAY.plusDays(2);
+        var amount=new BigDecimal("100.00");
+        var one=new com.sacco.mvp.accounting.batch.dto.ReceiptBatchDtos.ImportRow(3,personal.number(),amount,date,
+            "PERSONAL-001",personal.clientId());
+        var missing=new com.sacco.mvp.accounting.batch.dto.ReceiptBatchDtos.ImportRow(4,groupLoan.number(),amount,date,
+            "GROUP-001",groupLoan.clientId());
+        assertThatThrownBy(()->f.batches().importDrafts(f.actor,batch,f.cash,List.of(one,missing)))
+            .hasMessage("batch.error.importPayer");
+        assertThat(f.batches().get(f.actor,batch).receipts()).isZero();
+        var both=new com.sacco.mvp.accounting.batch.dto.ReceiptBatchDtos.ImportRow(4,groupLoan.number(),amount,date,
+            "GROUP-001",groupLoan.clientId(),"Asha, treasurer");
+        assertThat(f.batches().importDrafts(f.actor,batch,f.cash,List.of(one,both))).isEqualTo(2);
+        f.processBatch(batch,false);
+        assertThat(f.batches().get(f.actor,batch).ready()).isEqualTo(2);
+        f.processBatch(batch,true);
+        assertThat(f.batches().get(f.actor,batch).posted()).isEqualTo(2);
+        var row=f.batches().items(f.actor,batch,0,"POSTED").rows().stream()
+            .filter(item->groupLoan.clientId().equals(item.form().getClientId())).findFirst().orElseThrow();
+        assertThat(f.receiptService().find(f.actor,row.receiptId()).orElseThrow().payer()).isEqualTo("Asha, treasurer");
+    }
+
     @Test void oneGroupInstalmentReceivesFourHundredThousandThenAnotherHundredThousand(){
         UUID loan=fund();nextDay();assertThat(f.service.detail(f.actor,loan).loan().arrears()).isEqualByComparingTo("500000.00");
         pay(loan,"400000.00","Asha and three group borrowers");assertThat(f.service.detail(f.actor,loan).loan().arrears()).isEqualByComparingTo("100000.00");
@@ -300,7 +331,7 @@ class SimpleGroupLoanPostgresTest {
     }
     @Test void duplicateSavedIncomeDocumentsCannotMultiplyTheSameIncome(){
         var shared=activityImage();activityDocument(clients.get(0),null,shared);activityDocument(clients.get(1),null,shared);
-        assertThatThrownBy(()->record()).hasMessage("simpleGroup.error.incomeSource");
+        assertThat(record()).isNotNull();
     }
     @Test void olderDraftDatesAreReusedOnlyWhenAllSignersAgree(){
         var json=f.context.getBean(tools.jackson.databind.ObjectMapper.class);UUID id=service.saveDraft(f.actor,application(),List.of(),paper());

@@ -40,6 +40,7 @@ public enum AccessFeature {
     ACCOUNTING_ACCOUNT_RULES("Institution account approval configuration"),
     ACCOUNTING_JOURNALS("Journal vouchers"),
     ACCOUNTING_OPENINGS("Opening balances"),
+    ACCOUNTING_OPENING_BALANCES("Opening balances"),
     ACCOUNTING_PERIODS("Accounting periods"),
     ACCOUNTING_POLICIES("Accounting policies"),
     ACCOUNTING_BUSINESS("Receipt and payment vouchers"),

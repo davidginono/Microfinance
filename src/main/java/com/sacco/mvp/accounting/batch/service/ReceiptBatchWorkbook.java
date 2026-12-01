@@ -31,6 +31,7 @@ public class ReceiptBatchWorkbook {
     private static final List<String> LEGACY_COLUMNS = List.of(
         "loan", "client", "instalmentDate", "instalmentAmount", "received", "paymentDate", "reference");
     private static final int CLIENT_KEY_COLUMN = COLUMNS.size();
+    private static final int PAYER_COLUMN = CLIENT_KEY_COLUMN + 1;
     private static final String CLIENT_KEY_HEADER = "Client ID";
     private static final String RANGE_PREFIX = "ClientLoans_";
     private final MessageSource messages;
@@ -75,6 +76,10 @@ public class ReceiptBatchWorkbook {
                 sheet.setColumnWidth(column, widths[column] * 256);
             }
             header.createCell(CLIENT_KEY_COLUMN).setCellValue(CLIENT_KEY_HEADER);
+            var payerHeader=header.createCell(PAYER_COLUMN);
+            payerHeader.setCellValue(label("payer",locale));
+            payerHeader.setCellStyle(headerStyle);
+            sheet.setColumnWidth(PAYER_COLUMN,34*256);
 
             int loanRowIndex = 0;
             int clientRowIndex = HEADER_ROW + 1;
@@ -115,6 +120,7 @@ public class ReceiptBatchWorkbook {
                 instalmentAmount.setCellStyle(amountStyle);
                 instalmentAmount.setCellFormula(referenceFormula(loanAddress, lookup, 3));
                 for (int column = 4; column < COLUMNS.size(); column++) row.createCell(column).setCellStyle(entryStyle);
+                row.createCell(PAYER_COLUMN).setCellStyle(entryStyle);
             }
 
             sheet.createFreezePane(0, HEADER_ROW + 1);
@@ -126,7 +132,7 @@ public class ReceiptBatchWorkbook {
                 selector.setShowErrorBox(true);
                 selector.setErrorStyle(DataValidation.ErrorStyle.STOP);
                 sheet.addValidationData(selector);
-                sheet.setAutoFilter(new CellRangeAddress(HEADER_ROW, clientRowIndex - 1, 0, CLIENT_KEY_COLUMN));
+                sheet.setAutoFilter(new CellRangeAddress(HEADER_ROW, clientRowIndex - 1, 0, PAYER_COLUMN));
                 book.getCreationHelper().createFormulaEvaluator().evaluateAll();
                 book.setForceFormulaRecalculation(true);
             }
@@ -161,12 +167,15 @@ public class ReceiptBatchWorkbook {
                 var scope = sheet.getRow(0);
                 require(scope != null && batch.toString().equals(text(scope.getCell(1), 36)), "importBatch");
                 var header = sheet.getRow(HEADER_ROW);
-                boolean clientFirst = header != null && header.getLastCellNum() == COLUMNS.size() + 1
+                boolean hasPayer = header != null && header.getLastCellNum() == PAYER_COLUMN + 1
+                    && (label("payer", Locale.ENGLISH).equals(text(header.getCell(PAYER_COLUMN), 80))
+                        || label("payer", Locale.forLanguageTag("sw")).equals(text(header.getCell(PAYER_COLUMN), 80)));
+                boolean clientFirst = header != null && (hasPayer || header.getLastCellNum() == COLUMNS.size() + 1)
                     && CLIENT_KEY_HEADER.equals(text(header.getCell(CLIENT_KEY_COLUMN), CLIENT_KEY_HEADER.length()))
                     && matches(header, COLUMNS);
                 require(clientFirst || header != null && header.getLastCellNum() == LEGACY_COLUMNS.size()
                     && matches(header, LEGACY_COLUMNS), "importHeaders");
-                int columnCount = clientFirst ? COLUMNS.size() + 1 : LEGACY_COLUMNS.size();
+                int columnCount = hasPayer ? PAYER_COLUMN + 1 : clientFirst ? COLUMNS.size() + 1 : LEGACY_COLUMNS.size();
                 int loanColumn = clientFirst ? 1 : 0;
                 require(sheet.getLastRowNum() <= MAX_ROWS + HEADER_ROW, "limit");
                 var rows = new ArrayList<ImportRow>();
@@ -176,12 +185,14 @@ public class ReceiptBatchWorkbook {
                     try {
                         require(row.getLastCellNum() <= columnCount, "importRow");
                         // Reference formulas are display-only. The service verifies the client and loan against live data.
-                        if (blank(row.getCell(4)) && blank(row.getCell(5)) && blank(row.getCell(6))) continue;
+                        if (blank(row.getCell(4)) && blank(row.getCell(5)) && blank(row.getCell(6))
+                            && (!hasPayer || blank(row.getCell(PAYER_COLUMN)))) continue;
                         String loan = text(row.getCell(loanColumn), 80);
                         String reference = text(row.getCell(6), 80);
                         require(!loan.isEmpty() && !reference.isEmpty(), "importRow");
                         UUID clientId = clientFirst ? UUID.fromString(text(row.getCell(CLIENT_KEY_COLUMN), 36)) : null;
-                        rows.add(new ImportRow(index + 1, loan, amount(row.getCell(4)), date(row.getCell(5)), reference, clientId));
+                        rows.add(new ImportRow(index + 1, loan, amount(row.getCell(4)), date(row.getCell(5)), reference, clientId,
+                            hasPayer && !blank(row.getCell(PAYER_COLUMN)) ? text(row.getCell(PAYER_COLUMN),160) : ""));
                     } catch (IllegalArgumentException | java.time.DateTimeException failure) {
                         throw new ImportRowError("batch.error.importRow", index + 1);
                     }

@@ -30,6 +30,10 @@
    </c:choose></tr></c:forEach></tbody>
   </table>
   <c:if test="${document.style=='equity'}"><p class="fs-equity-scope"><c:out value="${snapshot.institutionName}" /> | <c:choose><c:when test="${snapshot.parameters.institutionWide}"><spring:message code="fs.institutionScope" /></c:when><c:otherwise><c:out value="${snapshot.branchName}" /></c:otherwise></c:choose> | TZS</p></c:if>
-  <footer><p><spring:message code="fs.provisional" /></p></footer>
+  <footer><p><spring:message code="fs.provisional" /></p><c:if test="${run.snapshot.version >= 6}">
+    <p><spring:message code="${run.snapshot.openingCurrentVerified() ? 'fs.openingVerified' : 'fs.openingProvisional'}" /> ·
+        <spring:message code="${run.snapshot.openingPreviousVerified() ? 'fs.priorOpeningVerified' : 'fs.priorOpeningProvisional'}" /></p>
+</c:if>
+</footer>
  </section>
 </body></html>

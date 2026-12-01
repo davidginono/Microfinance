@@ -291,13 +291,13 @@ function initializeReceiptBatches() {
         cell.append(select);tr.append(cell);
         const legacy = item.form.rows.length !== 1;
         item.fields = [];item.balance = el('div');
-        const cells = ['client','date','loan','balances','amount','receivingAccount','evidence','status'].map(label=>{const td = el('td');td.dataset.label = t(label);tr.append(td);return td;});
+        const cells = ['client','date','loan','balances','amount','receivingAccount','evidence','payer','status'].map(label=>{const td = el('td');td.dataset.label = t(label);tr.append(td);return td;});
         const wrapper = el('div',null,'batch-client');
         const remove = button('−',()=>removeReceipt(item),'app-btn btn-neutral erp-icon-btn batch-remove');
         remove.setAttribute('aria-label',t('removeReceipt'));remove.title = t('removeReceipt');
         item.removeButton = remove;wrapper.append(remove);
         const client = selectControl({id:item.form.clientId,label:item.clientLabel || item.labels?.[item.form.clientId]},t('client'),'clients',()=>null,()=>{
-            item.form.clientId = client.value || null;item.form.rows = [{loanId:null,amount:null,description:''}];
+            item.form.clientId = client.value || null;item.form.loanPayer = "";item.form.rows = [{loanId:null,amount:null,description:''}];
             const moneyLabel = item.labels?.[item.form.moneyAccountId];item.labels = moneyLabel?{[item.form.moneyAccountId]:moneyLabel}:{};
             item.clientLabel = client.selectedOptions[0]?.textContent;mark(item);rerender();focusReceipt(item,true);
         },message=>showIssue(item,message,false,'','client'));
@@ -320,7 +320,7 @@ function initializeReceiptBatches() {
             amount.min = '.01';amount.step = '.01';amount.dataset.amountInput = 'true';cells[4].append(amount);bindField(item,'amount',amount,cells[4]);
             if(row.loanId && !item.preview)context(item,row,item.balance);
         }
-        item.status = cells[7];item.referenceIssue = el('span',null,'batch-field-error');item.referenceIssue.setAttribute('role','status');paintStatus(item);
+        item.status = cells[8];item.referenceIssue = el('span',null,'batch-field-error');item.referenceIssue.setAttribute('role','status');paintStatus(item);
         const receiving = selectControl({id:item.form.moneyAccountId,label:item.labels?.[item.form.moneyAccountId]},t('receivingAccount'),'money',()=>null,()=>{
             const account = receiving.value ? receiving : editor.querySelector('[data-default-account]');
             item.form.moneyAccountId = account.value || null;item.labels ||= {};
@@ -328,10 +328,12 @@ function initializeReceiptBatches() {
             mark(item);
         },message=>showIssue(item,message,false,'','account'));cells[5].append(receiving);bindField(item,'account',receiving,cells[5]);
         const evidence = input('text',item.form.evidence,t('evidence'),()=>{item.form.evidence = evidence.value;mark(item);});evidence.maxLength = 500;cells[6].append(evidence);bindField(item,'evidence',evidence,cells[6]);
+        const payer = input("text",item.form.loanPayer,t("payer"),()=>{item.form.loanPayer = payer.value;mark(item);});
+        payer.maxLength = 160;cells[7].append(payer);bindField(item,"payer",payer,cells[7]);
         if(legacy || !canRemove(item))tr.querySelectorAll('input:not([data-batch-select]),select').forEach(n=>n.disabled = true);
         paintReceiptBalance(item);body.append(tr);showIssue(item,item.failureKey?item.failureMessage || t('error.failed'):'',false,item.failureKey);
     }
-    function rerender(){selectReceipt(null);cleanups.forEach(fn=>fn());cleanups = [];body.replaceChildren();for(const item of rows.values())renderItem(item);if(!rows.size){const tr = el('tr'), td = el('td',null,'batch-empty-cell');td.colSpan = 9;td.append(el('span',t('empty'),'batch-empty-message'));tr.append(td);body.append(tr);}}
+    function rerender(){selectReceipt(null);cleanups.forEach(fn=>fn());cleanups = [];body.replaceChildren();for(const item of rows.values())renderItem(item);if(!rows.size){const tr = el('tr'), td = el('td',null,'batch-empty-cell');td.colSpan = 10;td.append(el('span',t('empty'),'batch-empty-message'));tr.append(td);body.append(tr);}}
     function spin(name,waiting){
         if(waiting && !spinners.has(name))spinners.set(name,window.AppLoading?.action(actionButtons[name]));
         if(!waiting && spinners.has(name)){spinners.get(name)?.();spinners.delete(name);}

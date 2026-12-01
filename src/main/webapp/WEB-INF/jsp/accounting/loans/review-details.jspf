@@ -1,5 +1,44 @@
 <%@ page pageEncoding="UTF-8" %>
 <div id="loan-review" class="accounting-workspace">
+<c:if test="${groupReview.canSubmit or groupReview.canApprove or groupReview.canReject}">
+<spring:message code="recording.reviewUnavailable" var="financeUnavailable" />
+<section class="erp-resource-section">
+    <h2><spring:message code="recording.reviewFinances" /></h2>
+    <dl class="erp-detail-facts">
+        <div><dt><spring:message code="recording.income" /> (TZS)</dt><dd><c:out value="${detail.income}" default="${financeUnavailable}" /></dd></div>
+        <c:if test="${empty simpleGroup}">
+            <div><dt><spring:message code="recording.reviewExpenses" /> (TZS)</dt><dd><c:out value="${supportingDetails.clientProfile.monthlyExpenses}" default="${financeUnavailable}" /></dd></div>
+            <div><dt><spring:message code="recording.reviewOutsideDebt" /> (TZS)</dt><dd><c:out value="${supportingDetails.clientProfile.monthlyDebtRepayments}" default="${financeUnavailable}" /></dd></div>
+        </c:if>
+        <div><dt><spring:message code="recording.reviewRecordedDebt" /> (TZS)</dt><dd><c:out value="${detail.otherDebt}" default="${financeUnavailable}" /></dd></div>
+        <div><dt><spring:message code="recording.installment" /> (TZS)</dt><dd><c:out value="${detail.installment}" default="${financeUnavailable}" /></dd></div>
+        <div><dt><spring:message code="recording.frequency" /></dt><dd><spring:message code="recording.frequency.${detail.frequency}" text="${financeUnavailable}" /></dd></div>
+    </dl>
+    <spring:message code="recording.source.${detail.informationSource}" text="${financeUnavailable}" />
+</section>
+<c:if test="${not empty simpleGroup}">
+<section class="erp-table-wrap" data-resource-table="review-group-finances">
+    <div class="app-table-titlebar"><h2><spring:message code="group.members" /></h2></div>
+    <div class="erp-table-scroll"><table class="erp-table" data-table-sort-mode="local">
+        <thead><tr><th><spring:message code="group.client" /></th><th><spring:message code="recording.income" /> (TZS)</th>
+            <th><spring:message code="recording.reviewExpenses" /> (TZS)</th><th><spring:message code="recording.reviewOutsideDebt" /> (TZS)</th>
+            <th><spring:message code="recording.reviewRecordedDebt" /> (TZS)</th><th><spring:message code="simpleGroup.budgetSource" /></th></tr></thead>
+        <tbody><c:forEach items="${simpleGroup.borrowers}" var="person">
+            <tr><td><c:out value="${person.number}" /> · <c:out value="${person.name}" /></td>
+                <td><c:out value="${person.income}" default="${financeUnavailable}" /></td>
+                <td><c:out value="${person.expenses}" default="${financeUnavailable}" /></td>
+                <td><c:out value="${person.outsideDebt}" default="${financeUnavailable}" /></td>
+                <td><c:out value="${person.recordedDebt}" default="${financeUnavailable}" /></td>
+                <td><c:choose>
+                    <c:when test="${person.evidence=='UNAVAILABLE'}"><c:out value="${financeUnavailable}" /></c:when>
+                    <c:when test="${person.evidence.startsWith('CLIENT_PROFILE:')}"><spring:message code="recording.reviewProfileSource" /></c:when>
+                    <c:otherwise><c:out value="${person.evidence}" /></c:otherwise>
+                </c:choose></td></tr>
+        </c:forEach></tbody>
+    </table></div>
+</section>
+</c:if>
+</c:if>
 <c:if test="${not empty groupReview.request}">
 <c:if test="${not empty groupReview.steps}">
 <section class="erp-table-wrap" data-aws-table-region><div class="app-table-titlebar"><h2><spring:message code="loanGroups.steps" /></h2></div><div class="erp-table-scroll"><table class="erp-table" data-table-sort-mode="none" data-table-sort-reason="evidence-history"><thead><tr><th>#</th><th><spring:message code="loanGroups.group" /></th><th><spring:message code="loanGroups.count" /></th></tr></thead><tbody>

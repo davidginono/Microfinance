@@ -1,5 +1,14 @@
 # Financial statement workspace
 
+## Verified branch openings
+
+Accounting Setup → Opening balances accepts a signed trial balance and balanced account lines for a branch. Explicit Opening balances permissions control viewing, submission and independent approval. The maker and reviewer are different staff members. Approval posts one opening journal. Corrections to openings recorded here reverse the prior journal and post the replacement at the same opening date. An already reviewed archived opening is reused as historical evidence.
+
+Use the day before the first recorded branch activity as the opening date. The workflow checks for overlapping postings and closed dates. Opening entries for loan accounts require matching ledger evidence. Unsupported loan opening balances require a separate ledger cutover before this workflow can verify them.
+
+Preview, print, PDF and Excel show current and comparative opening coverage independently. An opening is carried forward into balances and excluded from period movements. Saved snapshots retain the coverage available at generation and remain drafts.
+
+
 ## Recorded cash and pending classification (2026-11-19)
 
 Version 5 reports net movement from the captured opening and closing cash balances. Compound journals within a single approved activity contribute their net cash to that activity. Mixed entries that need review contribute their recorded net cash under Awaiting classification. Any difference between the classified journal rows and recorded movement appears separately for reconciliation. Activity subtotals are identified as classified when further review is needed. Earlier saved runs retain their captured figures and artifacts.
@@ -60,7 +69,7 @@ The next column, **Voucher / receipt number**, shows the posted voucher number, 
 
 Direct cash flow offsets cash/bank/mobile-money movements against their noncash counterparts and classifies those counterparts using effective COA reporting settings. Transfers entirely within these money accounts are excluded. Mixed journals that cannot be allocated without assumptions produce explicit exception checks and a cash reconciliation difference; the engine does not invent allocations. This is a direct-method implementation using the supplied operating/investing/financing layout.
 
-Checks cover current/comparative trial balance, financial position, cash and equity agreement, missing statement/cash classifications and ambiguous cash movements. Full source openings, accounting recognition and reconciliation are not verified by the surviving application after the reset. Consequently all outputs explicitly state **Provisional — recorded ledger only**, including saved snapshots. Recorded-ledger brought-forward amounts are not presented as independently verified full institution balances. Saving does not certify completeness, finalize accounts or fabricate approval evidence.
+Checks cover current/comparative trial balance, financial position, cash and equity agreement, missing statement/cash classifications and ambiguous cash movements. Reports label each opening according to the available independent review evidence. Report snapshots remain drafts and preserve the recorded ledger and opening coverage used for generation.
 
 ## Documents and retention
 

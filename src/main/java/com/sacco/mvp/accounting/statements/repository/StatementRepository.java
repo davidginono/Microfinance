@@ -46,21 +46,33 @@ public class StatementRepository {
             insert into statement_run_journal(run_id,journal_id)
             select ?,j.id from gl_journal j where j.sacco_id=? and (? or j.station_id=?)
             and j.state='POSTED' and j.posted_at<=?
+            and j.source_type not in ('OPENING','VERIFIED_OPENING','VERIFIED_OPENING_REVERSAL')
             and (j.effective_date between ? and ? or j.effective_date between ? and ?) order by j.id limit 100001
             """,id,a.getSaccoId(),p.institutionWide(),a.getStationId(),cutoff,p.from(),p.through(),p.previousFrom(),p.previousThrough());
     }
+    public List<OpeningSource> openingSources(AppUserPrincipal actor,Parameters p,OffsetDateTime cutoff) {
+        return jdbc.query("""
+            select s.station_id,o.opening_date,o.journal_id
+            from sacco_stations s left join verified_branch_opening o
+              on o.sacco_id=s.sacco_id and o.station_id=s.station_id and o.reviewed_at<=?
+            where s.sacco_id=? and (? or s.station_id=?)
+            order by s.station_id limit 2001
+            """,(r,n)->new OpeningSource(r.getString("station_id"),r.getObject("opening_date",LocalDate.class),
+                r.getObject("journal_id",UUID.class)),cutoff,actor.getSaccoId(),p.institutionWide(),actor.getStationId());
+    }
+
     public String[] identity(AppUserPrincipal a){return jdbc.queryForObject("select i.sacco_name,coalesce(nullif(s.address_location,''),s.station_id) branch from registered_saccos i join sacco_stations s on s.sacco_id=i.sacco_id where i.sacco_id=? and s.station_id=?",(r,n)->new String[]{r.getString(1),r.getString(2)},a.getSaccoId(),a.getStationId());}
     public List<Balance> balances(UUID id,String institution,Parameters p){
         return jdbc.query("""
             with amounts as (
              select l.account_id,
-              coalesce(sum(l.debit-l.credit) filter(where j.effective_date<?),0) opening,
-              coalesce(sum(l.debit) filter(where j.effective_date between ? and ?),0) debit,
-              coalesce(sum(l.credit) filter(where j.effective_date between ? and ?),0) credit,
+              coalesce(sum(l.debit-l.credit) filter(where j.effective_date<? or j.source_type in ('OPENING','VERIFIED_OPENING','VERIFIED_OPENING_REVERSAL')),0) opening,
+              coalesce(sum(l.debit) filter(where j.effective_date between ? and ? and j.source_type not in ('OPENING','VERIFIED_OPENING','VERIFIED_OPENING_REVERSAL')),0) debit,
+              coalesce(sum(l.credit) filter(where j.effective_date between ? and ? and j.source_type not in ('OPENING','VERIFIED_OPENING','VERIFIED_OPENING_REVERSAL')),0) credit,
               sum(l.debit-l.credit) closing,
-              coalesce(sum(l.debit-l.credit) filter(where j.effective_date<?),0) previous_opening,
-              coalesce(sum(l.debit) filter(where j.effective_date between ? and ?),0) previous_debit,
-              coalesce(sum(l.credit) filter(where j.effective_date between ? and ?),0) previous_credit,
+              coalesce(sum(l.debit-l.credit) filter(where j.effective_date<? or (j.source_type in ('OPENING','VERIFIED_OPENING','VERIFIED_OPENING_REVERSAL') and j.effective_date<=?)),0) previous_opening,
+              coalesce(sum(l.debit) filter(where j.effective_date between ? and ? and j.source_type not in ('OPENING','VERIFIED_OPENING','VERIFIED_OPENING_REVERSAL')),0) previous_debit,
+              coalesce(sum(l.credit) filter(where j.effective_date between ? and ? and j.source_type not in ('OPENING','VERIFIED_OPENING','VERIFIED_OPENING_REVERSAL')),0) previous_credit,
               coalesce(sum(l.debit-l.credit) filter(where j.effective_date<=?),0) previous_closing
              from statement_run c join gl_journal j on j.sacco_id=c.sacco_id
               and (c.institution_wide or j.station_id=c.station_id) and j.state='POSTED'
@@ -86,7 +98,7 @@ public class StatementRepository {
              where a.sacco_id=? and a.kind<>'HEADING'
              order by coalesce(r.code,a.code),coalesce(g.code,a.code),coalesce(f.code,a.code),a.code,a.id limit 2001
             """,(r,n)->new Balance(r.getObject("id",UUID.class),r.getString("code"),r.getString("name"),r.getString("type"),r.getString("purpose"),mapping(r),r.getBigDecimal("opening"),r.getBigDecimal("debit"),r.getBigDecimal("credit"),r.getBigDecimal("closing"),r.getBigDecimal("previous_opening"),r.getBigDecimal("previous_debit"),r.getBigDecimal("previous_credit"),r.getBigDecimal("previous_closing")),
-            p.from(),p.from(),p.through(),p.from(),p.through(),p.previousFrom(),p.previousFrom(),p.previousThrough(),p.previousFrom(),p.previousThrough(),p.previousThrough(),id,institution);
+            p.from(),p.from(),p.through(),p.from(),p.through(),p.previousFrom(),p.previousThrough(),p.previousFrom(),p.previousThrough(),p.previousFrom(),p.previousThrough(),p.previousThrough(),id,institution);
     }
     public List<Cash> cash(UUID id,Parameters p,List<Balance> balances){
         var moneyAccounts=balances.stream().filter(Balance::money).map(Balance::id).toArray(UUID[]::new);

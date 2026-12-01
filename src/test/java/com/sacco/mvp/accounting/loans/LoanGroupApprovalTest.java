@@ -125,6 +125,19 @@ class LoanGroupApprovalTest {
         assertThat(view.steps()).extracting(GroupStep::group).containsExactly(Position.CREDIT_OFFICER,Position.MANAGER);
         verify(records).groupSteps(p,rule);verify(records,never()).groupRule(any(),any());
     }
+    @Test void savedPlanWarningCountsAnOverlappingReviewerOnce() {
+        var actor=person(UUID.randomUUID(),Position.CREDIT_OFFICER);
+        var shared=UUID.randomUUID();
+        var saved=new GroupRuleForm();
+        saved.setExpectedRevision(1);
+        saved.setGroups(List.of(Position.CREDIT_OFFICER,Position.MANAGER));
+        saved.setApprovals(List.of(1,1));
+        when(records.groupCandidates(eq(actor),isNull(),anyString())).thenReturn(
+            Map.of(Position.CREDIT_OFFICER,List.of(shared),Position.MANAGER,List.of(shared)));
+        assertThat(service.staffing(actor,saved)).isEqualTo(new ReviewStaffing(2,1));
+        verify(records,never()).groupStatus(any(),any(),anyString(),any());
+    }
+
     @Test void submissionNeedsIndependentStaffCapacityAndRecordsNoApproval(){
         status="RECORDED";when(records.groupRequest(any(),eq(loan))).thenReturn(Optional.empty());
         when(records.groupRule(any(),eq(product))).thenReturn(Optional.of(new GroupRule(rule,product,1,"[{\"group\":\"CREDIT_OFFICER\",\"approvals\":1},{\"group\":\"MANAGER\",\"approvals\":1}]")));

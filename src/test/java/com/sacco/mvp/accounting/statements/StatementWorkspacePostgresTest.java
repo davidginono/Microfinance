@@ -98,8 +98,55 @@ class StatementWorkspacePostgresTest {
         var after=post(bank,capital,"1.75","Posted after capture");
         assertThat(statements.ledgerRows(actor,run,null,0,after.number())).isEmpty();
     }
+    @Test void independentVerifiedOpeningIsCarriedOnceAndCorrectionsKeepEarlierSnapshots() throws Exception {
+        var openings=proxy(new OpeningBalanceService(
+            new com.sacco.mvp.accounting.repository.OpeningBalanceRepository(jdbc),new VoucherRepository(jdbc),
+            guard,mock(AuditService.class),clock,JsonMapper.builder().findAndAddModules().build()));
+        UUID reviewerId=UUID.randomUUID();
+        jdbc.update("""
+            insert into members(id,sacco_id,station_id,member_no,staff_no,full_name,status,position,
+                staff_access_status,created_at,is_member,password_hash)
+            values(?,?,'B1',?,?,'Opening reviewer','ACTIVE','ACCOUNTANT','ACTIVE',now(),false,'test')
+            """,reviewerId,institution,reviewerId.toString(),reviewerId.toString());
+        var reviewer=new AppUserPrincipal(Member.builder().id(reviewerId).saccoId(institution)
+            .stationId("B1").position(Position.ACCOUNTANT).status(MemberStatus.ACTIVE)
+            .staffAccessStatus(StaffAccessStatus.ACTIVE).build(),EnumSet.allOf(UserClaim.class));
+        byte[] pdf;
+        try(var document=new org.apache.pdfbox.pdmodel.PDDocument();var bytes=new java.io.ByteArrayOutputStream()){
+            document.addPage(new org.apache.pdfbox.pdmodel.PDPage());
+            document.save(bytes);
+            pdf=bytes.toByteArray();
+        }
+        var evidence=new org.springframework.mock.web.MockMultipartFile("evidence","signed.pdf","application/pdf",pdf);
+        var form=new com.sacco.mvp.accounting.dto.OpeningBalanceDtos.Form();
+        form.setDate(from.minusDays(1));
+        form.setReference("Signed opening trial balance");
+        form.setEntries("111001,5000.00,0\n311001,0,5000.00");
+        UUID id=openings.submit(actor,form,evidence);
+        assertThat(openings.submit(actor,form,evidence)).isEqualTo(id);
+        assertThatThrownBy(()->openings.review(actor,id,true,"Checked")).isInstanceOf(AccessDeniedException.class);
+        assertThat(statements.get(actor,preview()).snapshot().openingCurrentVerified()).isFalse();
+        openings.review(reviewer,id,true,"Checked against the signed trial balance");
+        openings.review(reviewer,id,true,"Checked against the signed trial balance");
+        UUID firstRun=preview();
+        var frozen=statements.get(actor,firstRun).snapshot();
+        assertThat(frozen.openingCurrentVerified()).isTrue();
+        assertThat(frozen.openingPreviousVerified()).isFalse();
+        assertThat(frozen.balances().stream().filter(b->b.id().equals(bank)).findFirst().orElseThrow().opening())
+            .isEqualByComparingTo("5000");
+        form.setRequestKey(UUID.randomUUID());
+        form.setReplaces(id);
+        form.setEntries("111001,6000.00,0\n311001,0,6000.00");
+        openings.review(reviewer,openings.submit(actor,form,evidence),true,"Verified correction");
+        assertThat(jdbc.queryForObject("select count(*) from gl_journal where sacco_id=? and source_type='VERIFIED_OPENING_REVERSAL'",Integer.class,institution))
+            .isEqualTo(1);
+        assertThat(statements.get(actor,firstRun).snapshot()).isEqualTo(frozen);
+        assertThat(statements.get(actor,preview()).snapshot().balances().stream()
+            .filter(b->b.id().equals(bank)).findFirst().orElseThrow().opening()).isEqualByComparingTo("6000");
+    }
+
     UUID preview(){return statements.generate(actor,new Parameters(from,through,false),UUID.randomUUID());}
-    @Test void figuresReconcileAndFreezeMembershipAcrossLateBackdatedPostings(){UUID id=preview();var initial=statements.get(actor,id).snapshot();assertThat(initial.version()).isEqualTo(5);assertThat(initial.cashFlow().getFirst().key()).isEqualTo("cashSurplus");assertThat(initial.cashFlow().getFirst().current()).isEqualByComparingTo("416.67");assertThat(initial.position().getLast().current()).isEqualByComparingTo("1416.67");assertThat(initial.income().getLast().current()).isEqualByComparingTo("416.67");assertThat(initial.equity().getLast().total()).isEqualByComparingTo("1416.67");assertThat(initial.checks()).extracting(Check::key).contains("coverage","equityMovements","notesSetup");
+    @Test void figuresReconcileAndFreezeMembershipAcrossLateBackdatedPostings(){UUID id=preview();var initial=statements.get(actor,id).snapshot();assertThat(initial.version()).isEqualTo(6);assertThat(initial.cashFlow().getFirst().key()).isEqualTo("cashSurplus");assertThat(initial.cashFlow().getFirst().current()).isEqualByComparingTo("416.67");assertThat(initial.position().getLast().current()).isEqualByComparingTo("1416.67");assertThat(initial.income().getLast().current()).isEqualByComparingTo("416.67");assertThat(initial.equity().getLast().total()).isEqualByComparingTo("1416.67");assertThat(initial.checks()).extracting(Check::key).contains("coverage","equityMovements","notesSetup");
         post(bank,income,"10.00","Later backdated receipt");assertThat(statements.get(actor,id).snapshot()).isEqualTo(initial);assertThat(statements.activity(actor,id,income,0)).hasSize(1);assertThat(statements.get(actor,preview()).snapshot().income().getLast().current()).isEqualByComparingTo("426.67");
     }
     @Test void exactInvestmentTrialAndLedgerUseTheFrozenMembership(){UUID id=preview();var s=statements.get(actor,id).snapshot();var row=s.position().stream().filter(r->r.label().equals("Investments")).findFirst().orElseThrow();assertThat(statements.selected(s,Kind.POSITION,row.key())).extracting(Balance::id).containsExactly(investments);assertThat(statements.activity(actor,id,investments,0)).hasSize(1);}

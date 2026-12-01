@@ -16,6 +16,7 @@ public final class LoanRecordingDtos {
         private List<Position> groups=new ArrayList<>();
         private List<Integer> approvals=new ArrayList<>();
     }
+    public record ReviewStaffing(int needed,int available) {}
     public record GroupRule(UUID id,UUID product,int revision,String steps) {}
     public record GroupLoan(UUID id,UUID product,UUID client,UUID recorder,String status,String termsHash,String number,String clientName,BigDecimal amount,boolean relatedActor) {}
     public record GroupRequest(UUID id,UUID loan,UUID rule,UUID maker,int round,String termsHash,String previousStatus,
@@ -145,7 +146,12 @@ public final class LoanRecordingDtos {
         public Choice(UUID id,String label,String purpose){this(id,label,purpose,null);}
     }
     public record ReceiptEntryLoan(UUID id, UUID clientId, String number, String client, String clientNumber,
-                                   String product, LocalDate disbursed, LocalDate instalmentDate, BigDecimal instalmentAmount) {}
+                                   String product, LocalDate disbursed, LocalDate instalmentDate, BigDecimal instalmentAmount, boolean payerRequired) {
+        public ReceiptEntryLoan(UUID id, UUID clientId, String number, String client, String clientNumber,
+                String product, LocalDate disbursed, LocalDate instalmentDate, BigDecimal instalmentAmount) {
+            this(id,clientId,number,client,clientNumber,product,disbursed,instalmentDate,instalmentAmount,false);
+        }
+    }
     public record ReceiptLoan(UUID id,UUID clientId,String number,String client,String clientNumber,BigDecimal duePrincipal,BigDecimal dueInterest,BigDecimal outstandingPrincipal,LocalDate disbursed,LocalDate lastPayment,String status,BigDecimal charges,String product,UUID principalAccountId,String principalAccount,UUID interestAccountId,String interestAccount) {
         public ReceiptLoan(UUID id,UUID client,String number,String name,String clientNo,BigDecimal principal,BigDecimal interest,BigDecimal balance,LocalDate disbursed,LocalDate last,String status){this(id,client,number,name,clientNo,principal,interest,balance,disbursed,last,status,new BigDecimal("0.00"),"",null,null,null,null);}
     }

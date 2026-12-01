@@ -104,10 +104,10 @@ public class SimpleGroupLoanService {
     @Transactional(readOnly=true) public List<com.sacco.mvp.accounting.loans.dto.LoanRecordingDtos.Choice> choices(AppUserPrincipal a,String search,int page){
         authorize(a,"VIEW");access.requireActor(a,"LOAN_RECORDING_CREATE");check(search!=null&&search.length()<=100&&page>=0&&page<=10000,"request");return records.choices(a,search,page);
     }
-    @Transactional public Prepared prepare(AppUserPrincipal a,RecordForm f,LoanProductSetting product,LoanAmortizationCalculator.Result quote,boolean submitting){
-        return prepare(a,f,product,quote,submitting,null);
+    @Transactional public Prepared prepare(AppUserPrincipal a,RecordForm f,LoanProductSetting product,boolean submitting){
+        return prepare(a,f,product,submitting,null);
     }
-    @Transactional public Prepared prepare(AppUserPrincipal a,RecordForm f,LoanProductSetting product,LoanAmortizationCalculator.Result quote,boolean submitting,UUID replacing){
+    @Transactional public Prepared prepare(AppUserPrincipal a,RecordForm f,LoanProductSetting product,boolean submitting,UUID replacing){
         authorize(a,"VIEW");access.requireActor(a,"LOAN_RECORDING_CREATE");
         var g=f.getGroupApplication();check(g!=null&&g.getGroupId()!=null&&f.getClientId()==null&&f.getTopUpSourceLoanId()==null,"request");
         var s=records.setup(a,g.getGroupId(),submitting);check(s.version()==g.getExpectedVersion(),"changed");
@@ -121,20 +121,11 @@ public class SimpleGroupLoanService {
             var locks=new HashSet<UUID>(memberIds);guarantees.forEach(x->locks.add(x.getClientId()));records.lockClients(a,locks.stream().sorted().toList());
         }
         var rows=records.profiles(a,s.groupId(),clock.today());check(rows.size()==s.people().size(),"members");
-        var profiles=new HashMap<UUID,Profile>();
-        var missingIncome=new ArrayList<String>();
-        for(var row:rows){
-            var profile=row.get("revision")==null||row.get("profile")==null?null:json.readValue(row.get("profile").toString(),Profile.class);
-            if(profile==null||!validMoney(profile.getMonthlyIncome(),true))missingIncome.add(Objects.toString(row.get("full_name")));
-            else profiles.put((UUID)row.get("id"),profile);
-        }
-        if(!missingIncome.isEmpty())throw new ProfileIncomeException(missingIncome);
         if(submitting)validateSigningDate(f);
-        var assessments=new ArrayList<Assessment>();BigDecimal income=BigDecimal.ZERO;
+        var assessments=new ArrayList<Assessment>();
         f.getApplicationDetails().getGroupClientValues().clear();
-        var sources=new HashSet<String>();var exposures=records.exposures(a,memberIds,replacing);
+        var exposures=records.exposures(a,memberIds,replacing);
         var policy=qualification.groupPolicy(a.getSaccoId(),a.getStationId());
-        var ratio=product.getResolvedMaxRepaymentToDisposableIncomeRatio();check(ratio!=null&&ratio.signum()>0&&ratio.compareTo(BigDecimal.ONE)<=0,"budget");
         var missingHistory=new ArrayList<String>();
         boolean hasOpenApplication=false;
         var restrictedHistory=new ArrayList<String>();
@@ -150,30 +141,33 @@ public class SimpleGroupLoanService {
         if(!missingHistory.isEmpty() || hasOpenApplication || !restrictedHistory.isEmpty())
             throw new GroupCreditHistoryException(missingHistory,hasOpenApplication,restrictedHistory);
         for(var row:rows){
-            UUID id=(UUID)row.get("id");var profile=profiles.get(id);
+            UUID id=(UUID)row.get("id");
+            UUID revision=(UUID)row.get("revision");
+            var profile=revision==null || row.get("profile")==null ? new Profile() : json.readValue(row.get("profile").toString(),Profile.class);
             var e=exposures.get(id);
             check(e.activeLoans()==0||(product.isApplicationWithActiveLoanAllowed()&&(product.getMaximumActiveLoans()==null||e.activeLoans()<product.getMaximumActiveLoans())),"activeLoans");
-            BigDecimal i=profile.getMonthlyIncome(),internal=e.monthlyDebt().setScale(2,RoundingMode.UP);
-            check(validMoney(internal,false),"budget");
-            var values=new LinkedHashMap<String,String>();values.put("monthlyIncome",i.toPlainString());
-            values.put("businessOrEmploymentType",profile.getActivity());values.put("businessOrEmployerName","Employment".equals(profile.getActivity())?profile.getEmployerName():profile.getBusinessName());values.put("incomeSource",profile.getSourceOfFunds());
+            BigDecimal income=profile.getMonthlyIncome();
+            BigDecimal internal=e.monthlyDebt().setScale(2,RoundingMode.UP);
+            var values=new LinkedHashMap<String,String>();
+            values.put("businessOrEmploymentType",profile.getActivity());
+            values.put("businessOrEmployerName","Employment".equals(profile.getActivity())?profile.getEmployerName():profile.getBusinessName());
+            values.put("incomeSource",profile.getSourceOfFunds());
             f.getApplicationDetails().getGroupClientValues().add(values);
-            String source=incomeDocument(row);
-            // The profile revision is the provenance of the recorded cash flow, not proof of independent verification.
-            String budgetEvidence="CLIENT_PROFILE:"+row.get("revision");
-            if(source.isBlank())source=budgetEvidence;
-            if(submitting){text(source,200);check(sources.add(source.strip().toLowerCase(Locale.ROOT)),"incomeSource");}
-            income=income.add(i);
-            assessments.add(new Assessment(id,(UUID)row.get("revision"),Objects.toString(row.get("member_no")),Objects.toString(row.get("full_name")),i,internal,internal,source.strip(),budgetEvidence));
+            String document=incomeDocument(row);
+            String evidence=document.isBlank() ? (revision==null ? "UNAVAILABLE" : "CLIENT_PROFILE:"+revision) : document;
+            var savedProfile=json.readTree(Objects.toString(row.get("profile"),"{}"));
+            assessments.add(new Assessment(id,revision,Objects.toString(row.get("member_no")),Objects.toString(row.get("full_name")),
+                income,internal,internal,"CLIENT:"+id,evidence,savedAmount(savedProfile,"monthlyExpenses"),savedAmount(savedProfile,"monthlyDebtRepayments")));
         }
         var internalDebt=records.monthlyDebt(a,s.groupId()).setScale(2,RoundingMode.UP);
-        check(validMoney(internalDebt,false),"budget");
-        var capacity=income.subtract(internalDebt).multiply(ratio).setScale(2,RoundingMode.DOWN);
-        BigDecimal monthly=LoanAmortizationCalculator.monthlyEquivalent(quote.maximumInstallment(),product.getResolvedRepaymentFrequency());check(capacity.signum()>0&&monthly.compareTo(capacity)<=0,"affordability");
         if(submitting)check(g.isChecked(),"signatures");
-        f.setIncome(income);f.setOtherDebt(internalDebt);f.setBusiness(s.name());f.setInformationSource(submitting&&assessments.stream().allMatch(x->x.source().startsWith("CLIENT_DOCUMENT:"))?"DOCUMENTED":"DECLARED");
+        f.setIncome(assessments.stream().allMatch(person->person.income()!=null)
+            ? assessments.stream().map(Assessment::income).reduce(BigDecimal.ZERO,BigDecimal::add) : null);
+        f.setOtherDebt(internalDebt);
+        f.setBusiness(s.name());
+        f.setInformationSource(assessments.stream().allMatch(person->person.income()==null)?"UNAVAILABLE":"DECLARED");
         String destination=json.writeValueAsString(Map.of("available",true,"destinationType",s.destinationType(),"provider",s.provider(),"accountHolderName",s.holder(),"accountIdentifier",s.identifier(),"sourceLabel","SIGNED_GROUP_INSTRUCTION"));
-        return new Prepared(submitting?records.party(a,s.groupId()):null,s,assessments,capacity,internalDebt,destination);
+        return new Prepared(submitting?records.party(a,s.groupId()):null,s,assessments,internalDebt,destination);
     }
     @Transactional(propagation=org.springframework.transaction.annotation.Propagation.NOT_SUPPORTED) public SignedPaper validatePaper(AppUserPrincipal a,MultipartFile file){
         access.requireActor(a,"LOAN_RECORDING_CREATE");authorize(a,"VIEW");if(file==null||file.isEmpty())return null;
@@ -199,8 +193,8 @@ public class SimpleGroupLoanService {
         event(a,loan,"GROUP_LOAN_REVISED");
     }
     private String contractSnapshot(Prepared p){
-        return json.writeValueAsString(Map.of("version","STAFF_GROUP_V2","debtBasis","INTERNAL_LEDGER","internalDebt",p.internalDebt(),
-            "setup",p.setup(),"assessments",p.assessments(),"destination",p.destination(),"capacity",p.capacity()));
+        return json.writeValueAsString(Map.of("version","STAFF_GROUP_V3","debtBasis","MANUAL_REVIEW","internalDebt",p.internalDebt(),
+            "setup",p.setup(),"assessments",p.assessments(),"destination",p.destination()));
     }
     @Transactional(readOnly=true) public boolean partyContract(AppUserPrincipal a,UUID party){access.requireActor(a,"LOAN_RECORDING_VIEW");return records.partyContract(a,party);}
     @Transactional(readOnly=true) public boolean simple(AppUserPrincipal a,UUID loan){access.requireActor(a,"LOAN_RECORDING_VIEW");return records.simple(a,loan);}
@@ -282,11 +276,6 @@ public class SimpleGroupLoanService {
     private static String guarantorField(int index,String name) {return "applicationDetails.guarantors["+index+"]."+name;}
     @Transactional(readOnly=true) public boolean guaranteesReady(AppUserPrincipal a,UUID loan){access.requireActor(a,"LOAN_RECORDING_VIEW");return records.guaranteesReady(a,loan);}
     private void event(AppUserPrincipal a,UUID id,String action){audit.logEvent("GROUP_LENDING",id,action,a.getMemberId(),AuditEventStatus.SUCCESS,action,"GROUP",id.toString(),a.getSaccoId(),a.getStationId(),Map.of());}
-    public static final class ProfileIncomeException extends IllegalArgumentException {
-        private final List<String> clients;
-        private ProfileIncomeException(List<String> clients){super("simpleGroup.error.profileIncome");this.clients=List.copyOf(clients);}
-        public List<String> clients(){return clients;}
-    }
     public static final class GroupCreditHistoryException extends IllegalArgumentException {
         private final List<String> missingHistory;
         private final boolean hasOpenApplication;
@@ -302,6 +291,10 @@ public class SimpleGroupLoanService {
         public List<String> missingHistory(){return missingHistory;}
         public boolean hasOpenApplication(){return hasOpenApplication;}
         public List<String> restrictedHistory(){return restrictedHistory;}
+    }
+    private static BigDecimal savedAmount(tools.jackson.databind.JsonNode profile,String field){
+        var value=profile.get(field);
+        return value!=null&&value.isNumber()?value.decimalValue():null;
     }
     private static boolean validMoney(BigDecimal n,boolean positive){return n!=null&&n.scale()<=2&&n.precision()-n.scale()<=16&&(positive?n.signum()>0:n.signum()>=0);}
     private static void money(BigDecimal n,boolean positive){check(validMoney(n,positive),"budget");}

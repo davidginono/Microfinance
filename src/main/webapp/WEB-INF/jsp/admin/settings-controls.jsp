@@ -6,6 +6,7 @@
 <%@ include file="../fragments/header.jspf" %>
 <%@ include file="../fragments/sidebar.jspf" %>
 <%@ include file="../fragments/alerts.jspf" %>
+<c:if test="${not empty createdLoanProductId}"><%@ include file="../fragments/loan-review-staffing.jspf" %></c:if>
 <%@ include file="../fragments/admin-workspace-support.jspf" %>
 
 

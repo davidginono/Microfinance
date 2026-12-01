@@ -9,7 +9,7 @@ function setup({editing=false}={}) {
     <div data-simple-group-fields><select id="simple-group"><option value="">Choose</option><option value="g1">Group 1</option><option value="g2">Group 2</option></select>
     <input name="groupApplication.expectedVersion"><input type="date" name="groupApplication.signedOn">
     <p data-group-load-error hidden><button type="button" data-group-retry>Retry</button></p>
-    <details data-group-debts><div data-group-debt-list></div><button type="button" data-add-group-debt>Add debt</button><template data-group-debt-template><div data-group-debt><input data-debt-field="reference"><select data-debt-field="clientIds" multiple></select><button type="button" data-remove-group-debt>Remove</button></div></template></details></div>
+    </div>
     <section id="recording-panel-collateral"><div data-group-confirmation><p>Group responsibility</p><input type="checkbox" name="groupApplication.checked" required></div></section>
     <section id="recording-panel-attachments"><div data-group-agreement-upload><input type="hidden" name="groupApplication.removeAgreement" value="false"><label><input type="file" name="groupAgreement" data-error="Choose a PDF up to 10 MB"></label><p data-group-agreement-error hidden></p><div data-group-agreement-selected></div><template data-group-agreement-template><div><span data-group-agreement-name></span><span data-group-agreement-size></span><button type="button" data-remove-group-agreement data-remove-label="Remove"><svg><path d="M6 6l12 12M18 6L6 18"/></svg></button></div></template></div><input type="file" name="attachments" multiple></section>
     <button type="button" data-recording-draft>Save draft</button></form>`,{runScripts:'outside-only'});
@@ -32,10 +32,8 @@ function setup({editing=false}={}) {
   async function load(){select.value='g1';select.dispatchEvent(new w.Event('change',{bubbles:true}));await new Promise(resolve=>setTimeout(resolve,0));}
   return {dom,w,form,select,context,load,choose};
 }
-test('editing a recorded group initializes debt and saved agreement controls with the group fixed',()=>{
+test('editing a recorded group initializes saved agreement controls with the group fixed',()=>{
   const s=setup({editing:true});
-  s.form.querySelector('[data-add-group-debt]').click();
-  assert.equal(s.form.querySelectorAll('[data-group-debt-list] [data-group-debt]').length,1);
   assert.equal(s.form.elements['groupApplication.groupId'].value,'g1');
   assert.equal(s.form.elements['groupApplication.expectedVersion'].value,'7');
   s.form.querySelector('[data-group-agreement-saved] button').click();
@@ -50,8 +48,7 @@ test('group selection keeps names, financial details and income references out o
   assert.doesNotMatch(s.form.textContent,/Update client profile|Monthly expenses|Income evidence reference|Leader:/);
   assert.equal(s.form.elements['groupApplication.expectedVersion'].value,'7');
   assert.equal(s.form.querySelector('[data-simple-group-fields]').hasAttribute('aria-busy'),false);
-  s.form.querySelector('[data-add-group-debt]').click();
-  assert.equal(s.form.querySelector('[data-group-debt-list] select').options.length,2);s.dom.window.close();
+  assert.equal(s.form.querySelector('[data-add-group-debt]'),null);s.dom.window.close();
 });
 
 test('switching loan type keeps one shared signing date and disables the group fields',async()=>{

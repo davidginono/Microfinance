@@ -16,7 +16,7 @@ import java.util.*;
 
 @Service @RequiredArgsConstructor
 public class LoanRecordingEvidenceService {
-    private static final Set<String> STANDARD = Set.of("purpose","business","monthlyIncome","monthlyExpenses",
+    private static final Set<String> STANDARD = Set.of("purpose","business","monthlyIncome","monthlyExpenses","monthlyDebtRepayments",
         "otherDebtRepayments","loanPurpose","businessOrEmployerName","businessOrEmploymentType","incomeSource",
         "collateralDescription","collateralEstimatedValue");
     private static final Set<String> COLLATERAL_FIELDS = Set.of("collateralDescription","collateralEstimatedValue");
@@ -119,7 +119,7 @@ public class LoanRecordingEvidenceService {
         if("CONFIGURED".equals(form.getLoanMode())) {
             var product=schemas.getSchema(actor.getSaccoId(),form.getProductId(),null);
             boolean group="GROUP".equals(form.getLoanFor());
-            var schema=schemas.withoutFields(product.getFormSchema(),group?Set.of("monthlyExpenses"):Set.of("monthlyExpenses","otherDebtRepayments"));
+            var schema=schemas.withoutFields(product.getFormSchema(),Set.of("monthlyIncome","monthlyExpenses","otherDebtRepayments","monthlyDebtRepayments"));
             if(!includeCollateral)schema=schemas.withoutFields(schema,COLLATERAL_FIELDS);
             var formFields=schemas.toFormModel(product.getLoanType(),schema).getFields();
             formFields.forEach(field->details.getFieldLabels().put(field.getName(),field.getLabelKey()));
@@ -141,17 +141,14 @@ public class LoanRecordingEvidenceService {
                 values.put("businessOrEmployerName",name);
                 values.put("incomeSource",profile.incomeSource());
             }
-            if(form.getIncome()!=null)values.put("monthlyIncome",form.getIncome().toPlainString());
-            if(form.getOtherDebt()!=null)values.put("otherDebtRepayments",form.getOtherDebt().toPlainString());
             if(includeCollateral)values.putAll(collateralValues(form));
             values.keySet().retainAll(allowed);
-            for(var field:formFields)if(!group && field.isRequired() && Set.of("monthlyIncome",
-                "businessOrEmployerName","businessOrEmploymentType","incomeSource").contains(field.getName())) {
+            for(var field:formFields)if(!group && field.isRequired() && Set.of("businessOrEmployerName","businessOrEmploymentType","incomeSource").contains(field.getName())) {
                 checkField(values.get(field.getName())!=null&&!values.get(field.getName()).isBlank(),"clientId",
-                    "monthlyIncome".equals(field.getName())?"clientCashFlow":"clientBusiness");
+                    "clientBusiness");
             }
             if(group) {
-                check(!details.getGroupClientValues().isEmpty(),"clientCashFlow");
+                check(!details.getGroupClientValues().isEmpty(),"clientBusiness");
                 for(var person:details.getGroupClientValues()){
                     var individual=new LinkedHashMap<>(values);individual.putAll(person);individual.keySet().retainAll(allowed);
                     validateSchema(form,schema,individual,allowed);

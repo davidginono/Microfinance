@@ -127,7 +127,9 @@ public class AdminController {
     }
     private void productApproval(AppUserPrincipal actor, UUID product, Model model) {
         if (!actor.getClaims().contains(UserClaim.APPROVAL_FLOW_VIEW.name())) return;
-        if (!model.containsAttribute("groupRuleForm")) model.addAttribute("groupRuleForm", groupApprovals.rule(actor, product));
+        var saved=groupApprovals.rule(actor,product);
+        if (!model.containsAttribute("groupRuleForm")) model.addAttribute("groupRuleForm",saved);
+        if(saved!=null)model.addAttribute("reviewStaffing",groupApprovals.staffing(actor,saved));
         model.addAttribute("userGroups", Position.staffAssignableRoles().stream().filter(g -> g != Position.ADMIN).toList());
     }
 
@@ -1153,7 +1155,9 @@ public class AdminController {
         if (custom) {
             if (!principal.getClaims().contains(UserClaim.APPROVAL_FLOW_VIEW.name())) throw new org.springframework.security.access.AccessDeniedException("Approval view required");
             model.addAttribute("settingsSection","loan");
-            if (!model.containsAttribute("groupRuleForm")) model.addAttribute("groupRuleForm",groupApprovals.customRule(principal));
+            var saved=groupApprovals.customRule(principal);
+            if (!model.containsAttribute("groupRuleForm")) model.addAttribute("groupRuleForm",saved);
+            if(saved!=null)model.addAttribute("reviewStaffing",groupApprovals.staffing(principal,saved));
             model.addAttribute("userGroups",Position.staffAssignableRoles().stream().filter(g -> g != Position.ADMIN).toList());
             return "admin/settings-controls";
         }
@@ -1379,6 +1383,10 @@ public class AdminController {
             );
             ra.addFlashAttribute("message", "Loan product created successfully.");
             ra.addFlashAttribute("createdLoanProductId", product.getId());
+            if(principal.getClaims().contains(UserClaim.APPROVAL_FLOW_VIEW.name())){
+                var saved=groupApprovals.rule(principal,product.getId());
+                if(saved!=null)ra.addFlashAttribute("reviewStaffing",groupApprovals.staffing(principal,saved));
+            }
             return "redirect:/admin/settings-controls?section=loan";
         } catch (IllegalArgumentException | IllegalStateException ex) {
             attachLoanSettingsValidationFeedback(ra, ex.getMessage());

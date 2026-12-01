@@ -23,7 +23,11 @@ public final class ReceiptBatchDtos {
     }
     public record SaveItem(int expectedVersion,Form form) {}
     public record LinkAccounts(int expectedVersion) {}
-    public record ImportRow(int line, String loanNumber, BigDecimal amount, LocalDate date, String reference, UUID clientId) {}
+    public record ImportRow(int line, String loanNumber, BigDecimal amount, LocalDate date, String reference, UUID clientId, String payer) {
+        public ImportRow(int line,String loanNumber,BigDecimal amount,LocalDate date,String reference,UUID clientId) {
+            this(line,loanNumber,amount,date,reference,clientId,"");
+        }
+    }
     public record ImportedDraft(Form form, String clientLabel, Map<UUID,String> labels) {}
     public static final class ImportRowError extends IllegalArgumentException {
         private final int line;

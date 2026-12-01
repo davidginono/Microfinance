@@ -135,12 +135,6 @@ public class LoanProductSetting {
     @Column(name = "interest_accrual_mode", length = 16)
     private InterestAccrualMode interestAccrualMode;
 
-    @Column(name = "affordability_check_required")
-    private Boolean affordabilityCheckRequired;
-
-    @Column(name = "max_repayment_to_disposable_income_ratio", precision = 6, scale = 4)
-    private BigDecimal maxRepaymentToDisposableIncomeRatio;
-
     @Column(name = "collateral_required")
     private Boolean collateralRequired;
 
@@ -276,16 +270,6 @@ public class LoanProductSetting {
 
     public RepaymentFrequency getResolvedRepaymentFrequency() {
         return repaymentFrequency == null ? RepaymentFrequency.MONTHLY : repaymentFrequency;
-    }
-
-    public boolean isAffordabilityCheckRequired() {
-        return affordabilityCheckRequired == null || affordabilityCheckRequired;
-    }
-
-    public BigDecimal getResolvedMaxRepaymentToDisposableIncomeRatio() {
-        return maxRepaymentToDisposableIncomeRatio == null
-            ? new BigDecimal("0.4000")
-            : maxRepaymentToDisposableIncomeRatio;
     }
 
     public boolean isCollateralRequired() {

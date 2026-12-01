@@ -72,8 +72,8 @@
             </div>
         </div>
     </sec:authorize>
-    <sec:authorize access="@access.hasAny(principal, 'ACCOUNTING_ACCOUNTS_VIEW', 'ACCOUNTING_ACCOUNT_RULES_VIEW')">
-        <c:set var="accountingSetupActive" value="${fn:startsWith(requestUri, '/finance/accounts') or fn:startsWith(requestUri, '/finance/library') or fn:startsWith(requestUri, '/finance/budgets') or requestUri=='/finance/petty-cash/setup'}" />
+    <sec:authorize access="@access.hasAny(principal, 'ACCOUNTING_ACCOUNTS_VIEW', 'ACCOUNTING_ACCOUNT_RULES_VIEW', 'ACCOUNTING_OPENING_BALANCES_VIEW')">
+        <c:set var="accountingSetupActive" value="${fn:startsWith(requestUri, '/finance/accounts') or fn:startsWith(requestUri, '/finance/library') or fn:startsWith(requestUri, '/finance/budgets') or fn:startsWith(requestUri, '/finance/opening-balances') or requestUri=='/finance/petty-cash/setup'}" />
         <div class="shell-sidebar-group space-y-1">
             <button type="button" id="accountingSetupToggle" aria-controls="accountingSetupPanel" aria-expanded="true" data-menu-active="${accountingSetupActive}" class="group flex w-full items-center gap-3 border px-3 py-2.5 text-left text-sm font-semibold transition ${accountingSetupActive ? 'shell-nav-active' : ''}">
                 <span class="inline-flex h-7 w-7 shrink-0 items-center justify-center border" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M21 4h-7M10 4H3M21 12h-9M8 12H3M21 20h-5M12 20H3M14 2v4M8 10v4M16 18v4" /></svg></span>
@@ -81,6 +81,7 @@
                 <svg id="accountingSetupChevron" class="rotate-180 h-4 w-4 transition-transform duration-200" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="m5 7 5 5 5-5H5z" /></svg>
             </button>
             <div id="accountingSetupPanel" class="mt-1 space-y-1 border border-slate-200 bg-slate-50/70 px-2 py-2 shadow-inner">
+                <sec:authorize access="@access.has(principal, 'ACCOUNTING_OPENING_BALANCES_VIEW')"><a href="<c:url value='/finance/opening-balances' />" class="shell-sidebar-subitem block px-3 py-2 text-sm font-semibold ${fn:startsWith(requestUri,'/finance/opening-balances')?'shell-nav-active':''}"><spring:message code="openings.title" /></a></sec:authorize>
                 <sec:authorize access="@access.has(principal, 'ACCOUNTING_ACCOUNT_RULES_VIEW')"><a href="<c:url value='/finance/accounts/approval-configuration' />" class="shell-sidebar-subitem block px-3 py-2 text-sm font-semibold ${requestUri=='/finance/accounts/approval-configuration'?'shell-nav-active':''}"><spring:message code="coav.configuration" /></a></sec:authorize>
                 <sec:authorize access="@access.has(principal, 'ACCOUNTING_ACCOUNTS_VIEW')"><a href="<c:url value='/finance/budgets' />" class="shell-sidebar-subitem block px-3 py-2 text-sm font-semibold ${fn:startsWith(requestUri,'/finance/budgets')?'shell-nav-active':''}"><spring:message code="management.budgets" /></a><a class="shell-sidebar-subitem ${requestUri=='/finance/petty-cash/setup'?'shell-nav-active':''}" href="<c:url value='/finance/petty-cash/setup' />"><spring:message code="petty.setup" /></a></sec:authorize>
                 <sec:authorize access="@access.has(principal, 'ACCOUNTING_ACCOUNTS_VIEW')">
