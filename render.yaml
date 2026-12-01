@@ -13,7 +13,7 @@ services:
         value: classpath:db/migration,classpath:db/render-bootstrap
       - key: JAVA_TOOL_OPTIONS
         value: >-
-          -XX:+UseSerialGC -Xms48m -Xmx192m -XX:MaxMetaspaceSize=152m
+          -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -Xms48m -Xmx192m -XX:MaxMetaspaceSize=152m
           -XX:ReservedCodeCacheSize=32m -XX:MaxDirectMemorySize=24m -Xss512k
           -XX:+ExitOnOutOfMemoryError -Djava.security.egd=file:/dev/./urandom
       - key: APP_TIME_ZONE
