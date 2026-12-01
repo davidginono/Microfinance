@@ -3,16 +3,17 @@ services:
     name: microfinance
     runtime: docker
     region: frankfurt
-    plan: 1c-2g
+    plan: free
     autoDeployTrigger: "off"
     healthCheckPath: /actuator/health
-    disk:
-      name: microfinance-files
-      mountPath: /var/data
-      sizeGB: 1
     envVars:
       - key: PORT
         value: "8080"
+      - key: JAVA_TOOL_OPTIONS
+        value: >-
+          -XX:+UseSerialGC -Xms48m -Xmx192m -XX:MaxMetaspaceSize=152m
+          -XX:ReservedCodeCacheSize=32m -XX:MaxDirectMemorySize=24m -Xss512k
+          -XX:+ExitOnOutOfMemoryError -Djava.security.egd=file:/dev/./urandom
       - key: APP_TIME_ZONE
         value: Africa/Dar_es_Salaam
       - key: TZ
@@ -22,10 +23,11 @@ services:
           type: web
           name: microfinance
           envVarKey: RENDER_EXTERNAL_URL
+      # Free preview only. These files are lost when the instance spins down.
       - key: APP_UPLOADS_FILES_ROOT
-        value: /var/data/uploads
+        value: /tmp/microfinance/uploads
       - key: APP_SACCOS_FILES_ROOT
-        value: /var/data/institutions
+        value: /tmp/microfinance/institutions
       - key: APP_BOOTSTRAP_ADMIN_PASSWORD
         generateValue: true
       - key: APP_SECRETS_ENCRYPTION_KEY
@@ -57,7 +59,6 @@ services:
 databases:
   - name: microfinance-db
     region: frankfurt
-    plan: 0.1c-256mb
+    plan: free
     postgresMajorVersion: "16"
-    diskSizeGB: 1
     ipAllowList: []
