@@ -1,0 +1,32 @@
+<%@ page pageEncoding="UTF-8" %>
+<nav class="erp-page-path" aria-label="<spring:message code='common.breadcrumb' />">
+    <a class="erp-page-path__item erp-page-path__link" href="<c:url value='${base}' />"><spring:message code="voucher.register.${voucherType}" /></a>
+    <span aria-hidden="true">›</span><span class="erp-page-path__item" aria-current="page"><spring:message code="voucher.title.${voucherType}" /></span>
+</nav>
+<div class="erp-page-header" data-aws-page-header><h1 class="erp-page-title"><spring:message code="voucher.title.${voucherType}" /></h1></div>
+<div class="voucher-export-identity"><strong><c:out value="${voucher.number}" /></strong>
+    <span class="voucher-export-state"><spring:message code="voucher.status.${voucher.status()}" /></span>
+</div>
+<c:if test="${canExportVoucher}">
+    <div class="voucher-export-toolbar accounting-actions" data-voucher-export data-aws-action-pin="true">
+        <%@ include file="paper-size.jspf" %>
+        <a class="app-btn btn-neutral" data-download-action="true" href="<c:url value='${base}/${voucher.id}/pdf' />">
+            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 2h8l5 5v15H6zM14 2v6h5"/></svg>
+            <spring:message code="fs.pdf" />
+        </a>
+        <a class="app-btn btn-primary" data-print-action="true" href="<c:url value='${base}/${voucher.id}/print' />">
+            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 9V3h12v6M6 17H3V9h18v8h-3M6 14h12v7H6zM17 12h1"/></svg>
+            <spring:message code="voucher.print" />
+        </a>
+    </div>
+    <div class="voucher-strip-previews" data-strip-previews hidden data-error="<spring:message code='voucher.paper.previewError' />" data-page="<spring:message code='voucher.page' />">
+        <c:forEach items="${[80,58]}" var="width">
+            <figure data-strip-size="THERMAL_${width}" data-ui-loading-region>
+                <figcaption>${width} mm</figcaption>
+                <canvas hidden role="img" aria-label="<spring:message code='voucher.paper.thermal' arguments='${width}' /> – <c:out value='${voucher.number}' />"></canvas>
+                <small data-strip-pages></small>
+            </figure>
+        </c:forEach>
+    </div>
+    <script src="<c:url value='/js/voucher-paper.js' />" defer></script>
+</c:if>

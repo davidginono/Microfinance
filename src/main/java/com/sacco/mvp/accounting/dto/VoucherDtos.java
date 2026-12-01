@@ -13,6 +13,17 @@ public final class VoucherDtos {
     private VoucherDtos() {}
     public static final int MAX_ACTIVITIES = 50;
     public enum Type { RECEIPT, PAYMENT, JOURNAL }
+    public enum PaperSize {
+        A4, THERMAL_80, THERMAL_58;
+
+        public String filename(String number) {
+            return number + switch (this) {
+                case A4 -> ".pdf";
+                case THERMAL_80 -> "-80mm.pdf";
+                case THERMAL_58 -> "-58mm.pdf";
+            };
+        }
+    }
     @Data public static class Form {
         private UUID requestKey=UUID.randomUUID();
         private LocalDate effectiveDate;

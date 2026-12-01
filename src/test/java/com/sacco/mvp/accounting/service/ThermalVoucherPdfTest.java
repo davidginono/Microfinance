@@ -1,0 +1,94 @@
+package com.sacco.mvp.accounting.service;
+
+import com.sacco.mvp.accounting.dto.VoucherDtos.*;
+import com.sacco.mvp.accounting.reports.ThermalVoucherPdf;
+import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.text.PDFTextStripper;
+import org.apache.pdfbox.text.TextPosition;
+import org.junit.jupiter.api.Test;
+import org.springframework.context.support.ResourceBundleMessageSource;
+import java.math.BigDecimal;
+import java.nio.file.*;
+import java.time.*;
+import java.util.*;
+import static org.assertj.core.api.Assertions.*;
+
+class ThermalVoucherPdfTest {
+    private final ResourceBundleMessageSource messages = new ResourceBundleMessageSource();
+    private final BigDecimal total = new BigDecimal("180000.00");
+    private final Account bank = new Account(UUID.randomUUID(),"11101","Bank","BANK");
+    private final Account other = new Account(UUID.randomUUID(),"41101","Office rent","OTHER");
+
+    ThermalVoucherPdfTest() { messages.setBasename("messages"); messages.setDefaultEncoding("UTF-8"); }
+
+    private Voucher voucher(Type type, String number, List<Transaction> rows) {
+        return new Voucher(UUID.randomUUID(), number, type, LocalDate.of(2026,12,1),"Amina Test",number,"","",
+                bank.id(),total,rows.size(),UUID.randomUUID(),UUID.randomUUID(),"A. Staff",
+                OffsetDateTime.parse("2026-12-01T07:42:00Z"),null,null,"Example Microfinance","Main branch",rows);
+    }
+
+    @Test void repaymentMatchesBothPaperWidthsWithExactAllocationAndPostingTime() throws Exception {
+        var v = voucher(Type.RECEIPT,"RV-2026-00000032",List.of());
+        var row = new LoanReceiptRow(1,UUID.randomUUID(),UUID.randomUUID(),"Loan 000031","Loan repayment",
+                total,new BigDecimal("150000.00"),new BigDecimal("25000.00"),BigDecimal.ZERO,
+                "Private bank","Private principal","Private interest",v.number());
+        var loan = new LoanReceipt(v,"CL-000045",List.of(row));
+        for (var size : List.of(PaperSize.THERMAL_58,PaperSize.THERMAL_80)) {
+            byte[] bytes = ThermalVoucherPdf.render(v, loan, size, messages, Locale.ENGLISH);
+            try (var doc = Loader.loadPDF(bytes)) {
+                assertThat(doc.getNumberOfPages()).isEqualTo(1);
+                assertThat(doc.getPage(0).getMediaBox().getWidth()*25.4f/72)
+                        .isCloseTo(size==PaperSize.THERMAL_58?58f:80f,within(.01f));
+                assertThat(new PDFTextStripper().getText(doc)).contains(v.number(),"01/12/2026","Loan repayment",
+                        "Loan 000031","CL-000045","150,000.00","25,000.00","5,000.00","180,000.00",
+                        "Total received (TZS)","Posted by A. Staff","10:42 EAT").doesNotContain("Private");
+            }
+            Files.write(Path.of("target",size.filename("thermal-receipt")),bytes);
+        }
+    }
+
+    @Test void longPaymentAndJournalRetainBothSidesOnEveryPaperSize() throws Exception {
+        var rows = new ArrayList<Transaction>();
+        for (int n=1;n<=50;n++) rows.add(new Transaction(UUID.randomUUID(),n,null,null,"","TOTAL",
+                "Repeated long description ".repeat(8)+"line-"+n,new BigDecimal("3600.00"),other,bank));
+        for (var type : List.of(Type.PAYMENT,Type.JOURNAL)) for (var size : List.of(PaperSize.THERMAL_58,PaperSize.THERMAL_80)) {
+            var v = voucher(type,type+"-2026-00000003",rows);
+            var sw = Locale.forLanguageTag("sw");
+            try (var doc = Loader.loadPDF(ThermalVoucherPdf.render(v,null,size,messages,sw))) {
+                assertThat(doc.getNumberOfPages()).isGreaterThan(1);
+                String text = new PDFTextStripper() {
+                    @Override protected void processTextPosition(TextPosition glyph) {
+                        assertThat(glyph.getXDirAdj()).isGreaterThanOrEqualTo(0f);
+                        assertThat(glyph.getXDirAdj() + glyph.getWidthDirAdj()).isLessThan(glyph.getPageWidth());
+                        assertThat(glyph.getYDirAdj()).isBetween(0f, glyph.getPageHeight());
+                        super.processTextPosition(glyph);
+                    }
+                }.getText(doc);
+                assertThat(text).contains("line-50",bank.code(),other.code(),"180,000.00",
+                        messages.getMessage("voucher.print.totalDebit",null,sw),messages.getMessage("voucher.print.totalCredit",null,sw));
+                for (var page : doc.getPages()) assertThat(page.getMediaBox().getWidth()).isEqualTo(doc.getPage(0).getMediaBox().getWidth());
+            }
+        }
+    }
+
+    @Test void sharedAndGroupReceiptsKeepContributorAndBeneficiaryAttribution() throws Exception {
+        var v = voucher(Type.RECEIPT,"RV-2026-00000033",List.of());
+        var row = new LoanReceiptRow(1,UUID.randomUUID(),UUID.randomUUID(),"LN-1","Repayment",total,total,
+                BigDecimal.ZERO,BigDecimal.ZERO,"Private bank","Private principal","Private interest",v.number());
+        var benefit = new SharedReceiptBenefit(UUID.randomUUID(),"CL-001","Joint borrower","Payer",total,
+                BigDecimal.ZERO,BigDecimal.ZERO,new BigDecimal("123.45"));
+        var shared = new LoanReceipt(v,"GRP-1",List.of(row.withSharedBenefits(List.of(benefit))),null,"Actual payer");
+        var c = new ReceiptContribution(UUID.randomUUID(),1,row.loanId(),row.loanNumber(),UUID.randomUUID(),
+                "PAYER-1","Group payer",benefit.clientId(),"CL-001","Joint borrower","Repayment",total,
+                total,BigDecimal.ZERO,BigDecimal.ZERO,null,2);
+        var group = new LoanReceipt(v,"",List.of(row),new GroupReceipt(UUID.randomUUID(),"GRP-1","Group",List.of(c)));
+        for (var receipt : List.of(shared, group)) {
+            try (var doc = Loader.loadPDF(ThermalVoucherPdf.render(v,receipt,PaperSize.THERMAL_58,messages,Locale.ENGLISH))) {
+                String text = new PDFTextStripper().getText(doc);
+                assertThat(text).contains("CL-001","Joint borrower","GRP-1","LN-1","180,000.00").doesNotContain("Private");
+                if (receipt.group()==null) assertThat(text).contains("Actual payer","123.45");
+                else assertThat(text).contains("PAYER-1","Group payer");
+            }
+        }
+    }
+}

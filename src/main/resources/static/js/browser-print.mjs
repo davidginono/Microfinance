@@ -1,7 +1,7 @@
 const vendor = new URL('../vendor/pdfjs/', import.meta.url);
 let releasePrevious;
 
-async function loadPdf(data) {
+export async function loadPdf(data) {
     const pdfjs = await import(new URL('pdf.min.mjs', vendor).href);
     pdfjs.GlobalWorkerOptions.workerSrc = new URL('pdf.worker.min.mjs', vendor).href;
     return pdfjs.getDocument({
@@ -74,7 +74,7 @@ async function renderPdf(blob, document, signal, objectUrls) {
     }
 }
 
-function mountPrintDocument(printDocument, isPdf) {
+function mountPrintDocument(printDocument, isPdf, exactPaper) {
     const container = document.createElement('div');
     container.setAttribute('data-export-print-root', 'true');
     container.style.display = 'none';
@@ -98,7 +98,7 @@ function mountPrintDocument(printDocument, isPdf) {
             .map(rule => rule.cssText + `\n@page ${rule.selectorText}{${blankMargins}}`));
     const style = document.createElement('style');
     style.media = 'print';
-    style.textContent = pageRules.join('\n') + (isPdf ? `@page { size: ${parseFloat(images[0]?.style.width) > parseFloat(images[0]?.style.height) ? 'landscape' : 'portrait'} !important; margin: 0 !important; }` : '') + `
+    style.textContent = pageRules.join('\n') + (isPdf && !exactPaper ? `@page { size: ${parseFloat(images[0]?.style.width) > parseFloat(images[0]?.style.height) ? 'landscape' : 'portrait'} !important; margin: 0 !important; }` : '') + `
         @page {
             @top-left { content: ""; width: 100%; height: 1px; }
             @bottom-left { content: ""; width: 100%; height: 1px; }
@@ -106,11 +106,11 @@ function mountPrintDocument(printDocument, isPdf) {
         html, body { display: block !important; position: static !important; margin: 0 !important; padding: 0 !important; width: auto !important; height: auto !important; min-height: 0 !important; max-height: none !important; overflow: visible !important; background: #fff !important; }
         body > :not([data-export-print-root]) { display: none !important; }
         [data-export-print-root] { display: block !important; }
-        [data-export-print-root] > img { display: block !important; width: 100% !important; height: auto !important; max-height: 100vh !important; object-fit: contain; object-position: left top; max-width: none !important; margin: 0 !important; padding: 0 !important; border: 0 !important; break-inside: avoid; }
+        [data-export-print-root] > img { display: block !important; ${exactPaper ? 'max-height: none !important;' : 'width: 100% !important; height: auto !important; max-height: 100vh !important;'} object-fit: contain; object-position: left top; max-width: none !important; margin: 0 !important; padding: 0 !important; border: 0 !important; break-inside: avoid; }
         [data-export-print-root] > img + img { break-before: page; }
     `;
     if (isPdf) {
-        images.forEach(image => { image.style.page = 'auto'; });
+        if (!exactPaper) images.forEach(image => { image.style.page = 'auto'; });
         container.append(...images);
     }
     else container.attachShadow({mode: 'open'}).append(content);
@@ -176,7 +176,8 @@ export async function printDocument(blob, target, signal) {
             await printDocument.fonts.ready;
         }
         signal.throwIfAborted();
-        printRoot = mountPrintDocument(printDocument, isPdf);
+        const thermal = isPdf && ['THERMAL_80', 'THERMAL_58'].includes(target.searchParams.get('paperSize'));
+        printRoot = mountPrintDocument(printDocument, isPdf, thermal);
         await printRoot.ready;
         await document.fonts.ready;
         signal.throwIfAborted();

@@ -1,6 +1,9 @@
 package com.sacco.mvp.accounting.service;
 
 import com.sacco.mvp.accounting.dto.VoucherDtos.Voucher;
+import com.sacco.mvp.accounting.dto.VoucherDtos.LoanReceipt;
+import com.sacco.mvp.accounting.dto.VoucherDtos.PaperSize;
+import com.sacco.mvp.accounting.reports.ThermalVoucherPdf;
 import com.sacco.mvp.service.ReportExportLimiter;
 import com.sacco.mvp.accounting.reports.VoucherPdfDocument;
 import com.sacco.mvp.accounting.reports.VoucherPdfDocument.Field;
@@ -24,6 +27,9 @@ public class VoucherPdfService {
     private final MessageSource messages;
     private final ReportExportLimiter limiter;
     public record Output(byte[] bytes,String filename) {}
+    public byte[] renderThermal(Voucher voucher,LoanReceipt loan,Locale locale,PaperSize size){
+        return limiter.run(()->ThermalVoucherPdf.render(voucher,loan,size,messages,locale));
+    }
     public Output render(Voucher voucher,Locale locale){return render(voucher,locale,null);}
     public Output render(Voucher voucher,Locale locale,byte[] logo){return limiter.run(()->{
         try(var document=new PDDocument();var fontStream=new ClassPathResource("report-fonts/NotoSans-Regular.ttf").getInputStream();var out=new ByteArrayOutputStream()){

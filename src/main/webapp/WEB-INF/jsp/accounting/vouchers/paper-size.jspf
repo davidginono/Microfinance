@@ -1,0 +1,8 @@
+<%@ page pageEncoding="UTF-8" %>
+<label class="voucher-paper-choice"><spring:message code="voucher.paper.size" />
+    <select class="aws-control" name="paperSize" data-voucher-paper data-native-select="true">
+        <option value="A4">A4</option>
+        <option value="THERMAL_80"><spring:message code="voucher.paper.thermal" arguments="80" /></option>
+        <option value="THERMAL_58"><spring:message code="voucher.paper.thermal" arguments="58" /></option>
+    </select>
+</label>
