@@ -1,8 +1,8 @@
-/* Voucher lookups share the application's searchable Cloudscape-style select. */
+/* Accounting lookups share the application's searchable Cloudscape-style select. */
 (() => {
  'use strict';
  const bindings=new Map();
- function bind(select,{field,label,url,choice,changed,error,fixed=[]}){
+ function bind(select,{field=select,label,url,choice,changed,error,fixed=[]}){
   if(bindings.has(select))return bindings.get(select);
   const placeholder=select.options[0]?.textContent || document.body.dataset.shellSelect;
   const ui=window.NeoSelect.search(select);

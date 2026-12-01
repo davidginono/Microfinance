@@ -1,0 +1,29 @@
+<%@ page pageEncoding="UTF-8" %>
+<div class="opening-account-row" data-opening-row>
+    <div class="opening-account-choice">
+        <label for="${openingAccountId}"><spring:message code="fs.account" /></label>
+        <select id="${openingAccountId}" name="openingCode" class="aws-control" required>
+            <option value=""><spring:message code="voucher.chooseAccount" /></option>
+            <c:if test="${not empty openingRow.code}">
+                <option value="<c:out value='${openingRow.code}' />" selected><c:out value="${openingRow.code}" /></option>
+            </c:if>
+        </select>
+    </div>
+    <label>
+        <span><spring:message code="accounting.debit" /> (TZS)</span>
+        <input name="openingDebit" class="aws-control" inputmode="decimal" maxlength="19"
+            pattern="[0-9]{1,16}([.][0-9]{1,2})?" value="<c:out value='${openingRow.debit}' />" />
+    </label>
+    <label>
+        <span><spring:message code="accounting.credit" /> (TZS)</span>
+        <input name="openingCredit" class="aws-control" inputmode="decimal" maxlength="19"
+            pattern="[0-9]{1,16}([.][0-9]{1,2})?" value="<c:out value='${openingRow.credit}' />" />
+    </label>
+    <button type="button" class="app-btn btn-neutral erp-icon-btn erp-form-row-action" data-remove-opening-row
+        aria-label="${removeOpeningAccount}" title="${removeOpeningAccount}">
+        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none"
+            stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false">
+            <path d="M18 6 6 18M6 6l12 12" />
+        </svg>
+    </button>
+</div>

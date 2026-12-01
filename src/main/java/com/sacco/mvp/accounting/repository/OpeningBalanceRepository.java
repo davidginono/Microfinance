@@ -15,7 +15,10 @@ import java.util.*;
 @RequiredArgsConstructor
 public class OpeningBalanceRepository {
     private static final String PROPOSAL_FIELDS =
-        "id,opening_date,reference,maker,reviewer,state,reason,replaces,journal_id,submitted_at,approval_required";
+        "id,opening_date,reference,maker,reviewer,state,reason,replaces,journal_id,submitted_at,approval_required,"
+            + "evidence_hash is not null as has_evidence";
+    private static final String ELIGIBLE_ACCOUNT =
+        "a.sacco_id=? and a.active and a.kind<>'HEADING' and a.type in ('ASSET','LIABILITY','EQUITY')";
     private final JdbcTemplate jdbc;
 
     public UUID lockBranch(AppUserPrincipal a) {
@@ -67,20 +70,29 @@ public class OpeningBalanceRepository {
             """,Boolean.class,a.getSaccoId(),a.getStationId(),date));
     }
 
-    public void submit(AppUserPrincipal a, Form form, String reference, String hash, byte[] document,
-                       String checksum, String lines, boolean approvalRequired, OffsetDateTime now) {
+    public List<AccountChoice> accounts(String institution,String search,int offset) {
+        return jdbc.query("""
+            select a.code,a.name from gl_account a where %s
+            and strpos(lower(a.code||' '||a.name),lower(?))>0
+            order by a.code,a.id limit 26 offset ?
+            """.formatted(ELIGIBLE_ACCOUNT),(r,n)->new AccountChoice(r.getString("code"),r.getString("code")+" — "+r.getString("name")),
+            institution,search,offset);
+    }
+
+    public void submit(AppUserPrincipal a, Form form, String description, String hash, String lines,
+                       boolean approvalRequired, OffsetDateTime now) {
         jdbc.update("""
             insert into branch_opening_request(id,sacco_id,station_id,opening_date,reference,maker,submitted_at,
-                replaces,evidence,evidence_hash,payload_hash,approval_required)
-            values(?,?,?,?,?,?,?,?,?,?,?,?)
-            """,form.getRequestKey(),a.getSaccoId(),a.getStationId(),form.getDate(),reference,a.getMemberId(),now,
-                form.getReplaces(),document,checksum,hash,approvalRequired);
+                replaces,payload_hash,approval_required)
+            values(?,?,?,?,?,?,?,?,?,?)
+            """,form.getRequestKey(),a.getSaccoId(),a.getStationId(),form.getDate(),description,a.getMemberId(),now,
+                form.getReplaces(),hash,approvalRequired);
         jdbc.update("""
             insert into branch_opening_entry(request_id,sacco_id,account_id,debit,credit)
             select ?,?,a.id,x.debit,x.credit from jsonb_to_recordset(?::jsonb) x(code text,debit numeric,credit numeric)
-            join gl_account a on a.code=x.code and a.sacco_id=? and a.active and a.kind<>'HEADING'
-            where a.type in ('ASSET','LIABILITY','EQUITY')
-            """,form.getRequestKey(),a.getSaccoId(),lines,a.getSaccoId());
+            join gl_account a on a.code=x.code
+            where %s
+            """.formatted(ELIGIBLE_ACCOUNT),form.getRequestKey(),a.getSaccoId(),lines,a.getSaccoId());
     }
 
     public String fingerprint(AppUserPrincipal a,UUID id) {
@@ -152,6 +164,6 @@ public class OpeningBalanceRepository {
         return new Proposal(r.getObject("id",UUID.class),r.getObject("opening_date",LocalDate.class),r.getString("reference"),
             r.getObject("maker",UUID.class),r.getObject("reviewer",UUID.class),r.getString("state"),r.getString("reason"),
             r.getObject("replaces",UUID.class),r.getObject("journal_id",UUID.class),r.getObject("submitted_at",OffsetDateTime.class),
-            r.getBoolean("approval_required"));
+            r.getBoolean("approval_required"),r.getBoolean("has_evidence"));
     }
 }
