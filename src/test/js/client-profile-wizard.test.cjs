@@ -5,7 +5,7 @@ const {JSDOM}=require('jsdom');
 const source=readFileSync('src/main/resources/static/js/client-profile-wizard.js','utf8');
 const conditions=readFileSync('src/main/resources/static/js/client-onboarding.js','utf8');
 const validation=readFileSync('src/main/resources/static/js/form-validation.js','utf8');
-async function setup({error='',saved='',start='',name='Asha',registration=false,creation=false,requiredProfile=false}={}){
+async function setup({error='',saved='',start='',name='Asha',registration=false,creation=false,editing=false,requiredProfile=false}={}){
  const dom=new JSDOM(`<form data-onboarding-form="self"><input type="hidden" name="_csrf" value="token"><input type="hidden" name="requestKey" value="request-key">
  <template data-profile-wizard-labels data-personal="Personal details" data-finances="Income and bank details" data-documents="Documents and privacy" data-review="Review and send" data-navigation="Profile steps" data-step="Step" data-edit="Edit" data-empty="Not provided" data-yes="Yes" data-no="No" data-no-documents="No documents" data-documents-error="Upload required documents" data-document-expiry-error="Expired document" data-acknowledgement-error="Accept consent" data-notice-changed-error="Notice changed"></template>
  <div data-profile-wizard data-profile-start="${start}"><div><fieldset>
@@ -21,6 +21,13 @@ async function setup({error='',saved='',start='',name='Asha',registration=false,
   d.querySelector('form').dataset.onboardingForm='create';d.querySelector('[value="DRAFT"]').remove();
   const send=d.querySelector('[data-profile-send]');send.value='CREATE';send.textContent='Create client';
   d.querySelector('[name="noticeAcknowledged"]').closest('section').remove();d.querySelector('[name="declarationAccepted"]').closest('label').remove();d.querySelector('[data-profile-document]').remove();
+ }
+ if(editing){
+  d.querySelector('form').dataset.onboardingForm='profile';
+  d.querySelector('a[href="/profile"]').remove();
+  d.querySelector('[value="DRAFT"]').remove();
+  d.querySelector('[data-profile-previous]').remove();
+  const save=d.querySelector('[data-profile-send]');save.value='RECORDED';save.textContent='Save';
  }
  if(requiredProfile){
   d.querySelector('[data-profile-section="personal"]').insertAdjacentHTML('beforeend','<label class="kyc-field"><span>Home address</span><input name="profile.address" data-profile-required="true"></label>');
@@ -49,6 +56,19 @@ test('staff creation progresses through optional documents to Create without a d
   next();assert.match(active(),/Review/);assert.equal(form.querySelector('[data-profile-send]').hidden,false);
   let submitted;form.addEventListener('submit',event=>{event.preventDefault();submitted=new w.FormData(form,event.submitter);});
   d.querySelector('[data-profile-send]').click();assert.equal(submitted.get('action'),'CREATE');assert.equal(submitted.get('_csrf'),'token');assert.equal(submitted.get('profile.firstName'),'Asha');
+ }finally{dom.window.close();}
+});
+test('registered profile edits can save from any step while Next only navigates',async()=>{
+ const {dom,w,d,form,next,active}=await setup({editing:true});try{
+  const save=d.querySelector('[data-profile-send]');
+  const submissions=[];
+  form.addEventListener('submit',event=>{event.preventDefault();submissions.push(new w.FormData(form,event.submitter));});
+  assert.equal(save.hidden,false);
+  save.click();assert.equal(submissions.length,1);assert.equal(submissions[0].get('action'),'RECORDED');
+  assert.match(active(),/Personal details/);
+  next();assert.match(active(),/Income and bank/);assert.equal(submissions.length,1);
+  assert.equal(save.hidden,false);assert.equal(d.querySelector('[value="DRAFT"]'),null);
+  d.querySelector('nav button').click();assert.match(active(),/Personal details/);
  }finally{dom.window.close();}
 });
 test('registration draft stays available on every step and bypasses completion and OTP submission',async()=>{

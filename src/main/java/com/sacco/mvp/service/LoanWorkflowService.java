@@ -61,7 +61,7 @@ public class LoanWorkflowService {
     public UUID saveRecordingDraft(String institution,String branch,UUID client,UUID actor,
             com.sacco.mvp.clients.applications.dto.ClientApplicationDtos.Form form,Map<String,String> fields,List<LoanAttachmentService.NamedUpload> files) {
         var member=memberRepository.findByIdAndSaccoIdAndStationIdIgnoreCase(client,institution,branch).orElseThrow(()->new org.springframework.security.access.AccessDeniedException("Client unavailable"));
-        if(!member.isMemberAccess()||member.getStatus()!=MemberStatus.ACTIVE)throw new org.springframework.security.access.AccessDeniedException("Provisional client required");
+        if(!member.isMemberAccess()||member.getStatus()!=MemberStatus.ACTIVE)throw new org.springframework.security.access.AccessDeniedException("Active client required");
         var product=formSchemaService.getSchema(institution,form.getProductId(),null);var tenure=LoanTenure.from(Map.of("tenureUnit",form.getTenureUnit(),"tenureValue",form.getTenureValue().toString()),form.getTenureValue());tenure.validate(product);validateRequestedAmount(product,form.getAmount());
         var app=form.getApplicationId()==null?null:loanApplicationRepository.findByIdAndApplicantMemberId(form.getApplicationId(),client).orElseThrow(()->new IllegalArgumentException("applications.error.changed"));
         if(app!=null&&(!institution.equals(app.getSaccoId())||!branch.equals(app.getStationId())||app.getStatus()!=LoanStatus.DRAFT))throw new IllegalArgumentException("applications.error.state");

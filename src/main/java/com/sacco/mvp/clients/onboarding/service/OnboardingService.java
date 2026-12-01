@@ -173,7 +173,7 @@ public class OnboardingService {
     @Transactional(timeout=20)
     public UUID save(AppUserPrincipal a,UUID client,ProfileForm f) {
         authorize(a,"UPDATE");records.client(a,client,today());
-        check("DRAFT".equals(f.getAction())||"RECORDED".equals(f.getAction()),"action");
+        check("RECORDED".equals(f.getAction()),"action");
         String hash=hash(List.of(client,f));var old=retry(a,"client_onboarding_revision",f.getRequestKey(),hash);if(old.isPresent())return old.get();
         var command=json.readValue(json.writeValueAsString(f),ProfileForm.class);
         check(command.getProfile()!=null,"profile");var p=command.getProfile();standardNotice(p,records.notice());p.setSelfService(false);
@@ -204,7 +204,7 @@ public class OnboardingService {
         registration.employeeNumber(a,client,p.getEmployeeNumber());
         identityFields(p,c);p.setGroupName(p.getGroupId()==null?"":records.group(a,p.getGroupId()).orElseThrow(()->invalid("groupId")).label());
         p.setFullName(c.name());p.setPhone(c.phone());p.setEmail(c.email());p.setClientNumber(c.number());validate(p);
-        if("RECORDED".equals(f.getAction()))check(c.phone()!=null&&c.phone().matches("255[0-9]{9}"),"phone");
+        check(c.phone()!=null&&c.phone().matches("255[0-9]{9}"),"phone");
         UUID id=UUID.randomUUID();records.revision(a,client,id,c.sequence()+1,f.getAction(),p,identity(p),f.getRequestKey(),hash,clock.now());records.copyDocuments(a,client,c.revisionId(),id);
         event(a,client,"CLIENT_KYC_"+f.getAction());return id;
     }

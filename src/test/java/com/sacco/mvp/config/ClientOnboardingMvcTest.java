@@ -72,9 +72,9 @@ class ClientOnboardingMvcTest {
         when(service.create(eq(actor),any())).thenReturn(client);
         mvc.perform(get("/finance/clients/onboarding/new").with(user(actor))).andExpect(status().isOk()).andExpect(model().attribute("formKind","create")).andExpect(model().attributeDoesNotExist("reviewForm"));
         mvc.perform(post("/finance/clients/onboarding/new").with(user(actor)).with(csrf()).param("profile.firstName","Example").param("profile.lastName","Client"))
-            .andExpect(redirectedUrl("/finance/clients/onboarding/"+client));
+            .andExpect(redirectedUrl("/finance/clients/onboarding/"+client)).andExpect(flash().attribute("successMessageCode","kyc.clientCreated"));
         mvc.perform(post("/finance/clients/onboarding/"+client+"/edit").with(user(actor)).with(csrf()).param("action","RECORDED"))
-            .andExpect(redirectedUrl("/finance/clients/onboarding/"+client));
+            .andExpect(redirectedUrl("/finance/clients/onboarding/"+client)).andExpect(flash().attribute("successMessageCode","kyc.profileSaved"));
         verify(service).save(eq(actor),eq(client),any());
     }
     @Test void clientRecordingStillRequiresLoginAndCsrf() throws Exception {

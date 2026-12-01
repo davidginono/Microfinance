@@ -92,7 +92,7 @@ public final class OnboardingDtos {
         private UUID requestKey=UUID.randomUUID();
         private int expectedSequence;
         private Profile profile=new Profile();
-        private String action="DRAFT";
+        private String action="RECORDED";
     }
     @Data public static class CreateForm {
         private UUID enrollGroupId;

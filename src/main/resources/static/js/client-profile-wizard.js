@@ -1,4 +1,4 @@
-/* Keep the native profile form and its server-owned draft/submission commands. */
+/* Keep the native profile form and its server-owned save command. */
 (() => {
     'use strict';
     const ready = window.WorkspaceNavigation?.onReady || (fn => {
@@ -10,12 +10,13 @@
         const form = wizard.closest('form'), labels = form.querySelector('[data-profile-wizard-labels]')?.dataset;
         if (!labels) return;
         const registration = wizard.hasAttribute('data-profile-registration');
+        const editing = form.dataset.onboardingForm === 'profile';
         const keys = registration ? ['personal', 'finances', 'review'] : ['personal', 'finances', 'documents', 'review'];
         const reviewIndex = keys.indexOf('review'), documentsIndex = keys.indexOf('documents');
         const sections = [...wizard.querySelectorAll('[data-profile-section]')];
         const previous = form.querySelector('[data-profile-previous]'), next = form.querySelector('[data-profile-next]');
         const send = form.querySelector('[data-profile-send]');
-        if (!previous || !next || !send) return;
+        if (!next || !send) return;
         wizard.dataset.wizardReady = 'true';wizard.classList.add('kyc-profile-wizard');
         const node = (tag, text, className) => {
             const el = document.createElement(tag);
@@ -124,7 +125,9 @@
                 button.disabled = i > furthest;
                 if (i === index) button.setAttribute('aria-current', 'step');else button.removeAttribute('aria-current');
             });
-            previous.hidden = index === 0;next.hidden = index === reviewIndex;send.hidden = index !== reviewIndex;
+            if (previous) previous.hidden = index === 0;
+            next.hidden = index === reviewIndex;
+            send.hidden = !editing && index !== reviewIndex;
             if (index === reviewIndex) review();
             if (!registration) {
                 try {sessionStorage.setItem(storageKey, keys[index]);} catch {/* Navigation also works without storage. */}
@@ -163,7 +166,7 @@
             show(index);
         };
         const advance = () => {if (active < reviewIndex) forward(active + 1);};
-        previous.addEventListener('click', () => show(Math.max(0, active - 1)));
+        previous?.addEventListener('click', () => show(Math.max(0, active - 1)));
         next.addEventListener('click', advance);
         buttons.forEach((button, index) => button.addEventListener('click', () => index > active ? forward(index) : show(index)));
         form.addEventListener('keydown', event => {
@@ -179,7 +182,7 @@
         }, true);
         form.addEventListener('submit', event => {
             if (event.submitter !== send) return;
-            if (active !== reviewIndex) {event.preventDefault();forward(reviewIndex);return;}
+            if (!editing && active !== reviewIndex) {event.preventDefault();forward(reviewIndex);return;}
             for (let index = 0; index < reviewIndex; index++) {
                 if (!validateStep(index)) {event.preventDefault();return;}
             }

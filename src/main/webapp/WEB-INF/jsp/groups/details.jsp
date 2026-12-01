@@ -10,15 +10,15 @@
     <details class="page-action-menu" data-page-action-menu data-aws-action-pin="true">
         <summary class="app-btn btn-neutral"><spring:message code="common.actions" /></summary>
         <div class="page-action-options">
-        <sec:authorize access="@access.has(principal,'LOAN_RECORDING_CREATE')"><a class="app-btn btn-launch" href="<c:url value='/finance/loan-records/new?groupId=${group.id}' />"><spring:message code="simpleGroup.apply" /></a></sec:authorize>
-        <sec:authorize access="@access.has(principal,'CLIENT_ONBOARDING_CREATE') and @access.has(principal,'GROUP_LENDING_UPDATE')"><a class="app-btn btn-neutral" href="<c:url value='/finance/clients/onboarding/new?groupId=${group.id}' />"><spring:message code="simpleGroup.registerClient" /></a></sec:authorize>
+        <sec:authorize access="@access.has(principal,'LOAN_RECORDING_CREATE')"><a href="<c:url value='/finance/loan-records/new?groupId=${group.id}' />"><spring:message code="simpleGroup.apply" /></a></sec:authorize>
+        <sec:authorize access="@access.has(principal,'CLIENT_ONBOARDING_CREATE') and @access.has(principal,'GROUP_LENDING_UPDATE')"><a href="<c:url value='/finance/clients/onboarding/new?groupId=${group.id}' />"><spring:message code="simpleGroup.registerClient" /></a></sec:authorize>
         <sec:authorize access="@access.has(principal,'GROUP_LENDING_UPDATE')">
             <c:url value="/finance/groups/${group.id}/status" var="statusUrl" />
             <form action="${statusUrl}" method="post">
                 <input type="hidden" name="${_csrf.parameterName}" value="${_csrf.token}" />
                 <input type="hidden" name="version" value="${group.version}" />
                 <input type="hidden" name="active" value="${group.status!='ACTIVE'}" />
-                <button class="app-btn btn-neutral" type="submit"><spring:message code="${group.status=='ACTIVE'?'group.deactivate':'group.reactivate'}" /></button>
+                <button type="submit"><spring:message code="${group.status=='ACTIVE'?'group.deactivate':'group.reactivate'}" /></button>
             </form>
         </sec:authorize>
     </div></details>

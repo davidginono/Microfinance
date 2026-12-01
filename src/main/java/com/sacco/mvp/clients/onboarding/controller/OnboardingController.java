@@ -44,7 +44,7 @@ public class OnboardingController {
         service.authorize(a,"CREATE");if(!errors.hasErrors())try{
             if(!action.equals("CREATE"))throw new IllegalArgumentException("kyc.error.action");
             UUID id=service.create(a,f);
-            flash.addFlashAttribute("provisionalClientCreated",true);if(f.getEnrollGroupId()!=null)flash.addFlashAttribute("successMessageCode","simpleGroup.clientAdded");
+            flash.addFlashAttribute("successMessageCode",f.getEnrollGroupId()==null?"kyc.clientCreated":"simpleGroup.clientAdded");
             return f.getEnrollGroupId()==null?"redirect:"+ROOT+"/"+id:"redirect:/finance/groups/"+f.getEnrollGroupId();
         }catch(IllegalArgumentException e){reject(errors,e);}catch(org.springframework.dao.DataIntegrityViolationException e){errors.reject("kyc.error.registration");}
         return form(m,"create");
@@ -64,8 +64,12 @@ public class OnboardingController {
         m.addAttribute("client",service.client(a,id));m.addAttribute("revision",r);m.addAttribute("documents",service.versionDocuments(a,id,sequence));m.addAttribute("decisions",decisions);
         m.addAttribute("history",service.history(a,id,0));m.addAttribute("historical",true);m.addAttribute("viewState",decisions.isEmpty()?r.mode():decisions.getFirst().kind());m.addAttribute("viewReviewDue",decisions.isEmpty()?null:decisions.getFirst().reviewDue());return "onboarding/details";
     }
-    @PostMapping("/{id}/edit") public String edit(@AuthenticationPrincipal AppUserPrincipal a,@PathVariable UUID id,@ModelAttribute("profileForm") ProfileForm f,BindingResult errors,Model m) {
-        service.authorize(a,"UPDATE");if(!errors.hasErrors())try{service.save(a,id,f);return "redirect:"+ROOT+"/"+id;}catch(IllegalArgumentException e){reject(errors,e);}
+    @PostMapping("/{id}/edit") public String edit(@AuthenticationPrincipal AppUserPrincipal a,@PathVariable UUID id,@ModelAttribute("profileForm") ProfileForm f,BindingResult errors,Model m,RedirectAttributes flash) {
+        service.authorize(a,"UPDATE");if(!errors.hasErrors())try{
+            service.save(a,id,f);
+            flash.addFlashAttribute("successMessageCode","kyc.profileSaved");
+            return "redirect:"+ROOT+"/"+id;
+        }catch(IllegalArgumentException e){reject(errors,e);}
         m.addAttribute("notice",service.staffNotice(a));context(a,id,m);return form(m,"profile");
     }
     @GetMapping("/{id}/documents/new") public String document(@AuthenticationPrincipal AppUserPrincipal a,@PathVariable UUID id,@RequestParam(defaultValue="IDENTITY") String category,Model m) {

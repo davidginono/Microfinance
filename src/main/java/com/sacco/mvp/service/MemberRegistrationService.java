@@ -130,7 +130,7 @@ public class MemberRegistrationService {
         if((normalizedEmail!=null&&memberRepository.existsByEmailIgnoreCaseAndIdNot(normalizedEmail,id))||memberRepository.existsByPhoneAndIdNot(normalizedPhone,id))throw new IllegalStateException("That email address or phone is already registered.");
         if(memberRepository.correctProvisionalContact(id,actor.getSaccoId(),actor.getStationId(),name,normalizedPhone,normalizedEmail,before.getFullName(),java.util.Objects.toString(before.getPhone(),""),java.util.Objects.toString(before.getEmail(),""))!=1)
             throw new IllegalStateException("Client details changed. Refresh and try again.");
-        auditService.logEvent("CLIENT",id,"CLIENT_PROVISIONAL_CONTACT_CORRECTED",actor.getMemberId(),AuditEventStatus.SUCCESS,"Provisional client details updated","CLIENT",id.toString(),actor.getSaccoId(),actor.getStationId(),java.util.Map.of());
+        auditService.logEvent("CLIENT",id,"CLIENT_PROVISIONAL_CONTACT_CORRECTED",actor.getMemberId(),AuditEventStatus.SUCCESS,"Client details updated","CLIENT",id.toString(),actor.getSaccoId(),actor.getStationId(),java.util.Map.of());
     }
 
     /** Boolean-only check against the same system-wide contact keys used when saving. */

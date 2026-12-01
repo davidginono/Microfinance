@@ -38,7 +38,6 @@ class ClientOnboardingPostgresTest {
         p.setAddress("Synthetic checked residence");p.setActivity("Synthetic shop");p.setActivityAddress("Synthetic market");p.setSourceOfFunds("Business");p.setNoticeVersion("Synthetic approved notice 1");p.setLawfulBasis("CONSENT");p.setConsentReference("Synthetic signed notice and purpose-specific consent");p.setConsentOn(day);p.setRetentionReference("Synthetic approved retention schedule");p.setRetentionReviewOn(day.plusYears(2));return form;
     }
     MockMultipartFile image(){return new MockMultipartFile("file","identity.png","image/png",image);}
-    UUID draft(UUID client,String identity){return service.save(f.actor,client,profile(client,identity));}
     void documents(UUID client,UUID revision) {
         for(String category:List.of("IDENTITY","ADDRESS","ACTIVITY","CONSENT")){var form=new DocumentForm();form.setRevisionId(revision);form.setCategory(category);service.attach(f.actor,client,form,image());}
     }
@@ -89,7 +88,13 @@ class ClientOnboardingPostgresTest {
         UUID revision=service.save(f.actor,f.client,form);
         var pending=service.profileForm(f.actor,f.client);pending.setAction("DRAFT");
         pending.getProfile().setMonthlyIncome(new java.math.BigDecimal("9000000.00"));
-        service.save(f.actor,f.client,pending);
+        assertThatThrownBy(()->service.save(f.actor,f.client,pending)).hasMessage("kyc.error.action");
+        f.jdbc.update("""
+            insert into client_onboarding_revision
+            select ?,client_id,sacco_id,station_id,sequence+1,'DRAFT',jsonb_set(profile,'{monthlyIncome}','9000000.00'::jsonb),
+                   identity_key,?,payload_hash,actor_id,recorded_at
+              from client_onboarding_revision where id=?
+            """,UUID.randomUUID(),UUID.randomUUID(),revision);
         var source=service.loanProfile(f.actor,f.client);
         assertThat(source.revisionId()).isEqualTo(revision);assertThat(source.employerName()).isEqualTo("Synthetic employer");
         assertThat(source.monthlyIncome()).isEqualByComparingTo("2500000.50");assertThat(source.monthlyDebtRepayments()).isNull();

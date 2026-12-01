@@ -8,9 +8,9 @@
 <details class="page-action-menu" data-page-action-menu data-aws-action-pin="true">
     <summary class="app-btn btn-neutral"><spring:message code="common.actions" /></summary>
     <div class="page-action-options">
-    <a class="app-btn btn-neutral" href="<c:url value='/finance/payroll/${batch.id}/feedback' />"><spring:message code="payroll.feedback.title" /></a>
-    <sec:authorize access="@access.has(principal,'PAYROLL_DEDUCTIONS_EXPORT')"><a class="app-btn btn-neutral" href="<c:url value='/finance/payroll/${batch.id}/pdf' />"><spring:message code="payroll.pdf" /></a><a class="app-btn btn-neutral" data-download-action="true" href="<c:url value='/finance/payroll/${batch.id}/xlsx' />"><spring:message code="payroll.xlsx" /></a><button type="button" class="app-btn btn-neutral" data-payroll-print="<c:url value='/finance/payroll/${batch.id}/print' />"><spring:message code="payroll.print" /></button></sec:authorize>
-    <c:if test="${batch.state=='CANCELLED'}"><sec:authorize access="@access.has(principal,'PAYROLL_DEDUCTIONS_CREATE')"><a class="app-btn btn-launch" href="<c:url value='/finance/payroll/new?replacesId=${batch.id}' />"><spring:message code="payroll.replace" /></a></sec:authorize></c:if>
+    <a href="<c:url value='/finance/payroll/${batch.id}/feedback' />"><spring:message code="payroll.feedback.title" /></a>
+    <sec:authorize access="@access.has(principal,'PAYROLL_DEDUCTIONS_EXPORT')"><a href="<c:url value='/finance/payroll/${batch.id}/pdf' />"><spring:message code="payroll.pdf" /></a><a data-download-action="true" href="<c:url value='/finance/payroll/${batch.id}/xlsx' />"><spring:message code="payroll.xlsx" /></a><button type="button" data-payroll-print="<c:url value='/finance/payroll/${batch.id}/print' />"><spring:message code="payroll.print" /></button></sec:authorize>
+    <c:if test="${batch.state=='CANCELLED'}"><sec:authorize access="@access.has(principal,'PAYROLL_DEDUCTIONS_CREATE')"><a href="<c:url value='/finance/payroll/new?replacesId=${batch.id}' />"><spring:message code="payroll.replace" /></a></sec:authorize></c:if>
 </div></details></div>
 <div class="accounting-workspace">
 <%@ include file="error.jspf" %>

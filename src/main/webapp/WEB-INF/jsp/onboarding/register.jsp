@@ -27,7 +27,7 @@
             <td><input type="checkbox" aria-label="<spring:message code='voucher.select'/> <c:out value='${row.number}'/>"/></td>
             <td data-group-identity><a class="resource-table-id-link" href="${registerUrl}/${row.id}"><c:out value="${row.number}"/></a></td><td><c:out value="${row.name}"/></td>
             <td><span data-resource-status="${row.status}"><spring:message code="kyc.clientStatus.${row.status}"/></span></td>
-            <td><c:out value="${row.groupNames}" default="—"/></td>
+            <td><c:choose><c:when test="${empty row.groupNames}"><spring:message code="kyc.group.none"/></c:when><c:otherwise><c:out value="${row.groupNames}"/></c:otherwise></c:choose></td>
         </tr></c:forEach>
         <c:if test="${empty records.rows}"><tr><td colspan="5"><spring:message code="${empty search and empty status?'kyc.empty':'credit.noMatches'}"/></td></tr></c:if>
     </tbody></table></div>
