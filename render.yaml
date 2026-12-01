@@ -1,0 +1,63 @@
+services:
+  - type: web
+    name: microfinance
+    runtime: docker
+    region: frankfurt
+    plan: 1c-2g
+    autoDeployTrigger: "off"
+    healthCheckPath: /actuator/health
+    disk:
+      name: microfinance-files
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: PORT
+        value: "8080"
+      - key: APP_TIME_ZONE
+        value: Africa/Dar_es_Salaam
+      - key: TZ
+        value: Africa/Dar_es_Salaam
+      - key: APP_BASE_URL
+        fromService:
+          type: web
+          name: microfinance
+          envVarKey: RENDER_EXTERNAL_URL
+      - key: APP_UPLOADS_FILES_ROOT
+        value: /var/data/uploads
+      - key: APP_SACCOS_FILES_ROOT
+        value: /var/data/institutions
+      - key: APP_BOOTSTRAP_ADMIN_PASSWORD
+        generateValue: true
+      - key: APP_SECRETS_ENCRYPTION_KEY
+        generateValue: true
+      - key: DB_HOST
+        fromDatabase:
+          name: microfinance-db
+          property: host
+      - key: DB_PORT
+        fromDatabase:
+          name: microfinance-db
+          property: port
+      - key: DB_NAME
+        fromDatabase:
+          name: microfinance-db
+          property: database
+      # Spring resolves these placeholders from the database references above.
+      - key: SPRING_DATASOURCE_URL
+        value: 'jdbc:postgresql://${DB_HOST}:${DB_PORT}/${DB_NAME}'
+      - key: SPRING_DATASOURCE_USERNAME
+        fromDatabase:
+          name: microfinance-db
+          property: user
+      - key: SPRING_DATASOURCE_PASSWORD
+        fromDatabase:
+          name: microfinance-db
+          property: password
+
+databases:
+  - name: microfinance-db
+    region: frankfurt
+    plan: 0.1c-256mb
+    postgresMajorVersion: "16"
+    diskSizeGB: 1
+    ipAllowList: []
