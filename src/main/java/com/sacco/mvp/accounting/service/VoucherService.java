@@ -70,19 +70,12 @@ public class VoucherService {
         return new Page(rows.stream().limit(filter.size()).toList(),filter.page(),rows.size()>filter.size());
     }
     RegisterScope registerScope(AppUserPrincipal actor,Type type){
+        UUID postingMaker=approvals.hasLivePostingAccess(actor,type,true)?actor.getMemberId():null;
         if(actor.getClaims().contains("VOUCHER_WORKSPACE_VIEW"))try {
             approvals.authorize(actor,"VOUCHER_WORKSPACE_VIEW");
-            UUID postingMaker=approvals.hasLivePostingAccess(actor,type)?actor.getMemberId():null;
             return new RegisterScope(actor.getSaccoId(),actor.getStationId(),type,true,null,postingMaker);
-        }catch(AccessDeniedException denied){
-            return new RegisterScope(actor.getSaccoId(),actor.getStationId(),type,false,null,null);
-        }
-        UUID owner=null;
-        if(VoucherApprovalGate.canSendIndividual(actor,type))try {
-            authorize(actor,type,"CREATE");
-            owner=actor.getMemberId();
-        }catch(AccessDeniedException denied){/* The posted register is still available. */}
-        return new RegisterScope(actor.getSaccoId(),actor.getStationId(),type,false,owner,null);
+        }catch(AccessDeniedException denied){/* Own vouchers remain available through voucher-type access. */}
+        return new RegisterScope(actor.getSaccoId(),actor.getStationId(),type,false,postingMaker,postingMaker);
     }
     @Transactional(readOnly=true)
     public Voucher view(AppUserPrincipal actor,Type type,UUID id){authorize(actor,type,"VIEW");return readDocument(actor,type,id,false);}

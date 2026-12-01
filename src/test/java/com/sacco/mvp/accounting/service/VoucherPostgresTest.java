@@ -771,12 +771,13 @@ class VoucherPostgresTest {
   assertThat(workflows.reviewActions(actor,List.of(w)).get(id)).isEmpty();
   assertThatThrownBy(()->command(actor,id,"APPROVE")).hasMessage("approval.error.assignment");
   command(reviewer,id,"APPROVE");assertThat(workflows.details(actor,id).workflow().posting()).isEqualTo("NOT_POSTED");
-  assertThatThrownBy(()->workflowPosting.post(reviewer,id,version(id))).hasMessage("approval.error.assignment");
+  assertThatThrownBy(()->workflowPosting.post(reviewer,id,version(id)))
+   .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
   workflowPosting.post(actor,id,version(id));workflowPosting.post(actor,id,0);
   assertThat(workflows.details(actor,id).workflow().posting()).isEqualTo("POSTED");
   assertThat(service.post(actor,Type.JOURNAL,f).id()).isEqualTo(workflows.details(actor,id).items().getFirst().voucherId());
  }
- @Test void journalViewAndCreateAllowIndividualSendAndOwnStatusOnly(){
+ @Test void journalViewAndCreateAllowIndividualSendAndPostingAfterApproval(){
   var reviewer=approver(Position.MANAGER);configure(rule("SINGLE",false,Position.MANAGER,1));
   var makerClaims=EnumSet.of(UserClaim.ACCOUNTING_JOURNALS_VIEW,UserClaim.ACCOUNTING_JOURNALS_CREATE);
   var maker=new AppUserPrincipal(directory.find(actor.getMemberId()).orElseThrow(),makerClaims);
@@ -798,12 +799,19 @@ class VoucherPostgresTest {
    .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
   assertThatThrownBy(()->workflows.action(maker,id,submitted.workflow().version(),"APPROVE",""))
    .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
+  assertThatThrownBy(()->workflowPosting.post(maker,id,submitted.workflow().version())).hasMessage("approval.error.validate");
   command(reviewer,id,"APPROVE");
   var approved=workflows.details(maker,id).workflow();
   assertThat(approved.approval()).isEqualTo(Approval.WORKFLOW_APPROVED);
-  assertThatThrownBy(()->workflowPosting.post(maker,id,approved.version()))
+  assertThatThrownBy(()->workflowPosting.post(otherMaker,id,approved.version()))
    .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
-  assertThat(workflows.details(maker,id).workflow().posting()).isEqualTo("NOT_POSTED");
+  assertThatThrownBy(()->workflowPosting.post(operator("B2"),id,approved.version()))
+   .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
+  assertThat(workflows.details(maker,id).actions()).containsExactly("POST");
+  workflowPosting.post(maker,id,approved.version());
+  workflowPosting.post(maker,id,approved.version());
+  assertThat(workflows.details(maker,id).workflow().posting()).isEqualTo("POSTED");
+  assertThat(jdbc.queryForObject("select count(*) from accounting_voucher where sacco_id=?",Integer.class,institution)).isEqualTo(1);
  }
  @Test void savedIndividualVoucherUsesVoucherViewAndCreateWhenSentFromDetails(){
   approver(Position.MANAGER);configure(rule("SINGLE",false,Position.MANAGER,1));
@@ -850,7 +858,7 @@ class VoucherPostgresTest {
     assertThat(row.number()).isEqualTo(approvalNumber);
     assertThat(row.status()).isEqualTo("APPROVED_NOT_POSTED");
     assertThat(row.approvalRecord()).isTrue();
-    assertThat(row.postable()).isFalse();
+    assertThat(row.postable()).isTrue();
     assertThat(row.reference()).isEqualTo(input.getReference());
     assertThat(row.total()).isEqualByComparingTo("30.03");
     assertThat(row.transactionCount()).isEqualTo(2);
@@ -860,25 +868,31 @@ class VoucherPostgresTest {
    assertThat(registerRows(receiptRegister,reviewer,type,
        new Filter(approvalNumber,day,day,"POSTED","newest",0))).isEmpty();
 
-   var revoked=EnumSet.allOf(UserClaim.class);revoked.remove(UserClaim.VOUCHER_WORKSPACE_POST);
+   var revoked=EnumSet.allOf(UserClaim.class);
+   revoked.remove(type==Type.JOURNAL?UserClaim.ACCOUNTING_JOURNALS_CREATE:UserClaim.ACCOUNTING_BUSINESS_CREATE);
    when(claims.effectiveClaims(eq(actor.getMemberId()),anyCollection(),anyBoolean())).thenReturn(revoked);
    assertThat(registerRows(receiptRegister,actor,type,search)).extracting(RegisterRow::postable).containsExactly(false);
    assertThat(workflows.details(actor,id).actions()).doesNotContain("POST");
-   when(claims.effectiveClaims(eq(actor.getMemberId()),anyCollection(),anyBoolean())).thenReturn(EnumSet.allOf(UserClaim.class));
+   assertThatThrownBy(()->workflowPosting.post(maker,id,version(id)))
+    .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
+   when(claims.effectiveClaims(eq(actor.getMemberId()),anyCollection(),anyBoolean())).thenReturn(makerClaims);
+   assertThat(workflows.details(actor,id).canBrowseApprovals()).isFalse();
+   assertThat(workflows.details(actor,id).actions()).containsExactly("POST");
 
-   workflowPosting.failed(actor,id,version(id),new Invalid("","period"));
+   workflowPosting.failed(maker,id,workflows.details(maker,id).workflow().version(),new Invalid("","period"));
    assertThat(registerRows(receiptRegister,maker,type,
        new Filter(approvalNumber,day,day,"POSTING_FAILED","newest",0))).extracting(RegisterRow::status).containsExactly("POSTING_FAILED");
    assertThat(registerRows(receiptRegister,actor,type,search)).extracting(RegisterRow::postable).containsExactly(true);
 
-   workflowPosting.post(actor,id,version(id));
-   UUID postedId=workflows.details(actor,id).items().getFirst().voucherId();
+   workflowPosting.post(maker,id,workflows.details(maker,id).workflow().version());
+   UUID postedId=workflows.details(maker,id).items().getFirst().voucherId();
    assertThat(registerRows(receiptRegister,maker,type,search)).singleElement().satisfies(row->{
     assertThat(row.id()).isEqualTo(postedId);
     assertThat(row.status()).isEqualTo("POSTED");
     assertThat(row.approvalRecord()).isFalse();
     assertThat(row.postable()).isFalse();
    });
+   when(claims.effectiveClaims(eq(actor.getMemberId()),anyCollection(),anyBoolean())).thenReturn(EnumSet.allOf(UserClaim.class));
   }
  }
  private List<RegisterRow> registerRows(LoanReceiptService receipts,AppUserPrincipal user,Type type,Filter filter) {
@@ -899,14 +913,16 @@ class VoucherPostgresTest {
  }
  @Test void automaticPostingUsesMakerPermissionsAndPostsOnce(){
   var reviewer=approver(Position.MANAGER);configure(rule("SINGLE",true,Position.MANAGER,1));UUID id=workflows.capture(actor,Type.JOURNAL,form(Type.JOURNAL));
-  command(reviewer,id,"APPROVE");automatic().attempt(id);automatic().attempt(id);
+  command(reviewer,id,"APPROVE");
+  when(claims.effectiveClaims(eq(actor.getMemberId()),anyCollection(),anyBoolean())).thenReturn(EnumSet.of(UserClaim.ACCOUNTING_JOURNALS_VIEW,UserClaim.ACCOUNTING_JOURNALS_CREATE));
+  automatic().attempt(id);automatic().attempt(id);
   assertThat(workflows.details(actor,id).workflow().posting()).isEqualTo("POSTED");
   assertThat(jdbc.queryForObject("select count(*) from accounting_voucher where sacco_id=?",Integer.class,institution)).isEqualTo(1);
   assertThat(jdbc.queryForObject("select posted_by from accounting_voucher where sacco_id=?",UUID.class,institution)).isEqualTo(actor.getMemberId());
  }
  @Test void automaticPostingFailureKeepsApprovalAndAllowsMakerRetry(){
   var reviewer=approver(Position.MANAGER);configure(rule("SINGLE",true,Position.MANAGER,1));UUID id=workflows.capture(actor,Type.JOURNAL,form(Type.JOURNAL));command(reviewer,id,"APPROVE");
-  var restricted=EnumSet.allOf(UserClaim.class);restricted.remove(UserClaim.VOUCHER_WORKSPACE_POST);
+  var restricted=EnumSet.allOf(UserClaim.class);restricted.remove(UserClaim.ACCOUNTING_JOURNALS_CREATE);
   when(claims.effectiveClaims(eq(actor.getMemberId()),anyCollection(),anyBoolean())).thenReturn(restricted);automatic().attempt(id);
   var w=workflows.details(actor,id).workflow();assertThat(w.approval()).isEqualTo(Approval.WORKFLOW_APPROVED);assertThat(w.posting()).isEqualTo("FAILED");
   assertThat(jdbc.queryForObject("select count(*) from accounting_voucher where sacco_id=?",Integer.class,institution)).isZero();
@@ -990,7 +1006,12 @@ class VoucherPostgresTest {
   assertThat(workflows.batch(actor,Type.JOURNAL,key)).isEqualTo(id);var d=workflows.details(actor,id);var first=d.items().getFirst();
   workflows.save(actor,id,first.id(),version(id),first.version(),form(Type.JOURNAL));UUID second=workflows.add(actor,id,version(id));
   workflows.save(actor,id,second,version(id),0,form(Type.JOURNAL));command(actor,id,"SEND");assertThat(workflows.details(actor,id).workflow().total()).isEqualByComparingTo("60.06");
-  assertThatThrownBy(()->workflows.add(actor,id,version(id))).hasMessage("approval.error.stale");command(reviewer,id,"APPROVE");workflowPosting.post(actor,id,version(id));
+  assertThatThrownBy(()->workflows.add(actor,id,version(id))).hasMessage("approval.error.stale");command(reviewer,id,"APPROVE");
+  var member=directory.find(actor.getMemberId()).orElseThrow();
+  var regularMaker=new AppUserPrincipal(member,Set.of(UserClaim.ACCOUNTING_JOURNALS_VIEW,UserClaim.ACCOUNTING_JOURNALS_CREATE));
+  assertThatThrownBy(()->workflowPosting.post(regularMaker,id,version(id)))
+   .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
+  workflowPosting.post(actor,id,version(id));
   assertThat(workflows.details(actor,id).items()).hasSize(2).allSatisfy(i->assertThat(i.voucherId()).isNotNull());
  }
  @Test void batchPostingRollsBackAllRowsOnFailure(){

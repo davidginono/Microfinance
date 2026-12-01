@@ -1,6 +1,6 @@
 # Individual voucher maker access (2026-11-30)
 
-Staff with View and Create for a voucher type can send their own individual receipt, payment, or journal voucher into the branch's configured approval workflow. They can open the approval status for that voucher within their current institution and branch. The approval register, draft saving and editing, supporting documents, batch submission, approval decisions, and ledger posting use their own permissions. Automatic posting still checks the maker's posting access at the time of posting.
+Staff with View and Create for a voucher type can send their own individual receipt, payment, or journal voucher into the branch's configured approval workflow. They can open its status and post it after final approval within their current institution and branch. Create is the existing voucher-type posting permission. Automatic posting for individual vouchers uses the same current maker permissions. The approval register, draft saving and editing, supporting documents, batch commands, and approval decisions use their own permissions.
 
 # Role-based voucher approval rules (2026-10-23)
 
@@ -18,7 +18,7 @@ Saving activates a new immutable policy revision immediately. Complete ordinary 
 
 The Receipts, Payments and Journals registers include approved individual vouchers awaiting posting and show posting failures. These rows use the approval number and open the approval record for authorized staff. After posting, the register shows the issued voucher once and accepts the original approval number in searches for staff who can view that approval. PDF and print use the issued voucher. Unposted batches are managed in Voucher Approvals.
 
-When an authorized maker selects an eligible voucher, **Actions → Post** opens its approval record and posting confirmation. Confirming there uses the existing posting command.
+When the maker selects an eligible individual voucher, **Actions → Post** opens its posting confirmation. The maker needs View and Create for that voucher type. Batch posting continues to require the workspace's View and Post permissions.
 
 VIEW permits only the scoped queue and authorized voucher types. Approval also requires the current step's role, explicit VOUCHER_APPROVAL_APPROVE and current active staff access. Rejection additionally requires VOUCHER_APPROVAL_REJECT. The maker cannot approve, and a person can approve only once per round across all steps. A role step advances only after its required distinct approvals; later roles cannot approve early. Configuration and routing check staff capacity, including cross-role overlap, using bounded candidate queries and batched effective claims. Submission excludes the maker from that capacity check. Missing/revoked staffing blocks routing; it never skips a step.
 

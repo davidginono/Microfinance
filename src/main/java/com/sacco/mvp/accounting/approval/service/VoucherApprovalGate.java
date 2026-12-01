@@ -25,18 +25,33 @@ public class VoucherApprovalGate {
         String voucherScope=voucherClaimPrefix(type);
         return actor!=null && actor.isStaffSession() && actor.getClaims().containsAll(Set.of(voucherScope+"VIEW",voucherScope+"CREATE"));
     }
+    static boolean canSendAnyIndividual(AppUserPrincipal actor) {
+        return canSendIndividual(actor,Type.JOURNAL) || canSendIndividual(actor,Type.RECEIPT);
+    }
     private static String voucherClaimPrefix(Type type) {
         return type==Type.JOURNAL?"ACCOUNTING_JOURNALS_":"ACCOUNTING_BUSINESS_";
     }
-    /** Read-side posting access after the voucher and approval workspace View checks. */
-    public boolean hasLivePostingAccess(AppUserPrincipal actor,Type type) {
-        if(!canSendIndividual(actor,type) || !actor.getClaims().contains("VOUCHER_WORKSPACE_POST"))return false;
+    /** Read-side posting access after the applicable View checks. */
+    public boolean hasLivePostingAccess(AppUserPrincipal actor,Type type,boolean individual) {
+        if(!canSendIndividual(actor,type) || (!individual && !actor.getClaims().contains("VOUCHER_WORKSPACE_POST")))return false;
         try {
-            authorize(actor,"VOUCHER_WORKSPACE_POST");
+            if(!individual)authorize(actor,"VOUCHER_WORKSPACE_POST");
             authorize(actor,voucherClaimPrefix(type)+"CREATE");
             return true;
         }catch(AccessDeniedException denied){
             return false;
+        }
+    }
+    void authorizeWorkflowPosting(AppUserPrincipal actor,Workflow workflow) {
+        authorize(actor,voucherClaimPrefix(workflow.type())+"VIEW");
+        authorize(actor,voucherClaimPrefix(workflow.type())+"CREATE");
+        authorizePostingScope(actor,workflow);
+    }
+    private void authorizePostingScope(AppUserPrincipal actor,Workflow workflow) {
+        require(workflow.owner().equals(actor.getMemberId()),"assignment");
+        if(!"SINGLE".equals(workflow.scope())) {
+            authorize(actor,"VOUCHER_WORKSPACE_VIEW");
+            authorize(actor,"VOUCHER_WORKSPACE_POST");
         }
     }
     public static boolean canCaptureDraft(AppUserPrincipal actor,Type type) {
@@ -54,8 +69,9 @@ public class VoucherApprovalGate {
             if(repository.configuration(a,type).individuals())throw new Invalid("required");
             return null;
         }
-        authorize(a,"VOUCHER_WORKSPACE_VIEW");authorize(a,"VOUCHER_WORKSPACE_POST");
         var w=repository.find(a,parent.get(),true).orElseThrow(()->new Invalid("unavailable"));
+        authorizePostingScope(a,w);
+        if("SINGLE".equals(w.scope()))authorize(a,voucherClaimPrefix(type)+"VIEW");
         var item=repository.item(w.id(),form.getRequestKey()).orElseThrow();
         require(w.type()==type && w.approval().approved() && "VALIDATED".equals(w.validation())
             && "POSTING".equals(w.posting()),"required");

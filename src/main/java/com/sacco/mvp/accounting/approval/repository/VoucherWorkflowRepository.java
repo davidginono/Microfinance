@@ -65,8 +65,10 @@ public class VoucherWorkflowRepository {
     public Optional<Workflow> find(AppUserPrincipal a, UUID id, boolean lock) {
         return jdbc.query("select * from voucher_workflow where id=? and sacco_id=? and station_id=?"+(lock?" for update":""),this::workflow,id,a.getSaccoId(),a.getStationId()).stream().findFirst();
     }
-    public Optional<Workflow> findOwnedIndividual(AppUserPrincipal a, UUID id, boolean lock) {
-        return jdbc.query("select * from voucher_workflow where id=? and sacco_id=? and station_id=? and owner_id=? and scope='SINGLE'"+(lock?" for update":""),this::workflow,id,a.getSaccoId(),a.getStationId(),a.getMemberId()).stream().findFirst();
+    public Optional<Workflow> findOwned(AppUserPrincipal a, UUID id, boolean lock, boolean individualOnly) {
+        return jdbc.query("select * from voucher_workflow where id=? and sacco_id=? and station_id=? and owner_id=?"
+            +(individualOnly?" and scope='SINGLE'":"")+(lock?" for update":""),
+            this::workflow,id,a.getSaccoId(),a.getStationId(),a.getMemberId()).stream().findFirst();
     }
     public void requestLock(AppUserPrincipal a,UUID key) {
         jdbc.queryForList("select pg_advisory_xact_lock(hashtextextended(?,0))","voucher-workflow-request:"+a.getSaccoId()+":"+a.getStationId()+":"+key);

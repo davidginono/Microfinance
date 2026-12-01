@@ -72,9 +72,10 @@ public class VoucherWorkflowService {
     }
     @Transactional(readOnly=true)
     public Details details(AppUserPrincipal a,UUID id) {
-        var w=findForDetails(a,id,false);var actions=new LinkedHashSet<String>();
+        boolean browse=canBrowseApprovals(a);
+        var w=findForDetails(a,id,false,browse);var actions=new LinkedHashSet<String>();
         boolean owner=w.owner().equals(a.getMemberId()), editable=!Set.of("POSTING","POSTED").contains(w.posting());
-        if(editable && a.getClaims().contains("VOUCHER_WORKSPACE_VIEW")) {
+        if(editable && browse) {
             if(owner && w.approval()!=Approval.INITIATED && a.getClaims().contains("VOUCHER_WORKSPACE_UPDATE"))actions.add("EDIT");
             if(owner && w.approval()!=Approval.INITIATED && a.getClaims().contains("VOUCHER_WORKSPACE_VALIDATE"))actions.add("VALIDATE");
 
@@ -82,13 +83,14 @@ public class VoucherWorkflowService {
             if(owner && w.approval()==Approval.REQUIRED && a.getClaims().contains("VOUCHER_APPROVAL_HOLD"))actions.add("HOLD");
             if(!owner && assigned(a,w) && !repository.alreadyApproved(w,a.getMemberId())) {if(a.getClaims().contains("VOUCHER_APPROVAL_REJECT"))actions.add("REJECT");actions.add("APPROVE");}
             if(w.modelVersion()<2 && w.forceAllowed() && "VALIDATED".equals(w.validation()) && !w.approval().approved() && a.getClaims().contains("VOUCHER_APPROVAL_FORCE"))actions.add("FORCE");
-            if(owner && w.approval().approved() && "VALIDATED".equals(w.validation()) && gate.hasLivePostingAccess(a,w.type()))actions.add("POST");
             if(owner && w.scope().equals("BATCH") && w.itemCount()<50 && w.approval()!=Approval.INITIATED && a.getClaims().contains("VOUCHER_WORKSPACE_UPDATE"))actions.add("ADD");
         }
+        if(editable && owner && w.approval().approved() && "VALIDATED".equals(w.validation())
+            && (!browse || gate.hasLivePostingAccess(a,w.type(),"SINGLE".equals(w.scope()))))actions.add("POST");
         if(editable && owner && w.approval()!=Approval.INITIATED && !w.approval().approved()
             && (w.scope().equals("SINGLE") ? VoucherApprovalGate.canSendIndividual(a,w.type())
                 : a.getClaims().containsAll(Set.of("VOUCHER_APPROVAL_INITIATE","VOUCHER_WORKSPACE_POST"))))actions.add("SEND");
-        return new Details(w,repository.items(id),repository.history(id),Set.copyOf(actions),repository.responses(w));
+        return new Details(w,repository.items(id),repository.history(id),Set.copyOf(actions),repository.responses(w),browse);
     }
     @Transactional
     public UUID capture(AppUserPrincipal a,Type type,Form source) {return capture(a,type,source,true);}
@@ -212,13 +214,13 @@ public class VoucherWorkflowService {
         require(comments!=null && comments.length()<=1000 && Set.of("SEND","INITIATE","RESUBMIT","WITHDRAW","HOLD","APPROVE","REJECT","FORCE").contains(action),"input");
         boolean send=action.equals("SEND");
         if(send){
-            if(a==null || !a.isStaffSession() || !(a.getClaims().contains("VOUCHER_WORKSPACE_VIEW") || canSendAnyIndividual(a)))
+            if(a==null || !a.isStaffSession() || !(a.getClaims().contains("VOUCHER_WORKSPACE_VIEW") || VoucherApprovalGate.canSendAnyIndividual(a)))
                 throw new AccessDeniedException("Voucher approval access required");
         }else{
             String claim=switch(action){case "APPROVE"->"VOUCHER_WORKSPACE_VIEW";case "RESUBMIT"->"VOUCHER_APPROVAL_INITIATE";default->"VOUCHER_APPROVAL_"+action;};
             authorize(a,claim);
         }
-        repository.policyLock(a,false);var w=send?findForDetails(a,id,true):find(a,id,true);
+        repository.policyLock(a,false);var w=send?findForDetails(a,id,true,canBrowseApprovals(a)):find(a,id,true);
         if(!send)viewAccess(a,w.type());
         require(w.version()==version && !Set.of("POSTING","POSTED").contains(w.posting()),"stale");
         if(Set.of("SEND","WITHDRAW","HOLD","INITIATE","RESUBMIT").contains(action))owner(a,w);
@@ -358,16 +360,22 @@ public class VoucherWorkflowService {
     private Workflow scoped(AppUserPrincipal a,UUID id,boolean lock) {
         return repository.find(a,id,lock).orElseThrow(()->new AccessDeniedException("Voucher workspace unavailable"));
     }
-    private Workflow findForDetails(AppUserPrincipal a,UUID id,boolean lock) {
-        if(a!=null && a.getClaims().contains("VOUCHER_WORKSPACE_VIEW")){
-            var w=find(a,id,lock);vouchers.authorize(a,w.type(),"VIEW");return w;
+    private boolean canBrowseApprovals(AppUserPrincipal a) {
+        if(a==null || !a.getClaims().contains("VOUCHER_WORKSPACE_VIEW"))return false;
+        try {
+            authorize(a,"VOUCHER_WORKSPACE_VIEW");
+            return true;
+        }catch(AccessDeniedException denied){
+            return false;
         }
-        if(!canSendAnyIndividual(a))throw new AccessDeniedException("Voucher workspace unavailable");
-        var w=repository.findOwnedIndividual(a,id,lock).orElseThrow(()->new AccessDeniedException("Voucher workspace unavailable"));
-        vouchers.authorize(a,w.type(),"VIEW");vouchers.authorize(a,w.type(),"CREATE");return w;
     }
-    private static boolean canSendAnyIndividual(AppUserPrincipal a) {
-        return VoucherApprovalGate.canSendIndividual(a,Type.JOURNAL) || VoucherApprovalGate.canSendIndividual(a,Type.RECEIPT);
+    private Workflow findForDetails(AppUserPrincipal a,UUID id,boolean lock,boolean browse) {
+        if(browse){
+            var w=scoped(a,id,lock);vouchers.authorize(a,w.type(),"VIEW");return w;
+        }
+        if(!VoucherApprovalGate.canSendAnyIndividual(a))throw new AccessDeniedException("Voucher workspace unavailable");
+        var w=repository.findOwned(a,id,lock,true).orElseThrow(()->new AccessDeniedException("Voucher workspace unavailable"));
+        vouchers.authorize(a,w.type(),"VIEW");vouchers.authorize(a,w.type(),"CREATE");return w;
     }
     private static void owner(AppUserPrincipal a,Workflow w) {if(!a.getMemberId().equals(w.owner()))throw new AccessDeniedException("Voucher owner required");}
     private void event(AppUserPrincipal a,Workflow w,String action,String comments) {repository.history(a,w.id(),action,comments,clock.now());audit.logEvent("ACCOUNTING",w.id(),"VOUCHER_WORKFLOW_"+action,a.getMemberId(),AuditEventStatus.SUCCESS,"Voucher workflow","VOUCHER_WORKFLOW",w.number(),a.getSaccoId(),a.getStationId(),Map.of("action",action));}

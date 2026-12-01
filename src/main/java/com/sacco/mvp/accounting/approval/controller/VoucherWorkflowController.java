@@ -38,13 +38,9 @@ public class VoucherWorkflowController {
     }
     @GetMapping("/{id}") public String details(@AuthenticationPrincipal AppUserPrincipal a,@PathVariable UUID id,Model m) {
         var d=workflows.details(a,id);
-        var voucher=d.workflow();
-        boolean browse=a.getClaims().contains("VOUCHER_WORKSPACE_VIEW");
-        m.addAttribute("details",d);m.addAttribute("canBrowseApprovals",browse);support(a,id,m);
-        m.addAttribute("postingAccessNeeded",voucher.owner().equals(a.getMemberId()) && !voucher.autoPost()
-            && voucher.approval().approved() && "VALIDATED".equals(voucher.validation())
-            && Set.of("NOT_POSTED","FAILED").contains(voucher.posting()) && !d.actions().contains("POST")
-            && VoucherApprovalGate.canSendIndividual(a,voucher.type()));
+        boolean browse=d.canBrowseApprovals();
+        m.addAttribute("details",d);m.addAttribute("canBrowseApprovals",browse);
+        if(browse)support(a,id,m);
         m.addAttribute("ownerNames",browse?workflows.ownerNames(a,List.of(d.workflow())):java.util.Map.of(a.getMemberId(),java.util.Objects.toString(a.getFullName(),"")));
         return "accounting/approval/details";
     }
@@ -54,7 +50,9 @@ public class VoucherWorkflowController {
             boolean sentForApproval=false;
             if(action.equals("VALIDATE"))workflows.validate(a,id,version);
             else if(action.equals("POST")) {
-                try{posting.post(a,id,version);}catch(RuntimeException e){posting.failed(a,id,version,e);throw e;}
+                try{posting.post(a,id,version);}
+                catch(org.springframework.security.access.AccessDeniedException denied){throw denied;}
+                catch(RuntimeException e){posting.failed(a,id,version,e);throw e;}
             } else sentForApproval=workflows.action(a,id,version,action,comments);
             automatic.attempt(id);
             if(sentForApproval)flash.addFlashAttribute("successMessageCode","approval.sentForApproval");
@@ -94,7 +92,10 @@ public class VoucherWorkflowController {
     private Details editorDetails(AppUserPrincipal a,UUID id) {
         if(a==null || !a.getClaims().contains("VOUCHER_WORKSPACE_VIEW"))
             throw new org.springframework.security.access.AccessDeniedException("Voucher approval workspace access required");
-        return workflows.details(a,id);
+        var details=workflows.details(a,id);
+        if(!details.canBrowseApprovals())
+            throw new org.springframework.security.access.AccessDeniedException("Voucher approval workspace access required");
+        return details;
     }
     private Item existingItem(Details details,UUID item) {
         return details.items().stream().filter(row->row.id().equals(item)).findFirst()

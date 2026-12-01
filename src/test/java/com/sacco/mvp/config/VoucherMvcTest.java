@@ -210,12 +210,11 @@ class VoucherMvcTest {
    .andExpect(redirectedUrl("/finance/approval/"+id));
   var pending=new Workflow(id,"AW-TEST",Type.JOURNAL,"SINGLE","",maker.getMemberId(),1,
    Approval.INITIATED,"VALIDATED","NOT_POSTED",BigDecimal.ONE,BigDecimal.ONE,1,0,1,1,List.of(),false,"",null,null,false,2,"Rule 1");
-  var details=new Details(pending,List.of(),List.of(),Set.of(),Map.of());
+  var details=new Details(pending,List.of(),List.of(),Set.of(),Map.of(),false);
   when(workflows.details(maker,id)).thenReturn(details);
   mvc.perform(get("/finance/approval/"+id).with(user(maker))).andExpect(status().isOk())
    .andExpect(model().attribute("ownerNames",Map.of(maker.getMemberId(),"Journal maker")))
-   .andExpect(model().attribute("canBrowseApprovals",false))
-   .andExpect(model().attribute("postingAccessNeeded",false));
+   .andExpect(model().attribute("canBrowseApprovals",false));
   verify(workflows,never()).ownerNames(eq(maker),any());
   verify(service,never()).post(any(),any(),any());
  }
@@ -263,6 +262,7 @@ class VoucherMvcTest {
   var item=mock(com.sacco.mvp.accounting.approval.dto.VoucherWorkflowDtos.Item.class);
   var itemId=UUID.randomUUID();
   when(item.id()).thenReturn(itemId);when(details.items()).thenReturn(List.of(item));
+  when(details.canBrowseApprovals()).thenReturn(true);
   when(details.workflow()).thenReturn(workflow);when(workflow.scope()).thenReturn("SINGLE");when(workflow.version()).thenReturn(2);
   when(details.actions()).thenReturn(Set.of("EDIT","SEND"));when(workflows.details(actor,id)).thenReturn(details);
   when(workflows.action(actor,id,2,"SEND","")).thenReturn(true);
@@ -280,9 +280,14 @@ class VoucherMvcTest {
    .andExpect(flash().attributeCount(1));
  }
  @Test void postingAnApprovedVoucherConfirmsAfterThePostingServiceCompletes()throws Exception {
-  mvc.perform(post("/finance/approval/"+id+"/actions").with(user(actor)).with(csrf()).param("version","2").param("action","POST"))
+  var member=Member.builder().id(UUID.randomUUID()).saccoId("I1").stationId("B1").memberNo("POST-MAKER")
+   .position(Position.ACCOUNTANT).staffAccessStatus(StaffAccessStatus.ACTIVE).status(MemberStatus.ACTIVE).build();
+  var maker=new AppUserPrincipal(member,Set.of(UserClaim.ACCOUNTING_JOURNALS_VIEW,UserClaim.ACCOUNTING_JOURNALS_CREATE));
+  mvc.perform(post("/finance/approval/"+id+"/actions").with(user(maker)).param("version","2").param("action","POST"))
+   .andExpect(status().isForbidden());
+  mvc.perform(post("/finance/approval/"+id+"/actions").with(user(maker)).with(csrf()).param("version","2").param("action","POST"))
    .andExpect(redirectedUrl("/finance/approval/"+id)).andExpect(flash().attribute("successMessageCode","voucher.posted"));
-  verify(workflowPosting).post(actor,id,2);
+  verify(workflowPosting).post(maker,id,2);
  }
  @Test void approvalCommandsRequireCsrfAndPassOnlyTheirScopedRecordContext()throws Exception{
   mvc.perform(post("/finance/approval/"+id+"/actions").with(user(actor)).param("version","2").param("action","APPROVE")).andExpect(status().isForbidden());
@@ -299,6 +304,7 @@ class VoucherMvcTest {
  }
  @Test void anIndividualEditorCannotSubmitItsParentBatch()throws Exception{
   var details=mock(com.sacco.mvp.accounting.approval.dto.VoucherWorkflowDtos.Details.class);var workflow=mock(com.sacco.mvp.accounting.approval.dto.VoucherWorkflowDtos.Workflow.class);
+  when(details.canBrowseApprovals()).thenReturn(true);
   when(details.workflow()).thenReturn(workflow);when(workflow.scope()).thenReturn("BATCH");UUID itemId=UUID.randomUUID();var item=mock(com.sacco.mvp.accounting.approval.dto.VoucherWorkflowDtos.Item.class);when(item.id()).thenReturn(itemId);when(item.form()).thenReturn(new Form());when(details.items()).thenReturn(List.of(item));when(details.actions()).thenReturn(Set.of("EDIT"));when(workflows.details(actor,id)).thenReturn(details);
   mvc.perform(post("/finance/approval/"+id+"/vouchers/"+itemId).with(user(actor)).with(csrf()).param("version","1").param("itemVersion","1").param("command","SUBMIT"))
    .andExpect(status().isOk()).andExpect(view().name("accounting/approval/editor"));
@@ -323,7 +329,7 @@ class VoucherMvcTest {
   verifyNoInteractions(workflows,workflowPosting);
  }
  @Test void correctionRoutesCannotCreateAnUnknownVoucher()throws Exception{
-  when(workflows.details(actor,id)).thenReturn(new com.sacco.mvp.accounting.approval.dto.VoucherWorkflowDtos.Details(null,List.of(),List.of(),Set.of("EDIT"),Map.of()));
+  when(workflows.details(actor,id)).thenReturn(new Details(null,List.of(),List.of(),Set.of("EDIT"),Map.of(),true));
   UUID item=UUID.randomUUID();
   mvc.perform(get("/finance/approval/"+id+"/vouchers/"+item).with(user(actor))).andExpect(status().isNotFound());
   mvc.perform(post("/finance/approval/"+id+"/vouchers/"+item).with(user(actor)).with(csrf()).param("version","1").param("itemVersion","0").param("party","Forged creation")).andExpect(status().isNotFound());
