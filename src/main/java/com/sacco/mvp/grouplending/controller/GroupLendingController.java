@@ -47,8 +47,13 @@ public class GroupLendingController {
         var form=new MemberForm();form.setStartsOn(clock.today());model.addAttribute("memberForm",form);details(actor,id,page,sort,model);return "groups/details";
     }
     @PostMapping("/{id}/members") public String member(@AuthenticationPrincipal AppUserPrincipal actor,@PathVariable UUID id,
-        @ModelAttribute MemberForm memberForm,BindingResult errors,Model model) {
-        service.authorize(actor,"UPDATE");if(!errors.hasErrors())try{service.addMember(actor,id,memberForm);return "redirect:/finance/groups/"+id;}
+        @ModelAttribute MemberForm memberForm,BindingResult errors,Model model,RedirectAttributes flash) {
+        service.authorize(actor,"UPDATE");
+        if(!errors.hasErrors())try{
+            service.addMember(actor,id,memberForm);
+            flash.addFlashAttribute("successMessageCode","simpleGroup.clientAdded");
+            return "redirect:/finance/groups/"+id;
+        }
         catch(IllegalArgumentException e){errors.reject(error(e));}catch(DataIntegrityViolationException e){errors.reject("group.error.duplicate");}
         details(actor,id,0,"startsOn_desc",model);service.selectedClient(actor,memberForm.getClientId()).ifPresent(c->model.addAttribute("selectedClient",c));return "groups/details";
     }

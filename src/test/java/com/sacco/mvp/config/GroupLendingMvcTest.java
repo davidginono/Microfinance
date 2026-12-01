@@ -42,12 +42,31 @@ class GroupLendingMvcTest {
             .andExpect(flash().attribute("successMessageCode","group.created"));
         verify(groups).create(eq(actor),argThat(f->f.getName().equals("Test group") && f.getLegalForm().equals("INFORMAL")));
     }
+    @Test void addingMembershipShowsSuccessOnGroupDetailsOnce()throws Exception{
+        UUID client=UUID.randomUUID();
+        when(groups.addMember(eq(actor),eq(id),any())).thenReturn(UUID.randomUUID());
+        String detailUrl="/finance/groups/"+id;
+        var submitted=mvc.perform(post(detailUrl+"/members").with(user(actor)).with(csrf())
+                .param("clientId",client.toString()).param("office","MEMBER")
+                .param("evidence","Membership evidence").param("startsOn","2026-10-23"))
+            .andExpect(redirectedUrl(detailUrl))
+            .andExpect(flash().attribute("successMessageCode","simpleGroup.clientAdded"))
+            .andReturn();
+        verify(groups).addMember(eq(actor),eq(id),argThat(form->client.equals(form.getClientId())));
+        var session=(org.springframework.mock.web.MockHttpSession)submitted.getRequest().getSession(false);
+        mvc.perform(get(detailUrl).with(user(actor)).session(session))
+            .andExpect(view().name("groups/details"))
+            .andExpect(model().attribute("successMessageCode","simpleGroup.clientAdded"));
+        mvc.perform(get(detailUrl).with(user(actor)).session(session))
+            .andExpect(model().attributeDoesNotExist("successMessageCode"));
+    }
     @Test void invalidMembershipKeepsValuesAndDisplaysLocalError()throws Exception{
         when(groups.detail(actor,id)).thenReturn(new Group(id,"GRP-1","Test group","INFORMAL","Evidence","ACTIVE",0,0));
         when(groups.selectedClient(eq(actor),any())).thenReturn(Optional.empty());
         when(groups.members(actor,id,0,"startsOn_desc")).thenReturn(new Page<>(List.of(),0,false));doThrow(new IllegalArgumentException("group.error.membership")).when(groups).addMember(eq(actor),eq(id),any());
         mvc.perform(post("/finance/groups/"+id+"/members").with(user(actor)).with(csrf()).param("clientId",UUID.randomUUID().toString()).param("evidence","Retained evidence").param("startsOn","2026-10-23"))
-            .andExpect(status().isOk()).andExpect(view().name("groups/details")).andExpect(model().attributeHasErrors("memberForm"));
+            .andExpect(status().isOk()).andExpect(view().name("groups/details")).andExpect(model().attributeHasErrors("memberForm"))
+            .andExpect(flash().attributeCount(0));
     }
     @Test void lookupIsBoundedAndUncacheable()throws Exception{
         when(groups.clients(actor,"A",2)).thenReturn(List.of(new Choice(id,"Client A")));

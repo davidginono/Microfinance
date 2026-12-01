@@ -4,6 +4,7 @@
 <%@ include file="../fragments/header.jspf" %><%@ include file="../fragments/sidebar.jspf" %>
 <link rel="stylesheet" href="<c:url value='/css/accounting-ledger.css' />" />
 <nav class="erp-page-path" aria-label="<spring:message code='common.breadcrumb' />"><a class="erp-page-path__item erp-page-path__link" href="<c:url value='/finance/groups' />"><spring:message code="group.title" /></a><span aria-hidden="true">›</span><span aria-current="page"><spring:message code="group.details" /></span></nav>
+<%@ include file="../fragments/alerts.jspf" %>
 <div class="erp-page-header erp-detail-header" data-aws-page-header>
     <h1 class="erp-page-title"><spring:message code="group.details" /></h1>
     <sec:authorize access="@access.hasAny(principal,'LOAN_RECORDING_CREATE','GROUP_LENDING_UPDATE')">
@@ -24,7 +25,6 @@
     </div></details>
     </sec:authorize>
 </div>
-<c:if test="${not empty successMessageCode}"><p class="coa-success" role="status"><spring:message code="${successMessageCode}" /></p></c:if>
 <c:if test="${not empty groupError}"><div role="alert" class="accounting-error-summary"><spring:message code="${groupError}" /></div></c:if>
 <section class="erp-resource-section"><h2><spring:message code="group.summary" /></h2><dl class="erp-detail-facts"><div><dt><spring:message code="group.code" /></dt><dd><c:out value="${group.code}" /></dd></div><div><dt><spring:message code="group.name" /></dt><dd><c:out value="${group.name}" /></dd></div><div><dt><spring:message code="group.legalForm" /></dt><dd><spring:message code="group.legalForm.${group.legalForm}" /></dd></div><div><dt><spring:message code="group.evidence" /></dt><dd><c:out value="${group.evidence}" /></dd></div><div><dt><spring:message code="group.status" /></dt><dd><span data-resource-status="${group.status}"><spring:message code="group.status.${group.status}" /></span></dd></div></dl></section>
 <%@ include file="payment-details.jspf" %>
