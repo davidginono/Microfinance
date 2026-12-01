@@ -16,6 +16,7 @@
         <div><dt><spring:message code="openings.date" /></dt><dd><c:out value="${appTime:display(proposal.date)}" /></dd></div>
         <div><dt><spring:message code="voucher.reference" /></dt><dd><c:out value="${proposal.reference}" /></dd></div>
         <div><dt><spring:message code="common.status" /></dt><dd><spring:message code="openings.state.${proposal.state}" /></dd></div>
+        <div><dt><spring:message code="openings.postingMode" /></dt><dd><spring:message code="${proposal.approvalRequired?'openings.modeReview':'openings.modeDirect'}" /></dd></div>
         <div><dt><spring:message code="voucher.evidence" /></dt><dd><a class="resource-table-id-link" href="<c:url value='/finance/opening-balances/${proposal.id}/evidence' />"><spring:message code="openings.evidence" /></a></dd></div>
         <c:if test="${not empty proposal.reason}"><div><dt><spring:message code="loanGroups.reason" /></dt><dd><c:out value="${proposal.reason}" /></dd></div></c:if>
     </dl>
@@ -32,7 +33,7 @@
     </table></div>
 </section>
 <sec:authorize access="@access.has(principal,'ACCOUNTING_OPENING_BALANCES_APPROVE')">
-    <c:if test="${independent and proposal.state=='SUBMITTED'}">
+    <c:if test="${independent and proposal.approvalRequired and proposal.state=='SUBMITTED'}">
         <form method="post" class="accounting-create-form" action="<c:url value='/finance/opening-balances/${proposal.id}/decision' />">
             <input type="hidden" name="${_csrf.parameterName}" value="${_csrf.token}" />
             <section class="accounting-form accounting-create-card">

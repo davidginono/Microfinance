@@ -71,28 +71,54 @@ public class OpeningBalanceService {
         if(!"VIEW".equals(action))ledger.requireActor(actor,"ACCOUNTING_OPENING_BALANCES_"+action);
     }
 
+    @Transactional(readOnly=true)
+    public boolean approvalRequired(AppUserPrincipal actor) {
+        authorize(actor,"VIEW");
+        return openings.approvalRequired(actor);
+    }
+
+    @Transactional(timeout=10)
+    public void configureApproval(AppUserPrincipal actor,boolean required) {
+        authorize(actor,"CONFIGURE");
+        UUID branch=openings.lockBranch(actor);
+        if(openings.approvalRequired(actor)==required)return;
+        openings.configure(actor,required);
+        audit.logEvent("ACCOUNTING",branch,"OPENING_BALANCE_APPROVAL_CONFIGURED",actor.getMemberId(),
+            AuditEventStatus.SUCCESS,"Opening balance approval changed","BRANCH",branch.toString(),
+            actor.getSaccoId(),actor.getStationId(),Map.of("approvalRequired",required));
+    }
+
     @Transactional(timeout=25)
     public UUID submit(AppUserPrincipal actor,Form form,MultipartFile file) {
         authorize(actor,"CREATE");
-        require(form.getRequestKey()!=null && form.getDate()!=null && !form.getDate().isAfter(clock.today()),"input");
+        require(form.getRequestKey()!=null && form.getDate()!=null && !form.getDate().isAfter(clock.today())
+            && form.getApprovalRequired()!=null,"input");
         var reference=text(form.getReference(),160);
+        String correctionReason=!form.getApprovalRequired() && form.getReplaces()!=null
+            ? text(form.getCorrectionReason(),500) : null;
         var lines=parse(form.getEntries());
         byte[] pdf=pdf(file);
         String evidenceHash=checksum(pdf);
         String amounts=json.writeValueAsString(lines);
-        String hash=checksum(json.writeValueAsBytes(Arrays.asList(form.getDate(),reference,form.getReplaces(),evidenceHash,lines)));
+        var fingerprint=new ArrayList<>(Arrays.asList(form.getDate(),reference,form.getReplaces(),evidenceHash,lines));
+        if(correctionReason!=null)fingerprint.add(correctionReason);
+        String hash=checksum(json.writeValueAsBytes(fingerprint));
         openings.lockBranch(actor);
         var prior=openings.find(actor,form.getRequestKey());
         if(prior.isPresent()){
             require(prior.get().maker().equals(actor.getMemberId()) && hash.equals(openings.fingerprint(actor,form.getRequestKey())),"changed");
             return prior.get().id();
         }
+        boolean approvalRequired=openings.approvalRequired(actor);
+        require(form.getApprovalRequired()==approvalRequired,"approvalChanged");
         require(!openings.pending(actor),"pending");
-        verifyBoundary(actor,form.getDate(),form.getReplaces());
-        openings.submit(actor,form,reference,hash,pdf,evidenceHash,amounts,clock.now());
+        var baseline=verifyBoundary(actor,form.getDate(),form.getReplaces());
+        var now=clock.now();
+        openings.submit(actor,form,reference,hash,pdf,evidenceHash,amounts,approvalRequired,now);
         require(openings.entries(actor,form.getRequestKey()).size()==lines.size(),"account");
         require(openings.controlsAgree(actor,form.getRequestKey(),form.getDate()),"controls");
-        log(actor,form.getRequestKey(),"SUBMITTED");
+        if(approvalRequired)log(actor,form.getRequestKey(),"SUBMITTED");
+        else postOpening(actor,scoped(actor,form.getRequestKey()),baseline,correctionReason,now);
         return form.getRequestKey();
     }
 
@@ -106,7 +132,7 @@ public class OpeningBalanceService {
         if(actor.getMemberId().equals(request.maker()))throw new AccessDeniedException("Independent opening reviewer required");
         var state=approved?"POSTED":"RETURNED";
         if(state.equals(request.state()) && actor.getMemberId().equals(request.reviewer()) && note.equals(request.reason()))return;
-        require("SUBMITTED".equals(request.state()),"changed");
+        require(request.approvalRequired() && "SUBMITTED".equals(request.state()),"changed");
         var now=clock.now();
         if(!approved){
             openings.decide(actor,id,state,note,null,null,now);
@@ -115,6 +141,11 @@ public class OpeningBalanceService {
         }
         var baseline=verifyBoundary(actor,request.date(),request.replaces());
         require(openings.controlsAgree(actor,id,request.date()),"controls");
+        postOpening(actor,request,baseline,note,now);
+    }
+
+    private void postOpening(AppUserPrincipal actor,Proposal request,Baseline baseline,String note,
+                             java.time.OffsetDateTime now) {
         UUID period;
         try{period=vouchers.period(actor.getSaccoId(),request.date(),actor.getMemberId(),now);}
         catch(com.sacco.mvp.accounting.dto.VoucherDtos.Invalid failure){throw new IllegalArgumentException("openings.error.period",failure);}
@@ -122,8 +153,13 @@ public class OpeningBalanceService {
         UUID reversal=baseline==null?null:UUID.randomUUID();
         if(reversal!=null)openings.journal(actor,request,reversal,period,baseline.journal(),note,now);
         openings.journal(actor,request,journal,period,null,note,now);
-        openings.decide(actor,id,state,note,journal,reversal,now);
-        log(actor,id,state);
+        if(request.approvalRequired()){
+            openings.decide(actor,request.id(),"POSTED",note,journal,reversal,now);
+            log(actor,request.id(),"POSTED");
+        }else{
+            openings.postDirectly(actor,request.id(),note,journal,reversal,now);
+            log(actor,request.id(),"POSTED_DIRECTLY");
+        }
     }
 
     private Proposal scoped(AppUserPrincipal actor,UUID id) {

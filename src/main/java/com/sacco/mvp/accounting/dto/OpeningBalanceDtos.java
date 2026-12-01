@@ -19,12 +19,15 @@ public final class OpeningBalanceDtos {
         private LocalDate date;
         private String reference;
         private String entries;
+        private Boolean approvalRequired;
+        private String correctionReason;
     }
 
     public record Line(String code, BigDecimal debit, BigDecimal credit) {}
     public record Entry(UUID account, String code, String name, BigDecimal debit, BigDecimal credit) {}
     public record Proposal(UUID id, LocalDate date, String reference, UUID maker, UUID reviewer, String state,
-                           String reason, UUID replaces, UUID journal, OffsetDateTime submittedAt) {}
+                           String reason, UUID replaces, UUID journal, OffsetDateTime submittedAt,
+                           boolean approvalRequired) {}
     public record Evidence(byte[] bytes, String checksum) {}
     public record Baseline(UUID id, UUID journal, LocalDate date, boolean archived) {}
 }

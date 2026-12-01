@@ -27,7 +27,7 @@ public class OpeningBalanceController {
 
     @InitBinder("openingForm")
     public void bind(WebDataBinder binder) {
-        binder.setAllowedFields("requestKey","replaces","date","reference","entries");
+        binder.setAllowedFields("requestKey","replaces","date","reference","entries","approvalRequired","correctionReason");
     }
 
     @GetMapping
@@ -37,13 +37,23 @@ public class OpeningBalanceController {
         model.addAttribute("hasNext",rows.size()>25);
         model.addAttribute("page",page);
         model.addAttribute("baseline",service.baseline(a).orElse(null));
+        model.addAttribute("approvalRequired",service.approvalRequired(a));
         return "accounting/openings/register";
+    }
+
+    @PostMapping("/approval")
+    public String configureApproval(@AuthenticationPrincipal AppUserPrincipal a,@RequestParam boolean approvalRequired,
+                                    RedirectAttributes flash) {
+        service.configureApproval(a,approvalRequired);
+        flash.addFlashAttribute("successMessageCode","openings.approvalSaved");
+        return "redirect:"+ROOT;
     }
 
     @GetMapping("/new")
     public String form(@AuthenticationPrincipal AppUserPrincipal a,Model model) {
         var form=new Form();
         service.baseline(a).filter(b->!b.archived()).ifPresent(b->{form.setReplaces(b.id());form.setDate(b.date());});
+        form.setApprovalRequired(service.approvalRequired(a));
         model.addAttribute("openingForm",form);
         return formPage(a,model);
     }
@@ -55,10 +65,12 @@ public class OpeningBalanceController {
         if(!errors.hasErrors()){
             try{
                 UUID id=service.submit(a,form,evidence);
-                flash.addFlashAttribute("successMessageCode","openings.sent");
+                flash.addFlashAttribute("successMessageCode",service.proposal(a,id).state().equals("POSTED")
+                    ? "openings.posted" : "openings.sent");
                 return "redirect:"+ROOT+"/"+id;
             }catch(IllegalArgumentException failure){errors.reject(failure.getMessage());}
         }
+        form.setApprovalRequired(service.approvalRequired(a));
         return formPage(a,model);
     }
 

@@ -111,18 +111,16 @@ class StatementWorkspacePostgresTest {
         var reviewer=new AppUserPrincipal(Member.builder().id(reviewerId).saccoId(institution)
             .stationId("B1").position(Position.ACCOUNTANT).status(MemberStatus.ACTIVE)
             .staffAccessStatus(StaffAccessStatus.ACTIVE).build(),EnumSet.allOf(UserClaim.class));
-        byte[] pdf;
-        try(var document=new org.apache.pdfbox.pdmodel.PDDocument();var bytes=new java.io.ByteArrayOutputStream()){
-            document.addPage(new org.apache.pdfbox.pdmodel.PDPage());
-            document.save(bytes);
-            pdf=bytes.toByteArray();
-        }
-        var evidence=new org.springframework.mock.web.MockMultipartFile("evidence","signed.pdf","application/pdf",pdf);
+        var evidence=openingEvidence();
+        openings.configureApproval(actor,true);
         var form=new com.sacco.mvp.accounting.dto.OpeningBalanceDtos.Form();
+        form.setApprovalRequired(true);
         form.setDate(from.minusDays(1));
         form.setReference("Signed opening trial balance");
         form.setEntries("111001,5000.00,0\n311001,0,5000.00");
         UUID id=openings.submit(actor,form,evidence);
+        openings.configureApproval(actor,false);
+        assertThat(openings.proposal(actor,id).approvalRequired()).isTrue();
         assertThat(openings.submit(actor,form,evidence)).isEqualTo(id);
         assertThatThrownBy(()->openings.review(actor,id,true,"Checked")).isInstanceOf(AccessDeniedException.class);
         assertThat(statements.get(actor,preview()).snapshot().openingCurrentVerified()).isFalse();
@@ -137,12 +135,56 @@ class StatementWorkspacePostgresTest {
         form.setRequestKey(UUID.randomUUID());
         form.setReplaces(id);
         form.setEntries("111001,6000.00,0\n311001,0,6000.00");
+        openings.configureApproval(actor,true);
         openings.review(reviewer,openings.submit(actor,form,evidence),true,"Verified correction");
         assertThat(jdbc.queryForObject("select count(*) from gl_journal where sacco_id=? and source_type='VERIFIED_OPENING_REVERSAL'",Integer.class,institution))
             .isEqualTo(1);
         assertThat(statements.get(actor,firstRun).snapshot()).isEqualTo(frozen);
         assertThat(statements.get(actor,preview()).snapshot().balances().stream()
             .filter(b->b.id().equals(bank)).findFirst().orElseThrow().opening()).isEqualByComparingTo("6000");
+    }
+
+    @Test void openingPostsDirectlyByDefaultAndRetainsItsMode() throws Exception {
+        var openings=proxy(new OpeningBalanceService(
+            new com.sacco.mvp.accounting.repository.OpeningBalanceRepository(jdbc),new VoucherRepository(jdbc),
+            guard,mock(AuditService.class),clock,JsonMapper.builder().findAndAddModules().build()));
+        var evidence=openingEvidence();
+        var form=new com.sacco.mvp.accounting.dto.OpeningBalanceDtos.Form();
+        form.setDate(from.minusDays(1));
+        form.setReference("Signed opening trial balance");
+        form.setEntries("111001,5000.00,0\n311001,0,5000.00");
+        assertThat(openings.approvalRequired(actor)).isFalse();
+        form.setApprovalRequired(true);
+        assertThatThrownBy(()->openings.submit(actor,form,evidence)).hasMessage("openings.error.approvalChanged");
+        form.setApprovalRequired(false);
+        UUID id=openings.submit(actor,form,evidence);
+        assertThat(openings.proposal(actor,id)).satisfies(request->{
+            assertThat(request.state()).isEqualTo("POSTED");
+            assertThat(request.approvalRequired()).isFalse();
+            assertThat(request.reviewer()).isNull();
+            assertThat(request.journal()).isNotNull();
+        });
+        assertThat(statements.get(actor,preview()).snapshot().openingCurrentVerified()).isTrue();
+        form.setRequestKey(UUID.randomUUID());
+        form.setReplaces(id);
+        form.setCorrectionReason("Corrected signed balance");
+        form.setEntries("111001,6000.00,0\n311001,0,6000.00");
+        UUID corrected=openings.submit(actor,form,evidence);
+        openings.configureApproval(actor,true);
+        assertThat(openings.submit(actor,form,evidence)).isEqualTo(corrected);
+        assertThat(openings.proposal(actor,corrected).reason()).isEqualTo("Corrected signed balance");
+        assertThat(jdbc.queryForObject("select count(*) from gl_journal where sacco_id=? and source_type='VERIFIED_OPENING_REVERSAL'",
+            Integer.class,institution)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("select opening_balance_approval_required from sacco_stations where sacco_id=? and station_id='B2'",
+            Boolean.class,institution)).isFalse();
+    }
+
+    private static org.springframework.mock.web.MockMultipartFile openingEvidence() throws java.io.IOException {
+        try(var document=new org.apache.pdfbox.pdmodel.PDDocument();var bytes=new java.io.ByteArrayOutputStream()){
+            document.addPage(new org.apache.pdfbox.pdmodel.PDPage());
+            document.save(bytes);
+            return new org.springframework.mock.web.MockMultipartFile("evidence","signed.pdf","application/pdf",bytes.toByteArray());
+        }
     }
 
     UUID preview(){return statements.generate(actor,new Parameters(from,through,false),UUID.randomUUID());}

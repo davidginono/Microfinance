@@ -2,7 +2,7 @@
 
 ## Verified branch openings
 
-Accounting Setup → Opening balances accepts a signed trial balance and balanced account lines for a branch. Explicit Opening balances permissions control viewing, submission and independent approval. The maker and reviewer are different staff members. Approval posts one opening journal. Corrections to openings recorded here reverse the prior journal and post the replacement at the same opening date. An already reviewed archived opening is reused as historical evidence.
+Accounting Setup → Opening balances accepts a signed trial balance and balanced account lines for a branch. Direct posting is the default. Staff with the Opening balances Configure permission can require approval for their branch. In that mode, one staff member submits and a different staff member with the Approve permission checks and posts the opening. Each submitted request keeps its original approval requirement. Staff need the View permission for either action, and Create to submit or post directly. Corrections reverse the previous journal and post the replacement at the same opening date. A documented archived opening remains valid evidence.
 
 Use the day before the first recorded branch activity as the opening date. The workflow checks for overlapping postings and closed dates. Opening entries for loan accounts require matching ledger evidence. Unsupported loan opening balances require a separate ledger cutover before this workflow can verify them.
 

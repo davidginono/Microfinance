@@ -35,4 +35,20 @@
         <c:if test="${hasNext}"><a data-page-direction="next" href="<c:url value='/finance/opening-balances?page=${page+1}' />"><spring:message code="common.next" /></a></c:if>
     </div>
 </section>
+<sec:authorize access="@access.has(principal,'ACCOUNTING_OPENING_BALANCES_CONFIGURE')">
+    <section class="erp-resource-section" aria-labelledby="opening-approval-heading">
+        <h2 id="opening-approval-heading"><spring:message code="openings.approval" /></h2>
+        <form method="post" action="<c:url value='/finance/opening-balances/approval' />">
+            <input type="hidden" name="${_csrf.parameterName}" value="${_csrf.token}" />
+            <label for="opening-approval-mode"><spring:message code="openings.postingMode" /></label>
+            <select id="opening-approval-mode" name="approvalRequired" class="aws-control">
+                <option value="false" ${not approvalRequired ? 'selected' : ''}><spring:message code="openings.modeDirect" /></option>
+                <option value="true" ${approvalRequired ? 'selected' : ''}><spring:message code="openings.modeReview" /></option>
+            </select>
+            <div class="accounting-actions accounting-form-actions">
+                <button type="submit" class="app-btn btn-launch"><spring:message code="common.save" /></button>
+            </div>
+        </form>
+    </section>
+</sec:authorize>
 <%@ include file="../../fragments/footer.jspf" %>

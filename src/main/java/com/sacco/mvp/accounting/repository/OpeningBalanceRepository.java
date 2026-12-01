@@ -14,16 +14,30 @@ import java.util.*;
 @Repository
 @RequiredArgsConstructor
 public class OpeningBalanceRepository {
+    private static final String PROPOSAL_FIELDS =
+        "id,opening_date,reference,maker,reviewer,state,reason,replaces,journal_id,submitted_at,approval_required";
     private final JdbcTemplate jdbc;
 
-    public void lockBranch(AppUserPrincipal a) {
-        jdbc.queryForObject("select station_id from sacco_stations where sacco_id=? and station_id=? for update",
-            String.class,a.getSaccoId(),a.getStationId());
+    public UUID lockBranch(AppUserPrincipal a) {
+        return jdbc.queryForObject("select id from sacco_stations where sacco_id=? and station_id=? for update",
+            UUID.class,a.getSaccoId(),a.getStationId());
+    }
+
+    public boolean approvalRequired(AppUserPrincipal a) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+            select opening_balance_approval_required from sacco_stations where sacco_id=? and station_id=?
+            """,Boolean.class,a.getSaccoId(),a.getStationId()));
+    }
+
+    public void configure(AppUserPrincipal a,boolean approvalRequired) {
+        jdbc.update("""
+            update sacco_stations set opening_balance_approval_required=? where sacco_id=? and station_id=?
+            """,approvalRequired,a.getSaccoId(),a.getStationId());
     }
 
     public List<Proposal> list(AppUserPrincipal a,int offset) {
-        return jdbc.query("""
-            select * from branch_opening_request where sacco_id=? and station_id=?
+        return jdbc.query("select "+PROPOSAL_FIELDS+"""
+             from branch_opening_request where sacco_id=? and station_id=?
             order by submitted_at desc,id limit 26 offset ?
             """,this::proposal,a.getSaccoId(),a.getStationId(),offset);
     }
@@ -35,7 +49,7 @@ public class OpeningBalanceRepository {
     }
 
     public Optional<Proposal> find(AppUserPrincipal a,UUID id) {
-        return jdbc.query("select * from branch_opening_request where sacco_id=? and station_id=? and id=?",
+        return jdbc.query("select "+PROPOSAL_FIELDS+" from branch_opening_request where sacco_id=? and station_id=? and id=?",
             this::proposal,a.getSaccoId(),a.getStationId(),id).stream().findFirst();
     }
 
@@ -54,13 +68,13 @@ public class OpeningBalanceRepository {
     }
 
     public void submit(AppUserPrincipal a, Form form, String reference, String hash, byte[] document,
-                       String checksum, String lines, OffsetDateTime now) {
+                       String checksum, String lines, boolean approvalRequired, OffsetDateTime now) {
         jdbc.update("""
             insert into branch_opening_request(id,sacco_id,station_id,opening_date,reference,maker,submitted_at,
-                replaces,evidence,evidence_hash,payload_hash)
-            values(?,?,?,?,?,?,?,?,?,?,?)
+                replaces,evidence,evidence_hash,payload_hash,approval_required)
+            values(?,?,?,?,?,?,?,?,?,?,?,?)
             """,form.getRequestKey(),a.getSaccoId(),a.getStationId(),form.getDate(),reference,a.getMemberId(),now,
-                form.getReplaces(),document,checksum,hash);
+                form.getReplaces(),document,checksum,hash,approvalRequired);
         jdbc.update("""
             insert into branch_opening_entry(request_id,sacco_id,account_id,debit,credit)
             select ?,?,a.id,x.debit,x.credit from jsonb_to_recordset(?::jsonb) x(code text,debit numeric,credit numeric)
@@ -99,8 +113,16 @@ public class OpeningBalanceRepository {
     public void decide(AppUserPrincipal a,UUID id,String state,String reason,UUID journal,UUID reversal,OffsetDateTime now) {
         int changed=jdbc.update("""
             update branch_opening_request set state=?,reason=?,journal_id=?,reversal_id=?,reviewer=?,reviewed_at=?
-            where id=? and sacco_id=? and station_id=? and state='SUBMITTED'
+            where id=? and sacco_id=? and station_id=? and state='SUBMITTED' and approval_required
             """,state,reason,journal,reversal,a.getMemberId(),now,id,a.getSaccoId(),a.getStationId());
+        if(changed!=1)throw new IllegalArgumentException("openings.error.changed");
+    }
+
+    public void postDirectly(AppUserPrincipal a,UUID id,String reason,UUID journal,UUID reversal,OffsetDateTime now) {
+        int changed=jdbc.update("""
+            update branch_opening_request set state='POSTED',reason=?,journal_id=?,reversal_id=?,direct_posted_at=?
+            where id=? and sacco_id=? and station_id=? and state='SUBMITTED' and not approval_required and maker=?
+            """,reason,journal,reversal,now,id,a.getSaccoId(),a.getStationId(),a.getMemberId());
         if(changed!=1)throw new IllegalArgumentException("openings.error.changed");
     }
 
@@ -129,6 +151,7 @@ public class OpeningBalanceRepository {
     private Proposal proposal(ResultSet r,int n) throws SQLException {
         return new Proposal(r.getObject("id",UUID.class),r.getObject("opening_date",LocalDate.class),r.getString("reference"),
             r.getObject("maker",UUID.class),r.getObject("reviewer",UUID.class),r.getString("state"),r.getString("reason"),
-            r.getObject("replaces",UUID.class),r.getObject("journal_id",UUID.class),r.getObject("submitted_at",OffsetDateTime.class));
+            r.getObject("replaces",UUID.class),r.getObject("journal_id",UUID.class),r.getObject("submitted_at",OffsetDateTime.class),
+            r.getBoolean("approval_required"));
     }
 }
