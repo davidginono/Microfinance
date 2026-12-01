@@ -9,6 +9,8 @@ services:
     envVars:
       - key: PORT
         value: "8080"
+      - key: SPRING_FLYWAY_LOCATIONS
+        value: classpath:db/migration,classpath:db/render-bootstrap
       - key: JAVA_TOOL_OPTIONS
         value: >-
           -XX:+UseSerialGC -Xms48m -Xmx192m -XX:MaxMetaspaceSize=152m
