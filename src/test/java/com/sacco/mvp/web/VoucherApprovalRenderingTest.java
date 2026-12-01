@@ -168,10 +168,15 @@ class VoucherApprovalRenderingTest {
                     .doesNotContain(messages.getMessage("approval.sentForApproval", null, locale));
                 assertThat(get(client, base + "/maker-register", language)).contains(approved.number(),
                     "data-selection-action=\"post\" disabled", "data-record-postable=\"true\"");
-                assertThat(get(client, base + "/" + approved.id(), language))
-                    .contains("data-workflow-action=\"POST\"", "data-action-dialog")
+                String makerDetails = get(client, base + "/" + approved.id(), language);
+                assertThat(makerDetails).contains("data-action-dialog")
                     .containsPattern("<nav class=\"erp-page-path\"><a href=\"/finance/vouchers/journals(?:;jsessionid=[^\"]+)?\"")
                     .doesNotContain("data-workflow-action=\"APPROVE\"", "data-workflow-action=\"REJECT\"");
+                int makerFooter = makerDetails.indexOf("<footer class=\"accounting-actions approval-footer\"");
+                assertThat(makerFooter).isGreaterThan(makerDetails.indexOf("class=\"approval-history\""));
+                assertThat(makerDetails.substring(makerFooter, makerDetails.indexOf("</footer>", makerFooter)))
+                    .contains("data-workflow-action=\"POST\"");
+                assertThat(makerDetails.substring(0, makerFooter)).doesNotContain("data-workflow-action=");
                 assertThat(details.substring(details.indexOf("<footer class=\"accounting-actions approval-footer\""),
                     details.indexOf("<dialog class=\"approval-dialog\"")))
                     .contains("data-workflow-action=\"APPROVE\"", "data-workflow-action=\"REJECT\"");

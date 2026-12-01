@@ -156,6 +156,7 @@ Same-origin workspace links, Create/Record/detail toolbar actions and GET report
 
 ## Resource details reference (2026-10-20)
 
+- Keep the Details pane header and body free of record action buttons and menus at every width. Use the [details action placement rules](../microfinance-ui-governance/SKILL.md#resource-creation-and-details) for page headers, page footers, and register toolbars.
 - Use the supplied classic AWS reference across workspaces: sentence-case 14px breadcrumbs with blue ancestors, gray current item and the official 16px angle-right icon. Preserve sticky position under the measured shared top bar.
 - Read-only facts use gray labels, dark values, the official Cloudscape copy icon before copyable values, and blue resource links. Only links opening a separate tab/window receive the official external icon; retain authorized destinations. Supporting-document filenames use the same blue link treatment. Use locally bundled Amazon Ember throughout the application.
 - Resource statuses in tables, full details and split panes use the shared console status indicator: no pill/badge fill, a readable label and the official Cloudscape status icon. Success uses the reference green circled tick; errors use red circled X, warnings amber triangle, pending gray clock, stopped gray minus, and progress gray ellipsis. Map the real server state, never infer financial success from missing data.

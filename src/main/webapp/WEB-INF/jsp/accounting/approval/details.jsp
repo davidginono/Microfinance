@@ -28,10 +28,6 @@
 
 <section class="approval-overview erp-resource-section"><h2><spring:message code="approval.voucherHeader" /></h2><dl class="erp-detail-facts"><div><dt><spring:message code="voucher.number" /></dt><dd><c:out value="${w.number}" /></dd></div><div><dt><spring:message code="approval.scope" /></dt><dd><spring:message code="approval.scope.${w.scope}" /></dd></div><div><dt><spring:message code="approval.owner" /></dt><dd><c:out value="${ownerNames[w.owner]}" /></dd></div><div><dt><spring:message code="voucher.total" /> (TZS)</dt><dd><c:choose><c:when test="${w.validation=='VALIDATED'}"><fmt:formatNumber value="${w.total}" minFractionDigits="2" maxFractionDigits="2" /></c:when><c:otherwise>—</c:otherwise></c:choose></dd></div><c:forEach items="${['validation','approval','posting']}" var="group"><div><dt><spring:message code="approval.group.${group}" /></dt><dd><span class="approval-status" data-state="${w[group]}"><span data-resource-status="${w[group]}"><spring:message code="approval.status.${w[group]}" /></span></span></dd></div></c:forEach></dl>
 
-<c:if test="${details.actions.contains('ADD') or details.actions.contains('SEND') or details.actions.contains('WITHDRAW') or details.actions.contains('POST')}">
-<div class="accounting-actions"><c:if test="${details.actions.contains('ADD')}"><form method="post" action="<c:url value='/finance/approval/${w.id}/vouchers' />"><input type="hidden" name="${_csrf.parameterName}" value="${_csrf.token}" /><input type="hidden" name="version" value="${w.version}" /><button class="app-btn btn-launch"><spring:message code="approval.addVoucher" /></button></form></c:if><c:forEach items="${['SEND','WITHDRAW','POST']}" var="action"><c:if test="${details.actions.contains(action)}"><button type="button" class="app-btn btn-neutral" data-workflow-action="${action}" data-action-label="<spring:message code='approval.action.${action}' />"><spring:message code="approval.action.${action}" /></button></c:if></c:forEach></div>
-</c:if>
-
 <c:if test="${not empty w.failure}"><p role="alert" class="approval-alert"><spring:message code="${w.failure}" /></p></c:if></section>
 
 <c:if test="${not empty w.stages}"><section class="approval-overview erp-resource-section"><h2><spring:message code="approval.route" /></h2><ol><c:forEach items="${w.stages}" var="stage" varStatus="n"><li><c:choose><c:when test="${not empty stage.role}"><spring:message code="${stage.role.userGroup() == stage.role ? 'userGroup.' : 'admin.role.'}${stage.role}" /> (<c:out value="${empty details.responses[n.index]?0:details.responses[n.index]}" />/${stage.required()})</c:when><c:otherwise><spring:message code="approval.reviewer.${stage.claim=='VOUCHER_APPROVAL_ESCALATED_APPROVE'?'escalated':'standard'}" /></c:otherwise></c:choose> · <spring:message code="${n.index<w.stage?'approval.route.complete':n.index==w.stage and w.approval=='INITIATED'?'approval.route.current':'approval.route.waiting'}" /></li></c:forEach></ol></section></c:if><%@ include file="documents.jspf" %>
@@ -44,9 +40,21 @@
 
 <section class="approval-history erp-resource-section"><details><summary><spring:message code="approval.history" /></summary><ol><c:forEach items="${details.history}" var="event"><li><strong><spring:message code="approval.action.${event.action}" /></strong> · <c:out value="${event.actorName}" /> · <c:out value="${event.time.toLocalDate()} ${event.time.toLocalTime()}" /><c:if test="${not empty event.comments}"><p><c:out value="${event.comments}" /></p></c:if></li></c:forEach></ol></details></section>
 
-<c:if test="${details.actions.contains('APPROVE') or details.actions.contains('REJECT')}">
+<c:if test="${details.actions.contains('ADD') or details.actions.contains('SEND') or details.actions.contains('WITHDRAW')
+    or details.actions.contains('POST') or details.actions.contains('APPROVE') or details.actions.contains('REJECT')}">
 <footer class="accounting-actions approval-footer">
-<c:forEach items="${['APPROVE','REJECT']}" var="action"><c:if test="${details.actions.contains(action)}"><button type="button" class="app-btn btn-neutral" data-workflow-action="${action}" data-action-label="<spring:message code='approval.action.${action}' />"><spring:message code="approval.action.${action}" /></button></c:if></c:forEach>
+    <c:if test="${details.actions.contains('ADD')}">
+        <form method="post" action="<c:url value='/finance/approval/${w.id}/vouchers' />">
+            <input type="hidden" name="${_csrf.parameterName}" value="${_csrf.token}" />
+            <input type="hidden" name="version" value="${w.version}" />
+            <button class="app-btn btn-launch"><spring:message code="approval.addVoucher" /></button>
+        </form>
+    </c:if>
+    <c:forEach items="${['SEND','WITHDRAW','POST','APPROVE','REJECT']}" var="action">
+        <c:if test="${details.actions.contains(action)}">
+            <button type="button" class="app-btn btn-neutral" data-workflow-action="${action}" data-action-label="<spring:message code='approval.action.${action}' />"><spring:message code="approval.action.${action}" /></button>
+        </c:if>
+    </c:forEach>
 </footer>
 </c:if>
 
