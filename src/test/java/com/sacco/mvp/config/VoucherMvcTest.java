@@ -65,7 +65,10 @@ class VoucherMvcTest {
   var activities=List.of(activity,second);
   var parameters=activities.stream().map(UUID::toString).toArray(String[]::new);
   mvc.perform(get("/finance/vouchers/receipts/activities").with(user(actor)).param("search","Income").param("page","2")).andExpect(status().isOk());
-  verify(service).activities(actor,Type.RECEIPT,"Income",2);
+  verify(service).activities(actor,Type.RECEIPT,"Income",2,List.of());
+  mvc.perform(get("/finance/vouchers/receipts/activities").with(user(actor)).param("excludeActivityIds",parameters))
+   .andExpect(status().isOk());
+  verify(service).activities(actor,Type.RECEIPT,"",0,activities);
   for(String kind:List.of("receipts","payments","journals")){
    Type type=VoucherController.type(kind);
    mvc.perform(get("/finance/vouchers/"+kind+"/transactions").with(user(actor)).param("activityId",activity.toString())).andExpect(status().isOk());

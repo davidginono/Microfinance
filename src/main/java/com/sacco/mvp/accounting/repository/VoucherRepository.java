@@ -3,6 +3,7 @@ package com.sacco.mvp.accounting.repository;
 import com.sacco.mvp.accounting.dto.VoucherDtos.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.stereotype.Repository;
 import java.sql.*;
 import java.time.*;
@@ -117,9 +118,16 @@ public class VoucherRepository {
         return jdbc.query("select id,code,name,purpose,type,gl_loan_disbursement_account(id,sacco_id) money_eligible from gl_account where sacco_id=? and active and kind='POSTING' and (purpose not in ('CASH','BANK','MOBILE_MONEY') or type='ASSET')"+ORDINARY_ACCOUNT+" and id in ("+String.join(",",Collections.nCopies(ids.size(),"?"))+") order by id"+(lock?" for share":""),this::account,args.toArray());
     }
     public List<Mapping> mappings(String institution,String search,int offset){return mappingQuery(institution,null,search,offset,false);}
-    public List<Activity> activities(String institution,String search,int offset){
-        return jdbc.query("select id,name,name_sw from gl_activity where sacco_id=? and active and code<>'SYSTEM.LOAN_REPAYMENT' and strpos(lower(code||' '||name||' '||coalesce(name_sw,'')),?)>0 order by code,id limit 26 offset ?",
-            (r,n)->new Activity(r.getObject("id",UUID.class),r.getString("name"),r.getString("name_sw")),institution,search.toLowerCase(Locale.ROOT),offset);
+    public List<Activity> activities(String institution,String search,int offset,List<UUID> excluded) {
+        return jdbc.query("""
+            select id,name,name_sw from gl_activity
+            where sacco_id=? and active and code<>'SYSTEM.LOAN_REPAYMENT'
+              and not (id = any(?))
+              and strpos(lower(code||' '||name||' '||coalesce(name_sw,'')),?)>0
+            order by code,id limit 26 offset ?
+            """,(r,n)->new Activity(r.getObject("id",UUID.class),r.getString("name"),r.getString("name_sw")),
+            institution,new SqlArrayValue("uuid",excluded.toArray()),
+            search.toLowerCase(Locale.ROOT),offset);
     }
     public List<Activity> selectedActivities(String institution,List<UUID> ids){
         if(ids.isEmpty())return List.of();

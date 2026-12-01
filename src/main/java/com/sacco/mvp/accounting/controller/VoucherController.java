@@ -157,7 +157,11 @@ public class VoucherController {
         return vouchers.mappingsForActivities(actor,type(kind),activityIds,search,page);
     }
     @GetMapping("/activities") @ResponseBody
-    public List<Activity> activities(@PathVariable String kind,@AuthenticationPrincipal AppUserPrincipal actor,@RequestParam(defaultValue="") String search,@RequestParam(defaultValue="0") int page){return vouchers.activities(actor,type(kind),search,page);}
+    public List<Activity> activities(@PathVariable String kind,@AuthenticationPrincipal AppUserPrincipal actor,
+        @RequestParam(defaultValue="") String search,@RequestParam(defaultValue="0") int page,
+        @RequestParam(required=false) List<UUID> excludeActivityIds) {
+        return vouchers.activities(actor,type(kind),search,page,excludeActivityIds==null?List.of():excludeActivityIds);
+    }
     @GetMapping("/clients") @ResponseBody
     public List<Client> clients(@PathVariable String kind,@AuthenticationPrincipal AppUserPrincipal actor,@RequestParam(defaultValue="") String search,@RequestParam(defaultValue="0") int page){return vouchers.clients(actor,type(kind),search,page);}
     @GetMapping("/loan-choices/{category}") @ResponseBody

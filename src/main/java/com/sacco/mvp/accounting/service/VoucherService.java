@@ -151,7 +151,12 @@ public class VoucherService {
         return vouchers.mappingsForActivities(actor.getSaccoId(),activities,search,page*25);
     }
     @Transactional(readOnly=true)
-    public List<Activity> activities(AppUserPrincipal actor,Type type,String search,int page){authorize(actor,type,"CREATE");query(search,page);return vouchers.activities(actor.getSaccoId(),search,page*25);}
+    public List<Activity> activities(AppUserPrincipal actor,Type type,String search,int page,List<UUID> excluded) {
+        authorize(actor,type,"CREATE");
+        query(search,page);
+        validateActivityIds(excluded);
+        return vouchers.activities(actor.getSaccoId(),search,page*25,excluded);
+    }
     @Transactional(readOnly=true)
     public Map<UUID,Activity> selectedActivities(AppUserPrincipal actor,Type type,Form form){
         authorize(actor,type,"CREATE");return activityLabels(actor,form);
