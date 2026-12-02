@@ -8,15 +8,30 @@ import lombok.Data;
 /** Fixed, typed report layouts. Neither queries nor formulas are supplied by the browser. */
 public final class ManagementReports {
     private ManagementReports() {}
-    public enum Kind { DAILY_COLLECTIONS, CASHBOOK, LOAN_PORTFOLIO, PORTFOLIO_RISK, PORTFOLIO_ANALYSIS, DISBURSED_LOANS_AUDIT, EXPECTED_REPAYMENTS, LOAN_REPAYMENT_TRANSACTIONS }
+    public enum Kind {
+        DAILY_COLLECTIONS, CASHBOOK, LOAN_PORTFOLIO, PORTFOLIO_RISK, PORTFOLIO_ANALYSIS,
+        DISBURSED_LOANS_AUDIT, EXPECTED_REPAYMENTS, LOAN_REPAYMENT_TRANSACTIONS;
+
+        public boolean supportsStaffFilter() {
+            return switch (this) {
+                case LOAN_PORTFOLIO, PORTFOLIO_RISK, PORTFOLIO_ANALYSIS,
+                        DISBURSED_LOANS_AUDIT, EXPECTED_REPAYMENTS, LOAN_REPAYMENT_TRANSACTIONS -> true;
+                case DAILY_COLLECTIONS, CASHBOOK -> false;
+            };
+        }
+    }
     public record Parameters(LocalDate from, LocalDate through, OffsetDateTime cutoff, UUID startAccount,
-            UUID endAccount, UUID clientId, String product, int page, UUID productId) {
+            UUID endAccount, UUID clientId, String product, int page, UUID productId, UUID registeredByStaffId) {
         public Parameters(LocalDate from, LocalDate through, OffsetDateTime cutoff, UUID startAccount,
                 UUID endAccount, UUID clientId, String product, int page) {
-            this(from,through,cutoff,startAccount,endAccount,clientId,product,page,null);
+            this(from,through,cutoff,startAccount,endAccount,clientId,product,page,null,null);
+        }
+        public Parameters(LocalDate from, LocalDate through, OffsetDateTime cutoff, UUID startAccount,
+                UUID endAccount, UUID clientId, String product, int page, UUID productId) {
+            this(from,through,cutoff,startAccount,endAccount,clientId,product,page,productId,null);
         }
         public Parameters withProductName(String name) {
-            return new Parameters(from,through,cutoff,startAccount,endAccount,clientId,name,page,productId);
+            return new Parameters(from,through,cutoff,startAccount,endAccount,clientId,name,page,productId,registeredByStaffId);
         }
     }
     public record Choice(UUID id, String code, String name, String label) {
@@ -33,11 +48,17 @@ public final class ManagementReports {
     public record Result(Kind kind, Parameters parameters, String institution, String branch,
             List<Column> columns, List<Map<String,Object>> rows, List<Group> groups,
             Map<String,BigDecimal> totals, long count, long excluded, boolean hasNext, String accountSelection,
-            String clientSelection, Map<String,Object> emptyGroupFacts) {
+            String clientSelection, String staffSelection, Map<String,Object> emptyGroupFacts) {
         public Result(Kind kind, Parameters parameters, String institution, String branch,
                 List<Column> columns, List<Map<String,Object>> rows, List<Group> groups,
                 Map<String,BigDecimal> totals, long count, long excluded, boolean hasNext, String accountSelection, String clientSelection) {
-            this(kind,parameters,institution,branch,columns,rows,groups,totals,count,excluded,hasNext,accountSelection,clientSelection,Map.of());
+            this(kind,parameters,institution,branch,columns,rows,groups,totals,count,excluded,hasNext,accountSelection,clientSelection,"",Map.of());
+        }
+        public Result(Kind kind, Parameters parameters, String institution, String branch,
+                List<Column> columns, List<Map<String,Object>> rows, List<Group> groups,
+                Map<String,BigDecimal> totals, long count, long excluded, boolean hasNext, String accountSelection,
+                String clientSelection, Map<String,Object> emptyGroupFacts) {
+            this(kind,parameters,institution,branch,columns,rows,groups,totals,count,excluded,hasNext,accountSelection,clientSelection,"",emptyGroupFacts);
         }
         public List<String> getTotalFields(){return totalFields(kind);}
         public List<Column> getDocumentColumns(){return isReferenceLayout()?documentColumns(kind):columns;}
@@ -45,7 +66,8 @@ public final class ManagementReports {
         public boolean isReferenceLayout(){return Set.of(Kind.DISBURSED_LOANS_AUDIT,Kind.EXPECTED_REPAYMENTS,Kind.LOAN_REPAYMENT_TRANSACTIONS).contains(kind);}
         public String getEmptyKey() {
             if (kind==Kind.DAILY_COLLECTIONS) return "dailyEmpty";
-            if (kind==Kind.EXPECTED_REPAYMENTS && count==0 && excluded==0 && !clientSelection.isBlank()) return "expectedClientEmpty";
+            if (kind==Kind.EXPECTED_REPAYMENTS && parameters.registeredByStaffId()==null
+                    && count==0 && excluded==0 && !clientSelection.isBlank()) return "expectedClientEmpty";
             return "empty";
         }
         public String getNoteKey(){

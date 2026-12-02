@@ -33,6 +33,10 @@ public class ManagementReportService {
                 loanReport(kind);
                 yield reports.products(a,search,page,null,customisedLabel());
             }
+            case "staff" -> {
+                check(kind.supportsStaffFilter(),"staff");
+                yield reports.staff(a,search,page,null);
+            }
             default -> throw error("parameters");
         };
     }
@@ -54,6 +58,14 @@ public class ManagementReportService {
     @Transactional(readOnly=true) public Choice selectedProduct(AppUserPrincipal a,Kind kind,UUID id) {
         authorize(a,kind,false);loanReport(kind);
         return reports.products(a,"",0,id,customisedLabel()).stream().findFirst().orElseThrow(()->error("product"));
+    }
+    @Transactional(readOnly=true) public Choice selectedStaff(AppUserPrincipal a,Kind kind,UUID id) {
+        authorize(a,kind,false);
+        check(kind.supportsStaffFilter(),"staff");
+        return id==null?null:staffChoice(a,id);
+    }
+    private Choice staffChoice(AppUserPrincipal a,UUID id) {
+        return reports.staff(a,"",0,id).stream().findFirst().orElseThrow(()->error("staff"));
     }
     private String customisedLabel(){return messages.getMessage("management.customisedLoans",null,LocaleContextHolder.getLocale());}
     private static void accountReport(Kind kind){check(kind==Kind.CASHBOOK || kind==Kind.DAILY_COLLECTIONS,"parameters");}
@@ -77,6 +89,7 @@ public class ManagementReportService {
             String accountSelection=start==null?(end==null?"":"≤ "+end.label()):end==null?"≥ "+start.label():start.label()+" → "+end.label();
             var client=selectedClient(a,kind,p.clientId());
             var product=p.productId()==null?null:selectedProduct(a,kind,p.productId());
+            var staff=p.registeredByStaffId()==null?null:staffChoice(a,p.registeredByStaffId());
             var data=search.isEmpty()?reports.read(a,kind,p,export):reports.read(a,kind,p,search);
             check(data.groups().size()<=1000 && (!export || data.rows().size()<=5000),"large");
             var identity=reports.identity(a);
@@ -85,13 +98,17 @@ public class ManagementReportService {
             if(data.rows().isEmpty()){
                 if(!resolved.product().isBlank())emptyFacts.put("product",resolved.product());
                 if(kind==Kind.LOAN_REPAYMENT_TRANSACTIONS && client!=null){
-                    emptyFacts.put("clientNumber",client.code());
-                    emptyFacts.put("name",client.name());
+                    if(staff==null){
+                        emptyFacts.put("clientNumber",client.code());
+                        emptyFacts.put("name",client.name());
+                    }
                     if(data.count()==0)emptyFacts.putAll(reports.soleRepaymentLoan(a,p));
                 }
             }
             return new Result(kind,resolved,identity[0],identity[1],com.sacco.mvp.accounting.management.dto.ManagementReports.columns(kind),
-                export?data.rows():data.rows().stream().limit(25).toList(),data.groups(),data.totals(),data.count(),data.excluded(),!export && data.rows().size()>25,accountSelection,client==null?"":client.getLabel(),Collections.unmodifiableMap(emptyFacts));
+                export?data.rows():data.rows().stream().limit(25).toList(),data.groups(),data.totals(),data.count(),data.excluded(),
+                !export && data.rows().size()>25,accountSelection,client==null?"":client.getLabel(),staff==null?"":staff.getLabel(),
+                Collections.unmodifiableMap(emptyFacts));
         });
     }
     public static com.sacco.mvp.domain.UserClaim viewClaim(Kind kind) {
@@ -106,6 +123,7 @@ public class ManagementReportService {
     public Result branchReport(com.sacco.mvp.branches.service.BranchService.ReadScope scope,Kind kind,Parameters p) {
         scope.require(com.sacco.mvp.domain.UserClaim.FINANCIAL_REPORTS_VIEW);
         scope.require(viewClaim(kind));
+        check(p==null || p.registeredByStaffId()==null,"staff");
         validate(p,clock.today(),clock.now(),kind);
         check(p.startAccount()==null && p.endAccount()==null && p.clientId()==null && p.productId()==null,"parameters");
         return limiter.run(() -> {
@@ -122,6 +140,7 @@ public class ManagementReportService {
     }
     public static void validate(Parameters p,java.time.LocalDate today,java.time.OffsetDateTime now,Kind kind){
         check(p!=null && p.from()!=null && p.through()!=null && p.cutoff()!=null,"parameters");
+        check(p.registeredByStaffId()==null || kind==null || kind.supportsStaffFilter(),"staff");
         check(p.from().getYear()>=1900 && !p.through().isBefore(p.from()) && !p.through().isAfter(p.from().plusDays(366))
             && !p.through().isAfter(kind==Kind.EXPECTED_REPAYMENTS?today.plusDays(366):today) && !p.cutoff().isAfter(now) && p.page()>=0 && p.page()<=10000,"parameters");
         check(p.product()!=null && p.product().length()<=100 && p.product().chars().noneMatch(Character::isISOControl),"parameters");

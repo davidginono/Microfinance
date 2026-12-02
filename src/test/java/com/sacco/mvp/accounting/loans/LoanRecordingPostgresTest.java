@@ -6,6 +6,9 @@ import com.sacco.mvp.accounting.loans.repository.LoanRecordingRepository;
 import com.sacco.mvp.accounting.loans.service.LoanRecordingService;
 import com.sacco.mvp.accounting.loans.repository.LoanPostingAuthorizationRepository;
 import com.sacco.mvp.accounting.loans.service.LoanPostingGuard;
+import com.sacco.mvp.accounting.management.dto.ManagementReports.Kind;
+import com.sacco.mvp.accounting.management.dto.ManagementReports.Parameters;
+import com.sacco.mvp.accounting.reports.ManagementReportRepository;
 import com.sacco.mvp.accounting.repository.*;
 import com.sacco.mvp.accounting.service.GeneralLedgerService;
 import com.sacco.mvp.domain.*;
@@ -966,6 +969,83 @@ class LoanRecordingPostgresTest {
         assertThat(reports.read(actor,com.sacco.mvp.accounting.management.dto.ManagementReports.Kind.DAILY_COLLECTIONS,secondPage,false).rows()).hasSize((int)Math.min(26,all.count()-25));
         var noAccounts=new com.sacco.mvp.accounting.management.dto.ManagementReports.Parameters(p.from(),p.through(),p.cutoff(),UUID.randomUUID(),null,null,"",0);
         assertThat(reports.read(actor,com.sacco.mvp.accounting.management.dto.ManagementReports.Kind.CASHBOOK,noAccounts,false).count()).isZero();
+    }
+
+    @Test void loanReportsFilterByTheOriginalClientRegistrarWithinTheRecordedBranch() {
+        var registrar=operator("B1");
+        var editor=operator("B1");
+        var otherBranch=operator("B2");
+        String staffNumber=registrar.getMemberId().toString();
+        jdbc.update("update members set staff_no=?,full_name='Synthetic registrar' where id=?",staffNumber,registrar.getMemberId());
+        UUID otherClient=UUID.randomUUID();
+        jdbc.update("""
+            insert into members(id,sacco_id,station_id,member_no,full_name,status,position,is_member,password_hash,created_at)
+            values (?,?,'B1',?,'Synthetic second client','ACTIVE','MEMBER',true,'test-only',now())
+            """,otherClient,institution,otherClient.toString());
+        var clock=context.getBean(ApplicationClock.class);
+        var onboarding=new com.sacco.mvp.clients.onboarding.repository.OnboardingRepository(jdbc,context.getBean(ObjectMapper.class));
+        onboarding.creation(registrar,client,UUID.randomUUID(),UUID.randomUUID(),"fixture",clock.now());
+        jdbc.update("""
+            insert into client_onboarding_revision(id,client_id,sacco_id,station_id,sequence,mode,profile,request_key,payload_hash,actor_id,recorded_at)
+            values(?,?,?,'B1',1,'RECORDED','{}'::jsonb,?,'fixture',?,?)
+            """,UUID.randomUUID(),client,institution,UUID.randomUUID(),editor.getMemberId(),clock.now());
+
+        var firstId=service.save(actor,form());
+        var secondForm=form();
+        secondForm.setClientId(otherClient);
+        var secondId=service.save(actor,secondForm);
+        var beforeFunding=OffsetDateTime.now();
+        var fixtureTime=clock.now();
+        String firstNumber;
+        String secondNumber;
+        try {
+            when(clock.now()).thenReturn(beforeFunding.plusSeconds(1));
+            firstNumber=service.disburse(actor,post(firstId,"1000.00","D-REGISTRAR-1")).loanNumber();
+            secondNumber=service.disburse(actor,post(secondId,"1000.00","D-REGISTRAR-2")).loanNumber();
+            receiptService().post(actor,receiptForm(firstId));
+            var secondReceipt=receiptForm(secondId);
+            secondReceipt.setClientId(otherClient);
+            receiptService().post(actor,secondReceipt);
+        } finally {
+            when(clock.now()).thenReturn(fixtureTime);
+        }
+        var beforeOtherRegistration=beforeFunding.plusSeconds(2);
+        var laterRegistration=beforeOtherRegistration.plusSeconds(1);
+        onboarding.creation(editor,otherClient,UUID.randomUUID(),UUID.randomUUID(),"fixture",laterRegistration);
+
+        var reports=new ManagementReportRepository(new org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate(jdbc));
+        assertThat(reports.staff(actor,staffNumber,0,null)).extracting(choice->choice.id()).containsExactly(registrar.getMemberId());
+        assertThat(reports.staff(otherBranch,"",0,registrar.getMemberId())).isEmpty();
+        jdbc.update("update members set station_id='B2',status='INACTIVE' where id in (?,?)",registrar.getMemberId(),client);
+        assertThat(reports.staff(actor,"synthetic registrar",0,null)).extracting(choice->choice.id()).containsExactly(registrar.getMemberId());
+        var foreign=mock(AppUserPrincipal.class);
+        when(foreign.getSaccoId()).thenReturn("FOREIGN-"+institution);
+        when(foreign.getStationId()).thenReturn("B1");
+        assertThat(reports.staff(foreign,"",0,registrar.getMemberId())).isEmpty();
+
+        var from=TODAY.minusMonths(1).withDayOfMonth(1);
+        var cutoff=laterRegistration.plusSeconds(1);
+        var selected=new Parameters(from,TODAY,cutoff,null,null,null,"",0,product,registrar.getMemberId());
+        var other=new Parameters(from,TODAY,cutoff,null,null,null,"",0,product,editor.getMemberId());
+        var otherBeforeRegistration=new Parameters(from,TODAY,beforeOtherRegistration,null,null,null,"",0,product,editor.getMemberId());
+        var all=new Parameters(from,TODAY,cutoff,null,null,null,"",0,product);
+        var differentClient=new Parameters(from,TODAY,cutoff,null,null,otherClient,"",0,product,registrar.getMemberId());
+        for(var kind:List.of(Kind.DISBURSED_LOANS_AUDIT,Kind.EXPECTED_REPAYMENTS,Kind.LOAN_REPAYMENT_TRANSACTIONS,
+                Kind.LOAN_PORTFOLIO,Kind.PORTFOLIO_RISK,Kind.PORTFOLIO_ANALYSIS)){
+            var preview=reports.read(actor,kind,selected,false);
+            assertThat(preview.rows()).as(kind.name()).extracting(row->row.get("loanId")).containsExactly(firstNumber);
+            assertThat(reports.read(actor,kind,selected,true)).isEqualTo(preview);
+            assertThat(reports.read(actor,kind,other,false).rows()).as(kind.name())
+                .extracting(row->row.get("loanId")).containsExactly(secondNumber);
+            assertThat(reports.read(actor,kind,all,false).count()).as(kind.name()).isEqualTo(2);
+            assertThat(reports.read(actor,kind,otherBeforeRegistration,false).count()).as(kind.name()).isZero();
+            assertThat(reports.read(actor,kind,differentClient,false).count()).as(kind.name()).isZero();
+            assertThat(reports.read(otherBranch,kind,selected,false).count()).as(kind.name()).isZero();
+        }
+        var selectedBeforeFunding=new Parameters(from,TODAY,beforeFunding,null,null,null,"",0,product,registrar.getMemberId());
+        var allBeforeFunding=new Parameters(from,TODAY,beforeFunding,null,null,null,"",0,product);
+        assertThat(reports.read(actor,Kind.DISBURSED_LOANS_AUDIT,selectedBeforeFunding,false).excluded()).isEqualTo(1);
+        assertThat(reports.read(actor,Kind.DISBURSED_LOANS_AUDIT,allBeforeFunding,false).excluded()).isEqualTo(2);
     }
     @Test void accountBudgetsPreserveRevisionsScopeRetriesAndConcurrentCreation()throws Exception{
         var repo=new com.sacco.mvp.accounting.management.repository.BudgetRepository(jdbc);

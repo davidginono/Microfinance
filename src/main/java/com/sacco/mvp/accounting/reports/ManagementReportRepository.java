@@ -22,9 +22,24 @@ public class ManagementReportRepository {
         and (:product='' or strpos(lower(coalesce(r.product_name,a.loan_type)),:product)>0)
         and (cast(:productId as uuid) is null or a.loan_product_setting_id=:productId)
         """;
+    private static final String FIRST_CLIENT_REGISTRATION = """
+        select distinct on (c.client_id) c.client_id,c.actor_id
+        from client_onboarding_creation c
+        where c.sacco_id=:institution %s
+        order by c.client_id,c.recorded_at,c.id
+        """;
+    private static final String STAFF_LOAN_SELECTION = """
+        and a.sacco_id=:institution and a.station_id=:branch
+        and exists (
+          select 1 from loan_borrower_party b
+          join first_client_registration c on c.client_id=b.client_id
+          where b.id=a.borrower_party_id and b.sacco_id=a.sacco_id and b.kind='CLIENT'
+            and c.actor_id=:registeredByStaffId
+        )
+        """;
     // Run the evidence checks on the selected loan cohort.
-    private static final String LOAN_SOURCE="""
-        WITH cohort AS (
+    private static final String LOAN_SOURCE_TEMPLATE="""
+        WITH %scohort AS (
           SELECT l.loan_application_id,l.sacco_id,l.station_id,l.loan_id,l.applicant_member_id,l.disbursement_date,l.principal, a.station_id application_branch,a.sacco_id application_institution,
             a.applicant_member_id application_client,a.top_up_source_loan_id,a.repayment_schedule_json contract
           FROM loan_ledgers l JOIN loan_applications a ON a.id=l.loan_application_id
@@ -33,6 +48,7 @@ public class ManagementReportRepository {
             AND l.created_at<=:cutoff AND l.disbursement_date<=:through
             AND (not :disbursementPeriod or l.disbursement_date>=:from)
             AND """+LOAN_SELECTION+"""
+          %s
         ), origins AS (
           SELECT c.loan_application_id,count(*) lines,count(DISTINCT j.voucher_id) vouchers,
             sum(j.debit-j.credit) net,
@@ -148,9 +164,14 @@ public class ManagementReportRepository {
             AND NOT EXISTS(SELECT 1 FROM cohort c WHERE c.loan_application_id=a.id
               AND c.sacco_id=a.sacco_id AND c.station_id=a.station_id)
             AND """+LOAN_SELECTION+"""
+          %s
           GROUP BY a.station_id
         )
         """;
+    private static final String LOAN_SOURCE = LOAN_SOURCE_TEMPLATE.formatted("", "", "");
+    private static final String STAFF_LOAN_SOURCE = LOAN_SOURCE_TEMPLATE.formatted(
+            "first_client_registration as (" + FIRST_CLIENT_REGISTRATION.formatted("and c.recorded_at<=:cutoff") + "), ",
+            STAFF_LOAN_SELECTION, STAFF_LOAN_SELECTION);
     // The institution's Cash and Bank family defines the range, including older posting accounts with purpose OTHER.
     private static final String CASH_BANK_ACCOUNTS="""
         from gl_cash_bank_group g join gl_account a on a.parent_id=g.id and a.sacco_id=g.sacco_id
@@ -200,6 +221,32 @@ public class ManagementReportRepository {
               .addValue("includeScopedLoanBorrowers",includeScopedLoanBorrowers),
           this::choice);
     }
+    public List<Choice> staff(AppUserPrincipal a, String search, int page, UUID selected) {
+        var p = parameters(a, null).addValue("search", search.strip().toLowerCase(Locale.ROOT))
+                .addValue("offset", selected == null ? page * 25 : 0).addValue("selected", selected, Types.OTHER);
+        return jdbc.query("""
+            with scoped_clients as (
+              select m.id as client_id from members m
+              where m.sacco_id=:institution and m.station_id=:branch and m.is_member
+              union
+              select b.client_id from loan_applications a
+              join loan_borrower_party b on b.id=a.borrower_party_id and b.sacco_id=a.sacco_id and b.kind='CLIENT'
+              where a.sacco_id=:institution and a.station_id=:branch and a.disbursement_date is not null
+            ), first_client_registration as (
+            """ + FIRST_CLIENT_REGISTRATION.formatted("and c.client_id in (select client_id from scoped_clients)") + """
+            )
+            select s.id,coalesce(nullif(trim(s.staff_no),''),'') as staff_number,s.full_name
+            from members s
+            where s.sacco_id=:institution and (cast(:selected as uuid) is null or s.id=:selected)
+              and strpos(lower(concat_ws(' ',s.full_name,s.staff_no)),:search)>0
+              and exists (select 1 from first_client_registration c where c.actor_id=s.id)
+            order by lower(s.full_name),staff_number,s.id limit 26 offset :offset
+            """, p, (r, n) -> {
+                String number = r.getString("staff_number");
+                String name = r.getString("full_name");
+                return new Choice(r.getObject("id", UUID.class), number, name, number.isBlank() ? name : number + " — " + name);
+            });
+    }
     private Choice choice(ResultSet row,int index)throws SQLException {
         String code=row.getString(2),name=row.getString(3);
         return new Choice(row.getObject(1,UUID.class),code,name,code+" — "+name);
@@ -223,6 +270,7 @@ public class ManagementReportRepository {
         var m=new MapSqlParameterSource("institution",institution).addValue("branch",branch);
         if(p!=null)m.addValue("from",p.from()).addValue("through",p.through()).addValue("cutoff",p.cutoff())
             .addValue("clientId",p.clientId(),Types.OTHER).addValue("productId",p.productId(),Types.OTHER)
+            .addValue("registeredByStaffId",p.registeredByStaffId(),Types.OTHER)
             .addValue("product",p.productId()==null?p.product().toLowerCase(Locale.ROOT):"");
         return m;
     }
@@ -242,7 +290,15 @@ public class ManagementReportRepository {
             .addValue("startAccount",p.startAccount(),Types.OTHER)
             .addValue("endAccount",p.endAccount(),Types.OTHER).addValue("bounded",p.startAccount()!=null || p.endAccount()!=null)
             .addValue("offset",export?0:p.page()*25).addValue("limit",export?5001:26);
-        String source=switch(kind){case DAILY_COLLECTIONS->DAILY;case CASHBOOK->CASH;case DISBURSED_LOANS_AUDIT->disbursements();case EXPECTED_REPAYMENTS->expected();case LOAN_REPAYMENT_TRANSACTIONS->repayments();default->loans();};
+        String loanSource=loanSource(p);
+        String source = switch (kind) {
+            case DAILY_COLLECTIONS -> DAILY;
+            case CASHBOOK -> CASH;
+            case DISBURSED_LOANS_AUDIT -> disbursements(loanSource);
+            case EXPECTED_REPAYMENTS -> expected(loanSource);
+            case LOAN_REPAYMENT_TRANSACTIONS -> repayments(loanSource);
+            default -> loans(loanSource);
+        };
         var money=com.sacco.mvp.accounting.management.dto.ManagementReports.totalFields(kind);
         boolean loan=kind!=Kind.CASHBOOK && kind!=Kind.DAILY_COLLECTIONS;
         String sums=money.stream().map(k->{
@@ -472,8 +528,11 @@ public class ManagementReportRepository {
         join loan_borrower_contact m on m.loan_id=a.id and m.sacco_id=a.sacco_id and m.station_id=a.station_id
         left join accountant_loan_record r on r.loan_id=a.id and r.sacco_id=a.sacco_id and r.station_id=a.station_id
         """;
-    private static String disbursements(){
-        return LOAN_SOURCE+"""
+    private static String loanSource(Parameters parameters) {
+        return parameters.registeredByStaffId() == null ? LOAN_SOURCE : STAFF_LOAN_SOURCE;
+    }
+    private static String disbursements(String loanSource){
+        return loanSource+"""
             , report_rows as (
               select to_char(e.disbursement_date,'YYYY-MM')||' | '||coalesce(r.product_name,a.loan_type)||' | '||coalesce(p.money_account_name,'@unknown') as "groupName",
                 to_char(e.disbursement_date,'YYYY-MM') as month,coalesce(r.product_name,a.loan_type) as product,
@@ -498,8 +557,8 @@ public class ManagementReportRepository {
               left join accounting_posted_voucher_document d on d.journal_id=p.journal_id and d.sacco_id=p.sacco_id and d.station_id=p.station_id and d.issued_at<=:cutoff
             ) """;
     }
-    private static String expected(){
-        String known=LOAN_SOURCE.replace(":through","least(:through,cast(:cutoff at time zone 'Africa/Dar_es_Salaam' as date))");
+    private static String expected(String loanSource){
+        String known=loanSource.replace(":through","least(:through,cast(:cutoff at time zone 'Africa/Dar_es_Salaam' as date))");
         return known+"""
             , report_rows as (
               select coalesce(r.product_name,a.loan_type) as "groupName",i.due_date::text||e.loan_id||i.id::text as "rowOrder",
@@ -519,7 +578,7 @@ public class ManagementReportRepository {
     }
     public Map<String,Object> soleRepaymentLoan(AppUserPrincipal actor,Parameters parameters) {
         // Two candidates are enough to tell whether the filter identifies one loan.
-        var candidates=jdbc.query(LOAN_SOURCE+"""
+        var candidates=jdbc.query(loanSource(parameters)+"""
             select m.member_no as "clientNumber",m.full_name as name,e.loan_id as "loanId",
               coalesce(r.product_name,a.loan_type) product,initial.due_date as "startDate",
               case when e.complete then e.original_principal end disbursed,case when e.complete then e.principal end as "principalBalance",
@@ -533,8 +592,8 @@ public class ManagementReportRepository {
             """,parameters(actor,parameters).addValue("disbursementPeriod",false),(r,n)->row(r));
         return candidates.size()==1?candidates.getFirst():Map.of();
     }
-    private static String repayments(){
-        return LOAN_SOURCE+"""
+    private static String repayments(String loanSource){
+        return loanSource+"""
             , principal_events as (
               select t.loan_application_id,t.id,t.id transaction_id,t.payment_date date,t.posted_at,t.sequence,-t.sign*t.principal_amount change
               from transactions t join exposure e on e.loan_application_id=t.loan_application_id where e.complete
@@ -591,7 +650,7 @@ public class ManagementReportRepository {
               where e.complete and t.payment_date>=:from
             ) """;
     }
-    private static String loans(){
+    private static String loans(String loanSource){
         String band="case when e.dpd<=30 then 0 when e.dpd<=90 then 1 when e.dpd<=180 then 2 when e.dpd<=365 then 3 else 4 end";
         var values=new LinkedHashMap<String,String>();
         values.put("disbursed","e.original_principal");values.put("contractTotal","e.original_principal+e.scheduled_interest");values.put("instalment","e.periodic_payment");
@@ -601,6 +660,6 @@ public class ManagementReportRepository {
         values.put("overdue","e.overdue_principal+e.overdue_interest");
         values.put("referenceProvision","round(e.principal*(case when e.dpd<=30 then 0 when e.dpd<=90 then .10 when e.dpd<=180 then .30 when e.dpd<=365 then .50 else 1 end),2)");
         String money=values.entrySet().stream().map(v->"case when e.complete then "+v.getValue()+" else null end as \""+v.getKey()+"\"").reduce((x,y)->x+","+y).orElseThrow();
-        return LOAN_SOURCE+", report_rows as (select e.complete,coalesce(r.product_name,a.loan_type) as \"groupName\",e.loan_id||e.loan_application_id::text as \"rowOrder\",m.member_no as \"clientNumber\",m.full_name as name,m.phone,e.loan_id as \"loanId\",null::text gender,null::text as \"defaultRate\",e.disbursement_date as \"disbursementDate\",case when e.complete then e.maturity end as maturity,case when e.complete then e.installments end as periods,a.financial_snapshot->>'repaymentFrequency' frequency,"+money+" from exposure e join loan_applications a on a.id=e.loan_application_id and a.sacco_id=:institution and a.station_id=:branch join loan_borrower_contact m on m.loan_id=a.id and m.sacco_id=a.sacco_id and m.station_id=a.station_id left join accountant_loan_record r on r.loan_id=a.id and r.sacco_id=a.sacco_id and r.station_id=a.station_id) ";
+        return loanSource+", report_rows as (select e.complete,coalesce(r.product_name,a.loan_type) as \"groupName\",e.loan_id||e.loan_application_id::text as \"rowOrder\",m.member_no as \"clientNumber\",m.full_name as name,m.phone,e.loan_id as \"loanId\",null::text gender,null::text as \"defaultRate\",e.disbursement_date as \"disbursementDate\",case when e.complete then e.maturity end as maturity,case when e.complete then e.installments end as periods,a.financial_snapshot->>'repaymentFrequency' frequency,"+money+" from exposure e join loan_applications a on a.id=e.loan_application_id and a.sacco_id=:institution and a.station_id=:branch join loan_borrower_contact m on m.loan_id=a.id and m.sacco_id=a.sacco_id and m.station_id=a.station_id left join accountant_loan_record r on r.loan_id=a.id and r.sacco_id=a.sacco_id and r.station_id=a.station_id) ";
     }
 }

@@ -17,6 +17,7 @@
       <c:param name="from" value="${filter.from}" /><c:param name="through" value="${filter.through}" />
       <c:param name="startAccount" value="${filter.startAccount}" /><c:param name="endAccount" value="${filter.endAccount}" />
       <c:param name="clientId" value="${filter.clientId}" /><c:param name="product" value="${filter.product}" /><c:param name="productId" value="${filter.productId}" />
+      <c:if test="${not empty filter.registeredByStaffId}"><c:param name="registeredByStaffId" value="${filter.registeredByStaffId}" /></c:if>
     </c:url>
     <div class="report-page-actions" data-aws-action-pin="true">
       <a class="app-btn btn-neutral" href="<c:out value='${parametersUrl}' />"><spring:message code="management.editParameters" /></a>
@@ -27,6 +28,7 @@
             <c:param name="cutoff" value="${filter.cutoff}" />
             <c:param name="startAccount" value="${filter.startAccount}" /><c:param name="endAccount" value="${filter.endAccount}" />
             <c:param name="clientId" value="${filter.clientId}" /><c:param name="product" value="${filter.product}" /><c:param name="productId" value="${filter.productId}" />
+            <c:if test="${not empty filter.registeredByStaffId}"><c:param name="registeredByStaffId" value="${filter.registeredByStaffId}" /></c:if>
           </c:url>
           <a class="app-btn btn-neutral" href="<c:out value='${outputUrl}' />" data-print-action="${output eq 'print'}"><report:reportExport format="${output}" /></a>
         </c:forEach>
@@ -71,6 +73,17 @@
         <%@ include file="../loans/choice-search.jspf" %>
       </label>
     </c:if>
+    <c:if test="${kind.supportsStaffFilter()}">
+      <c:url value="/reports/financial/operations/${reportName}/choices/staff" var="staffLookup" />
+      <label data-loan-choice data-lazy-choice data-choice-url="<c:out value='${staffLookup}' />">
+        <spring:message code="management.registeredByStaff" />
+        <select class="aws-control" name="registeredByStaffId" data-choice-select data-searchable="true">
+          <option value="" data-empty-option="true"><spring:message code="management.allStaff" /></option>
+          <c:if test="${not empty staffChoice}"><option selected value="${staffChoice.id}"><c:out value="${staffChoice.label}" /></option></c:if>
+        </select>
+        <%@ include file="../loans/choice-search.jspf" %>
+      </label>
+    </c:if>
   </div>
 </section>
 <div class="accounting-actions accounting-form-actions report-form-actions"><button type="submit" class="app-btn btn-launch"><spring:message code="management.run" /></button></div>
@@ -86,7 +99,22 @@
   <div class="management-canvas ${report.isReferenceLayout()?'management-canvas--reference':''}" role="region" aria-labelledby="management-preview-title" tabindex="0">
     <%@ include file="document.jspf" %>
   </div>
-  <div class="management-pager accounting-actions"><span><spring:message code="management.page" arguments="${filter.page+1}" /></span><c:forEach items="${['previous','next']}" var="move"><c:if test="${move=='previous'?filter.page>0:report.hasNext}"><c:url value="/reports/financial/operations/${reportName}" var="pageUrl"><c:param name="run" value="true" /><c:param name="page" value="${filter.page+(move=='previous'?-1:1)}" /><c:if test="${not empty previewSearch}"><c:param name="previewSearch" value="${previewSearch}" /></c:if><c:param name="from" value="${filter.from}" /><c:param name="through" value="${filter.through}" /><c:param name="cutoff" value="${filter.cutoff}" /><c:param name="startAccount" value="${filter.startAccount}" /><c:param name="endAccount" value="${filter.endAccount}" /><c:param name="clientId" value="${filter.clientId}" /><c:param name="product" value="${filter.product}" /><c:param name="productId" value="${filter.productId}" /></c:url><a class="app-btn btn-neutral" data-report-preview-page href="<c:out value='${pageUrl}' />"><spring:message code="common.${move}" /></a></c:if></c:forEach></div>
+  <div class="management-pager accounting-actions">
+    <span><spring:message code="management.page" arguments="${filter.page+1}" /></span>
+    <c:forEach items="${['previous','next']}" var="move">
+      <c:if test="${move=='previous'?filter.page>0:report.hasNext}">
+        <c:url value="/reports/financial/operations/${reportName}" var="pageUrl">
+          <c:param name="run" value="true" /><c:param name="page" value="${filter.page+(move=='previous'?-1:1)}" />
+          <c:if test="${not empty previewSearch}"><c:param name="previewSearch" value="${previewSearch}" /></c:if>
+          <c:param name="from" value="${filter.from}" /><c:param name="through" value="${filter.through}" /><c:param name="cutoff" value="${filter.cutoff}" />
+          <c:param name="startAccount" value="${filter.startAccount}" /><c:param name="endAccount" value="${filter.endAccount}" />
+          <c:param name="clientId" value="${filter.clientId}" /><c:param name="product" value="${filter.product}" /><c:param name="productId" value="${filter.productId}" />
+          <c:if test="${not empty filter.registeredByStaffId}"><c:param name="registeredByStaffId" value="${filter.registeredByStaffId}" /></c:if>
+        </c:url>
+        <a class="app-btn btn-neutral" data-report-preview-page href="<c:out value='${pageUrl}' />"><spring:message code="common.${move}" /></a>
+      </c:if>
+    </c:forEach>
+  </div>
 </section></div>
 <script src="<c:url value='/js/report-preview-search.js' />" defer></script>
 </c:otherwise>

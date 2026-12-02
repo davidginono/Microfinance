@@ -17,6 +17,7 @@
   </c:otherwise></c:choose>
   <c:if test="${report.kind=='CASHBOOK' or report.kind=='DAILY_COLLECTIONS'}"><p><spring:message code="${report.kind=='DAILY_COLLECTIONS'?'management.postingAccountRange':'management.accounts'}" />: <c:choose><c:when test="${empty report.parameters.startAccount and empty report.parameters.endAccount}"><spring:message code="${report.kind=='DAILY_COLLECTIONS'?'management.allPostingAccounts':'management.allAccounts'}" /></c:when><c:otherwise><c:out value="${report.accountSelection}" /></c:otherwise></c:choose></p></c:if>
   <c:if test="${!report.isReferenceLayout() and not empty report.clientSelection}"><p><spring:message code="management.client" />: <c:out value="${report.clientSelection}" /></p></c:if>
+  <c:if test="${!report.isReferenceLayout() and not empty report.staffSelection}"><p><spring:message code="management.registeredByStaff" />: <c:out value="${report.staffSelection}" /></p></c:if>
   <c:if test="${!report.isReferenceLayout() and not empty report.parameters.product}"><p><spring:message code="management.productSearch" />: <c:out value="${report.parameters.product}" /></p></c:if>
   <c:if test="${!report.isReferenceLayout() and report.excluded>0}"><p><spring:message code="management.excluded" />: <c:out value="${report.excluded}" /></p></c:if>
   <c:set var="groupFacts" value="${report.getGroupFacts()}" />

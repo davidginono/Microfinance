@@ -260,6 +260,8 @@ public class ManagementReportExcel {
         book.line(sheet, label("excluded", locale) + ": " + result.excluded(), columns, false);
         if (!result.clientSelection().isBlank())
             book.line(sheet, label("client", locale) + ": " + result.clientSelection(), columns, false);
+        if (!result.staffSelection().isBlank())
+            book.line(sheet, label("registeredByStaff", locale) + ": " + result.staffSelection(), columns, false);
         if (!result.parameters().product().isBlank())
             book.line(sheet, label("productSearch", locale) + ": " + result.parameters().product(), columns, false);
     }

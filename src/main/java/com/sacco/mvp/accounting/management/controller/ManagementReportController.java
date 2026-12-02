@@ -32,16 +32,17 @@ public class ManagementReportController {
     @ModelAttribute void headers(HttpServletResponse response){response.setHeader("Cache-Control","no-store");}
     @Data public static class Filter {
         private String from,through,cutoff;
-        private UUID startAccount,endAccount,clientId,productId;
+        private UUID startAccount,endAccount,clientId,productId,registeredByStaffId;
         private String product="";
         private int page;
         private boolean run;
     }
-    @InitBinder("filter") void bind(WebDataBinder binder){binder.setAllowedFields("from","through","cutoff","startAccount","endAccount","clientId","product","productId","page","run");}
+    @InitBinder("filter") void bind(WebDataBinder binder){binder.setAllowedFields("from","through","cutoff","startAccount","endAccount","clientId","product","productId","registeredByStaffId","page","run");}
     @GetMapping public String screen(@AuthenticationPrincipal AppUserPrincipal a,@PathVariable String reportName,@ModelAttribute("filter") Filter f,org.springframework.validation.BindingResult binding,@RequestParam(defaultValue="") String previewSearch,Model m,Locale locale,HttpServletResponse response){
         Kind kind=kind(reportName);service.authorize(a,kind,false);defaults(f,kind);response.setHeader("Cache-Control","no-store");
         try{
             context(a,kind,reportName,f,m);
+            if(binding.hasFieldErrors("registeredByStaffId"))throw new IllegalArgumentException("management.error.staff");
             if(binding.hasErrors())throw new IllegalArgumentException("management.error.parameters");
             if(f.isRun()){
                 var report=previewSearch.isBlank()?service.report(a,kind,parameters(f),false):
@@ -51,9 +52,22 @@ public class ManagementReportController {
                 if(report.isReferenceLayout()) referenceContext(report,locale,m);
                 m.addAttribute("report",report);
                 record(a,report,"PREVIEW");
+            }else if(f.getRegisteredByStaffId()!=null){
+                m.addAttribute("staffChoice",service.selectedStaff(a,kind,f.getRegisteredByStaffId()));
             }
         }
-        catch(IllegalArgumentException|DateTimeException e){response.setStatus(400);m.addAttribute("formError",e instanceof IllegalArgumentException i?BudgetController.safeKey(i):"management.error.parameters");}
+        catch(IllegalArgumentException|DateTimeException e){
+            response.setStatus(400);
+            String error=e instanceof IllegalArgumentException i?BudgetController.safeKey(i):"management.error.parameters";
+            m.addAttribute("formError",error);
+            if(f.getRegisteredByStaffId()!=null && kind.supportsStaffFilter() && !error.equals("management.error.staff")) {
+                try {
+                    m.addAttribute("staffChoice",service.selectedStaff(a,kind,f.getRegisteredByStaffId()));
+                }catch(IllegalArgumentException invalidStaff){
+                    // The report error takes priority when the staff selection cannot be restored.
+                }
+            }
+        }
         return "accounting/management/report";
     }
     private void referenceContext(Result report,Locale locale,Model model){
@@ -97,7 +111,7 @@ public class ManagementReportController {
     }
     @GetMapping("/choices/{category}") @ResponseBody public List<Choice> choices(@AuthenticationPrincipal AppUserPrincipal a,@PathVariable String reportName,@PathVariable String category,@RequestParam(defaultValue="") String search,@RequestParam(defaultValue="0") int page){return service.choices(a,kind(reportName),category,search,page);}
     private void defaults(Filter f,Kind kind){if(f.getThrough()==null)f.setThrough((kind==Kind.EXPECTED_REPAYMENTS?clock.today().withDayOfMonth(clock.today().lengthOfMonth()):clock.today()).toString());if(f.getFrom()==null){java.time.LocalDate end;try{end=LocalDate.parse(f.getThrough());}catch(DateTimeException e){end=clock.today();}f.setFrom(end.withDayOfMonth(1).toString());}if(f.getCutoff()==null)f.setCutoff(clock.now().toString());}
-    private Parameters parameters(Filter f){return new Parameters(LocalDate.parse(f.getFrom()),LocalDate.parse(f.getThrough()),OffsetDateTime.parse(f.getCutoff()),f.getStartAccount(),f.getEndAccount(),f.getClientId(),f.getProduct(),f.getPage(),f.getProductId());}
+    private Parameters parameters(Filter f){return new Parameters(LocalDate.parse(f.getFrom()),LocalDate.parse(f.getThrough()),OffsetDateTime.parse(f.getCutoff()),f.getStartAccount(),f.getEndAccount(),f.getClientId(),f.getProduct(),f.getPage(),f.getProductId(),f.getRegisteredByStaffId());}
     private void context(AppUserPrincipal a,Kind kind,String name,Filter f,Model m){
         m.addAttribute("kind",kind);m.addAttribute("reportName",name);m.addAttribute("today",clock.today());
         var selected=service.selectedRange(a,kind,f.getStartAccount(),f.getEndAccount());
@@ -106,7 +120,13 @@ public class ManagementReportController {
         m.addAttribute("clientChoice",service.selectedClient(a,kind,f.getClientId()));
         if(f.getProductId()!=null)m.addAttribute("productChoice",service.selectedProduct(a,kind,f.getProductId()));
     }
-    private void record(AppUserPrincipal a,Result r,String action){audit.log("MANAGEMENT_REPORT",null,action+"_"+r.kind(),a.getMemberId(),null,Map.of("saccoId",a.getSaccoId(),"stationId",a.getStationId(),"from",r.parameters().from(),"through",r.parameters().through(),"recordedThrough",r.parameters().cutoff(),"rows",r.count()));}
+    private void record(AppUserPrincipal a,Result r,String action){
+        var parameters=r.parameters();
+        var details=new LinkedHashMap<String,Object>(Map.of("saccoId",a.getSaccoId(),"stationId",a.getStationId(),
+                "from",parameters.from(),"through",parameters.through(),"recordedThrough",parameters.cutoff(),"rows",r.count()));
+        if(parameters.registeredByStaffId()!=null)details.put("registeredByStaffId",parameters.registeredByStaffId());
+        audit.log("MANAGEMENT_REPORT",null,action+"_"+r.kind(),a.getMemberId(),null,details);
+    }
     public static Kind kind(String name){return switch(name){case "disbursed-loans-audit"->Kind.DISBURSED_LOANS_AUDIT;case "expected-repayments"->Kind.EXPECTED_REPAYMENTS;case "loan-repayment-transactions"->Kind.LOAN_REPAYMENT_TRANSACTIONS;case "daily-collections"->Kind.DAILY_COLLECTIONS;case "cashbook"->Kind.CASHBOOK;case "loan-portfolio"->Kind.LOAN_PORTFOLIO;case "portfolio-risk"->Kind.PORTFOLIO_RISK;case "portfolio-analysis"->Kind.PORTFOLIO_ANALYSIS;default->throw new ResponseStatusException(HttpStatus.NOT_FOUND);};}
     @ExceptionHandler({IllegalArgumentException.class,DateTimeException.class}) String invalid(Exception e,Model m,HttpServletResponse response){response.setStatus(400);m.addAttribute("managementError",e instanceof IllegalArgumentException i?BudgetController.safeKey(i):"management.error.parameters");return "accounting/management/error";}
 }

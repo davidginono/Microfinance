@@ -120,6 +120,36 @@ class LoanReportExcelTest {
         }
     }
 
+    @Test void staffSelectionAppearsInBothWorkbookSheetsAndThePdf() throws Exception {
+        var messages=messages();
+        var limiter=new ReportExportLimiter(1);
+        var clock=new ApplicationClock("Africa/Dar_es_Salaam");
+        var excel=new ManagementReportExcel(messages,limiter,clock);
+        var pdf=new com.sacco.mvp.accounting.management.service.ManagementReportPdf(messages,limiter,clock);
+        for(var kind:List.of(Kind.DISBURSED_LOANS_AUDIT,Kind.LOAN_REPAYMENT_TRANSACTIONS,Kind.LOAN_PORTFOLIO)){
+            var source=result(kind,1);
+            var p=source.parameters();
+            var filter=new Parameters(p.from(),p.through(),p.cutoff(),null,null,null,"",0,null,UUID.randomUUID());
+            var filtered=new Result(kind,filter,source.institution(),source.branch(),source.columns(),source.rows(),source.groups(),
+                source.totals(),source.count(),source.excluded(),false,"","","10031 — Synthetic registrar",Map.of());
+            for(var locale:List.of(Locale.ENGLISH,Locale.forLanguageTag("sw"))){
+                String label=messages.getMessage("management.registeredByStaff",null,locale);
+                try(var book=new XSSFWorkbook(new ByteArrayInputStream(excel.build(filtered,locale)))){
+                    for(var sheet:book){
+                        var metadata=new ArrayList<String>();
+                        var formatter=new DataFormatter(locale);
+                        for(var row:sheet)for(var cell:row)metadata.add(formatter.formatCellValue(cell));
+                        assertThat(metadata).as("%s %s %s",kind,locale,sheet.getSheetName())
+                            .contains(label+": "+filtered.staffSelection());
+                    }
+                }
+                try(var document=org.apache.pdfbox.Loader.loadPDF(pdf.build(filtered,locale))){
+                    assertThat(new org.apache.pdfbox.text.PDFTextStripper().getText(document)).contains(label,"Synthetic registrar");
+                }
+            }
+        }
+    }
+
     static int column(Sheet s,int header,String label){for(var cell:s.getRow(header))if(cell.getStringCellValue().equals(label))return cell.getColumnIndex();throw new AssertionError(label);}
     private static void assertSubtitleLayout(Sheet report,int header,Kind kind,ResourceBundleMessageSource messages,Locale locale){
         var range=report.getRow(1);

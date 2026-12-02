@@ -377,8 +377,12 @@ class SimpleGroupLoanPostgresTest {
     @Test void reportsCountTheGroupOnceAndRecognizeItsPostedOrigin(){
         UUID loan=fund();nextDay();pay(loan,"400000.00","Asha");var named=new org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate(f.jdbc);
         var clock=f.context.getBean(ApplicationClock.class);
+        var onboarding=f.context.getBean(com.sacco.mvp.clients.onboarding.repository.OnboardingRepository.class);
+        for(UUID member:clients)onboarding.creation(f.actor,member,UUID.randomUUID(),UUID.randomUUID(),"fixture",clock.now());
         var reports=new com.sacco.mvp.accounting.reports.ManagementReportRepository(named);var reportParameters=new com.sacco.mvp.accounting.management.dto.ManagementReports.Parameters(DAY,DAY.plusDays(2),clock.now(),null,null,null,"",0);
+        var byRegistrar=new com.sacco.mvp.accounting.management.dto.ManagementReports.Parameters(DAY,DAY.plusDays(2),reportParameters.cutoff(),null,null,null,"",0,null,f.actor.getMemberId());
         for(var kind:List.of(com.sacco.mvp.accounting.management.dto.ManagementReports.Kind.DISBURSED_LOANS_AUDIT,com.sacco.mvp.accounting.management.dto.ManagementReports.Kind.LOAN_PORTFOLIO,com.sacco.mvp.accounting.management.dto.ManagementReports.Kind.LOAN_REPAYMENT_TRANSACTIONS)){
+            assertThat(reports.read(f.actor,kind,byRegistrar,false).count()).as(kind.name()).isZero();
             var data=reports.read(f.actor,kind,reportParameters,false);assertThat(data.excluded()).isZero();
             if(kind==com.sacco.mvp.accounting.management.dto.ManagementReports.Kind.LOAN_PORTFOLIO)assertThat(data.totals().get("principalBalance")).isEqualByComparingTo("4600000.00");
             assertThat(data.rows()).hasSize(1);assertThat(data.rows().getFirst().get("loanId")).isEqualTo(f.service.detail(f.actor,loan).loan().number());

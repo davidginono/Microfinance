@@ -122,4 +122,47 @@ class ManagementControllerTest {
         }
     }
 
+    @Test void staffSelectionSurvivesPreviewSearchAndAllExports()throws Exception {
+        var staff=new Choice(UUID.randomUUID(),"10031","Synthetic registrar","10031 — Synthetic registrar");
+        var actorId=actor.getMemberId();
+        for(var slug:List.of("disbursed-loans-audit","expected-repayments","loan-repayment-transactions","loan-portfolio","portfolio-risk","portfolio-analysis")){
+            var kind=ManagementReportController.kind(slug);
+            var source=new LoanReportExcelTest().result(kind,1);
+            var filter=new Parameters(ManagementReportTest.DAY.withDayOfMonth(1),ManagementReportTest.DAY,ManagementReportTest.NOW,
+                null,null,null,"",0,null,staff.id());
+            var result=new Result(kind,filter,source.institution(),source.branch(),source.columns(),source.rows(),source.groups(),
+                source.totals(),source.count(),source.excluded(),false,"","",staff.label(),Map.of());
+            when(reports.choices(actor,kind,"staff","10031",0)).thenReturn(List.of(staff));
+            when(reports.selectedStaff(actor,kind,staff.id())).thenReturn(staff);
+            when(reports.report(actor,kind,filter,false)).thenReturn(result);
+            when(reports.report(actor,kind,filter,true)).thenReturn(result);
+            when(reports.preview(actor,kind,filter,"000031")).thenReturn(result);
+            when(pdf.build(result,Locale.ENGLISH)).thenReturn(new byte[]{1});
+            when(excel.build(result,Locale.ENGLISH)).thenReturn(new byte[]{2});
+            String url="/reports/financial/operations/"+slug;
+            mvc.perform(get(url+"/choices/staff").param("search","10031")).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value(staff.id().toString()));
+            mvc.perform(get(url).param("registeredByStaffId",staff.id().toString()))
+                .andExpect(status().isOk()).andExpect(model().attribute("staffChoice",staff));
+            for(var output:List.of("","/pdf","/print","/excel"))
+                mvc.perform(get(url+output).locale(Locale.ENGLISH).param("registeredByStaffId",staff.id().toString())
+                    .param("run","true").param("from",filter.from().toString()).param("through",filter.through().toString())
+                    .param("cutoff",filter.cutoff().toString())).andExpect(status().isOk());
+            mvc.perform(get(url).locale(Locale.ENGLISH).param("registeredByStaffId",staff.id().toString())
+                .param("run","true").param("from",filter.from().toString()).param("through",filter.through().toString())
+                .param("cutoff",filter.cutoff().toString()).param("previewSearch","000031")).andExpect(status().isOk());
+            verify(reports).preview(actor,kind,filter,"000031");
+            verify(audit).log(eq("MANAGEMENT_REPORT"),isNull(),eq("EXCEL_"+kind),eq(actorId),isNull(),
+                argThat(details->details instanceof Map<?,?> values && staff.id().equals(values.get("registeredByStaffId"))));
+        }
+    }
+
+    @Test void malformedStaffSelectionCannotGenerateAnUnfilteredReport()throws Exception {
+        String url="/reports/financial/operations/disbursed-loans-audit";
+        for(var output:List.of("","/pdf","/print","/excel"))
+            mvc.perform(get(url+output).param("run","true").param("registeredByStaffId","invalid"))
+                .andExpect(status().isBadRequest());
+        verify(reports,never()).report(any(),any(),any(),anyBoolean());
+    }
+
 }

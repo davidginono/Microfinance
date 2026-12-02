@@ -64,6 +64,8 @@ public final class LoanReportReferenceText {
         details.add(label.apply("cutoff") + ": " + ApplicationTimestamps.display(report.parameters().cutoff()));
         if (report.kind() != Kind.LOAN_REPAYMENT_TRANSACTIONS && !report.clientSelection().isBlank())
             details.add(label.apply("client") + ": " + report.clientSelection());
+        if (!report.staffSelection().isBlank())
+            details.add(label.apply("registeredByStaff") + ": " + report.staffSelection());
         return details;
     }
 

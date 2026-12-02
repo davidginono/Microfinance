@@ -48,4 +48,17 @@ class ReportProductChoicesTest {
             }
         } finally {org.springframework.context.i18n.LocaleContextHolder.setLocaleContext(previous);}
     }
+
+    @Test void staffLookupUsesReportClaimsAndRejectsUnsupportedReportsOrUnknownStaff(){
+        var choice=new Choice(UUID.randomUUID(),"10031","Synthetic registrar");
+        when(repository.staff(actor,"10031",1,null)).thenReturn(List.of(choice));
+        assertThat(service.choices(actor,Kind.LOAN_PORTFOLIO,"staff","10031",1)).containsExactly(choice);
+        verify(guard).requireActor(actor,"FINANCIAL_REPORTS_VIEW");
+        verify(guard).requireActor(actor,"LOAN_REPORTS_VIEW");
+
+        assertThatThrownBy(()->service.choices(actor,Kind.DAILY_COLLECTIONS,"staff","",0)).hasMessage("management.error.staff");
+        assertThatThrownBy(()->service.choices(actor,Kind.CASHBOOK,"staff","",0)).hasMessage("management.error.staff");
+        assertThatThrownBy(()->service.selectedStaff(actor,Kind.EXPECTED_REPAYMENTS,UUID.randomUUID())).hasMessage("management.error.staff");
+        verify(repository,never()).staff(actor,"",0,null);
+    }
 }
