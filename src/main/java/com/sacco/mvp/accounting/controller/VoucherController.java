@@ -134,18 +134,27 @@ public class VoucherController {
     }
     @GetMapping("/{id}/pdf")
     public ResponseEntity<byte[]> pdf(@PathVariable String kind,@PathVariable UUID id,@RequestParam(defaultValue="false") boolean inline,
+                                     @RequestParam(defaultValue="A4") PaperSize paperSize,
                                      @AuthenticationPrincipal AppUserPrincipal actor,Locale locale){
-        if(type(kind)==Type.RECEIPT){var loan=loanReceipts.find(actor,id);if(loan.isPresent()){var receipt=loanReceipts.export(actor,id);vouchers.authorize(actor,Type.RECEIPT,"VIEW");
-            var result=loanPdf.render(receipt,locale,logos.hasLogo(actor.getSaccoId())?logos.load(actor.getSaccoId()).content():null);
-            return ResponseEntity.ok().cacheControl(CacheControl.noStore()).contentType(MediaType.APPLICATION_PDF).header(HttpHeaders.CONTENT_DISPOSITION,(inline?"inline":"attachment")+"; filename="+receipt.header().number()+".pdf").header("X-Content-Type-Options","nosniff").body(result);}}
-        var voucher=vouchers.export(actor,type(kind),id);
-        byte[] logo=logos.hasLogo(actor.getSaccoId())?logos.load(actor.getSaccoId()).content():null;
-        var result=pdf.render(voucher,locale,logo);
+        Type voucherType=type(kind);
+        LoanReceipt loan=null;
+        Voucher voucher;
+        if(voucherType==Type.RECEIPT && loanReceipts.find(actor,id).isPresent()){
+            loan=loanReceipts.export(actor,id);
+            vouchers.authorize(actor,Type.RECEIPT,"VIEW");
+            voucher=loan.header();
+        }else voucher=vouchers.export(actor,voucherType,id);
+        byte[] result;
+        if(paperSize==PaperSize.A4){
+            byte[] logo=logos.hasLogo(actor.getSaccoId())?logos.load(actor.getSaccoId()).content():null;
+            result=loan==null?pdf.render(voucher,locale,logo).bytes():loanPdf.render(loan,locale,logo);
+        }else result=pdf.renderThermal(voucher,loan,locale,paperSize);
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).contentType(MediaType.APPLICATION_PDF)
-            .header(HttpHeaders.CONTENT_DISPOSITION,(inline?"inline":"attachment")+"; filename="+result.filename()).header("X-Content-Type-Options","nosniff").body(result.bytes());
+            .header(HttpHeaders.CONTENT_DISPOSITION,(inline?"inline":"attachment")+"; filename="+paperSize.filename(voucher.number())).header("X-Content-Type-Options","nosniff").body(result);
     }
     @GetMapping("/{id}/print")
-    public ResponseEntity<byte[]> print(@PathVariable String kind,@PathVariable UUID id,@AuthenticationPrincipal AppUserPrincipal actor,Locale locale){return pdf(kind,id,true,actor,locale);}
+    public ResponseEntity<byte[]> print(@PathVariable String kind,@PathVariable UUID id,@RequestParam(defaultValue="A4") PaperSize paperSize,
+                                        @AuthenticationPrincipal AppUserPrincipal actor,Locale locale){return pdf(kind,id,true,paperSize,actor,locale);}
     @GetMapping("/accounts") @ResponseBody
     public List<Account> accounts(@PathVariable String kind,@AuthenticationPrincipal AppUserPrincipal actor,@RequestParam(defaultValue="") String search,@RequestParam(defaultValue="0") int page,@RequestParam(defaultValue="") String purpose){return vouchers.accounts(actor,type(kind),search,page,purpose);}
     @GetMapping("/transactions") @ResponseBody
