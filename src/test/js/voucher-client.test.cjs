@@ -6,7 +6,7 @@ const hidden=(name,value='')=>`<input type="hidden" name="${name}" value="${valu
 const account=(name,attrs,approval=false)=>`<span class="${approval?'approval-account':'voucher-account-choice'}">${hidden(name)}${approval?'<input data-account-label readonly hidden>':'<span data-account-label hidden></span>'}${select(attrs)}</span>`;
 const splitControls=`<div data-manual-accounts data-split-editor><div data-split-list></div><div data-split-totals hidden><output data-debit-total></output><output data-credit-total></output><p class="coa-error" data-balance-error aria-hidden="true">Balance the transaction</p></div><button type="button" data-add-entry="DEBIT">Add debit</button><button type="button" data-add-entry="CREDIT">Add credit</button></div>`;
 const response=data=>({ok:true,redirected:false,json:async()=>data});
-async function setup(approval=false,fetcher,activityTypes=false,numbering=false,fresh=false,direct=false){
+async function setup(approval=false,fetcher,activityTypes=false,numbering=false,fresh=activityTypes&&!approval,direct=false){
  const row=approval?`<tr data-editor-line><td><input type="checkbox" data-line-select></td><td data-line-number>1${hidden('rows[0].transactionId')}${hidden('rows[0].templateKey')}${hidden('rows[0].component','TOTAL')}</td><td><input name="rows[0].description"></td><td>${account('rows[0].debitAccountId','data-account-pick aria-label="Debit account"',true)}</td><td><input name="rows[0].amount" value="1.00"></td></tr>`:`<fieldset data-voucher-row><legend data-row-number>1</legend>${hidden('rows[0].transactionId')}${hidden('rows[0].templateKey')}${hidden('rows[0].component','TOTAL')}<span data-configured-transactions>${select('data-mapping data-other-only aria-label="Transaction"','Choose transaction')}</span><span data-mapping-label></span><div data-loan-only>${account('rows[0].loanId','data-loan-choice="loans" data-choice-for="rows[0].loanId" aria-label="Loan"')}</div>${hidden('rows[0].debitAccountId')}${hidden('rows[0].creditAccountId')}<input name="rows[0].description"><label data-transaction-amount><input name="rows[0].amount" value="1.00"></label>${splitControls}<button type="button" data-remove-row>Remove</button></fieldset>`;
  const html=approval?`<form data-approval-editor data-lookup-error="Lookup failed" data-client-url="/finance/approval/id/clients" data-account-url="/finance/approval/id/accounts">${account('clientId','data-client-pick aria-label="Client"',true)}<button data-editor-submit>Submit</button><button type="button" data-line-add>Add</button><table><tbody data-editor-lines>${row}</tbody></table></form>`:`<form data-voucher-form data-kind="RECEIPT" data-debit-label="Debit" data-credit-label="Credit" data-amount-label="Amount (TZS)" data-remove-entry-label="Remove entry" data-choose-account="Choose an account" data-base="/finance/vouchers/receipts" data-lookup-error="Lookup failed"><select data-receipt-purpose name="receiptPurpose"><option>OTHER</option><option>LOAN_REPAYMENT</option></select><input name="reference"><input name="interestAccountId"><label data-other-only>Received from<input name="party" required></label><label data-loan-payer hidden>Received from<input name="loanPayer" disabled></label>${account('clientId','data-voucher-client data-choice-for="clientId" aria-label="Client"')}${account('moneyAccountId','data-account-for="moneyAccountId" data-money-only aria-label="Money account"')}<div data-voucher-rows>${row}</div><span data-row-status></span><button type="button" data-add-row>Add</button><output data-live-total></output></form>`;
  const dom=new JSDOM(`<body data-select-search="Search options" data-select-no-matches="No matches" data-select-load-more="Load more" data-shell-select="Choose" data-shell-no-options="No options" data-shell-loading="Loading">${html}</body>`,{url:'http://localhost',runScripts:'outside-only',pretendToBeVisual:true}),w=dom.window,d=w.document,calls=[];
@@ -15,7 +15,8 @@ async function setup(approval=false,fetcher,activityTypes=false,numbering=false,
  if(!approval){
   const activityRow=value=>`<div data-voucher-activity-row><input type="hidden" name="activityIds" data-activity-id value="${value}"><span data-activity-name>Activity</span><button type="button" data-remove-activity>Remove activity</button></div>`;
   const primary=select('data-voucher-type aria-label="Activities"').replace('</select>','<option value="OTHER">Manual entry</option><option value="EQUITY">Equity</option><option value="LOAN_REPAYMENT">Loan repayment</option></select>');
-  d.querySelector('form').insertAdjacentHTML('afterbegin',`<div data-voucher-activities data-max-activities="50">
+  d.querySelector('form').insertAdjacentHTML('afterbegin',`<div data-voucher-activities data-max-activities="50"
+    data-add-label="Add activity" data-change-label="Change activity" data-switch-label="Switch to {0}">
     <div data-voucher-activity-list>${activityTypes||direct?'':activityRow('activity-1')}</div>
     <template>${activityRow('')}</template>
     <div class="voucher-account-choice" data-voucher-primary-activity>${primary}</div>
@@ -152,7 +153,7 @@ test('repayment hides Received from for individuals and makes row descriptions o
   await open(client);options().find(o=>o.textContent==='Individual client').click();
   assert.equal(payer.closest('label').hidden,true);
   assert.equal(payer.disabled,true);
-  await open(activity);options().find(o=>o.textContent==='Manual entry').click();
+  await open(d.querySelector('[data-voucher-add-activity]'));options().find(o=>o.textContent==='Switch to Manual entry').click();
   assert.equal(party.closest('label').hidden,false);
   assert.equal(description.required,true);
  }finally{dom.window.close();}
@@ -198,16 +199,46 @@ test('Load more uses bounded server pages and caps retained voucher options',asy
 
 test('new voucher starts with its activity placeholder and retains an explicit manual-account choice',async()=>{
  const {dom,d,open,options}=await setup(false,()=>response([]),true,false,true);try{
-  const control=d.querySelector('[data-voucher-type]');assert.equal(control.value,'');await open(control);options().find(o=>o.textContent==='Manual entry').click();assert.equal(control.value,'OTHER');
-  d.querySelector('[data-add-row]').click();assert.equal(control.value,'OTHER');assert.equal(d.querySelector('form').dataset.newVoucher,'false');
+  const control=d.querySelector('[data-voucher-type]');assert.equal(control.value,'');await open(control);options().find(o=>o.textContent==='Manual entry').click();
+  assert.equal(d.querySelector('[data-system-activity] [data-activity-name]').textContent,'Manual entry');
+  d.querySelector('[data-add-row]').click();assert.equal(d.querySelector('[data-system-activity]').dataset.systemActivity,'OTHER');assert.equal(d.querySelector('form').dataset.newVoucher,'false');
  }finally{dom.window.close();}
 });
+test('system modes appear as removable rows and remain explicit switch choices when the last configured option is used',async()=>{
+ const configured={id:'activity-1',name:'Operations'};
+ const {dom,w,d,open,options,calls}=await setup(false,url=>response(url.searchParams.has('excludeActivityIds')?[]:[configured]),true);
+ try {
+  const form=d.querySelector('form'),primary=d.querySelector('[data-voucher-type]'),extra=d.querySelector('[data-voucher-add-activity]');
+  const selected=()=>d.querySelector('[data-system-activity]');
+  await open(primary);options().find(option=>option.textContent==='Operations').click();
+  await open(extra);
+  assert.deepEqual(new URL(calls.at(-1)).searchParams.getAll('excludeActivityIds'),['activity-1']);
+  assert.deepEqual(options().map(option=>option.textContent),['Switch to Manual entry','Switch to Equity','Switch to Loan repayment']);
+  options().at(-1).click();
+  assert.equal(selected().textContent.includes('Loan repayment'),true);
+  assert.equal(form.elements.receiptPurpose.value,'LOAN_REPAYMENT');
+  assert.deepEqual(new w.FormData(form).getAll('activityIds'),[]);
+  assert.equal(extra.getAttribute('aria-label'),'Change activity');
+  await open(extra);
+  assert.equal(options().some(option=>option.textContent==='Switch to Loan repayment'),false);
+  options().find(option=>option.textContent==='Switch to Equity').click();
+  assert.equal(selected().dataset.systemActivity,'EQUITY');
+  assert.equal(form.elements.equity.value,'true');
+  selected().querySelector('[data-remove-activity]').click();
+  assert.equal(selected(),null);
+  assert.equal(form.elements.equity.value,'false');
+  assert.equal(primary.disabled,false);
+  await open(primary);
+  assert.ok(options().some(option=>option.textContent==='Operations'));
+ } finally {dom.window.close();}
+});
 test('adding and removing activities preserves eligible mappings and rejects stale lookup results',async()=>{
- const activities=[{id:'activity-1',name:'Operations'},{id:'activity-2',name:'Fees'}];
- const mappings=activities.map((activity,i)=>({transactionId:'transaction-'+i,templateKey:'template-'+i,transactionName:'Income '+i,component:'TOTAL',activity,debit:{name:'Cash'},credit:{name:'Income'}}));
+ const activities=[{id:'activity-1',name:'Operations'},{id:'activity-2',name:'Fees'},{id:'activity-3',name:'Supplies'}];
+ const mappings=activities.slice(0,2).map((activity,i)=>({transactionId:'transaction-'+i,templateKey:'template-'+i,transactionName:'Income '+i,component:'TOTAL',activity,debit:{name:'Cash'},credit:{name:'Income'}}));
  let waitForLookup=false,finishLookup,oldSignal;
  const {dom,w,d,open,options,calls}=await setup(false,(url,request)=>{
-  if(url.pathname.endsWith('/activities'))return response(activities);
+  if(url.pathname.endsWith('/activities'))return response(activities.filter(item=>!url.searchParams.getAll('excludeActivityIds').includes(item.id)
+   && item.name.toLowerCase().includes(url.searchParams.get('search').toLowerCase())));
   if(waitForLookup)return new Promise(resolve=>{finishLookup=()=>resolve(response(mappings));oldSignal=request.signal;});
   return response(mappings.filter(item=>url.searchParams.getAll('activityIds').includes(item.activity.id)));
  },true);try{
@@ -218,8 +249,16 @@ test('adding and removing activities preserves eligible mappings and rejects sta
   assert.deepEqual(ids(),['activity-1']);
   await open(d.querySelector('[data-mapping]'));assert.deepEqual(new URL(calls.at(-1)).searchParams.getAll('activityIds'),ids());options()[0].click();
   assert.equal(field(0,'transactionId').value,'transaction-0');
-  await open(add);assert.deepEqual(options().map(o=>o.textContent),['Fees']);options()[0].click();
+  await open(add);assert.deepEqual(options().map(o=>o.textContent).filter(label=>!label.startsWith('Switch to ')),['Fees','Supplies']);
+  const search=w.NeoSelect.search(add).input;
+  search.value='Fees';search.dispatchEvent(new w.Event('input',{bubbles:true}));
+  search.dispatchEvent(new w.KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));await tick();
+  options().find(o=>o.textContent==='Fees').click();
   assert.deepEqual(ids(),['activity-1','activity-2']);
+  await open(add);
+  assert.equal(search.value,'');
+  assert.ok(options().some(o=>o.textContent==='Supplies'));
+  assert.deepEqual(new URL(calls.at(-1)).searchParams.getAll('excludeActivityIds'),ids());
   assert.equal(field(0,'transactionId').value,'transaction-0');
   d.querySelector('[data-add-row]').click();
   const second=d.querySelectorAll('[data-mapping]')[1];
@@ -295,7 +334,8 @@ test('direct and configured modes keep the amount formatter and submitted total 
   assert.equal(total.type,'hidden');assert.equal(row.querySelectorAll('[data-amount-display]').length,2);
   const displays=row.querySelectorAll('[data-amount-display]');displays[0].value='1,200';displays[0].dispatchEvent(new w.Event('input',{bubbles:true}));displays[1].value='1,200';displays[1].dispatchEvent(new w.Event('input',{bubbles:true}));
   assert.equal(total.value,'1200.00');assert.equal(total.validity.valid,true);assert.equal(new w.FormData(form).get('rows[0].amount'),'1200.00');
-  const type=d.querySelector('[data-voucher-type]');await open(type);options().find(o=>o.textContent==='Operations').click();await tick();
+  const type=d.querySelector('[data-voucher-type]'),change=d.querySelector('[data-voucher-add-activity]');
+  await open(change);options().find(o=>o.textContent==='Switch to Operations').click();await tick();
   assert.equal(row.querySelectorAll('[data-split-entry]').length,0);assert.equal(row.querySelector('[data-transaction-amount]').hidden,false);assert.equal(total.type,'number');assert.equal(row.querySelectorAll('[data-amount-display]').length,1);assert.equal(total.value,'1200.00');assert.equal(row.querySelector('[data-configured-transactions]').hidden,false);
   d.querySelector('[data-remove-activity]').click();await open(type);options().find(o=>o.textContent==='Manual entry').click();await tick();
   assert.equal(total.type,'hidden');assert.equal(total.required,false);assert.equal(row.querySelector('[data-transaction-amount]').hidden,true);assert.equal(row.querySelectorAll('[data-split-entry]').length,2);assert.equal(new w.FormData(form).get('rows[0].amount'),'1200.00');assert.equal(row.querySelector('[data-mapping]').disabled,true);
@@ -318,15 +358,15 @@ test('cash-family Other-purpose choices remain selectable without changing their
 for(const kind of ['RECEIPT','PAYMENT','JOURNAL'])test(`${kind} Equity activity reveals required movement fields and keeps them through row changes`,async()=>{
  const {dom,w,d,open,options}=await setup(false,()=>response([]),true,false,true);
  try{
-  const form=d.querySelector('form'),type=d.querySelector('[data-voucher-type]');form.dataset.kind=kind;
+  const form=d.querySelector('form'),type=d.querySelector('[data-voucher-type]'),change=d.querySelector('[data-voucher-add-activity]');form.dataset.kind=kind;
   await open(type);options().find(o=>o.textContent==='Equity').click();
   assert.equal(form.elements.equity.value,'true');assert.deepEqual(new w.FormData(form).getAll('activityIds'),[]);assert.equal(form.elements.receiptPurpose.value,'OTHER');
   assert.equal(d.querySelector('[data-equity-only]').hidden,false);assert.equal(form.elements.equityChoice.required,true);assert.equal(form.elements.equityReason.disabled,false);
   assert.equal(d.querySelector('[data-manual-accounts]').hidden,false);assert.equal(d.querySelectorAll('[data-split-entry]').length,2);assert.equal(d.querySelector('[data-configured-transactions]').hidden,true);
   form.elements.equityChoice.value='3:f82c2471-0267-4cc1-ba10-730c78ef5eb2';form.elements.equityReason.value='Owner adds capital';d.querySelector('[data-add-row]').click();
-  assert.equal(type.value,'EQUITY');assert.equal(new w.FormData(form).get('equityChoice'),'3:f82c2471-0267-4cc1-ba10-730c78ef5eb2');assert.equal(form.elements.equityReason.value,'Owner adds capital');
-  await open(type);options().find(o=>o.textContent==='Manual entry').click();
+  assert.equal(d.querySelector('[data-system-activity]').dataset.systemActivity,'EQUITY');assert.equal(new w.FormData(form).get('equityChoice'),'3:f82c2471-0267-4cc1-ba10-730c78ef5eb2');assert.equal(form.elements.equityReason.value,'Owner adds capital');
+  await open(change);options().find(o=>o.textContent==='Switch to Manual entry').click();
   assert.equal(form.elements.equity.value,'false');assert.equal(d.querySelector('[data-equity-only]').hidden,true);assert.equal(form.elements.equityChoice.disabled,true);assert.equal(new w.FormData(form).has('equityReason'),false);
-  await open(type);options().find(o=>o.textContent==='Equity').click();assert.equal(form.elements.equityReason.value,'Owner adds capital');assert.equal(type.value,'EQUITY');
+  await open(change);options().find(o=>o.textContent==='Switch to Equity').click();assert.equal(form.elements.equityReason.value,'Owner adds capital');assert.equal(d.querySelector('[data-system-activity]').dataset.systemActivity,'EQUITY');
  }finally{dom.window.close();}
 });

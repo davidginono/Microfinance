@@ -31,8 +31,13 @@ if(register){
   if(action==='post')window.WorkspaceNavigation.navigate(url+'#post-voucher');
   else if(action==='topup')window.WorkspaceNavigation.navigate(register.dataset.base+'/new?topUpLoanId='+encodeURIComponent(selected));
   else if(action==='cancel')window.WorkspaceNavigation.navigate(url+'/cancel');
-  else if(action==='print')window.printExport(url+'/print');
-  else window.WorkspaceNavigation.navigate(url+(action==='pdf'?'/pdf':''));
+  else if(action==='print' || action==='pdf'){
+   const target=new URL(url+'/'+action,location.href);
+   const paper=register.querySelector('[data-voucher-paper]')?.value;
+   if(paper && paper!=='A4')target.searchParams.set('paperSize',paper);
+   if(action==='print')window.printExport(target.href,button);
+   else window.downloadExport(target.href,button);
+  }else window.WorkspaceNavigation.navigate(url);
  }));
  window.addEventListener('pageshow',clear);
  register.addEventListener('resource-table:reset',clear);
@@ -57,35 +62,67 @@ let payerClientId=form.elements.clientId.value;
 const equityMode=()=>form.elements.namedItem('equity')?.value==='true';
 const activityPicker=form.querySelector('[data-voucher-activities]');
 const activityList=activityPicker?.querySelector('[data-voucher-activity-list]');
+const primaryActivity=activityPicker?.querySelector('[data-voucher-type]');
+const extraActivity=activityPicker?.querySelector('[data-voucher-add-activity]');
+const modes=new Map([...primaryActivity?.options||[]].filter(option=>option.value).map(option=>[option.value,option.textContent]));
 const activityRows=()=>[...activityList?.children||[]];
-const activityIds=()=>activityRows().map(row=>row.querySelector('[data-activity-id]').value).filter(Boolean);
+const activityIds=()=>activityRows().map(row=>row.querySelector('[data-activity-id]')?.value).filter(Boolean);
 const hasActivities=()=>activityIds().length>0;
+const selectedMode=()=>hasActivities()?'':equityMode()?'EQUITY':loanMode()?'LOAN_REPAYMENT':form.dataset.newVoucher==='true'?'':'OTHER';
+const switchLabel=label=>activityPicker.dataset.switchLabel.replace('{0}',()=>label);
 const maxActivities=Number(activityPicker?.dataset.maxActivities);
 const resetMappingChoices=()=>rows.querySelectorAll('[data-mapping]').forEach(select=>pickers.get(select)?.reset());
 const activityButton=select=>select?.closest('.neo-select')?.querySelector('.neo-select-button')||select;
+function activityRow(label){
+ const row=activityPicker.querySelector('template').content.firstElementChild.cloneNode(true);
+ row.querySelector('[data-activity-name]').textContent=label;
+ return row;
+}
 function updateActivities(){
  if(!activityPicker)return;
  const configured=hasActivities();
- const primary=activityPicker.querySelector('[data-voucher-primary-activity]');
- const extra=activityPicker.querySelector('[data-voucher-extra-activity]');
- primary.hidden=configured;
- extra.hidden=!configured||activityRows().length>=maxActivities;
- primary.querySelector('select').disabled=primary.hidden;
- extra.querySelector('select').disabled=extra.hidden;
+ const mode=selectedMode(),modeLabel=modes.get(mode);
+ const selectedSystem=activityList.querySelector('[data-system-activity]');
+ if(selectedSystem?.dataset.systemActivity!==mode){
+  selectedSystem?.remove();
+  if(modeLabel){
+   const row=activityRow(modeLabel);
+   row.dataset.systemActivity=mode;
+   row.querySelector('[data-activity-id]').remove();
+   activityList.append(row);
+  }
+ }
+ const hasSelection=configured||Boolean(modeLabel);
+ const primary=primaryActivity.closest('[data-voucher-primary-activity]');
+ const extra=extraActivity.closest('[data-voucher-extra-activity]');
+ primary.hidden=hasSelection;
+ extra.hidden=!hasSelection||activityIds().length>=maxActivities;
+ primaryActivity.disabled=primary.hidden;
+ extraActivity.disabled=extra.hidden;
+ const extraLabel=modeLabel?activityPicker.dataset.changeLabel:activityPicker.dataset.addLabel;
+ extraActivity.setAttribute('aria-label',extraLabel);
+ activityButton(extraActivity)?.setAttribute('aria-label',extraLabel);
  activityRows().forEach((row,index)=>{
   const label=row.querySelector('[data-activity-name]');
   label.id='voucher-activity-name-'+index;
   row.querySelector('[data-remove-activity]').setAttribute('aria-describedby',label.id);
  });
 }
-function addActivity(item,label){
- if(!activityList||activityRows().length>=maxActivities||activityIds().includes(item.id))return;
+function setActivityMode(mode){
+ activityList.replaceChildren();
+ form.dataset.newVoucher=String(!mode);
+ form.elements.receiptPurpose.value=mode==='LOAN_REPAYMENT'?'LOAN_REPAYMENT':'OTHER';
+ form.elements.equity.value=String(mode==='EQUITY');
+ form.elements.receiptPurpose.dispatchEvent(new Event('change',{bubbles:true}));
+ activityButton(mode?extraActivity:primaryActivity)?.focus();
+}
+function addActivity(item){
+ if(!activityList||activityIds().length>=maxActivities||activityIds().includes(item.id))return;
  const first=!hasActivities();
- const row=activityPicker.querySelector('template').content.firstElementChild.cloneNode(true);
+ const row=activityRow(window.VoucherSelect.activityLabel(item));
  row.querySelector('[data-activity-id]').value=item.id;
- row.querySelector('[data-activity-name]').textContent=label;
  activityList.append(row);
- activityRows().forEach(entry=>entry.querySelector('[data-activity-id]').name='activityIds');
+ activityList.querySelectorAll('[data-activity-id]').forEach(input=>input.name='activityIds');
  if(first){
   form.dataset.newVoucher='false';
   form.elements.receiptPurpose.value='OTHER';
@@ -95,12 +132,12 @@ function addActivity(item,label){
   resetMappingChoices();
   form.dispatchEvent(new Event('input',{bubbles:true}));
  }
- const extra=activityPicker.querySelector('[data-voucher-add-activity]');
- pickers.get(extra)?.reset();
- (extra.disabled?row.querySelector('[data-remove-activity]'):activityButton(extra))?.focus();
+ pickers.get(extraActivity)?.reset();
+ (extraActivity.disabled?row.querySelector('[data-remove-activity]'):activityButton(extraActivity))?.focus();
 }
 function removeActivity(button){
  const row=button.closest('[data-voucher-activity-row]');
+ if(row.hasAttribute('data-system-activity')){setActivityMode('');return;}
  const next=row.nextElementSibling||row.previousElementSibling;
  row.remove();
  const selected=new Set(activityIds());
@@ -114,9 +151,10 @@ function removeActivity(button){
   label.textContent='';
   delete label.dataset.activityId;
  });
+ pickers.get(extraActivity)?.reset();
  resetMappingChoices();
  form.dispatchEvent(new Event('input',{bubbles:true}));
- (next?.querySelector('[data-remove-activity]')||activityButton(activityPicker.querySelector('[data-voucher-type]')))?.focus();
+ (next?.querySelector('[data-remove-activity]')||activityButton(primaryActivity))?.focus();
 }
 const moneyCents=window.VoucherBalance.cents,showMoney=window.VoucherBalance.format;
 function update(){
@@ -200,15 +238,38 @@ function addPosting(row,side,account='',label='',amount=''){
 function bindChoices(){
  form.querySelectorAll('[data-voucher-select]').forEach(select=>{
   if(pickers.has(select))return;
-  const type=select.hasAttribute('data-voucher-type'),extraActivity=select.hasAttribute('data-voucher-add-activity'),mapping=select.hasAttribute('data-mapping'),row=select.closest('[data-voucher-row]'),holder=select.closest('.voucher-account-choice');
-  const input=type?{get value(){return equityMode()?'EQUITY':hasActivities()||form.dataset.newVoucher==='true'&&!loanMode()?'':form.elements.receiptPurpose.value;},set value(value){}}:extraActivity?{get value(){return '';},set value(value){}}:mapping?{get value(){return field(row,'transactionId').value?field(row,'templateKey').value+'|'+field(row,'component').value:'';},set value(value){}}:form.elements.namedItem(select.dataset.choiceFor||select.dataset.accountFor);
+  const extra=select===extraActivity,activity=select===primaryActivity||extra,mapping=select.hasAttribute('data-mapping'),row=select.closest('[data-voucher-row]'),holder=select.closest('.voucher-account-choice');
+  const input=activity?{get value(){return '';},set value(value){}}:mapping?{get value(){return field(row,'transactionId').value?field(row,'templateKey').value+'|'+field(row,'component').value:'';},set value(value){}}:form.elements.namedItem(select.dataset.choiceFor||select.dataset.accountFor);
   const label=()=>mapping?row.querySelector('[data-mapping-label]').textContent:holder?.querySelector('[data-account-label]')?.textContent||'';
-  pickers.set(select,window.VoucherSelect.bind(select,{field:input,label,error:form.dataset.lookupError,fixed:type?[...select.options].filter(option=>option.value).map(option=>({value:option.value,label:option.textContent,item:{id:option.value}})):[],
-   url:()=>{const path=type||extraActivity?'activities':select.hasAttribute('data-voucher-client')?(loanMode()?'loan-choices/clients':'clients'):select.dataset.loanChoice?'loan-choices/'+select.dataset.loanChoice:mapping?'transactions':'accounts';const url=new URL(form.dataset.base+'/'+path,location.origin);if(select.dataset.loanChoice==='loans')url.searchParams.set('clientId',form.elements.clientId.value);if(mapping)activityIds().forEach(id=>url.searchParams.append('activityIds',id));if(path==='accounts')url.searchParams.set('purpose',select.dataset.purpose||(select.hasAttribute('data-money-only')?'MONEY':''));return url;},
-   choice:item=>type||extraActivity?(activityIds().includes(item.id)?null:{value:item.id,label:window.VoucherSelect.activityLabel(item)}):mapping?{value:item.templateKey+'|'+item.component,label:window.VoucherSelect.mappingLabel(item)}:select.hasAttribute('data-money-only')&&!(item.moneyEligible===true||moneyOnly.has(item.purpose))?null:{value:item.id,label:item.label||(item.code?item.code+' · ':'')+item.name},
+  const fixed=()=>activity?[...modes].filter(([mode])=>!extra||mode!==selectedMode())
+   .map(([mode,name])=>({value:mode,label:extra?switchLabel(name):name,item:{id:mode}})):[];
+  pickers.set(select,window.VoucherSelect.bind(select,{field:input,label,error:form.dataset.lookupError,fixed,
+   emptyLabel:extra?()=>selectedMode()?activityPicker.dataset.changeLabel:activityPicker.dataset.addLabel:undefined,
+   url:()=>{
+    const path=activity?'activities':select.hasAttribute('data-voucher-client')?(loanMode()?'loan-choices/clients':'clients')
+     :select.dataset.loanChoice?'loan-choices/'+select.dataset.loanChoice:mapping?'transactions':'accounts';
+    const url=new URL(form.dataset.base+'/'+path,location.origin);
+    if(select.dataset.loanChoice==='loans')url.searchParams.set('clientId',form.elements.clientId.value);
+    if(extra)activityIds().forEach(id=>url.searchParams.append('excludeActivityIds',id));
+    if(mapping)activityIds().forEach(id=>url.searchParams.append('activityIds',id));
+    if(path==='accounts')url.searchParams.set('purpose',select.dataset.purpose||(select.hasAttribute('data-money-only')?'MONEY':''));
+    return url;
+   },
+   choice:item=>{
+    if(activity){
+     if(activityIds().includes(item.id))return null;
+     const name=window.VoucherSelect.activityLabel(item);
+     return {value:item.id,label:extra&&selectedMode()?switchLabel(name):name};
+    }
+    if(mapping)return {value:item.templateKey+'|'+item.component,label:window.VoucherSelect.mappingLabel(item)};
+    if(select.hasAttribute('data-money-only')&&!(item.moneyEligible===true||moneyOnly.has(item.purpose)))return null;
+    return {value:item.id,label:item.label||(item.code?item.code+' · ':'')+item.name};
+   },
    changed:(item,text)=>{
-    if(extraActivity||type&&!['OTHER','LOAN_REPAYMENT','EQUITY'].includes(item.id)){addActivity(item,text);return;}
-    if(type){form.dataset.newVoucher='false';form.elements.receiptPurpose.value=item.id==='LOAN_REPAYMENT'?'LOAN_REPAYMENT':'OTHER';form.elements.equity.value=String(item.id==='EQUITY');form.elements.receiptPurpose.dispatchEvent(new Event('change',{bubbles:true}));return;}
+    if(activity){
+     if(modes.has(item.id))setActivityMode(item.id);else addActivity(item);
+     return;
+    }
     if(mapping){row.querySelectorAll('[data-split-entry]').forEach(e=>e.remove());field(row,'transactionId').value=item.transactionId;field(row,'templateKey').value=item.templateKey;field(row,'component').value=item.component;const label=row.querySelector('[data-mapping-label]');label.textContent=text;label.dataset.activityId=item.activity.id;if(!field(row,'description').value)field(row,'description').value=item.transactionName;}
     else{
      holder.querySelector('[data-account-label]').textContent=text;
@@ -248,6 +309,7 @@ form.addEventListener('click',e=>{
 
 });
 update();
+pickers.get(extraActivity)?.reset();
 window.VoucherBalance.bind(form);
 const numberOutput=form.querySelector('[data-voucher-number]');
 if(numberOutput){

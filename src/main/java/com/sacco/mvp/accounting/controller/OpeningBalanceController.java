@@ -1,6 +1,8 @@
 package com.sacco.mvp.accounting.controller;
 
+import com.sacco.mvp.accounting.dto.OpeningBalanceDtos.AccountChoice;
 import com.sacco.mvp.accounting.dto.OpeningBalanceDtos.Form;
+import com.sacco.mvp.accounting.dto.OpeningBalanceDtos.RowForm;
 import com.sacco.mvp.accounting.service.OpeningBalanceService;
 import com.sacco.mvp.security.AppUserPrincipal;
 import com.sacco.mvp.service.ApplicationClock;
@@ -12,10 +14,16 @@ import org.springframework.ui.Model;
 import org.springframework.validation.BindingResult;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 
+import java.beans.PropertyEditorSupport;
+import java.util.Arrays;
+import java.util.List;
 import java.util.UUID;
+
+import static com.sacco.mvp.accounting.dto.OpeningBalanceDtos.MAX_ROWS;
 
 @Controller
 @RequiredArgsConstructor
@@ -24,10 +32,24 @@ public class OpeningBalanceController {
     private static final String ROOT="/finance/opening-balances";
     private final OpeningBalanceService service;
     private final ApplicationClock clock;
+    private final ObjectMapper json;
 
     @InitBinder("openingForm")
     public void bind(WebDataBinder binder) {
-        binder.setAllowedFields("requestKey","replaces","date","reference","entries","approvalRequired","correctionReason");
+        binder.setAllowedFields("requestKey","replaces","date","description","rows","approvalRequired","correctionReason");
+        binder.registerCustomEditor(List.class,"rows",new PropertyEditorSupport() {
+            @Override
+            public void setAsText(String value) {
+                if(value.length()>250_000)throw new IllegalArgumentException("Opening rows exceed the request limit");
+                try{
+                    var rows=json.readValue(value,RowForm[].class);
+                    if(rows==null || rows.length>MAX_ROWS)throw new IllegalArgumentException("Invalid number of opening rows");
+                    setValue(Arrays.asList(rows));
+                }catch(JacksonException failure){
+                    throw new IllegalArgumentException("Invalid opening rows",failure);
+                }
+            }
+        });
     }
 
     @GetMapping
@@ -51,27 +73,39 @@ public class OpeningBalanceController {
 
     @GetMapping("/new")
     public String form(@AuthenticationPrincipal AppUserPrincipal a,Model model) {
+        service.authorize(a,"CREATE");
         var form=new Form();
+        form.setRows(List.of(new RowForm(null,null,null),new RowForm(null,null,null)));
         service.baseline(a).filter(b->!b.archived()).ifPresent(b->{form.setReplaces(b.id());form.setDate(b.date());});
         form.setApprovalRequired(service.approvalRequired(a));
         model.addAttribute("openingForm",form);
-        return formPage(a,model);
+        return formPage(model);
+    }
+
+    @GetMapping(value="/accounts",produces=MediaType.APPLICATION_JSON_VALUE)
+    @ResponseBody
+    public ResponseEntity<List<AccountChoice>> accounts(@AuthenticationPrincipal AppUserPrincipal a,
+        @RequestParam(defaultValue="") String search,@RequestParam(defaultValue="0") int page) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(service.accounts(a,search,page));
     }
 
     @PostMapping
     public String submit(@AuthenticationPrincipal AppUserPrincipal a,@ModelAttribute("openingForm") Form form,BindingResult errors,
-                         @RequestParam(required=false) MultipartFile evidence,Model model,RedirectAttributes flash) {
+                         Model model,RedirectAttributes flash) {
         service.authorize(a,"CREATE");
         if(!errors.hasErrors()){
             try{
-                UUID id=service.submit(a,form,evidence);
+                UUID id=service.submit(a,form);
                 flash.addFlashAttribute("successMessageCode",service.proposal(a,id).state().equals("POSTED")
                     ? "openings.posted" : "openings.sent");
                 return "redirect:"+ROOT+"/"+id;
             }catch(IllegalArgumentException failure){errors.reject(failure.getMessage());}
         }
+        if(errors.hasFieldErrors("rows") || form.getRows().isEmpty()){
+            form.setRows(List.of(new RowForm(null,null,null),new RowForm(null,null,null)));
+        }
         form.setApprovalRequired(service.approvalRequired(a));
-        return formPage(a,model);
+        return formPage(model);
     }
 
     @GetMapping("/{id}")
@@ -98,17 +132,19 @@ public class OpeningBalanceController {
 
     @GetMapping("/{id}/evidence")
     public ResponseEntity<byte[]> evidence(@AuthenticationPrincipal AppUserPrincipal a,@PathVariable UUID id) {
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).contentType(MediaType.APPLICATION_PDF)
+        return service.evidence(a,id).map(bytes->ResponseEntity.ok().cacheControl(CacheControl.noStore())
+            .contentType(MediaType.APPLICATION_PDF)
             .header(HttpHeaders.CONTENT_DISPOSITION,"attachment; filename=opening-trial-balance.pdf")
-            .header("X-Content-Type-Options","nosniff").header("Content-Security-Policy","sandbox").body(service.evidence(a,id));
+            .header("X-Content-Type-Options","nosniff").header("Content-Security-Policy","sandbox").body(bytes))
+            .orElseGet(()->ResponseEntity.notFound().cacheControl(CacheControl.noStore()).build());
     }
 
     @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<Void> invalidRequest(){return ResponseEntity.badRequest().build();}
 
-    private String formPage(AppUserPrincipal a,Model model) {
-        service.authorize(a,"CREATE");
+    private String formPage(Model model) {
         model.addAttribute("today",clock.today());
+        model.addAttribute("openingMaxRows",MAX_ROWS);
         return "accounting/openings/form";
     }
 }

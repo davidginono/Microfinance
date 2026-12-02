@@ -65,7 +65,10 @@ class VoucherMvcTest {
   var activities=List.of(activity,second);
   var parameters=activities.stream().map(UUID::toString).toArray(String[]::new);
   mvc.perform(get("/finance/vouchers/receipts/activities").with(user(actor)).param("search","Income").param("page","2")).andExpect(status().isOk());
-  verify(service).activities(actor,Type.RECEIPT,"Income",2);
+  verify(service).activities(actor,Type.RECEIPT,"Income",2,List.of());
+  mvc.perform(get("/finance/vouchers/receipts/activities").with(user(actor)).param("excludeActivityIds",parameters))
+   .andExpect(status().isOk());
+  verify(service).activities(actor,Type.RECEIPT,"",0,activities);
   for(String kind:List.of("receipts","payments","journals")){
    Type type=VoucherController.type(kind);
    mvc.perform(get("/finance/vouchers/"+kind+"/transactions").with(user(actor)).param("activityId",activity.toString())).andExpect(status().isOk());
@@ -162,6 +165,29 @@ class VoucherMvcTest {
   var v=voucher();when(service.export(actor,Type.RECEIPT,id)).thenReturn(v);when(pdf.render(eq(v),any(),isNull())).thenReturn(new VoucherPdfService.Output(new byte[]{1,2,3},"RV-2026-00000001.pdf"));
   mvc.perform(get("/finance/vouchers/receipts/"+id+"/pdf").with(user(actor))).andExpect(status().isOk()).andExpect(content().contentType("application/pdf")).andExpect(header().string("Cache-Control","no-store"));
   mvc.perform(get("/finance/vouchers/receipts/"+id+"/print").with(user(actor))).andExpect(status().isOk()).andExpect(content().contentType("application/pdf")).andExpect(header().string("Content-Disposition","inline; filename=RV-2026-00000001.pdf")).andExpect(header().string("Cache-Control","no-store"));verify(service,times(2)).export(actor,Type.RECEIPT,id);verify(pdf,times(2)).render(eq(v),any(),isNull());
+ }
+ @Test void thermalDownloadAndPrintUseTheScopedVoucherAndRequestedWidth()throws Exception{
+  var v=voucher();when(service.export(actor,Type.RECEIPT,id)).thenReturn(v);
+  for(var size:List.of(PaperSize.THERMAL_80,PaperSize.THERMAL_58)){
+   when(pdf.renderThermal(eq(v),isNull(),any(),eq(size))).thenReturn(new byte[]{1,2,3});
+   for(var action:List.of("pdf","print"))mvc.perform(get("/finance/vouchers/receipts/"+id+"/"+action)
+     .param("paperSize",size.name()).with(user(actor))).andExpect(status().isOk())
+     .andExpect(header().string("Content-Disposition",(action.equals("print")?"inline":"attachment")+"; filename="+size.filename(v.number())))
+     .andExpect(content().bytes(new byte[]{1,2,3}));
+  }
+  verify(service,times(4)).export(actor,Type.RECEIPT,id);
+  mvc.perform(get("/finance/vouchers/receipts/"+id+"/pdf").param("paperSize","25mm").with(user(actor))).andExpect(status().isBadRequest());
+ }
+ @Test void thermalLoanReceiptsRequireTheSpecializedExportGuard()throws Exception{
+  var receipt=new LoanReceipt(voucher(),"C100",List.of());
+  when(receipts.find(actor,id)).thenReturn(Optional.of(receipt));
+  when(receipts.export(actor,id)).thenReturn(receipt);
+  when(pdf.renderThermal(eq(receipt.header()),eq(receipt),any(),eq(PaperSize.THERMAL_58))).thenReturn(new byte[]{2});
+  var path="/finance/vouchers/receipts/"+id+"/print";
+  mvc.perform(get(path).param("paperSize","THERMAL_58").with(user(actor))).andExpect(content().bytes(new byte[]{2}));
+  when(receipts.export(actor,id)).thenThrow(new org.springframework.security.access.AccessDeniedException("Outside branch"));
+  mvc.perform(get(path).param("paperSize","THERMAL_58").with(user(actor))).andExpect(status().isForbidden());
+  verify(pdf,times(1)).renderThermal(any(),any(),any(),any());verify(service,never()).export(any(),any(),any());
  }
  Voucher voucher(){return new Voucher(id,"RV-2026-00000001",Type.RECEIPT,LocalDate.of(2026,10,8),"Payer","REF","","",UUID.randomUUID(),new BigDecimal("3.03"),2,UUID.randomUUID(),actor.getMemberId(),"Accountant",OffsetDateTime.now(),null,null,"Institution","Branch",List.of());}
  @Test void loanReceiptUsesRepaymentUseCaseAndNotGenericJournalPosting()throws Exception{

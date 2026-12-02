@@ -8,24 +8,21 @@ import com.sacco.mvp.security.AppUserPrincipal;
 import com.sacco.mvp.service.ApplicationClock;
 import com.sacco.mvp.service.AuditService;
 import lombok.RequiredArgsConstructor;
-import org.apache.pdfbox.Loader;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.multipart.MultipartFile;
 import tools.jackson.databind.ObjectMapper;
 
-import java.io.IOException;
 import java.math.BigDecimal;
-import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.*;
 
+import static com.sacco.mvp.accounting.dto.OpeningBalanceDtos.MAX_ROWS;
+
 @Service
 @RequiredArgsConstructor
 public class OpeningBalanceService {
-    private static final int MAX_PDF_SIZE=5*1024*1024;
     private final OpeningBalanceRepository openings;
     private final VoucherRepository vouchers;
     private final GeneralLedgerService ledger;
@@ -59,11 +56,19 @@ public class OpeningBalanceService {
     }
 
     @Transactional(readOnly=true)
-    public byte[] evidence(AppUserPrincipal actor,UUID id) {
-        proposal(actor,id);
+    public Optional<byte[]> evidence(AppUserPrincipal actor,UUID id) {
+        if(!proposal(actor,id).hasEvidence())return Optional.empty();
         var file=openings.evidence(actor,id);
         if(!checksum(file.bytes()).equals(file.checksum()))throw new IllegalStateException("Opening evidence integrity check failed");
-        return file.bytes();
+        return Optional.of(file.bytes());
+    }
+
+    @Transactional(readOnly=true)
+    public List<AccountChoice> accounts(AppUserPrincipal actor,String search,int page) {
+        authorize(actor,"CREATE");
+        require(search.length()<=100 && search.chars().noneMatch(Character::isISOControl)
+            && page>=0 && page<=10000,"input");
+        return openings.accounts(actor.getSaccoId(),search.strip(),page*25);
     }
 
     public void authorize(AppUserPrincipal actor,String action) {
@@ -89,18 +94,17 @@ public class OpeningBalanceService {
     }
 
     @Transactional(timeout=25)
-    public UUID submit(AppUserPrincipal actor,Form form,MultipartFile file) {
+    public UUID submit(AppUserPrincipal actor,Form form) {
         authorize(actor,"CREATE");
         require(form.getRequestKey()!=null && form.getDate()!=null && !form.getDate().isAfter(clock.today())
             && form.getApprovalRequired()!=null,"input");
-        var reference=text(form.getReference(),160);
+        var description=form.getDescription()==null || form.getDescription().isBlank()
+            ? null : text(form.getDescription(),160,"description");
         String correctionReason=!form.getApprovalRequired() && form.getReplaces()!=null
-            ? text(form.getCorrectionReason(),500) : null;
-        var lines=parse(form.getEntries());
-        byte[] pdf=pdf(file);
-        String evidenceHash=checksum(pdf);
+            ? text(form.getCorrectionReason(),500,"correctionReason") : null;
+        var lines=validateLines(form.getRows());
         String amounts=json.writeValueAsString(lines);
-        var fingerprint=new ArrayList<>(Arrays.asList(form.getDate(),reference,form.getReplaces(),evidenceHash,lines));
+        var fingerprint=new ArrayList<>(Arrays.asList(form.getDate(),description,form.getReplaces(),lines));
         if(correctionReason!=null)fingerprint.add(correctionReason);
         String hash=checksum(json.writeValueAsBytes(fingerprint));
         openings.lockBranch(actor);
@@ -114,7 +118,7 @@ public class OpeningBalanceService {
         require(!openings.pending(actor),"pending");
         var baseline=verifyBoundary(actor,form.getDate(),form.getReplaces());
         var now=clock.now();
-        openings.submit(actor,form,reference,hash,pdf,evidenceHash,amounts,approvalRequired,now);
+        openings.submit(actor,form,description,hash,amounts,approvalRequired,now);
         require(openings.entries(actor,form.getRequestKey()).size()==lines.size(),"account");
         require(openings.controlsAgree(actor,form.getRequestKey(),form.getDate()),"controls");
         if(approvalRequired)log(actor,form.getRequestKey(),"SUBMITTED");
@@ -126,7 +130,7 @@ public class OpeningBalanceService {
     public void review(AppUserPrincipal actor,UUID id,boolean approved,String reason) {
         authorize(actor,"APPROVE");
         require(reason!=null && !reason.isBlank(),"reason");
-        String note=text(reason,500);
+        String note=text(reason,500,"reason");
         openings.lockBranch(actor);
         var request=scoped(actor,id);
         if(actor.getMemberId().equals(request.maker()))throw new AccessDeniedException("Independent opening reviewer required");
@@ -174,21 +178,18 @@ public class OpeningBalanceService {
         return baseline;
     }
 
-    static List<Line> parse(String raw) {
-        require(raw!=null && raw.length()<=200000,"entries");
-        var rows=raw.lines().filter(line->!line.isBlank()).limit(2001).toList();
-        require(rows.size()>=2 && rows.size()<=2000,"entries");
+    private static List<Line> validateLines(List<RowForm> rows) {
+        require(rows!=null && rows.size()>=2 && rows.size()<=MAX_ROWS,"entries");
         var entries=new ArrayList<Line>();
         var codes=new HashSet<String>();
         var debit=BigDecimal.ZERO;
         var credit=BigDecimal.ZERO;
-        for(String row:rows){
-            String[] values=row.split("[,\t]",-1);
-            require(values.length==3,"entries");
-            String code=text(values[0],40);
+        for(var row:rows){
+            require(row!=null,"entries");
+            String code=text(row.code(),40,"entries");
             require(codes.add(code),"entries");
-            BigDecimal dr=amount(values[1]);
-            BigDecimal cr=amount(values[2]);
+            BigDecimal dr=amount(row.debit());
+            BigDecimal cr=amount(row.credit());
             require((dr.signum()==0)!=(cr.signum()==0),"entries");
             entries.add(new Line(code,dr,cr));
             debit=debit.add(dr);
@@ -199,29 +200,16 @@ public class OpeningBalanceService {
     }
 
     private static BigDecimal amount(String raw) {
-        String value=raw.strip();
+        String value=raw==null?"":raw.strip();
         if(value.isEmpty())return BigDecimal.ZERO.setScale(2);
         require(value.matches("[0-9]{1,16}(\\.[0-9]{1,2})?"),"entries");
         return new BigDecimal(value).setScale(2);
     }
 
-    private static String text(String raw,int max) {
+    private static String text(String raw,int max,String error) {
         String value=raw==null?"":raw.strip();
-        require(!value.isEmpty() && value.length()<=max && value.chars().noneMatch(Character::isISOControl),"input");
+        require(!value.isEmpty() && value.length()<=max && value.chars().noneMatch(Character::isISOControl),error);
         return value;
-    }
-
-    private static byte[] pdf(MultipartFile file) {
-        require(file!=null && !file.isEmpty() && file.getSize()<=MAX_PDF_SIZE,"pdf");
-        try{
-            byte[] bytes=file.getBytes();
-            require(bytes.length<=MAX_PDF_SIZE && bytes.length>=5
-                && new String(bytes,0,5,StandardCharsets.US_ASCII).equals("%PDF-"),"pdf");
-            try(var document=Loader.loadPDF(bytes)){
-                require(document.getNumberOfPages()>=1 && document.getNumberOfPages()<=100,"pdf");
-            }
-            return bytes;
-        }catch(IOException failure){throw new IllegalArgumentException("openings.error.pdf",failure);}
     }
 
     private static void require(boolean condition,String key) {

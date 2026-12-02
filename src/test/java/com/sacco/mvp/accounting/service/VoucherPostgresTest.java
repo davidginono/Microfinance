@@ -622,8 +622,9 @@ class VoucherPostgresTest {
   assertThat(lookup.mappings("OTHER-INSTITUTION","total",0)).isEmpty();
   assertThat(lookup.mappings(institution,"no-match",0)).isEmpty();
   assertThat(lookup.mappings(institution,"total",26)).isEmpty();
-  assertThat(service.activities(actor,Type.RECEIPT,"operations",0)).extracting(Activity::id).containsExactly(activity);
-  assertThat(service.activities(actor,Type.RECEIPT,"no match",0)).isEmpty();
+  assertThat(service.activities(actor,Type.RECEIPT,"operations",0,List.of())).extracting(Activity::id).containsExactly(activity);
+  assertThat(service.activities(actor,Type.RECEIPT,"no match",0,List.of())).isEmpty();
+  assertThat(service.activities(actor,Type.RECEIPT,"operations",0,List.of(activity))).isEmpty();
   assertThat(lookup.activities("OTHER-INSTITUTION","",0)).isEmpty();
   assertThat(service.mappings(actor,Type.RECEIPT,activity,"",0)).extracting(Mapping::transactionId).containsExactly(transaction);
   UUID otherActivity=UUID.randomUUID();

@@ -14,10 +14,14 @@
     <h2><spring:message code="openings.title" /></h2>
     <dl class="erp-detail-facts">
         <div><dt><spring:message code="openings.date" /></dt><dd><c:out value="${appTime:display(proposal.date)}" /></dd></div>
-        <div><dt><spring:message code="voucher.reference" /></dt><dd><c:out value="${proposal.reference}" /></dd></div>
+        <c:if test="${not empty proposal.reference}">
+            <div><dt><spring:message code="${proposal.hasEvidence?'voucher.reference':'common.description'}" /></dt><dd><c:out value="${proposal.reference}" /></dd></div>
+        </c:if>
         <div><dt><spring:message code="common.status" /></dt><dd><spring:message code="openings.state.${proposal.state}" /></dd></div>
         <div><dt><spring:message code="openings.postingMode" /></dt><dd><spring:message code="${proposal.approvalRequired?'openings.modeReview':'openings.modeDirect'}" /></dd></div>
-        <div><dt><spring:message code="voucher.evidence" /></dt><dd><a class="resource-table-id-link" href="<c:url value='/finance/opening-balances/${proposal.id}/evidence' />"><spring:message code="openings.evidence" /></a></dd></div>
+        <c:if test="${proposal.hasEvidence}">
+            <div><dt><spring:message code="voucher.evidence" /></dt><dd><a class="resource-table-id-link" href="<c:url value='/finance/opening-balances/${proposal.id}/evidence' />"><spring:message code="openings.evidence" /></a></dd></div>
+        </c:if>
         <c:if test="${not empty proposal.reason}"><div><dt><spring:message code="loanGroups.reason" /></dt><dd><c:out value="${proposal.reason}" /></dd></div></c:if>
     </dl>
 </section>

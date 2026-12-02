@@ -20,11 +20,11 @@
         </sec:authorize>
     </div>
     <div class="erp-table-scroll"><table class="erp-table">
-        <thead><tr><th><spring:message code="voucher.reference" /></th><th><spring:message code="openings.date" /></th><th><spring:message code="common.status" /></th></tr></thead>
+        <thead><tr><th><spring:message code="openings.date" /></th><th><spring:message code="common.description" /></th><th><spring:message code="common.status" /></th></tr></thead>
         <tbody>
         <c:forEach items="${rows}" var="row">
-            <tr><td><a class="resource-table-id-link" href="<c:url value='/finance/opening-balances/${row.id}' />"><c:out value="${row.reference}" /></a></td>
-                <td><c:out value="${appTime:display(row.date)}" /></td>
+            <tr><td><a class="resource-table-id-link" href="<c:url value='/finance/opening-balances/${row.id}' />"><c:out value="${appTime:display(row.date)}" /></a></td>
+                <td><c:out value="${row.reference}" /></td>
                 <td><spring:message code="openings.state.${row.state}" /></td></tr>
         </c:forEach>
         <c:if test="${empty rows}"><tr><td colspan="3"><spring:message code="openings.empty" /></td></tr></c:if>

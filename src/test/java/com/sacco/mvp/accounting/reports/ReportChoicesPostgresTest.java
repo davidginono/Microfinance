@@ -37,9 +37,21 @@ class ReportChoicesPostgresTest {
     @Test void voucherLookupOmitsOnlyTheSystemRepaymentActivity(){
         var vouchers=new VoucherRepository(jdbc);UUID ordinary=UUID.randomUUID();
         jdbc.update("insert into gl_activity values(?,'I1','SYSTEM.LOAN_REPAYMENT','Loan repayment','Marejesho ya mkopo',true),(?,'I1','EXPENSES','Expenses','Gharama',true),(?,'I2','OTHER','Other','Nyingine',true)",UUID.randomUUID(),ordinary,UUID.randomUUID());
-        assertThat(vouchers.activities("I1","",0)).singleElement().satisfies(c->assertThat(c.id()).isEqualTo(ordinary));
-        assertThat(vouchers.activities("I1","loan",0)).isEmpty();
-        assertThat(vouchers.activities("I1","gharama",0)).singleElement().satisfies(c->assertThat(c.id()).isEqualTo(ordinary));
+        assertThat(vouchers.activities("I1","",0,List.of())).singleElement().satisfies(c->assertThat(c.id()).isEqualTo(ordinary));
+        assertThat(vouchers.activities("I1","loan",0,List.of())).isEmpty();
+        assertThat(vouchers.activities("I1","gharama",0,List.of())).singleElement().satisfies(c->assertThat(c.id()).isEqualTo(ordinary));
+    }
+    @Test void voucherLookupExcludesSelectedActivitiesBeforePaging(){
+        var vouchers=new VoucherRepository(jdbc);
+        var ids=new ArrayList<UUID>();
+        for(int n=0;n<30;n++){
+            var id=UUID.randomUUID();
+            ids.add(id);
+            jdbc.update("insert into gl_activity values(?,'I1',?,?,null,true)",id,"ACT-%03d".formatted(n),"Activity "+n);
+        }
+        assertThat(vouchers.activities("I1","activity",0,ids.subList(0,25)))
+            .extracting(com.sacco.mvp.accounting.dto.VoucherDtos.Activity::id).containsExactlyElementsOf(ids.subList(25,30));
+        assertThat(vouchers.activities("I1","activity",25,ids.subList(0,25))).isEmpty();
     }
     @Test void customisedLoansComeFirstAndSearchByTheirLocalizedLabel(){
         var reports=new ManagementReportRepository(new NamedParameterJdbcTemplate(jdbc));
