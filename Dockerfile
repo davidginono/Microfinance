@@ -26,19 +26,20 @@ COPY --from=styles /workspace/src/main/resources/static/css/tailwind.css ./src/m
 RUN --mount=type=cache,target=/root/.m2 \
     mvn -B -Dmaven.test.skip=true package
 
-# Use the same Jasper compiler and tag libraries as the running application.
-# Keep libraries on a regular classpath so subsequent JSPs can also load them directly.
+# Keep JSPs and tag files in the exploded WAR's document root for embedded Tomcat.
+# Compile the sign-in and setup views with the same Jasper and tag libraries used at runtime.
 RUN --mount=type=cache,target=/root/.m2 \
     mvn -B dependency:copy -Dartifact=org.apache.ant:ant:1.10.15 -DoutputDirectory=/tmp/jsp-tools \
-    && mkdir -p /distribution/src/main/webapp \
+    && mkdir -p /distribution \
     && cd /distribution \
-    && jar xf /workspace/target/ROOT.war WEB-INF/classes WEB-INF/lib WEB-INF/lib-provided \
-    && cp -R /workspace/src/main/webapp/. src/main/webapp/ \
+    && jar xf /workspace/target/ROOT.war WEB-INF \
     && java -cp '/tmp/jsp-tools/*:WEB-INF/classes:WEB-INF/lib/*:WEB-INF/lib-provided/*' \
-       org.apache.jasper.JspC -uriroot src/main/webapp -compile -die1 -p com.sacco.jsp -c LoginPage \
-       -d WEB-INF/classes WEB-INF/jsp/login.jsp \
-    && test -f WEB-INF/classes/com/sacco/jsp/WEB_002dINF/jsp/LoginPage.class \
-    && rm WEB-INF/classes/com/sacco/jsp/WEB_002dINF/jsp/LoginPage.java
+       org.apache.jasper.JspC -uriroot . -compile -die1 -p com.sacco.jsp \
+       -d WEB-INF/classes WEB-INF/jsp/login.jsp WEB-INF/jsp/auth/admin-setup.jsp \
+    && test -f WEB-INF/classes/com/sacco/jsp/WEB_002dINF/jsp/login_jsp.class \
+    && test -f WEB-INF/classes/com/sacco/jsp/WEB_002dINF/jsp/auth/admin_002dsetup_jsp.class \
+    && rm WEB-INF/classes/com/sacco/jsp/WEB_002dINF/jsp/login_jsp.java \
+          WEB-INF/classes/com/sacco/jsp/WEB_002dINF/jsp/auth/admin_002dsetup_jsp.java
 
 FROM eclipse-temurin:25-jre-alpine AS final
 
