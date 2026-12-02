@@ -83,7 +83,7 @@
                                 <td><spring:message code="recording.loanFor.GROUP" /></td>
                                 <td><c:out value="${loan.group}" /></td>
                                 <td><c:out value="${loan.product}" /></td>
-                                <td><loanui:loanStatus status="${loan.status}" reviewGroup="${loan.reviewGroup}" /></td>
+                                <td><loanui:loanStatus status="${loan.status}" /></td>
                             </tr>
                         </c:forEach>
                         <c:if test="${empty statement.groupLoans.rows}"><tr><td colspan="5"><spring:message code="recording.statement.noLoans" /></td></tr></c:if>
