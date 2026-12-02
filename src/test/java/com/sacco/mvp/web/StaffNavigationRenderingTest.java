@@ -3,6 +3,7 @@ package com.sacco.mvp.web;
 import com.sacco.mvp.domain.*;
 import com.sacco.mvp.security.*;
 import com.sacco.mvp.service.AccessControlService;
+import com.sacco.mvp.staffoffice.controller.OfficeNavigation;
 import com.sacco.mvp.staffoffice.model.StaffOffice;
 import com.sacco.mvp.web.view.CurrentUserView;
 import jakarta.servlet.http.*;
@@ -28,7 +29,7 @@ class StaffNavigationRenderingTest {
     @TempDir Path temporary;
     private static final String CLIENT="/finance/clients/onboarding",QUEUE="/disbursement/loan-applications",ARCHIVE="/disbursement/archive";
 
-    @Test void assignedOfficesAndPermissionBasedActivitiesRenderFirstWithoutDuplicates() throws Exception {
+    @Test void staffSidebarRendersAssignedOfficesActivitiesAndReviewReturnLink() throws Exception {
         var fragments=Path.of("src/main/webapp/WEB-INF/jsp/fragments");
         try(var files=Files.list(fragments)){for(var file:files.filter(p->p.toString().endsWith(".jspf")).toList())Files.copy(file,temporary.resolve(file.getFileName()));}
         Files.writeString(temporary.resolve("navigation.jsp"),"<%@ page pageEncoding=\"UTF-8\" %><%@ include file=\"sidebar.jspf\" %>");
@@ -55,6 +56,7 @@ class StaffNavigationRenderingTest {
                 try{
                     request.setAttribute("currentMember",CurrentUserView.builder().position(role).fullName(actor.getFullName()).staffSession(true).build());
                     request.setAttribute("staffOffices",StaffOffice.assigned(actor.getStaffRoles()));
+                    request.setAttribute("officeReturnContext",OfficeNavigation.context(request,actor));
                     request.setAttribute("isPlatformAdminIdentity",actor.isPlatformIdentity());
                     request.setAttribute("jakarta.servlet.forward.request_uri",Objects.requireNonNullElse(request.getParameter("path"),ARCHIVE));
                     request.setAttribute("pettyCashAvailable",Boolean.parseBoolean(request.getParameter("petty")));
@@ -107,6 +109,17 @@ class StaffNavigationRenderingTest {
                 assertThat(render(client,base,Position.ACCOUNTANT,claims,language)).contains("href=\"/finance/petty-cash/setup\"").doesNotContain("href=\"/finance/petty-cash\"");
                 assertThat(render(client,base,Position.ACCOUNTANT,claims,language,true)).containsOnlyOnce("href=\"/finance/petty-cash\"");
                 assertThat(render(client,base,Position.ACCOUNTANT,"ACCOUNTING_ACCOUNTS_VIEW",language,true)).doesNotContain("href=\"/finance/petty-cash\"");
+            }
+            var reviewUrl=URI.create(base+"?role=LOAN_OFFICER&claims=LOAN_RECORDING_VIEW,LOAN_RECORDING_APPROVE"
+                +"&path=/finance/loan-records/"+UUID.randomUUID()
+                +"&office=loan-officer&officeSource=loan-reviews&officeSearch=LN-5&officeSort=oldest&officePage=2");
+            for(String language:List.of("en","sw")){
+                var request=HttpRequest.newBuilder(reviewUrl).header("Accept-Language",language).timeout(Duration.ofSeconds(60)).GET().build();
+                var review=client.send(request,HttpResponse.BodyHandlers.ofString());
+                assertThat(review.statusCode()).as(review.body()).isEqualTo(200);
+                assertThat(review.body()).contains("data-office-return", "href=\"/staff/offices/loan-officer/queue?search=LN-5&sort=oldest&page=2\"",
+                    messages.getMessage("office.back",null,Locale.forLanguageTag(language)),
+                    "name=\"officeSearch\" value=\"LN-5\"", "name=\"officeSort\" value=\"oldest\"", "name=\"officePage\" value=\"2\"");
             }
         }finally{tomcat.stop();tomcat.destroy();spring.close();}
     }

@@ -28,7 +28,6 @@ public final class OfficeWork {
             return url.build().encode().toUriString();
         }
         public String getHref() { return href(); }
-        public String getLabelKey() { return "office.back"; }
         public String attach(String path) {
             var url=UriComponentsBuilder.fromUriString(path);
             getParameters().forEach(url::replaceQueryParam);
