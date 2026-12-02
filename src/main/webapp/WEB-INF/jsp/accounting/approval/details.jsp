@@ -22,7 +22,7 @@
 <link rel="stylesheet" href="<c:url value='/css/voucher-approval.css' />" />
 <%@ include file="../../fragments/alerts.jspf" %>
 
-<c:set var="w" value="${details.workflow}" /><c:set var="voucherRegister" value="${w.type=='JOURNAL'?'journals':w.type=='PAYMENT'?'payments':'receipts'}" /><nav class="erp-page-path"><c:choose><c:when test="${canBrowseApprovals}"><a href="<c:url value='/finance/approval?type=${w.type}' />"><spring:message code="approval.workspace" /></a></c:when><c:otherwise><a href="<c:url value='/finance/vouchers/${voucherRegister}' />"><spring:message code="voucher.register.${w.type}" /></a></c:otherwise></c:choose><span aria-hidden="true">›</span><span><c:out value="${w.number}" /></span></nav><div class="erp-page-header"><h1 class="erp-page-title"><spring:message code="approval.voucher" /></h1></div>
+<c:set var="w" value="${details.workflow}" /><c:set var="voucherRegister" value="${w.type=='JOURNAL'?'journals':w.type=='PAYMENT'?'payments':'receipts'}" /><nav class="erp-page-path"><c:choose><c:when test="${canBrowseApprovals}"><a href="<c:url value='/finance/approval?type=${w.type}' />"><spring:message code="approval.workspace" /></a></c:when><c:otherwise><a href="<c:url value='/finance/vouchers/${voucherRegister}' />"><spring:message code="voucher.register.${w.type}" /></a></c:otherwise></c:choose><span aria-hidden="true">›</span><span aria-current="page"><c:out value="${w.number}" /></span></nav><div class="erp-page-header" data-aws-page-header><h1 class="erp-page-title"><c:out value="${w.number}" /></h1></div>
 
 <div class="accounting-workspace approval-workspace"><c:if test="${not empty workflowError}"><p class="approval-alert" role="alert"><spring:message code="${workflowError}" /></p></c:if>
 

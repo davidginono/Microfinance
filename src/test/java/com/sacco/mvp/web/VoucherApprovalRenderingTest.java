@@ -46,7 +46,8 @@ class VoucherApprovalRenderingTest {
 
     @Test void scopedStaffCanReadRulesAndReviewCurrentAndHistoricalGroupsInBothLanguages() throws Exception {
         var admin = actor(Position.ICT_MANAGER, UserClaim.VOUCHER_RULE_VIEW);
-        var maker = actor(Position.ACCOUNTS_CLERK, UserClaim.ACCOUNTING_JOURNALS_VIEW, UserClaim.ACCOUNTING_JOURNALS_CREATE);
+        var maker = actor(Position.ACCOUNTS_CLERK, UserClaim.ACCOUNTING_JOURNALS_VIEW, UserClaim.ACCOUNTING_JOURNALS_CREATE,
+            UserClaim.FINANCIAL_REPORTS_EXPORT);
         var reviewer = actor(Position.FINANCE_MANAGER, UserClaim.VOUCHER_WORKSPACE_VIEW,
             UserClaim.VOUCHER_APPROVAL_APPROVE, UserClaim.ACCOUNTING_JOURNALS_VIEW);
         var stages = List.of(new Stage("VOUCHER_APPROVAL_APPROVE", null, Position.FINANCE_MANAGER, 1),
@@ -167,9 +168,12 @@ class VoucherApprovalRenderingTest {
                     messages.getMessage("userGroup.FINANCE_MANAGER", null, locale), messages.getMessage("admin.role.CHAIRPERSON", null, locale))
                     .doesNotContain(messages.getMessage("approval.sentForApproval", null, locale));
                 assertThat(get(client, base + "/maker-register", language)).contains(approved.number(),
-                    "data-selection-action=\"post\" disabled", "data-record-postable=\"true\"");
+                    "data-selection-action=\"post\" disabled", "data-record-postable=\"true\"", "data-selection-action=\"pdf\"")
+                    .doesNotContain("data-voucher-paper");
                 String makerDetails = get(client, base + "/" + approved.id(), language);
                 assertThat(makerDetails).contains("data-action-dialog")
+                    .contains("<h1 class=\"erp-page-title\">" + approved.number() + "</h1>",
+                        "aria-current=\"page\">" + approved.number() + "</span>")
                     .containsPattern("<nav class=\"erp-page-path\"><a href=\"/finance/vouchers/journals(?:;jsessionid=[^\"]+)?\"")
                     .doesNotContain("data-workflow-action=\"APPROVE\"", "data-workflow-action=\"REJECT\"");
                 int makerFooter = makerDetails.indexOf("<footer class=\"accounting-actions approval-footer\"");
@@ -184,6 +188,7 @@ class VoucherApprovalRenderingTest {
                     .doesNotContain("data-workflow-action=\"APPROVE\"", "data-workflow-action=\"REJECT\"");
 
                 String review = get(client, base + "/" + voucher.id() + "/vouchers/" + item.id(), language);
+                assertThat(review).contains("<h1>" + item.line() + "</h1>", "aria-current=\"page\">" + item.line() + "</span>");
                 assertThat(review).contains("id=\"field-clientId\" data-native-select=\"true\" disabled", "Fixture Client · C001",
                     "111001 NMB", "311001 Running Capital", "411001 Other Income", "1,500,000.25", "499,999.75",
                     messages.getMessage("voucher.print.totalDebit", null, locale),

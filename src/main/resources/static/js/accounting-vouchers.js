@@ -31,13 +31,9 @@ if(register){
   if(action==='post')window.WorkspaceNavigation.navigate(url+'#post-voucher');
   else if(action==='topup')window.WorkspaceNavigation.navigate(register.dataset.base+'/new?topUpLoanId='+encodeURIComponent(selected));
   else if(action==='cancel')window.WorkspaceNavigation.navigate(url+'/cancel');
-  else if(action==='print' || action==='pdf'){
-   const target=new URL(url+'/'+action,location.href);
-   const paper=register.querySelector('[data-voucher-paper]')?.value;
-   if(paper && paper!=='A4')target.searchParams.set('paperSize',paper);
-   if(action==='print')window.printExport(target.href,button);
-   else window.downloadExport(target.href,button);
-  }else window.WorkspaceNavigation.navigate(url);
+  else if(action==='print')window.printExport(url+'/print',button);
+  else if(action==='pdf')window.downloadExport(url+'/pdf',button);
+  else window.WorkspaceNavigation.navigate(url);
  }));
  window.addEventListener('pageshow',clear);
  register.addEventListener('resource-table:reset',clear);

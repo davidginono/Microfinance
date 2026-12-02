@@ -18,7 +18,6 @@
     <button type="button" class="app-btn btn-neutral" data-table-command data-selection-action="post" disabled><spring:message code="approval.action.POST" /></button>
 </sec:authorize>
 <sec:authorize access="@access.has(principal, 'FINANCIAL_REPORTS_EXPORT')">
-    <%@ include file="paper-size.jspf" %>
     <button type="button" class="app-btn btn-neutral" data-table-command data-selection-action="pdf" disabled><spring:message code="voucher.pdf" /></button>
     <button type="button" class="app-btn btn-neutral" data-table-command data-selection-action="print" disabled><spring:message code="voucher.print" /></button>
 </sec:authorize>
