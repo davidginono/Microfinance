@@ -4,7 +4,17 @@
 <%@ include file="../fragments/header.jspf" %><%@ include file="../fragments/sidebar.jspf" %>
 <link rel="stylesheet" href="<c:url value='/css/accounting-ledger.css' />" />
 <nav class="erp-page-path" aria-label="<spring:message code='common.breadcrumb' />"><a class="erp-page-path__item erp-page-path__link" href="<c:url value='/finance/groups' />"><spring:message code="group.title" /></a><span aria-hidden="true">›</span><span aria-current="page"><spring:message code="group.details" /></span></nav>
-<%@ include file="../fragments/alerts.jspf" %>
+<c:choose>
+    <c:when test="${successMessageCode eq 'simpleGroup.clientAdded'}">
+        <div class="workspace-flashbar" data-workspace-flashbar>
+            <div class="console-message" data-message-type="success" data-app-toast role="status">
+                <spring:message code="simpleGroup.clientAdded" />
+                <button type="button" class="erp-icon-btn" data-feedback-dismiss aria-label="<spring:message code='common.close' />">&#215;</button>
+            </div>
+        </div>
+    </c:when>
+    <c:otherwise><%@ include file="../fragments/alerts.jspf" %></c:otherwise>
+</c:choose>
 <div class="erp-page-header erp-detail-header" data-aws-page-header>
     <h1 class="erp-page-title"><spring:message code="group.details" /></h1>
     <sec:authorize access="@access.hasAny(principal,'LOAN_RECORDING_CREATE','GROUP_LENDING_UPDATE')">
