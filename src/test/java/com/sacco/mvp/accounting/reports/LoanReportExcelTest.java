@@ -19,13 +19,17 @@ class LoanReportExcelTest {
     static ResourceBundleMessageSource messages(){var m=new ResourceBundleMessageSource();m.setBasename("messages");m.setDefaultEncoding("UTF-8");m.setFallbackToSystemLocale(false);return m;}
     Result result(Kind kind,int count){
         var rows=new ArrayList<Map<String,Object>>();var totals=new LinkedHashMap<String,BigDecimal>();
-        String group=kind==Kind.EXPECTED_REPAYMENTS?"Business loans":"2026-10 | Business loans";
+        String group=kind.isMonthlyDisbursement()?"2026-10":kind==Kind.EXPECTED_REPAYMENTS?"Business loans":"2026-10 | Business loans";
         for(int n=0;n<count;n++){
             var row=new LinkedHashMap<String,Object>();row.put("groupName",group);row.put("product","Business loans");row.put("month","2026-10");row.put("disbursementAccount","001100 - Bank");
             row.put("institutionCode","0001");row.put("branchCode","B1");row.put("productCode","01");
             row.put("clientNumber","00007");row.put("name","=HYPERLINK(\"bad\")");row.put("loanId","000031");row.put("startDate",ManagementReportTest.DAY);row.put("disbursed",new BigDecimal("1000.01"));row.put("principalBalance",new BigDecimal("800.00"));row.put("reference","RC-"+n);row.put("entryKind",n==0?"PAYMENT":"REVERSAL");row.put("reversesReference",n==0?null:"RC-0");
             if(kind==Kind.LOAN_REPAYMENT_TRANSACTIONS && n==0)row.put("entryDescription","Configured loan repayment");
             for(var col:ManagementReports.columns(kind))if(col.money()){row.put(col.key(),n==0?new BigDecimal("100.01"):new BigDecimal("-0.01"));if(ManagementReports.totalFields(kind).contains(col.key()))totals.merge(col.key(),(BigDecimal)row.get(col.key()),BigDecimal::add);}else if(col.key().toLowerCase().contains("date")||col.key().equals("maturity"))row.put(col.key(),ManagementReportTest.DAY);else if(!row.containsKey(col.key()))row.put(col.key(),col.key().equals("frequency")?"MONTHLY":"REF-"+n);
+            if(kind.isMonthlyDisbursement()){
+                row.put("gender","FEMALE");row.put("age",26);row.put("loanCount",BigDecimal.ONE);
+                totals.merge("loanCount",BigDecimal.ONE,BigDecimal::add);
+            }
             rows.add(row);
         }
         return new Result(kind,ManagementReportTest.parameters(2),"Synthetic institution","Branch B1",ManagementReports.columns(kind),rows,List.of(new Group(group,count,totals)),totals,count,1,false,"","Client 00007");

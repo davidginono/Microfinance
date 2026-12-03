@@ -61,7 +61,7 @@ public final class LoanRecordingDtos {
         private BigDecimal principal;
         private Integer months;
         private String loanMode = "CONFIGURED";
-        private String tenureUnit = "MONTHS";
+        private String tenureUnit;
         private Integer tenureValue;
         private String interestEntry = "PERCENTAGE";
         private String interestBasis = "WHOLE_LOAN";

@@ -98,6 +98,7 @@ public class RepaymentScheduleService {
         summary.put("repaymentFrequency", frequency.name());
         summary.put("installmentAmount", baseInstallment);
         summary.put("installments", installments);
+        if ("WEEKS".equals(tenure.unit())) tenure.snapshot(summary);
         summary.put("interestMethod", interestMethod.name());
         summary.put("interestRate", configuredRate);
         summary.put("calculationVersion", decimalQuote ? LoanAmortizationCalculator.VERSION : "LEGACY_PERIOD_COUNT_DECIMAL");

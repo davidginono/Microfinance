@@ -295,6 +295,7 @@ public class ManagementReportRepository {
             case DAILY_COLLECTIONS -> DAILY;
             case CASHBOOK -> CASH;
             case DISBURSED_LOANS_AUDIT -> disbursements(loanSource);
+            case MONTHLY_DISBURSEMENT_BY_AGE_GENDER -> MONTHLY_DISBURSEMENT;
             case EXPECTED_REPAYMENTS -> expected(loanSource);
             case LOAN_REPAYMENT_TRANSACTIONS -> repayments(loanSource);
             default -> loans(loanSource);
@@ -304,7 +305,7 @@ public class ManagementReportRepository {
         String sums=money.stream().map(k->{
             String field="\""+k+"\"";
             String sum="sum("+field+")";
-            boolean needsEveryRow=k.equals("netDisbursed") ||
+            boolean needsEveryRow=kind==Kind.MONTHLY_DISBURSEMENT_BY_AGE_GENDER || k.equals("netDisbursed") ||
                 (kind==Kind.CASHBOOK && Set.of("expenseDr","otherIncomeCr","otherCreditorsCr").contains(k));
             String amount=needsEveryRow?"case when count(*)=count("+field+") then coalesce("+sum+",0) end":
                 loan?"case when count(*)=0 then 0 else "+sum+" end":
@@ -343,7 +344,9 @@ public class ManagementReportRepository {
                 where p.transaction_id=t.id and p.sacco_id=t.sacco_id and p.station_id=t.station_id
                   and p.state='POSTED' and p.recorded_at<=:cutoff and j.state='POSTED' and j.posted_at<=:cutoff)
             and not :bounded
-            """,m,Long.class):kind==Kind.CASHBOOK?0:jdbc.queryForObject(source+" select (select count(*) from exposure where not complete)+(select coalesce(sum(excluded),0) from missing)"+(Set.of(Kind.DISBURSED_LOANS_AUDIT,Kind.EXPECTED_REPAYMENTS,Kind.LOAN_REPAYMENT_TRANSACTIONS).contains(kind)?"+(select count(*) from exposure e join cohort c using(loan_application_id) left join lifecycle x using(loan_application_id) where e.complete and ((c.application_client is null and not exists(select 1 from loan_borrower_contact b where b.loan_id=c.loan_application_id and b.sacco_id=c.sacco_id and b.station_id=c.station_id))"+(kind==Kind.EXPECTED_REPAYMENTS?" or x.written_off<>0 or x.cancelled<>0":"")+"))":""),m,Long.class);
+            """,m,Long.class):kind==Kind.CASHBOOK?0:kind==Kind.MONTHLY_DISBURSEMENT_BY_AGE_GENDER
+            ?jdbc.queryForObject(source+" select count(*) from verified where not posted",m,Long.class)
+            :jdbc.queryForObject(source+" select (select count(*) from exposure where not complete)+(select coalesce(sum(excluded),0) from missing)"+(Set.of(Kind.DISBURSED_LOANS_AUDIT,Kind.EXPECTED_REPAYMENTS,Kind.LOAN_REPAYMENT_TRANSACTIONS).contains(kind)?"+(select count(*) from exposure e join cohort c using(loan_application_id) left join lifecycle x using(loan_application_id) where e.complete and ((c.application_client is null and not exists(select 1 from loan_borrower_contact b where b.loan_id=c.loan_application_id and b.sacco_id=c.sacco_id and b.station_id=c.station_id))"+(kind==Kind.EXPECTED_REPAYMENTS?" or x.written_off<>0 or x.cancelled<>0":"")+"))":""),m,Long.class);
         if(loan && excluded>0 && ((Number)total.get("count")).longValue()==0)money.forEach(key->total.put(key,null));
         return new Data(rows,groups,totals(total,money),((Number)total.get("count")).longValue(),excluded);
     }
@@ -531,6 +534,106 @@ public class ManagementReportRepository {
     private static String loanSource(Parameters parameters) {
         return parameters.registeredByStaffId() == null ? LOAN_SOURCE : STAFF_LOAN_SOURCE;
     }
+    private static final String MONTHLY_DISBURSEMENT = """
+        with candidates as (
+          select a.id, a.sacco_id, a.station_id, a.loan_product_setting_id,
+            a.borrower_party_id, a.disbursement_date, a.repayment_schedule_json contract,
+            coalesce(nullif(p.product_code,''),a.loan_type) product_code,
+            coalesce(nullif(p.product_name,''),r.product_name,a.loan_type) product_name,
+            l.principal, f.journal_id, f.money_account_id
+          from loan_applications a
+          left join accountant_loan_record r on r.loan_id=a.id and r.sacco_id=a.sacco_id and r.station_id=a.station_id
+          left join loan_product_settings p on p.id=a.loan_product_setting_id and p.sacco_id=a.sacco_id
+          left join loan_ledgers l on l.loan_application_id=a.id and l.sacco_id=a.sacco_id and l.station_id=a.station_id
+            and l.created_at<=:cutoff and l.disbursement_date=a.disbursement_date and l.principal=a.amount
+          left join accountant_loan_post f on f.loan_id=a.id and f.sacco_id=a.sacco_id and f.station_id=a.station_id
+            and f.kind='DISBURSEMENT' and f.state='POSTED' and f.recorded_at<=:cutoff
+            and f.effective_date=a.disbursement_date and f.principal_amount=l.principal
+            and exists(select 1 from gl_journal j where j.id=f.journal_id and j.sacco_id=f.sacco_id and j.station_id=f.station_id
+              and j.state='POSTED' and j.posted_at<=:cutoff and j.effective_date=f.effective_date)
+          where a.sacco_id=:institution and a.station_id=:branch and a.created_at<=:cutoff
+            and a.disbursement_date between :from and :through and """+LOAN_SELECTION+"""
+            and not exists (
+              select 1 from loan_adjustment_request q
+              join loan_adjustment_decision d on d.request_id=q.id
+              join gl_journal j on j.id=d.journal_id and j.sacco_id=q.sacco_id and j.station_id=q.station_id
+              where q.loan_id=a.id and q.sacco_id=a.sacco_id and q.station_id=a.station_id
+                and q.kind='DISBURSEMENT_REVERSAL' and q.effective_date<=:through
+                and j.state='POSTED' and j.posted_at<=:cutoff)
+            and not exists (
+              select 1 from accountant_loan_topup t
+              join accountant_loan_topup x on x.reverses_id=t.id and x.sacco_id=t.sacco_id and x.station_id=t.station_id
+              join gl_journal j on j.id=x.journal_id and j.sacco_id=x.sacco_id and j.station_id=x.station_id
+              where t.loan_id=a.id and t.sacco_id=a.sacco_id and t.station_id=a.station_id
+                and t.reverses_id is null and x.effective_date<=:through and x.recorded_at<=:cutoff
+                and j.state='POSTED' and j.posted_at<=:cutoff)
+        ), verified as materialized (
+          select c.*, coalesce(c.principal is not null and (c.journal_id is not null or origin.checked),false) posted
+          from candidates c
+          left join lateral (
+            select count(*)=2 and count(distinct j.voucher_id)=1
+              and sum(j.debit-j.credit)=0
+              and sum(j.debit-j.credit) filter(where j.account_code='LOAN_PRINCIPAL')=c.principal
+              and sum(j.credit-j.debit) filter(where j.account_code='DISBURSEMENT_CLEARING')=c.principal
+              and bool_and(j.effective_date=c.disbursement_date) checked
+            from loan_journal_entries j
+            where c.journal_id is null and j.loan_application_id=c.id and j.transaction_id is null and j.posted_at<=:cutoff
+          ) origin on true
+        ), source_amounts as (
+          select to_char(c.disbursement_date,'YYYY-MM') as disbursement_month, c.loan_product_setting_id, c.product_code, c.product_name,
+            case when b.kind in ('JOINT_GROUP','ORGANIZATION') then 'NOT_APPLICABLE'
+              when dates.birth is null or dates.birth>c.disbursement_date then 'UNKNOWN' end age_status,
+            case when dates.birth<=c.disbursement_date then extract(year from age(c.disbursement_date,dates.birth))::int end age,
+            case when b.kind in ('JOINT_GROUP','ORGANIZATION') then 'NOT_APPLICABLE'
+              when profile.gender in ('MALE','FEMALE','OTHER','NOT_DISCLOSED') then profile.gender else 'UNKNOWN' end gender,
+            cash.paid net, c.principal,
+            case when terms.checked then terms.interest end interest
+          from verified c
+          left join loan_borrower_party b on b.id=c.borrower_party_id and b.sacco_id=c.sacco_id
+            and (b.kind='CLIENT' or b.group_station_id=c.station_id)
+          left join lateral (
+            select r.profile->>'birthDate' birth, r.profile->>'gender' gender
+            from client_onboarding_revision r
+            where b.kind='CLIENT' and r.client_id=b.client_id and r.sacco_id=c.sacco_id and r.station_id=c.station_id
+              and r.mode<>'DRAFT' and r.recorded_at<=:cutoff
+            order by r.sequence desc limit 1
+          ) profile on true
+          cross join lateral (select case when profile.birth ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
+            and pg_input_is_valid(profile.birth,'date') then profile.birth::date end birth) dates
+          left join lateral (
+            select sum(l.credit-l.debit) paid from gl_journal_line l
+            where l.journal_id=c.journal_id and l.sacco_id=c.sacco_id and l.station_id=c.station_id and l.account_id=c.money_account_id
+          ) cash on true
+          left join lateral (
+            select sum(i.interest) interest,
+              count(*) between 1 and 600 and sum(i.principal)=c.principal
+              and count(*)=case when jsonb_typeof(c.contract->'schedule')='array' then jsonb_array_length(c.contract->'schedule') end
+              and bool_and((
+                entry.item->>'dueDate'=i.due_date::text
+                and i.principal=case when entry.item->>'principalComponent' ~ '^[0-9]{1,16}([.][0-9]{1,8})?$'
+                  then (entry.item->>'principalComponent')::numeric end
+                and i.interest=case when entry.item->>'interestComponent' ~ '^[0-9]{1,16}([.][0-9]{1,8})?$'
+                  then (entry.item->>'interestComponent')::numeric end
+              ) is true) checked
+            from loan_ledger_installments i
+            cross join lateral (select c.contract->'schedule'->(i.installment_number-1) item) entry
+            where i.loan_application_id=c.id
+          ) terms on true
+          where c.posted
+        ), report_rows as (
+          select disbursement_month as "groupName", product_code||'|'||coalesce(loan_product_setting_id::text,product_name)||'|'||
+            gender||'|'||coalesce(lpad(age::text,5,'0'),age_status) as "rowOrder",
+            product_code as "loanTypeCode", product_name as "loanTypeName", gender, age, age_status as "ageStatus",
+            count(*)::numeric as "loanCount",
+            case when count(*)=count(net) then sum(net) end as "netDisbursed",
+            sum(principal) as "totalPrincipal",
+            case when count(*)=count(interest) then sum(interest) end as "totalInterest",
+            case when count(*)=count(interest) then sum(principal+interest) end as "scheduledPrincipalInterest"
+          from source_amounts
+          group by disbursement_month, loan_product_setting_id, product_code, product_name, gender, age, age_status
+        )
+        """;
+
     private static String disbursements(String loanSource){
         return loanSource+"""
             , report_rows as (

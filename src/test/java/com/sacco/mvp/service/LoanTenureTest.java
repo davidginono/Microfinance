@@ -25,6 +25,29 @@ class LoanTenureTest {
             }
         }
     }
+    @Test void weeklyTenureHasOnePaymentPerWeekAndPricesFromExactWeeks() {
+        var weekly=RepaymentFrequency.WEEKLY;
+        var term=new LoanTenure("WEEKS",13);
+        var start=LocalDate.of(2026,12,30);
+        assertThat(term.payments(weekly)).isEqualTo(13);
+        assertThat(term.compatibilityMonths()).isEqualTo(3);
+        assertThat(term.flatInterest(new BigDecimal("1010.00"),new BigDecimal("0.26"))).isEqualByComparingTo("65.65");
+        assertThat(term.firstDate(start,weekly)).isEqualTo(LocalDate.of(2027,1,6));
+        assertThat(term.dueDate(start,term.firstDate(start,weekly),weekly,13,13)).isEqualTo(term.end(start));
+        assertThat(new LoanTenure("WEEKS",1).end(start)).isEqualTo(term.firstDate(start,weekly));
+        assertThatThrownBy(()->term.dueDate(start,start.plusDays(8),weekly,1,13)).hasMessage("recording.error.weeklyDate");
+        assertThatThrownBy(()->term.payments(RepaymentFrequency.MONTHLY)).hasMessage("recording.error.weeklyFrequency");
+        assertThatThrownBy(()->new LoanTenure("WEEKS",601)).hasMessage("recording.error.terms");
+    }
+
+    @Test void configuredTenureResolvesFromTheProductAndRejectsStaleOrOutOfRangeRequests() {
+        var product=LoanProductSetting.builder().tenureUnit("WEEKS").minTenure(8).maxTenure(12).build();
+        assertThat(product.getResolvedRepaymentFrequency()).isEqualTo(RepaymentFrequency.WEEKLY);
+        assertThat(LoanTenure.forProduct(product,null,10)).isEqualTo(new LoanTenure("WEEKS",10));
+        assertThatThrownBy(()->LoanTenure.forProduct(product,"MONTHS",10)).hasMessage("recording.error.tenureChanged");
+        assertThatThrownBy(()->LoanTenure.forProduct(product,"WEEKS",13)).hasMessage("recording.error.productLimits");
+    }
+
     @Test void yearsPreserveExistingMonthlyPricingAndExactPrincipal() {
         var term=new LoanTenure("YEARS",2);
         var a=term.calculate(new BigDecimal("100000.01"),new BigDecimal("0.12"),InterestMethod.REDUCING_BALANCE,RepaymentFrequency.MONTHLY,null,BigDecimal.ZERO);

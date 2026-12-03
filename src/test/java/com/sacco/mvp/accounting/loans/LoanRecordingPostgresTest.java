@@ -72,6 +72,83 @@ class LoanRecordingPostgresTest {
         var run=UUID.randomUUID();var cutoff=OffsetDateTime.now();repository.create(run,actor,period,cutoff,UUID.randomUUID());repository.capture(run,actor,period,cutoff);
         return repository.activity(run,account,period,0,5001);
     }
+    @Test void weeklyConfiguredLoanUsesExactDueDatesAndTheExistingRepaymentLedger(){
+        jdbc.update("update loan_product_settings set tenure_unit='WEEKS',min_tenure=1,max_tenure=12 where id=?",product);
+        var record=form();
+        record.setTenureValue(3);
+        record.setTenureUnit("MONTHS");
+        assertThatThrownBy(()->service.interestQuote(actor,record)).hasMessage("recording.error.tenureChanged");
+        record.setTenureUnit(null);
+        assertThat(service.interestQuote(actor,record).frequency()).isEqualTo("WEEKLY");
+        UUID loan=service.save(actor,record);
+        var funding=post(loan,"1000.00","D-WEEKLY");
+        var date=funding.getEffectiveDate();
+        funding.setFirstPaymentDate(date.plusDays(8));
+        assertThatThrownBy(()->service.disburse(actor,funding)).hasMessage("recording.error.weeklyDate");
+        funding.setFirstPaymentDate(null);
+        service.disburse(actor,funding);
+        assertThat(jdbc.query("""
+            select due_date from loan_ledger_installments where loan_application_id=? order by installment_number
+            """,(rs,n)->rs.getObject(1,LocalDate.class),loan)).containsExactly(date.plusWeeks(1),date.plusWeeks(2),date.plusWeeks(3));
+        assertThat(jdbc.queryForObject("select sum(principal) from loan_ledger_installments where loan_application_id=?",BigDecimal.class,loan))
+            .isEqualByComparingTo("1000.00");
+        var receipt=post(loan,"120.00","WEEKLY-RECEIPT");
+        receipt.setInterestAccountId(interest);
+        var posted=service.repay(actor,receipt);
+        assertThat(service.reverse(operator("B1"),posted.id(),UUID.randomUUID(),TODAY,"Weekly receipt correction").id()).isNotNull();
+        assertThat(jdbc.queryForObject("""
+            select loan_contract_interest_fraction('PERIODIC','WEEKS','WEEKLY',date '2026-09-01',date '2026-09-08',
+              date '2026-09-15',date '2026-09-08',false)
+            """,BigDecimal.class)).isEqualByComparingTo("0");
+        assertThat(jdbc.queryForObject("""
+            select loan_contract_interest_fraction('PERIODIC','WEEKS','WEEKLY',date '2026-09-01',date '2026-09-08',
+              date '2026-09-15',date '2026-09-09',false)
+            """,BigDecimal.class)).isEqualByComparingTo("1");
+    }
+
+    @Test void monthlyDisbursementUsesPostedCashAndContractTotalsWithoutReturningClientDetails(){
+        chargePolicy("DEDUCT");
+        var loan=chargedLoan();
+        service.disburse(actor,chargedFunding(loan));
+        var kind=com.sacco.mvp.accounting.management.dto.ManagementReports.Kind.MONTHLY_DISBURSEMENT_BY_AGE_GENDER;
+        var filters=new com.sacco.mvp.accounting.management.dto.ManagementReports.Parameters(
+            LocalDate.of(2026,9,1),TODAY,OffsetDateTime.now(),null,null,null,"",0,product);
+        var reports=new com.sacco.mvp.accounting.reports.ManagementReportRepository(
+            new org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate(jdbc));
+        var report=reports.read(actor,kind,filters,false);
+        assertThat(report.rows()).singleElement().satisfies(row->{
+            assertThat(row).containsEntry("groupName","2026-09").containsEntry("gender","UNKNOWN")
+                .containsEntry("ageStatus","UNKNOWN").doesNotContainKeys("name","clientNumber","birthDate","loanId");
+            assertThat((BigDecimal)row.get("loanCount")).isEqualByComparingTo("1");
+            assertThat((BigDecimal)row.get("netDisbursed")).isEqualByComparingTo("970.00");
+            assertThat((BigDecimal)row.get("totalPrincipal")).isEqualByComparingTo("1000.00");
+            assertThat((BigDecimal)row.get("scheduledPrincipalInterest"))
+                .isEqualByComparingTo(new BigDecimal("1000.00").add((BigDecimal)row.get("totalInterest")));
+        });
+        assertThat(report.excluded()).isZero();
+        assertThat(report.groups()).singleElement().satisfies(month->
+            assertThat(month.totals().get("loanCount")).isEqualByComparingTo("1"));
+        assertThat(reports.read(actor,kind,filters,true).totals()).isEqualTo(report.totals());
+        assertThat(reports.read(institution,"B2",kind,filters,false).rows()).isEmpty();
+
+        var revisionTime=filters.cutoff().plusSeconds(1);
+        jdbc.update("""
+            insert into client_onboarding_revision(id,client_id,sacco_id,station_id,sequence,mode,profile,request_key,payload_hash,actor_id,recorded_at)
+            values (?,?,?,'B1',1,'RECORDED','{"birthDate":"2000-09-01","gender":"FEMALE"}'::jsonb,?,'fixture',?,?)
+            """,UUID.randomUUID(),client,institution,UUID.randomUUID(),actor.getMemberId(),revisionTime);
+        assertThat(reports.read(actor,kind,filters,false).rows().getFirst()).containsEntry("gender","UNKNOWN");
+        var later=new com.sacco.mvp.accounting.management.dto.ManagementReports.Parameters(
+            filters.from(),filters.through(),revisionTime.plusSeconds(1),null,null,null,"",0,product);
+        assertThat(reports.read(actor,kind,later,false).rows().getFirst()).containsEntry("age",26).containsEntry("gender","FEMALE");
+
+        var request=adjustments().request(actor,adjustment(loan,"DISBURSEMENT_REVERSAL"));
+        adjustments().decide(operator("B1"),request,UUID.randomUUID(),true,"Synthetic funding correction");
+        assertThat(reports.read(actor,kind,later,false).rows()).isEmpty();
+        var september=new com.sacco.mvp.accounting.management.dto.ManagementReports.Parameters(
+            filters.from(),LocalDate.of(2026,9,30),later.cutoff(),null,null,null,"",0,product);
+        assertThat(reports.read(actor,kind,september,false).rows()).hasSize(1);
+    }
+
     @Test void automaticVouchersUseThePostingSourceAndShareOneNumberAcrossReceiptRows(){
         chargePolicy("DEDUCT");
         UUID loan=chargedLoan();
@@ -637,6 +714,13 @@ class LoanRecordingPostgresTest {
         assertThat(audit.rows()).filteredOn(row->voucher.equals(row.get("reference"))).singleElement().satisfies(row->{
             assertThat((BigDecimal)row.get("disbursed")).isEqualByComparingTo("1500.00");
             assertThat((BigDecimal)row.get("netDisbursed")).isEqualByComparingTo("475.48");
+        });
+        var monthly=reports.read(actor,com.sacco.mvp.accounting.management.dto.ManagementReports.Kind.MONTHLY_DISBURSEMENT_BY_AGE_GENDER,
+            new com.sacco.mvp.accounting.management.dto.ManagementReports.Parameters(TODAY,TODAY,parameters.cutoff(),null,null,null,"",0),false);
+        assertThat(monthly.rows()).singleElement().satisfies(row->{
+            assertThat((BigDecimal)row.get("netDisbursed")).isEqualByComparingTo("475.48");
+            assertThat((BigDecimal)row.get("totalPrincipal")).isEqualByComparingTo("1500.00");
+            assertThat((BigDecimal)row.get("scheduledPrincipalInterest")).isGreaterThan(new BigDecimal("1500.00"));
         });
         assertThat(ledger.riskBalance(source,TODAY).orElseThrow().currentOutstanding()).isZero();assertThat(ledger.view(source,actor,0,0).futureInterest()).isZero();
         assertThat(service.detail(actor,source).loan().futureInterest()).isZero();assertThat(service.detail(actor,loan).loan().outstandingPrincipal()).isEqualByComparingTo("1500.00");

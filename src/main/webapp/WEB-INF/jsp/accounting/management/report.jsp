@@ -61,7 +61,9 @@
         </label>
       </c:forEach>
     </c:if>
+    <c:if test="${!kind.isMonthlyDisbursement()}">
     <label data-loan-choice data-choice-url="<c:url value='/reports/financial/operations/${reportName}/choices/clients' />"><spring:message code="management.client" /><select class="aws-control" name="clientId" data-choice-select data-searchable="true"><option value="" data-empty-option="true"><spring:message code="management.allClients" /></option><c:if test="${not empty clientChoice}"><option selected value="${clientChoice.id}"><c:out value="${clientChoice.getLabel()}" /></option></c:if></select><%@ include file="../loans/choice-search.jspf" %></label>
+    </c:if>
     <c:if test="${kind!='DAILY_COLLECTIONS' and kind!='CASHBOOK'}">
       <c:url value="/reports/financial/operations/${reportName}/choices/products" var="productLookup" />
       <label data-loan-choice data-lazy-choice data-choice-url="<c:out value='${productLookup}' />">
@@ -92,7 +94,7 @@
 </c:when>
 <c:otherwise>
 <div data-report-preview>
-<%@ include file="../report-preview-search.jspf" %>
+<c:if test="${!kind.isMonthlyDisbursement()}"><%@ include file="../report-preview-search.jspf" %></c:if>
 <section class="erp-table-wrap management-preview" data-report-preview-results data-ui-loading-region data-report-cutoff="<c:out value='${filter.cutoff}' />" data-report-from="<c:out value='${filter.from}' />" data-report-through="<c:out value='${filter.through}' />">
   <c:if test="${searchEmpty}"><p role="status"><spring:message code="report.noMatches" /></p></c:if>
   <div class="app-table-titlebar"><h2 id="management-preview-title"><spring:message code="management.preview" /> <span class="app-table-count">(<c:out value="${report.count}" />)</span></h2></div>

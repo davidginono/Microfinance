@@ -426,6 +426,27 @@ public class LoanRecordingService {
         var fee=RepaymentAllocationCalculator.chargePortion(amount,interest,balance,fees);
         var i=amount.min(interest);var p=amount.subtract(i).subtract(fee);return new AllocationPreview(p,i,balance.subtract(p),fee);
     }
+    @Transactional
+    public UUID saveGroupDraft(AppUserPrincipal actor, RecordForm form,
+                               List<org.springframework.web.multipart.MultipartFile> files,
+                               org.springframework.web.multipart.MultipartFile agreement) {
+        authorize(actor,"CREATE");
+        if ("CONFIGURED".equals(form.getLoanMode()) && form.getProductId()!=null) {
+            var product=products.findByIdAndSaccoId(form.getProductId(),actor.getSaccoId())
+                .filter(LoanProductSetting::isAvailableForApplications)
+                .orElseThrow(()->new IllegalArgumentException("recording.error.product"));
+            try {
+                if(form.getTenureValue()!=null)
+                    LoanTenure.forProduct(product,form.getTenureUnit(),form.getTenureValue());
+                form.setTenureUnit(product.getResolvedTenureUnit());
+            } catch (IllegalArgumentException e) {
+                throw new FieldValidation("tenureValue",e.getMessage());
+            }
+        } else if ("WEEKS".equals(form.getTenureUnit()) && form.getCustomFrequency()!=RepaymentFrequency.WEEKLY) {
+            throw new FieldValidation("tenureValue","recording.error.weeklyFrequency");
+        }
+        return simpleGroups.saveDraft(actor,form,files,agreement);
+    }
     @Transactional(readOnly=true) public ChargeQuote chargeQuote(AppUserPrincipal a,RecordForm f){
         authorize(a,"CREATE");
         if(f.getTopUpSourceLoanId()!=null)deriveTopUp(a,f);
@@ -472,7 +493,7 @@ public class LoanRecordingService {
             f.setTenureUnit(p.getResolvedTenureUnit());f.setTenureValue(p.getResolvedMinimumTenure());
         }
         if(f.getTenureValue()==null){check(f.getCustomMethod()!=InterestMethod.REDUCING_BALANCE && (!"ANNUAL".equals(f.getInterestBasis()) || "AMOUNT".equals(f.getInterestEntry())),"terms");f.setTenureUnit("MONTHS");f.setTenureValue(1);}
-        f.setMonths(tenure(f).compatibilityMonths());return product(a,f);
+        return product(a,f);
     }
     private Quote interestQuote(RecordForm f,LoanProductSetting p){
         var result=calculate(f,p);
@@ -710,6 +731,7 @@ public class LoanRecordingService {
             f.setRequestedPrincipal(f.getPrincipal());
         }
         var product=product(a,f);
+        if("WEEKS".equals(f.getTenureUnit()))f.setFirstPaymentDate(null);
         var calculation=calculate(f,product);
         if(borrowerParty==null)validateActiveSharedLoans(a,f,product,shared);
         var chargePlan=charges.recordingQuote(a,f,product,borrowerParty==null);
@@ -861,6 +883,12 @@ public class LoanRecordingService {
         var policy=schedules.parseSummary(loan.getPolicySnapshot());
         if(Boolean.TRUE.equals(policy.get("disbursementProofRequired")))check(files.stream().anyMatch(file->!file.isEmpty()),"attachments");
         check(f.getAmount().compareTo(loan.getAmount())==0,"disbursementAmount");LocalDate first=f.getFirstPaymentDate()!=null?f.getFirstPaymentDate():loan.getFirstRepaymentDate();
+        var fundingTenure=LoanTenure.fromSnapshot(schedules.parseSummary(loan.getFinancialSnapshot()),loan.getTenorMonths());
+        if("WEEKS".equals(fundingTenure.unit())){
+            var weeklyFirst=fundingTenure.firstDate(f.getEffectiveDate(),loan.getRepaymentFrequency());
+            check(f.getFirstPaymentDate()==null || weeklyFirst.equals(f.getFirstPaymentDate()),"weeklyDate");
+            first=weeklyFirst;
+        }
         check(first!=null,"date");
         if(loan.getApplicantMemberId()==null&&loan.getFirstRepaymentDate()!=null)check(Objects.equals(first,loan.getFirstRepaymentDate()),"terms");
         check(!f.getEffectiveDate().isBefore(((java.sql.Date)record.get("application_date")).toLocalDate()) && first.isAfter(f.getEffectiveDate()),"date");
@@ -1116,15 +1144,36 @@ public class LoanRecordingService {
                     throw new FieldValidation("interestPercent","recording.error.terms");
                 rate=percent.movePointLeft(2);
             }
+            try {
+                var term=tenure(f);
+                term.payments(f.getCustomFrequency());
+                f.setTenureUnit(term.unit());
+                f.setMonths(term.compatibilityMonths());
+            } catch (IllegalArgumentException e) {
+                throw new FieldValidation("tenureValue",e.getMessage());
+            }
             // Keep the insurance ceiling while staff enter the custom loan's fee amounts.
             return LoanProductSetting.builder().id(configured.getId()).saccoId(a.getSaccoId()).loanType(LoanType.CUSTOMIZED_LOAN).productName(configured.getDisplayName()).interestRate(rate).interestMethod(f.getCustomMethod()).repaymentFrequency(f.getCustomFrequency()).guarantorsRequired(0).applicationFee(BigDecimal.ZERO).processingFeeRate(BigDecimal.ZERO).insuranceRate(configured.getInsuranceRate()).build();
         }
         var p=products.findByIdAndSaccoId(f.getProductId(),a.getSaccoId()).orElseThrow(()->new IllegalArgumentException("recording.error.product"));check(p.isAvailableForApplications() && p.getInterestRate()!=null && p.getInterestMethod()!=null,"product");
         if(f.getTopUpSourceLoanId()!=null)check(p.isTopUpAllowed() && !p.isCustomRecordingConfiguration(),"topUpReplacementProduct");
         check((p.getMinimumAmount()==null || f.getPrincipal().compareTo(p.getMinimumAmount())>=0) && (p.getMaximumAmount()==null || f.getPrincipal().compareTo(p.getMaximumAmount())<=0),"productLimits");
-        try{tenure(f).validate(p);}catch(IllegalArgumentException e){throw new FieldValidation("tenureValue",e.getMessage());}
+        try {
+            Integer value=f.getTenureValue();
+            if(value==null && "MONTHS".equals(p.getResolvedTenureUnit()))value=f.getMonths();
+            var term=LoanTenure.forProduct(p,f.getTenureUnit(),value);
+            f.setTenureUnit(term.unit());
+            f.setMonths(term.compatibilityMonths());
+        } catch (IllegalArgumentException e) {
+            throw new FieldValidation("tenureValue",e.getMessage());
+        }
         return p;}
-    private LoanTenure tenure(RecordForm f){Integer value=f.getTenureValue()==null?f.getMonths():f.getTenureValue();check(value!=null,"terms");return new LoanTenure(f.getTenureUnit(),value);}
+    private LoanTenure tenure(RecordForm f){
+        Integer value=f.getTenureValue()==null?f.getMonths():f.getTenureValue();
+        check(value!=null,"terms");
+        String unit=f.getTenureUnit();
+        return new LoanTenure(unit==null?"MONTHS":unit,value);
+    }
     private LoanAmortizationCalculator.Result calculate(RecordForm f,LoanProductSetting p){
         var term=tenure(f);BigDecimal flat=term.flatInterest(f.getPrincipal(),p.getInterestRate());
         if("CUSTOM".equals(f.getLoanMode()))flat="AMOUNT".equals(f.getInterestEntry())?f.getInterestAmount():"WHOLE_LOAN".equals(f.getInterestBasis())?f.getPrincipal().multiply(p.getInterestRate()).setScale(2,RoundingMode.HALF_UP):flat;
@@ -1166,7 +1215,14 @@ public class LoanRecordingService {
     private void validateRecord(RecordForm f){validateRecord(f,false);}
     private void validateRecord(RecordForm f,boolean organization){if(f!=null&&organization)f.setFirstPaymentDate(null);check(f!=null && f.getRequestKey()!=null && (organization?f.getClientId()==null:f.getClientId()!=null) && ("CUSTOM".equals(f.getLoanMode()) || f.getProductId()!=null) && Set.of("CONFIGURED","CUSTOM").contains(f.getLoanMode()),"request");
         money(f.getTopUpSourceLoanId()!=null && f.getTopUpAdditionalAmount()!=null?f.getTopUpAdditionalAmount():f.getPrincipal());
-        f.setRequestedPrincipal(f.getPrincipal());f.setMonths(tenure(f).compatibilityMonths());check(f.getMonths()!=null && f.getMonths()>=1 && f.getMonths()<=600,"terms");
+        f.setRequestedPrincipal(f.getPrincipal());
+        check(f.getTenureValue()!=null || f.getMonths()!=null,"terms");
+        // Preserve the default for legacy month-only and customised submissions.
+        if(f.getTenureUnit()==null && (f.getTenureValue()==null || "CUSTOM".equals(f.getLoanMode())))f.setTenureUnit("MONTHS");
+        if(f.getTenureUnit()!=null && !f.getTenureUnit().isBlank() && (f.getTenureValue()!=null || f.getMonths()!=null)){
+            try{f.setMonths(tenure(f).compatibilityMonths());}
+            catch(IllegalArgumentException e){throw new FieldValidation("tenureValue",e.getMessage());}
+        }
         if("CONFIGURED".equals(f.getLoanMode())){f.setInterestEntry("PERCENTAGE");f.setInterestBasis("ANNUAL");f.setInterestPercent(null);f.setInterestAmount(null);}
         check(f.getApplicationDate()!=null && !f.getApplicationDate().isAfter(clock.today()),"date");text(f.getPurpose(),500,true);text(f.getBusiness(),1000,false);text(f.getGuarantors(),1000,false);text(f.getCollateral(),1000,false);text(f.getEvidence(),500,false);text(f.getNotes(),500,false);
         check(Set.of("DECLARED","DOCUMENTED","UNAVAILABLE").contains(f.getInformationSource()),"information");for(var amount:Arrays.asList(f.getIncome(),f.getOtherDebt()))if(amount!=null)check(amount.signum()>=0 && amount.scale()<=2 && amount.precision()-amount.scale()<=16,"amount");}

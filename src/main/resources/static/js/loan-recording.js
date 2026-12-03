@@ -104,6 +104,7 @@
   const recordForm = document.querySelector('form:has(#loanMode)');
   if (recordForm) {
     const mode = recordForm.querySelector('#loanMode'), entry = recordForm.querySelector('#interestEntry'), unit = recordForm.querySelector('#tenureUnit'), method = recordForm.querySelector('#customMethod'), basis = recordForm.querySelector('#interestBasis');
+    const tenureValue = recordForm.querySelector('#tenureValue');
     const product = recordForm.querySelector('#productId'), tenureType = recordForm.querySelector('[data-tenure-type]');
     const initialProduct = product.value, initialUnit = unit.value;
     const region = recordForm.querySelector('[data-interest-preview]'), spinner = region.querySelector('[data-interest-spinner]'), output = region.querySelector('[data-interest-value]'), description = region.querySelector('[data-interest-description]');
@@ -122,8 +123,8 @@
       unit.required = custom;
       if(!custom){
         const selectedUnit = product.selectedOptions[0]?.dataset.tenureUnit || (product.value === initialProduct ? initialUnit : '');
-        const productUnit = ['DAYS','MONTHS','YEARS'].includes(selectedUnit) ? selectedUnit : '';
-        if(unit.value !== productUnit){unit.value = productUnit;recordForm.querySelector('#tenureValue').value = '';}
+        const productUnit = ['DAYS','WEEKS','MONTHS','YEARS'].includes(selectedUnit) ? selectedUnit : '';
+        if(unit.value !== productUnit){unit.value = productUnit;tenureValue.value = '';}
       }
       window.refreshEnhancedSelects?.(tenureType);
       if(reducing)entry.value = 'PERCENTAGE';
@@ -134,12 +135,18 @@
       show(recordForm.querySelector('[data-custom-terms]'), custom);
       recordForm.querySelectorAll('[data-custom-percentage]').forEach(box => show(box, custom && !amount));
       show(recordForm.querySelector('[data-custom-amount]'), custom && amount);
+      const frequency = recordForm.querySelector('#customFrequency');
+      const monthly = frequency.querySelector('option[value="MONTHLY"]');
+      const weekly = custom && unit.value === 'WEEKS';
+      if (monthly) monthly.disabled = weekly;
+      if (weekly) frequency.value = 'WEEKLY';
       window.refreshEnhancedSelects?.(recordForm.querySelector('[data-custom-terms]'));
       show(recordForm.querySelector('[data-tenure-number]'), !!unit.value);
       const tenureLabel = recordForm.querySelector('[data-tenure-label]');
       tenureLabel.textContent = tenureLabel.dataset[unit.value.toLowerCase()] || tenureLabel.dataset.empty;
-      recordForm.querySelector('#tenureValue').max = unit.value === 'DAYS' ? '18250' : unit.value === 'YEARS' ? '50' : '600';
       const selected = !custom && product.value ? product.selectedOptions[0]?.dataset : null;
+      tenureValue.min = selected?.minimumTenure || '1';
+      tenureValue.max = selected?.maximumTenure || (unit.value === 'DAYS' ? '18250' : unit.value === 'YEARS' ? '50' : '600');
       const amountLimits = recordForm.querySelector('[data-product-amount-limits]'), tenureLimits = recordForm.querySelector('[data-product-tenure-limits]');
       if(amountLimits){
         const minimum = selected?.minimumAmount, maximum = selected?.maximumAmount;

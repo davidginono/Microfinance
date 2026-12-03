@@ -301,7 +301,7 @@ public class LoanRecordingEvidenceService {
 
     public LoanRecordingService.Quote applicationQuote(AppUserPrincipal actor,RecordForm form,Map<String,Object> snapshot) {
         var principal=new BigDecimal(snapshot.get("principalAmount").toString());
-        var tenure=new LoanTenure(form.getTenureUnit(),form.getTenureValue());
+        var tenure=LoanTenure.from(snapshot,form.getTenureValue());
         var calculation=LoanAmortizationCalculator.estimate(principal,tenure.compatibilityMonths(),snapshot);
         var rows=new ArrayList<ScheduleRow>();
         BigDecimal balance=principal;

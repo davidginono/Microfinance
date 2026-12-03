@@ -341,6 +341,7 @@ public class DisbursementController {
         var tenureData=app.getFinancialSnapshot()==null?Map.<String,Object>of():objectMapper.readValue(app.getFinancialSnapshot(),new TypeReference<Map<String,Object>>(){});
         var loanTenure=com.sacco.mvp.service.LoanTenure.fromSnapshot(tenureData,app.getTenorMonths());
         model.addAttribute("loanTenure",loanTenure);
+        model.addAttribute("weekTenure", "WEEKS".equals(loanTenure.unit()));
         model.addAttribute("firstRepaymentDateDefault",loanTenure.firstDate(applicationClock.today(),app.getRepaymentFrequency()==null?com.sacco.mvp.domain.RepaymentFrequency.MONTHLY:app.getRepaymentFrequency()));
         model.addAttribute("applicant", applicant);
         model.addAttribute("borrower", loanPresentationService.borrowerProfile(principal,disbursementReadClaim(principal),id));

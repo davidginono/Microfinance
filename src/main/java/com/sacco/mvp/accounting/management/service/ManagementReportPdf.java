@@ -75,6 +75,9 @@ public class ManagementReportPdf {
                     page.endTable();
                     if(r.isReferenceLayout()){
                         sourceGroup(page,r,groupFacts.get(group.name()),locale);
+                    }else if(r.kind().isMonthlyDisbursement()){
+                        page.section(message("disbursementMonth",locale)+" "+java.time.YearMonth.parse(groupTitle)
+                            .format(java.time.format.DateTimeFormatter.ofPattern("MMMM uuuu",locale)));
                     }else page.section(com.sacco.mvp.service.ApplicationTimestamps.display(groupTitle));
                     page.columns(labels,widths,numeric);
                     for(var row:rowsByGroup.getOrDefault(group.name(),List.of())){
@@ -85,7 +88,7 @@ public class ManagementReportPdf {
                     }
                     if(subtotals.groups().contains(group.name())){
                         if(audit)page.sourceTotalsGap();
-                        page.row(totalRow(r,group.totals(),message("groupTotal",locale),locale),true);
+                        page.row(totalRow(r,group.totals(),message(r.kind().isMonthlyDisbursement()?"monthTotal":"groupTotal",locale),locale),true);
                     }
                     day=group.name().substring(0,Math.min(10,group.name().length()));month=group.name().substring(0,Math.min(7,group.name().length()));
                 }
@@ -127,6 +130,11 @@ public class ManagementReportPdf {
     }
     private String cell(Result r,Map<String,Object> row,Column c,Locale locale){
         Object amount=row.get(c.key());
+        if(r.kind().isMonthlyDisbursement()){
+            if(c.key().equals("gender"))return message("demographic."+amount,locale);
+            if(c.key().equals("age") && amount==null)return message("demographic."+row.get("ageStatus"),locale);
+            if(c.money())return disbursementAmount(amount,locale);
+        }
         String text=r.isReferenceLayout()?sourceValue(amount,locale):value(amount,locale);
         if(r.kind()==Kind.LOAN_REPAYMENT_TRANSACTIONS && c.key().equals("reference")){
             return LoanReportReferenceText.repaymentReference(row,key->message(key,locale));
@@ -141,9 +149,20 @@ public class ManagementReportPdf {
         var columns=r.getDocumentColumns();
         for(int n=0;n<columns.size();n++){
             var column=columns.get(n);
-            values.add(n==0&&!audit?title:column.money()&&r.getTotalFields().contains(column.key())&&totals.containsKey(column.key())?value(totals.get(column.key()),locale):"");
+            if(n==0&&!audit)values.add(title);
+            else if(totals.containsKey(column.key()) && r.getTotalFields().contains(column.key()))
+                values.add(r.kind().isMonthlyDisbursement() && column.money()
+                    ?disbursementAmount(totals.get(column.key()),locale):value(totals.get(column.key()),locale));
+            else values.add("");
         }
         return values;
+    }
+    private String disbursementAmount(Object amount,Locale locale){
+        if(amount==null)return "—";
+        var format=NumberFormat.getNumberInstance(locale);
+        format.setMinimumFractionDigits(2);
+        format.setMaximumFractionDigits(2);
+        return format.format(amount);
     }
     private String sourceValue(Object value,Locale locale){
         if(value instanceof java.sql.Date date)value=date.toLocalDate();

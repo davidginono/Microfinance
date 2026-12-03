@@ -83,3 +83,7 @@ Verification result: Maven ran 1,762 tests with no failures or errors (1,320 exe
 Commands: `mvn -B -Dmicrofinance.build.directory=target/portfolio-removal-build verify` from clean compiled output; targeted `surefire:test` for the six financial regressions; `npm run test:tables`; `node --test src/test/js/console-resource-details.test.cjs`; `git diff --check`. The isolated database was stopped after use. The signed-in browser confirmed the report menu removal with mobile navigation open. The local app was restarted from the new classes on port 8081; login returns HTTP 200, retired CSS/JavaScript return 404 and shared CSS returns 200. Startup confirmed the database was up to date with no migration needed. Restarting may require signing in again.
 
 Packaging completed successfully. Inspected `target/portfolio-removal-build/ROOT.war`: no retired classes, JSPs, dedicated assets or portfolio message keys remain; the surviving management report repository is present.
+
+## Monthly disbursement by age and gender
+
+The branch report aggregates confirmed disbursements by month, product, age on the disbursement date, and gender. It uses scoped client revisions recorded by the report cutoff and counts each joint or organisation contract once. Net disbursed comes from the funding money account. The other amounts are contractual principal, interest, and their sum. A posted full reversal removes the original disbursement when both the effective date and recorded cutoff include the reversal. Preview, PDF and print use the same filters and full totals.

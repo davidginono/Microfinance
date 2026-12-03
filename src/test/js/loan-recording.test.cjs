@@ -72,14 +72,14 @@ test('staff posting lookups use the scoped review endpoint and preserve the chos
 function fixture(withCharges=false) {
   const dom = new JSDOM(`<html lang="en"><form data-loan-form>
     <input name="_csrf" value="token"><select id="loanMode" name="loanMode"><option>CONFIGURED</option><option>CUSTOM</option></select>
-    <div data-configured-product><select id="productId" name="productId"><option value="product" data-tenure-unit="MONTHS" data-minimum-amount="1000.00" data-maximum-amount="9007199254740991.01" data-minimum-tenure="3" data-maximum-tenure="24">Business loan</option><option value="daily-product" data-tenure-unit="DAYS" data-minimum-amount="500.00" data-maximum-amount="5000.00" data-minimum-tenure="7" data-maximum-tenure="30">Day loan</option><option value="yearly-product" data-tenure-unit="YEARS">Year loan</option></select></div>
-    <input id="principal" name="principal"><small data-product-amount-limits data-unavailable="Unavailable" hidden><span data-limit-min></span> to <span data-limit-max></span></small><label data-tenure-type><select id="tenureUnit" name="tenureUnit"><option value=""></option><option>DAYS</option><option>MONTHS</option><option>YEARS</option></select></label>
-    <label data-tenure-number><span data-tenure-label data-empty="Number of" data-days="Number of days" data-months="Number of months" data-years="Number of years"></span><input id="tenureValue" name="tenureValue"><small data-product-tenure-limits hidden><span data-limit-min></span> to <span data-limit-max></span> <span data-limit-unit></span></small></label>
+    <div data-configured-product><select id="productId" name="productId"><option value="product" data-tenure-unit="MONTHS" data-minimum-amount="1000.00" data-maximum-amount="9007199254740991.01" data-minimum-tenure="3" data-maximum-tenure="24">Business loan</option><option value="daily-product" data-tenure-unit="DAYS" data-minimum-amount="500.00" data-maximum-amount="5000.00" data-minimum-tenure="7" data-maximum-tenure="30">Day loan</option><option value="yearly-product" data-tenure-unit="YEARS">Year loan</option><option value="weekly-product" data-tenure-unit="WEEKS" data-minimum-tenure="2" data-maximum-tenure="8">Week loan</option></select></div>
+    <input id="principal" name="principal"><small data-product-amount-limits data-unavailable="Unavailable" hidden><span data-limit-min></span> to <span data-limit-max></span></small><label data-tenure-type><select id="tenureUnit" name="tenureUnit"><option value=""></option><option>DAYS</option><option>WEEKS</option><option>MONTHS</option><option>YEARS</option></select></label>
+    <label data-tenure-number><span data-tenure-label data-empty="Number of" data-days="Number of days" data-weeks="Number of weeks" data-months="Number of months" data-years="Number of years"></span><input id="tenureValue" name="tenureValue"><small data-product-tenure-limits hidden><span data-limit-min></span> to <span data-limit-max></span> <span data-limit-unit></span></small></label>
     <div data-custom-terms><select id="customMethod" name="customMethod"><option value="FLAT_RATE">Flat rate</option><option value="REDUCING_BALANCE">Reducing balance</option></select><select id="interestEntry" name="interestEntry"><option value="PERCENTAGE">PERCENTAGE</option><option value="AMOUNT">AMOUNT</option></select>
     <label data-custom-percentage><input id="interestPercent" name="interestPercent"></label>
     <label data-custom-percentage><select id="interestBasis" name="interestBasis"><option value="WHOLE_LOAN">For the whole loan</option><option value="ANNUAL">Annual rate</option></select><small data-reducing-terms-note hidden>Reducing balance uses an annual percentage. For whole-loan interest, select Flat rate.</small></label>
-    <label data-custom-amount><input id="interestAmount" name="interestAmount"></label><select id="customFrequency" name="customFrequency"><option>MONTHLY</option></select></div>
-    <div data-interest-preview data-error="Check the loan terms" data-days="Days" data-months="Months" data-years="Years"><span data-interest-spinner hidden><span class="app-loading-spinner" data-loading-size="small"></span></span><output data-interest-value></output><p data-interest-description></p></div>
+    <label data-custom-amount><input id="interestAmount" name="interestAmount"></label><select id="customFrequency" name="customFrequency"><option value="MONTHLY">Monthly</option><option value="WEEKLY">Weekly</option></select></div>
+    <div data-interest-preview data-error="Check the loan terms" data-days="Days" data-weeks="Weeks" data-months="Months" data-years="Years"><span data-interest-spinner hidden><span class="app-loading-spinner" data-loading-size="small"></span></span><output data-interest-value></output><p data-interest-description></p></div>
     <section data-schedule-preview hidden><span data-schedule-summary data-monthly="Monthly" data-weekly="Weekly" data-monthly-period="Month {0}" data-weekly-period="Week {0}"></span><table><tbody data-schedule-rows></tbody><tfoot><tr><td data-schedule-principal-total></td><td data-schedule-interest-total></td></tr></tfoot></table></section>
     ${withCharges ? '<section data-charge-preview data-custom-allowed="true"><h2>Charges<span data-charge-loading data-ui-loading-region hidden></span></h2><div data-charge-kind="APPLICATION"><input name="customApplicationCharge" data-charge-amount></div></section><p data-charge-error hidden></p>' : ''}
     <button name="action" value="save">Save</button><button disabled>Restricted</button>
@@ -212,6 +212,26 @@ test('configured products supply hidden tenure units while customised loans keep
   dom.window.close();
 });
 
+
+test('weekly products use their unit and range and customised weeks require weekly payments',()=>{
+  const {w,set,dom}=fixture();
+  const document=w.document, duration=document.querySelector('#tenureValue');
+  set('tenureValue','6');
+  set('productId','weekly-product');
+  assert.equal(document.querySelector('[data-tenure-type]').hidden,true);
+  assert.equal(document.querySelector('#tenureUnit').value,'WEEKS');
+  assert.equal(document.querySelector('[data-tenure-label]').textContent,'Number of weeks');
+  assert.equal(duration.value,'');
+  assert.equal(duration.min,'2');
+  assert.equal(duration.max,'8');
+  set('loanMode','CUSTOM');
+  const frequency=document.querySelector('#customFrequency');
+  assert.equal(frequency.value,'WEEKLY');
+  assert.equal(frequency.options[0].disabled,true);
+  set('tenureUnit','MONTHS');
+  assert.equal(frequency.options[0].disabled,false);
+  dom.window.close();
+});
 
 test('configured amount and tenure limits follow product selection and hide for customised or empty selections',()=>{
   const {w,set,dom}=fixture(),d=w.document;

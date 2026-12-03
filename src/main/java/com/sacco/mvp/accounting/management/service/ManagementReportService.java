@@ -28,7 +28,10 @@ public class ManagementReportService {
         authorize(a,kind,false);check(search!=null && search.length()<=100 && search.chars().noneMatch(Character::isISOControl) && page>=0 && page<=10000,"parameters");
         return switch(category) {
             case "accounts" -> {accountReport(kind);yield reports.accounts(a,search,page,List.of(),kind==Kind.DAILY_COLLECTIONS);}
-            case "clients" -> reports.clients(a,search,page,null,kind==Kind.EXPECTED_REPAYMENTS);
+            case "clients" -> {
+                check(!kind.isMonthlyDisbursement(),"parameters");
+                yield reports.clients(a,search,page,null,kind==Kind.EXPECTED_REPAYMENTS);
+            }
             case "products" -> {
                 loanReport(kind);
                 yield reports.products(a,search,page,null,customisedLabel());
@@ -53,7 +56,9 @@ public class ManagementReportService {
         return selected;
     }
     @Transactional(readOnly=true) public Choice selectedClient(AppUserPrincipal a,Kind kind,UUID id) {
-        authorize(a,kind,false);return id==null?null:reports.clients(a,"",0,id,kind==Kind.EXPECTED_REPAYMENTS).stream().findFirst().orElseThrow(()->error("client"));
+        authorize(a,kind,false);
+        check(id==null || !kind.isMonthlyDisbursement(),"parameters");
+        return id==null?null:reports.clients(a,"",0,id,kind==Kind.EXPECTED_REPAYMENTS).stream().findFirst().orElseThrow(()->error("client"));
     }
     @Transactional(readOnly=true) public Choice selectedProduct(AppUserPrincipal a,Kind kind,UUID id) {
         authorize(a,kind,false);loanReport(kind);
@@ -81,6 +86,7 @@ public class ManagementReportService {
     }
     private Result readReport(AppUserPrincipal a,Kind kind,Parameters p,boolean export,String search){
         authorize(a,kind,export);validate(p,clock.today(),clock.now(),kind);
+        check(!kind.isMonthlyDisbursement() || search.isEmpty(),"parameters");
         return limiter.run(()->{
             var selected=selectedRange(a,kind,p.startAccount(),p.endAccount());
             var start=p.startAccount()==null?null:selected.get(p.startAccount());
@@ -141,6 +147,7 @@ public class ManagementReportService {
     public static void validate(Parameters p,java.time.LocalDate today,java.time.OffsetDateTime now,Kind kind){
         check(p!=null && p.from()!=null && p.through()!=null && p.cutoff()!=null,"parameters");
         check(p.registeredByStaffId()==null || kind==null || kind.supportsStaffFilter(),"staff");
+        check(kind==null || !kind.isMonthlyDisbursement() || p.clientId()==null,"parameters");
         check(p.from().getYear()>=1900 && !p.through().isBefore(p.from()) && !p.through().isAfter(p.from().plusDays(366))
             && !p.through().isAfter(kind==Kind.EXPECTED_REPAYMENTS?today.plusDays(366):today) && !p.cutoff().isAfter(now) && p.page()>=0 && p.page()<=10000,"parameters");
         check(p.product()!=null && p.product().length()<=100 && p.product().chars().noneMatch(Character::isISOControl),"parameters");

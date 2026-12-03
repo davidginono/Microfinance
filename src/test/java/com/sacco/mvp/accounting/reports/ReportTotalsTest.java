@@ -93,7 +93,7 @@ class ReportTotalsTest {
             }
         }
     }
-    @Test void actualPreviewTemplatesRenderOneTotalAcrossAllEightReports() throws Exception {
+    @Test void actualPreviewTemplatesRenderOneTotalAcrossAllReports() throws Exception {
         var source=Path.of("src/main/webapp/WEB-INF/jsp/accounting/management");
         for(String file:List.of("document.jspf","source-tables.jspf","source-total.jspf"))Files.copy(source.resolve(file),temporary.resolve(file));
         Files.createDirectories(temporary.resolve("WEB-INF"));

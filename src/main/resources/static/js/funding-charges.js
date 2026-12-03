@@ -4,6 +4,17 @@
     ready(()=>document.querySelectorAll('form[data-funding-quote-url]').forEach(form=>{
         if(form.dataset.fundingReady)return;form.dataset.fundingReady='true';
         const date=form.elements.disbursementDate,amount=form.elements.depositAmount;
+        const weeklyFirst=form.querySelector('[data-weekly-first-date]');
+        if(weeklyFirst){
+            const updateFirstDate=()=>{
+                const disbursed=new Date(date.value+'T00:00:00Z');
+                weeklyFirst.value=Number.isNaN(disbursed.getTime())?'':new Date(disbursed.setUTCDate(disbursed.getUTCDate()+7)).toISOString().slice(0,10);
+                weeklyFirst.dispatchEvent(new Event('change',{bubbles:true}));
+            };
+            date.addEventListener('input',updateFirstDate);
+            date.addEventListener('change',updateFirstDate);
+            updateFirstDate();
+        }
         const recovery=form.dataset.feeRecoveryFunding==='true',reduced=form.querySelector('[data-funding-reduced]');
         const error=form.querySelector('[data-funding-error]'),submit=form.querySelector('[data-funding-submit]');
         const toggle=form.querySelector('[data-funding-picker-toggle]'),picker=form.querySelector('.funding-charge-picker');

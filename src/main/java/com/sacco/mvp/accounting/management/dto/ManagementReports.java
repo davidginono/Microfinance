@@ -10,13 +10,15 @@ public final class ManagementReports {
     private ManagementReports() {}
     public enum Kind {
         DAILY_COLLECTIONS, CASHBOOK, LOAN_PORTFOLIO, PORTFOLIO_RISK, PORTFOLIO_ANALYSIS,
-        DISBURSED_LOANS_AUDIT, EXPECTED_REPAYMENTS, LOAN_REPAYMENT_TRANSACTIONS;
+        MONTHLY_DISBURSEMENT_BY_AGE_GENDER, DISBURSED_LOANS_AUDIT, EXPECTED_REPAYMENTS, LOAN_REPAYMENT_TRANSACTIONS;
+
+        public boolean isMonthlyDisbursement() { return this == MONTHLY_DISBURSEMENT_BY_AGE_GENDER; }
 
         public boolean supportsStaffFilter() {
             return switch (this) {
                 case LOAN_PORTFOLIO, PORTFOLIO_RISK, PORTFOLIO_ANALYSIS,
                         DISBURSED_LOANS_AUDIT, EXPECTED_REPAYMENTS, LOAN_REPAYMENT_TRANSACTIONS -> true;
-                case DAILY_COLLECTIONS, CASHBOOK -> false;
+                case DAILY_COLLECTIONS, CASHBOOK, MONTHLY_DISBURSEMENT_BY_AGE_GENDER -> false;
             };
         }
     }
@@ -71,6 +73,7 @@ public final class ManagementReports {
             return "empty";
         }
         public String getNoteKey(){
+            if(kind.isMonthlyDisbursement() && excluded>0) return "monthlyDisbursementCoverage";
             if(excluded>0) return kind==Kind.DAILY_COLLECTIONS?"unpostedTransactions":"exclusionBasis";
             if(count==0) return "";
             if(totals.values().stream().anyMatch(Objects::isNull)) return "unknownAmounts";
@@ -84,7 +87,9 @@ public final class ManagementReports {
         public SubtotalLayout getSubtotalLayout(){
             var groupTotals=new HashSet<String>();var periodTotals=new HashSet<String>();
             int length=kind==Kind.DISBURSED_LOANS_AUDIT?7:kind==Kind.DAILY_COLLECTIONS?10:0;
-            if(length==0){
+            if(kind.isMonthlyDisbursement()){
+                if(groups.size()>1)groups.forEach(group->groupTotals.add(group.name()));
+            }else if(length==0){
                 if(groups.size()>1)groups.stream().filter(g->g.count()>1).forEach(g->groupTotals.add(g.name()));
             }else{
                 var periodGroups=new HashMap<String,Integer>();var periodRows=new HashMap<String,Long>();
@@ -123,6 +128,7 @@ public final class ManagementReports {
             kind==Kind.LOAN_REPAYMENT_TRANSACTIONS ? Set.of("openingPrincipal","closingPrincipal","closingInterest","principalDue","interestDue") : Set.<String>of();
         var totals=new ArrayList<>(columns(kind).stream().filter(c->c.money() && !nonAdditive.contains(c.key())).map(Column::key).toList());
         if(kind==Kind.DISBURSED_LOANS_AUDIT)totals.add("netDisbursed");
+        if(kind.isMonthlyDisbursement())totals.add("loanCount");
         return List.copyOf(totals);
     }
     public static List<Column> documentColumns(Kind kind) {
@@ -144,6 +150,9 @@ public final class ManagementReports {
             case LOAN_REPAYMENT_TRANSACTIONS -> List.of(text("date",1.1f),text("reference",1.7f),money("openingPrincipal"),
                 money("principalDue"),money("interestDue"),money("principalPaid"),money("interestPaid"),money("payment"),
                 money("closingPrincipal"),money("closingInterest"));
+            case MONTHLY_DISBURSEMENT_BY_AGE_GENDER -> List.of(text("loanTypeCode",.8f),text("loanTypeName",1.65f),
+                text("loanCount",.65f),text("gender",.85f),text("age",.75f),money("netDisbursed"),
+                money("totalPrincipal"),money("totalInterest"),money("scheduledPrincipalInterest"));
             case DAILY_COLLECTIONS -> List.of(text("clientNumber",.8f),text("loanId",.9f),text("name",1.6f),text("documentNumber",1.25f),text("documentReference",1),
                 text("date",1),text("postingAccount",1.4f),text("transaction",1.65f),money("debit"),money("credit"),text("recordedBy",1));
             case CASHBOOK -> List.of(text("date",1),new Column("clientNumber",false,1.15f,"clientNumberOrAccount"),text("name",1.4f),text("particulars",2),text("reference",1.2f),

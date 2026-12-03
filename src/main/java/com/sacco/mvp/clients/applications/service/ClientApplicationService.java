@@ -80,7 +80,7 @@ public class ClientApplicationService {
         records.command(actor, id, detail.clientId(), version + 1, requestKey, payloadHash, json.writeValueAsString(previous), clock.now());
     }
 
-    @Transactional(readOnly=true) public Map<String,Object> quote(AppUserPrincipal a,Form f){client(a,f.getClientId(),false);basic(f);var p=schemas.getSchema(a.getSaccoId(),f.getProductId(),null);var t=new LoanTenure(f.getTenureUnit(),f.getTenureValue());t.validate(p);return financials.generateSnapshot(a.getSaccoId(),f.getClientId(),p,f.getAmount(),t.compatibilityMonths(),null,t);}
+    @Transactional(readOnly=true) public Map<String,Object> quote(AppUserPrincipal a,Form f){client(a,f.getClientId(),false);basic(f);var p=schemas.getSchema(a.getSaccoId(),f.getProductId(),null);var t=LoanTenure.forProduct(p,f.getTenureUnit(),f.getTenureValue());return financials.generateSnapshot(a.getSaccoId(),f.getClientId(),p,f.getAmount(),t.compatibilityMonths(),null,t);}
     public UUID save(AppUserPrincipal a,Form f,List<MultipartFile> files){
 
         client(a,f.getClientId(),true);if(f.getPurpose()!=null)f.setPurpose(f.getPurpose().strip().toUpperCase(Locale.ROOT));basic(f);check("DRAFT".equals(f.getCommand()),"command");
@@ -104,6 +104,10 @@ public class ClientApplicationService {
             client(a,f.getClientId(),true);records.lock("CLIENT_APPLICATION_REQUEST/"+a.getSaccoId()+"/"+a.getStationId()+"/"+f.getRequestKey());var retry=records.retry(a,f.getRequestKey());if(retry.isPresent()){check(hash.equals(retry.get().payloadHash()),"retry");return retry.get().applicationId();}
             records.lock("CLIENT_APPLICATION/"+f.getClientId());if(f.getApplicationId()!=null){var old=details(a,f.getApplicationId());check(old.clientId().equals(f.getClientId())&&old.version()==f.getExpectedVersion(),"changed");check(old.status().equals("DRAFT"),"state");}else check(f.getExpectedVersion()==0,"changed");
             if(a.isStaffSession()&&f.getLoanOfficerId()!=null)check(records.officerExists(a,f.getLoanOfficerId()),"officer");
+            var term=LoanTenure.forProduct(schemas.getSchema(a.getSaccoId(),f.getProductId(),null),f.getTenureUnit(),f.getTenureValue());
+            f.setTenureUnit(term.unit());
+            fields.put("tenureUnit",term.unit());
+            if(f.getRecordingDraft()!=null)f.getRecordingDraft().setTenureUnit(term.unit());
             UUID id=loans.saveRecordingDraft(a.getSaccoId(),a.getStationId(),f.getClientId(),a.getMemberId(),f,fields,uploads);
             records.command(a,id,f.getClientId(),f.getExpectedVersion()+1,f.getRequestKey(),hash,json.writeValueAsString(f),clock.now());
             audit.logEvent("LOAN_APPLICATION",id,"CLIENT_APPLICATION_DRAFT",a.getMemberId(),AuditEventStatus.SUCCESS,"Client application recording","LOAN_APPLICATION",id.toString(),a.getSaccoId(),a.getStationId(),Map.of("client",f.getClientId(),"assisted",a.isStaffSession()));return id;
@@ -117,7 +121,7 @@ public class ClientApplicationService {
         if(!f.getCollateral().isEmpty()){data.put("collateralDescription",f.getCollateral().stream().map(c->c.getItemName()+": "+c.getDescription()).collect(java.util.stream.Collectors.joining("; ")));if(f.getCollateral().stream().allMatch(c->c.getEstimatedValue()!=null))put(data,"collateralEstimatedValue",f.getCollateral().stream().map(Collateral::getEstimatedValue).reduce(BigDecimal.ZERO,BigDecimal::add));}
         return data;
     }
-    private void basic(Form f){check(f!=null&&f.getRequestKey()!=null&&f.getProductId()!=null&&f.getTenureValue()!=null,"details");check(f.getApplicationDate()!=null&&!f.getApplicationDate().isAfter(clock.today()),"date");new LoanTenure(f.getTenureUnit(),f.getTenureValue());money(f.getAmount(),true);money(f.getIncome(),false);money(f.getOtherDebt(),false);text(f.getPurpose(),255,false);text(f.getBusiness(),1000,false);text(f.getUseOfFunds(),2000,false);}
+    private void basic(Form f){check(f!=null&&f.getRequestKey()!=null&&f.getProductId()!=null&&f.getTenureValue()!=null,"details");check(f.getApplicationDate()!=null&&!f.getApplicationDate().isAfter(clock.today()),"date");money(f.getAmount(),true);money(f.getIncome(),false);money(f.getOtherDebt(),false);text(f.getPurpose(),255,false);text(f.getBusiness(),1000,false);text(f.getUseOfFunds(),2000,false);}
     private static void query(String s,int page){check(s!=null&&s.length()<=100&&page>=0&&page<=10000,"query");}
     private static void money(BigDecimal v,boolean required){check(v==null?!required:v.signum()>=(required?1:0)&&v.scale()<=2&&v.precision()<=18,"money");}
     private static void text(String s,int max,boolean required){check(s!=null&&s.length()<=max&&(!required||!s.isBlank())&&s.codePoints().noneMatch(c->Character.isISOControl(c)&&c!='\n'&&c!='\r'&&c!='\t'),"details");}
