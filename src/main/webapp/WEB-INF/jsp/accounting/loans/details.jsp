@@ -5,6 +5,22 @@
 <%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ include file="support.jspf" %>
 <div class="accounting-workspace" data-resource-details-page="hub" data-copy-policy="explicit">
+<c:if test="${not empty fundingReturnReason}">
+    <div class="console-message" role="status"><strong><spring:message code="funding.returned" /></strong>
+        <c:out value="${fundingReturnReason}" />
+        <c:if test="${canReplaceFunding}"><a href="<c:url value='/finance/loan-records/returned/${detail.loan.id}' />"><spring:message code="funding.correct" /></a></c:if>
+    </div>
+</c:if>
+<c:if test="${not empty approvedCollectionMethods}">
+    <section class="erp-panel"><div class="erp-panel-body">
+        <h2><spring:message code="funding.collection" /></h2>
+        <dl class="accounting-grid">
+            <c:forEach items="${approvedCollectionMethods}" var="method">
+                <div><dt><spring:message code="charges.kind.${method.key}" /></dt><dd><spring:message code="funding.collection.${method.value}" /></dd></div>
+            </c:forEach>
+        </dl>
+    </div></section>
+</c:if>
 <c:if test="${reviewSubmitted}"><div class="console-message" data-message-type="success" role="status"><spring:message code="recording.status.SUBMITTED" /></div></c:if>
 <c:if test="${recordingSaved}">
     <spring:message code="recording.status.${detail.loan.status}" var="savedLoanStatus" />

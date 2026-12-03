@@ -1,5 +1,7 @@
 package com.sacco.mvp.accounting.loans.dto;
 
+import com.fasterxml.jackson.annotation.JsonFormat;
+
 import com.sacco.mvp.domain.*;
 import lombok.Data;
 import java.math.BigDecimal;
@@ -8,9 +10,30 @@ import java.util.*;
 import org.springframework.format.annotation.DateTimeFormat;
 
 public final class LoanRecordingDtos {
+    public record DirectRule(UUID id, int revision, boolean enabled,
+                             com.sacco.mvp.domain.Position maker, com.sacco.mvp.domain.Position funder) {}
+    public record FundingLine(UUID loan, String number, String client,
+                              @JsonFormat(shape=JsonFormat.Shape.STRING) BigDecimal principal,
+                              @JsonFormat(shape=JsonFormat.Shape.STRING) BigDecimal deductions,
+                              @JsonFormat(shape=JsonFormat.Shape.STRING) BigDecimal payout, java.time.LocalDate firstDate, boolean proof, Integer version,
+                              String issue) {}
+    public record FundingPreview(UUID account, String accountName, java.time.LocalDate date, List<FundingLine> rows,
+                                 @JsonFormat(shape=JsonFormat.Shape.STRING) BigDecimal principal,
+                                 @JsonFormat(shape=JsonFormat.Shape.STRING) BigDecimal deductions,
+                                 @JsonFormat(shape=JsonFormat.Shape.STRING) BigDecimal payout, String fingerprint) {}
+    public record FundingBatch(UUID id, UUID actor, String payloadHash) {}
+    public record QueueFunding(BigDecimal deductions,BigDecimal payout,boolean selectable,boolean direct,
+                               boolean upfront,boolean feePaid,boolean proof,String unpaidFees,String deductedFees,String feeReferences) {}
+    public record BatchVoucher(UUID journal,String number,String loan,@JsonFormat(shape=JsonFormat.Shape.STRING) BigDecimal amount) {}
+    public record FundingQueueRow(UUID id,long applicationNumber,String loanId,String client,String product,BigDecimal amount,String status) {}
+    public record FundingQueuePage(List<FundingQueueRow> rows,boolean hasNext) {}
     private LoanRecordingDtos() {}
     public record GroupStep(Position group,int approvals) {}
     @Data public static class GroupRuleForm {
+        private boolean directEnabled;
+        private int directRevision;
+        private com.sacco.mvp.domain.Position directMaker;
+        private com.sacco.mvp.domain.Position directFunder;
         private UUID productId;
         private int expectedRevision;
         private List<Position> groups=new ArrayList<>();
@@ -33,6 +56,10 @@ public final class LoanRecordingDtos {
     @com.fasterxml.jackson.annotation.JsonIgnoreProperties({"monthlyOutsideDebt"})
     @Data public static class RecordForm {
         private String loanFor="INDIVIDUAL";
+        @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+        private UUID correctionOf;
+        @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_EMPTY)
+        private Map<String,String> chargeMethods=new LinkedHashMap<>();
         @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
         private String groupAgreementChecksum;
         @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)

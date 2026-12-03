@@ -45,19 +45,18 @@ class BankDisbursementMvcTest {
         assertThat(r.getModelAndView().getModel().get("query").toString()).contains("page=3","NMB%20%26%20Co","%2B03");
         verify(service).transfer(actor,id,cutoff);
     }
-    @Test void evidenceWriteRequiresCsrfAndPreservesEnteredDataOnConflict()throws Exception{
-        mvc.perform(post(BASE+"/save").with(user(actor))).andExpect(status().isForbidden());verifyNoInteractions(service);
-        doThrow(new IllegalArgumentException("bankRecon.conflict")).when(service).save(eq(actor),any());
-        mvc.perform(post(BASE+"/save").with(user(actor)).with(csrf()).param("reference","NMB-57").param("numbers","PV-2026-00000001"))
-            .andExpect(status().isBadRequest()).andExpect(model().attributeHasErrors("form")).andExpect(view().name("accounting/bank-disbursements/form"));
-        verify(service).save(eq(actor),argThat(f->f.getReference().equals("NMB-57") && f.getNumbers().endsWith("00000001")));
+    @Test void retiredTransferEditorHasNoRoutes()throws Exception{
+        mvc.perform(post(BASE+"/save").with(user(actor)).with(csrf())).andExpect(status().is4xxClientError());
+        mvc.perform(get(BASE+"/"+id+"/edit").with(user(actor))).andExpect(status().isNotFound());
+        mvc.perform(get(BASE+"/vouchers").with(user(actor))).andExpect(status().is4xxClientError());
+        verifyNoInteractions(service);
     }
-    @Test void jasperCanReadTheBankDifferenceAndStatusFromTheReportRow(){
-        var t=new Summary(id,1,id,"NMB","NMB-48",LocalDate.of(2026,12,1),new java.math.BigDecimal("100.00"),
-            "Statement 1",1,new java.math.BigDecimal("97.00"),false);
+    @Test void jasperCanReadTheBatchReferenceAndPostingState(){
+        var t=new Summary(id,0,id,"NMB","NMB-48",LocalDate.of(2026,12,1),null,null,
+            1,new java.math.BigDecimal("97.00"),false);
         var el=new jakarta.el.ELProcessor();el.defineBean("transfer",t);
-        assertThat((String)el.eval("transfer.status()")).isEqualTo("different");
-        assertThat((java.math.BigDecimal)el.eval("transfer.difference()")).isEqualByComparingTo("3.00");
+        assertThat((String)el.eval("transfer.status()")).isEqualTo("posted");
+        assertThat((String)el.eval("transfer.batchReference()")).isEqualTo("BD-"+id);
     }
     @Configuration @EnableWebMvc static class Config {
         @Bean("access") @Primary AccessControlService access(){return new AccessControlService();}

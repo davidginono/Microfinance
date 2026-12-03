@@ -69,8 +69,21 @@ public class LoanGroupApprovalService {
         if(product!=null) {
             records.filterProduct(a,product).orElseThrow(()->invalid("product"));
             records.groupRule(a,product).ifPresent(r->{f.setExpectedRevision(r.revision());for(var s:steps(r.steps())){f.getGroups().add(s.group());f.getApprovals().add(s.approvals());}});
+            var direct=records.directRule(a,product).orElse(new DirectRule(null,0,false,null,null));
+            f.setDirectEnabled(direct.enabled());
+            f.setDirectRevision(direct.revision());
+            f.setDirectMaker(direct.maker());
+            f.setDirectFunder(direct.funder());
         }
         return f;
+    }
+
+    @Transactional
+    public void saveProductRule(AppUserPrincipal a,GroupRuleForm form) {
+        if(form.getExpectedRevision()>0 || form.getGroups().stream().anyMatch(Objects::nonNull)
+            || !form.isDirectEnabled() && form.getDirectRevision()==0)saveRule(a,form);
+        recording.configureDirect(a,form.getProductId(),form.getDirectRevision(),form.isDirectEnabled(),
+            form.getDirectMaker(),form.getDirectFunder());
     }
     @Transactional(readOnly=true)
     public ReviewStaffing staffing(AppUserPrincipal actor,GroupRuleForm saved) {

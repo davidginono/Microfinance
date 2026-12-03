@@ -154,29 +154,22 @@ public class DisbursementController {
 
     @GetMapping("/loan-applications")
     public String queue(@AuthenticationPrincipal AppUserPrincipal principal,
-                        @RequestParam(required = false) String filter,
                         @RequestParam(required = false) String searchId,
+                        @RequestParam(defaultValue="date") String sort,
+                        @RequestParam(defaultValue="desc") String direction,
+                        @RequestParam(defaultValue="0") int page,
                         Model model) {
-        QueueFilter currentFilter = resolveQueueFilter(filter);
-        String normalizedSearchId = StaffQueueViewSupport.normalizeSearch(searchId);
-        List<LoanApplication> apps = managerService.queue(
-            principal.getSaccoId(),
-            currentFilter.statuses(),
-            normalizedSearchId,
-            false,
-            principal.getStationId()
-        );
-        Map<UUID, String> borrowerNames = loanPresentationService.borrowerNames(principal,disbursementReadClaim(principal),
-            apps.stream().map(LoanApplication::getId).collect(Collectors.toSet()));
-
-        model.addAttribute("apps", apps);
-        model.addAttribute("applicantNames", borrowerNames);
-        model.addAttribute("applicationProductNames", loanProductDisplayService.namesForApplications(principal.getSaccoId(), apps));
-        model.addAttribute("currentFilterKey", currentFilter.key());
-        model.addAttribute("currentFilterLabel", currentFilter.label());
-        model.addAttribute("queueSearchValue", normalizedSearchId);
-        model.addAttribute("queueSearchLabel", "Loan Application ID");
-        model.addAttribute("queueSearchPlaceholder", "Search loan application ID");
+        String query=java.util.Objects.toString(searchId,"").strip();
+        var result=loanRecordingService.fundingQueue(principal,query,sort,direction,page);
+        model.addAttribute("apps",result.rows());
+        model.addAttribute("queueFunding",loanRecordingService.queueFunding(principal,result.rows().stream().map(row->row.id()).toList()));
+        model.addAttribute("batchKey",UUID.randomUUID());
+        model.addAttribute("fundingToday",applicationClock.today());
+        model.addAttribute("queueHasNext",result.hasNext());
+        model.addAttribute("queuePage",page);
+        model.addAttribute("queueSort",sort);
+        model.addAttribute("queueDirection",direction);
+        model.addAttribute("queueSearchValue",query);
         return "disbursement/queue";
     }
 
@@ -419,7 +412,7 @@ public class DisbursementController {
         boolean retiredGroup=loanRecordingService.retiredGroupForFunding(principal,id);model.addAttribute("retiredGroupApplication",retiredGroup);
         boolean organizationFundingPending=app.getStatus()==LoanStatus.READY_FOR_DISBURSEMENT&&(retiredGroup||app.getApplicantMemberId()==null&&groupContract==null);
         model.addAttribute("organizationFundingPending",organizationFundingPending);
-        boolean canDisburseLoan = !organizationFundingPending && (app.getApplicantMemberId()!=null || access.has(principal,"GROUP_LENDING_EXECUTE")) && access.has(principal, "DISBURSEMENT_QUEUE_DISBURSE") && (!recordedApplication || loanRecordingService.allowedTeller(app,principal.getMemberId()));
+        boolean canDisburseLoan = !organizationFundingPending && (app.getApplicantMemberId()!=null || access.has(principal,"GROUP_LENDING_EXECUTE")) && access.has(principal, "DISBURSEMENT_QUEUE_DISBURSE") && (!recordedApplication || loanRecordingService.canFund(principal,app));
         if(recordedApplication && canDisburseLoan) {
             for(var accountType:List.of("Money","Principal","Interest")) {
                 var retained=model.getAttribute("posting"+accountType+"AccountId");
@@ -433,6 +426,7 @@ public class DisbursementController {
             @SuppressWarnings("unchecked") var selected=model.getAttribute("postingDeductChargeIds") instanceof List<?> values?(List<UUID>)values:List.<UUID>of();
             var q=loanRecordingService.fundingQuote(principal,app.getId(),date,selected);
             model.addAttribute("topUpQuote",q.settlement());model.addAttribute("disbursementBaseAmount",q.cash());model.addAttribute("fundingQuote",q);model.addAttribute("fundingCharges",loanRecordingService.fundingCharges(principal,app.getId()));
+            model.addAttribute("fundingMethods",loanRecordingService.fundingMethods(principal,app.getId(),true));
             if(model.asMap().get("postingFeeReceivingAccountId") instanceof UUID feeAccount)
                 model.addAttribute("postingFeeReceivingAccount", loanRecordingService.fundingAccount(principal,feeAccount));
         }catch(IllegalArgumentException ex){model.addAttribute("topUpUnavailable",ex.getMessage());}
@@ -794,10 +788,6 @@ public class DisbursementController {
         return payload;
     }
 
-    private QueueFilter resolveQueueFilter(String filter) {
-        return new QueueFilter("READY_FOR_DISBURSEMENT", "Ready for Disbursement",
-            List.of(LoanStatus.READY_FOR_DISBURSEMENT));
-    }
 
     private ArchiveFilter resolveArchiveFilter(String filter) {
         String key = filter == null || filter.isBlank() ? "ALL" : filter.trim().toUpperCase(Locale.ENGLISH);
@@ -818,7 +808,6 @@ public class DisbursementController {
         return messageSource.getMessage(code, null, code, LocaleContextHolder.getLocale());
     }
 
-    private record QueueFilter(String key, String label, List<LoanStatus> statuses) {}
 
     private record ArchiveFilter(String key, String label, LoanStatus status) {
         private boolean matches(LoanApplication loan) {

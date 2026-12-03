@@ -67,7 +67,7 @@ public class LoanRecordingController {
             return "redirect:/finance/loan-records/"+id+"/interest-terms";
         }
     }
-    @InitBinder("recordForm") public void recordBinder(WebDataBinder b){b.setAutoGrowCollectionLimit(50);b.setAllowedFields("loanFor","groupApplication.groupId","groupApplication.expectedVersion","groupApplication.signedOn","groupApplication.checked","groupApplication.removeAgreement","applicationId","expectedVersion","applicationDetails.declarationAccepted","applicationDetails.fields[*]","applicationDetails.guarantors[*].fullName","applicationDetails.guarantors[*].clientNumber","applicationDetails.guarantors[*].guaranteeBudget","applicationDetails.guarantors[*].guaranteeEvidence","applicationDetails.guarantors[*].signedOn","applicationDetails.guarantors[*].relationship","applicationDetails.guarantors[*].business","applicationDetails.guarantors[*].location","applicationDetails.guarantors[*].phone","applicationDetails.collateral[*].itemName","applicationDetails.collateral[*].itemNumber","applicationDetails.collateral[*].itemType","applicationDetails.collateral[*].description","applicationDetails.collateral[*].phone","applicationDetails.documentNames[*]","applicationDetails.documentTypes[*]","applicationDetails.requiredAttachmentIds[*]","requestKey","clientId","topUpSourceLoanId","topUpAdditionalAmount","productId","applicationDate","principal","months","tenureUnit","tenureValue","loanMode","interestEntry","interestBasis","interestPercent","interestAmount","customFrequency","customMethod","purpose","guarantors","collateral","evidence","customApplicationCharge","customProcessingCharge","insurancePremium","customProcessingPercent","customInsurancePercent","customProcessingBasis","customInsuranceBasis");}
+    @InitBinder("recordForm") public void recordBinder(WebDataBinder b){b.setAutoGrowCollectionLimit(50);b.setAllowedFields("loanFor","groupApplication.groupId","groupApplication.expectedVersion","groupApplication.signedOn","groupApplication.checked","groupApplication.removeAgreement","applicationId","expectedVersion","applicationDetails.declarationAccepted","applicationDetails.fields[*]","applicationDetails.guarantors[*].fullName","applicationDetails.guarantors[*].clientNumber","applicationDetails.guarantors[*].guaranteeBudget","applicationDetails.guarantors[*].guaranteeEvidence","applicationDetails.guarantors[*].signedOn","applicationDetails.guarantors[*].relationship","applicationDetails.guarantors[*].business","applicationDetails.guarantors[*].location","applicationDetails.guarantors[*].phone","applicationDetails.collateral[*].itemName","applicationDetails.collateral[*].itemNumber","applicationDetails.collateral[*].itemType","applicationDetails.collateral[*].description","applicationDetails.collateral[*].phone","applicationDetails.documentNames[*]","applicationDetails.documentTypes[*]","applicationDetails.requiredAttachmentIds[*]","requestKey","clientId","topUpSourceLoanId","topUpAdditionalAmount","productId","applicationDate","principal","months","tenureUnit","tenureValue","loanMode","interestEntry","interestBasis","interestPercent","interestAmount","customFrequency","customMethod","purpose","guarantors","collateral","evidence","customApplicationCharge","customProcessingCharge","insurancePremium","customProcessingPercent","customInsurancePercent","customProcessingBasis","customInsuranceBasis","chargeMethods[*]","correctionOf");}
     @GetMapping({"/loan-records","/loan-disbursements","/loan-repayments"})
     public String register(@AuthenticationPrincipal AppUserPrincipal a,@RequestParam(defaultValue="") String search,
         @RequestParam(required=false) @DateTimeFormat(iso=DateTimeFormat.ISO.DATE) LocalDate from,
@@ -78,10 +78,54 @@ public class LoanRecordingController {
         if(productId!=null)model.addAttribute("selectedProduct",service.filterProduct(a,productId));
         if(kind.equals("LOAN")){var pageRows=service.list(a,f);model.addAttribute("records",pageRows);model.addAttribute("intakeIds",service.intakeIds(a,pageRows.rows().stream().map(LoanRow::id).toList()));}else model.addAttribute("records",service.register(a,kind,f));return "accounting/loans/register";
     }
-    @GetMapping("/loan-records/new") public String create(@AuthenticationPrincipal AppUserPrincipal a,@RequestParam(required=false) UUID topUpLoanId,@RequestParam(required=false) UUID clientId,@RequestParam(required=false) UUID applicationId,@RequestParam(required=false) UUID groupDraftId,@RequestParam(required=false) UUID groupId,Model model){service.authorize(a,"CREATE");var f=groupDraftId!=null?simpleGroups.draft(a,groupDraftId):applicationId==null?new RecordForm():evidence.draftForm(a,applicationId);if(applicationId==null&&groupDraftId==null){f.setClientId(clientId);f.setApplicationDetails(new ApplicationDetails());f.setApplicationDate(clock.today());f.setTenureUnit("");}
+    @GetMapping("/loan-records/new") public String create(@AuthenticationPrincipal AppUserPrincipal a,@RequestParam(required=false) UUID topUpLoanId,@RequestParam(required=false) UUID clientId,@RequestParam(required=false) UUID applicationId,@RequestParam(required=false) UUID groupDraftId,@RequestParam(required=false) UUID groupId,@RequestParam(required=false) UUID correctionOf,Model model){service.authorize(a,"CREATE");var f=correctionOf!=null?service.fundingReplacement(a,correctionOf,false):groupDraftId!=null?simpleGroups.draft(a,groupDraftId):applicationId==null?new RecordForm():evidence.draftForm(a,applicationId);if(correctionOf==null&&applicationId==null&&groupDraftId==null){f.setClientId(clientId);f.setApplicationDetails(new ApplicationDetails());f.setApplicationDate(clock.today());f.setTenureUnit("");}
         if(groupId!=null){f.setLoanFor("GROUP");f.setClientId(null);var g=new com.sacco.mvp.grouplending.dto.SimpleGroupLoanDtos.ApplicationForm();g.setGroupId(groupId);g.setExpectedVersion(simpleGroups.setup(a,groupId).version());f.setGroupApplication(g);}
         if(topUpLoanId!=null){var q=service.topUpQuote(a,topUpLoanId,clock.today(),null);f.setTopUpSourceLoanId(topUpLoanId);f.setClientId(q.clientId());model.addAttribute("topUpQuote",q);}
         model.addAttribute("recordForm",f);recordProductContext(a,f,model);return "accounting/loans/record-form";}
+
+    @GetMapping("/loan-records/returned/{id}")
+    public String returned(@AuthenticationPrincipal AppUserPrincipal a,@PathVariable UUID id) {
+        return "redirect:/finance/loan-records/"+(service.fundingReturnIsDirect(a,id)?"direct":"new")+"?correctionOf="+id;
+    }
+
+    @GetMapping("/loan-records/direct")
+    public String directForm(@AuthenticationPrincipal AppUserPrincipal a,@RequestParam(required=false) UUID correctionOf,Model model) {
+        service.authorize(a,"CREATE");
+        var form=correctionOf==null?new RecordForm():service.fundingReplacement(a,correctionOf,true);
+        if(correctionOf==null)form.setApplicationDate(clock.today());
+        model.addAttribute("recordForm",form);
+        return directContext(a,form,model);
+    }
+
+    @GetMapping("/loan-recording/choices/direct-products") @ResponseBody
+    public List<Choice> directProducts(@AuthenticationPrincipal AppUserPrincipal a,@RequestParam(defaultValue="") String search,
+                                      @RequestParam(defaultValue="0") int page) {
+        return service.directProducts(a,search,page);
+    }
+    @GetMapping("/loan-recording/collection-options") @ResponseBody
+    public Map<String,String> collectionOptions(@AuthenticationPrincipal AppUserPrincipal a,@RequestParam UUID product,
+            @RequestParam(required=false) @DateTimeFormat(iso=DateTimeFormat.ISO.DATE) LocalDate date) {
+        return service.collectionOptions(a,product,date);
+    }
+
+    @PostMapping("/loan-records/direct")
+    public String recordDirect(@AuthenticationPrincipal AppUserPrincipal a,@ModelAttribute("recordForm") RecordForm form,
+            BindingResult errors,@RequestParam(defaultValue="send") String action,Model model) {
+        service.authorize(a,"CREATE");
+        if(!errors.hasErrors()){
+            try{
+                if("preview".equals(action))model.addAttribute("quote",service.previewDirect(a,form));
+                else return "redirect:/finance/loan-records/"+service.saveDirect(a,form);
+            }catch(IllegalArgumentException ex){errors.reject(error(ex));}
+        }
+        return directContext(a,form,model);
+    }
+
+    private String directContext(AppUserPrincipal a,RecordForm form,Model model) {
+        model.addAttribute("selectedProduct",service.directProductChoice(a,form.getProductId()));
+        model.addAttribute("selectedClientLabel",service.directClientLabel(a,form.getClientId()));
+        return "accounting/loans/direct-form";
+    }
     @PostMapping("/loan-records") public String save(@AuthenticationPrincipal AppUserPrincipal a,@ModelAttribute RecordForm recordForm,BindingResult errors,@RequestParam(required=false) List<org.springframework.web.multipart.MultipartFile> attachments,@RequestParam(required=false) org.springframework.web.multipart.MultipartFile groupAgreement,@RequestParam(defaultValue="save") String action,Model model,RedirectAttributes flash){
         service.authorize(a,"CREATE");if(!errors.hasErrors())try{
             if(recordForm.getTopUpSourceLoanId()!=null){
@@ -305,6 +349,10 @@ public class LoanRecordingController {
         var page=service.detailPage(a,id,schedulePage,repaymentHistoryPage);
         var detail=page.detail();
         model.addAttribute("detail",detail);
+        var fundingReturn=service.fundingReturnReason(a,id);
+        model.addAttribute("fundingReturnReason",fundingReturn.orElse(null));
+        model.addAttribute("canReplaceFunding",fundingReturn.isPresent() && service.canReplaceFunding(a,id));
+        model.addAttribute("approvedCollectionMethods",service.fundingMethods(a,id,false));
         model.addAttribute("canEdit",service.editable(a,id));
         model.addAttribute("groupReview",groupApprovals.review(a,id));
         model.addAttribute("retiredGroupApplication",service.retiredGroup(a,id));

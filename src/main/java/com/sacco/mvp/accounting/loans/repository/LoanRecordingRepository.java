@@ -4,6 +4,7 @@ import com.sacco.mvp.accounting.loans.dto.LoanRecordingDtos.*;
 import com.sacco.mvp.accounting.dto.RegisterSort;
 import com.sacco.mvp.accounting.reports.PostingDescription;
 import com.sacco.mvp.accounting.reports.PostingDescriptionSql;
+import com.sacco.mvp.domain.Position;
 import com.sacco.mvp.security.AppUserPrincipal;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -78,6 +79,180 @@ public class LoanRecordingRepository {
     }
     public void lockGroupRule(AppUserPrincipal a,UUID product) {
         jdbc.queryForList("select pg_advisory_xact_lock(hashtextextended(?,0))","LOAN_GROUP_RULE/"+a.getSaccoId()+"/"+a.getStationId()+"/"+product);
+    }
+    public Optional<DirectRule> directRule(AppUserPrincipal a, UUID product) {
+        return jdbc.query("""
+            select id,revision,enabled,maker_group,funder_group from loan_direct_funding_rule
+            where sacco_id=? and station_id=? and product_id=? order by revision desc limit 1
+            """, (r,n)->new DirectRule(r.getObject(1,UUID.class),r.getInt(2),r.getBoolean(3),
+                r.getString(4)==null?null:Position.valueOf(r.getString(4)),r.getString(5)==null?null:Position.valueOf(r.getString(5))),
+            a.getSaccoId(),a.getStationId(),product).stream().findFirst();
+    }
+    public void insertDirectRule(AppUserPrincipal a, UUID product, DirectRule rule, OffsetDateTime at) {
+        jdbc.update("""
+            insert into loan_direct_funding_rule(id,sacco_id,station_id,product_id,revision,enabled,maker_group,funder_group,actor_id,recorded_at)
+            values(?,?,?,?,?,?,?,?,?,?)
+            """,rule.id(),a.getSaccoId(),a.getStationId(),product,rule.revision(),rule.enabled(),
+            rule.maker()==null?null:rule.maker().name(),rule.funder()==null?null:rule.funder().name(),a.getMemberId(),at);
+    }
+    public boolean inFundingGroup(AppUserPrincipal a, Position group) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+            select exists(select 1 from members u where u.id=? and u.sacco_id=? and u.station_id=? and u.status='ACTIVE'
+                and (u.position=? or exists(select 1 from member_staff_roles r where r.member_id=u.id and r.role_name=?)))
+            """,Boolean.class,a.getMemberId(),a.getSaccoId(),a.getStationId(),group.name(),group.name()));
+    }
+    public void insertDirectRequest(AppUserPrincipal a, GroupLoan loan, UUID rule, OffsetDateTime at) {
+        jdbc.update("""
+            insert into loan_direct_funding_request(loan_id,sacco_id,station_id,product_id,rule_id,maker_id,terms_hash,recorded_at)
+            values(?,?,?,?,?,?,?,?)
+            """,loan.id(),a.getSaccoId(),a.getStationId(),loan.product(),rule,a.getMemberId(),loan.termsHash(),at);
+    }
+    public boolean directFunder(AppUserPrincipal a, UUID loan) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+            select exists(select 1 from loan_direct_funding_request q
+            join loan_direct_funding_rule r on r.id=q.rule_id
+            join members u on u.id=? and u.sacco_id=q.sacco_id and u.station_id=q.station_id and u.status='ACTIVE'
+            where q.loan_id=? and q.sacco_id=? and q.station_id=? and q.maker_id<>u.id
+              and (u.position=r.funder_group or exists(select 1 from member_staff_roles s
+                where s.member_id=u.id and s.role_name=r.funder_group)))
+            """,Boolean.class,a.getMemberId(),loan,a.getSaccoId(),a.getStationId()));
+    }
+    public Optional<FundingBatch> fundingBatch(AppUserPrincipal a, UUID id) {
+        return jdbc.query("select id,actor_id,payload_hash from loan_disbursement_batch where id=? and sacco_id=? and station_id=?",
+            (r,n)->new FundingBatch(r.getObject(1,UUID.class),r.getObject(2,UUID.class),r.getString(3)),
+            id,a.getSaccoId(),a.getStationId()).stream().findFirst();
+    }
+    public boolean historicalFundingReference(AppUserPrincipal a,UUID account,String reference) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+            select exists(select 1 from bank_disbursement_transfer where sacco_id=? and account_id=?
+              and lower(reference)=lower(?) and superseded_at is null)
+            """,Boolean.class,a.getSaccoId(),account,reference));
+    }
+    public void insertFundingBatch(AppUserPrincipal a, UUID id, FundingPreview preview, String reference, String hash, OffsetDateTime at) {
+        jdbc.update("""
+            insert into loan_disbursement_batch(id,sacco_id,station_id,account_id,external_reference,effective_date,actor_id,payload_hash,recorded_at)
+            values(?,?,?,?,?,?,?,?,?)
+            """,id,a.getSaccoId(),a.getStationId(),preview.account(),reference,preview.date(),a.getMemberId(),hash,at);
+    }
+    public void linkFundingBatch(AppUserPrincipal a, UUID batch, UUID posting) {
+        jdbc.update("insert into loan_disbursement_batch_voucher(batch_id,posting_id,sacco_id,station_id) values(?,?,?,?)",
+            batch,posting,a.getSaccoId(),a.getStationId());
+    }
+    public List<BatchVoucher> fundingVouchers(AppUserPrincipal a,UUID batch) {
+        return jdbc.query("""
+            select p.journal_id,p.number,p.loan_number,p.amount from loan_disbursement_batch_voucher l
+            join bank_disbursement_pv p on (p.posting_id,p.sacco_id,p.station_id)=(l.posting_id,l.sacco_id,l.station_id)
+            where l.batch_id=? and l.sacco_id=? and l.station_id=? order by p.number limit 25
+            """,(r,n)->new BatchVoucher(r.getObject(1,UUID.class),r.getString(2),r.getString(3),r.getBigDecimal(4)),
+            batch,a.getSaccoId(),a.getStationId());
+    }
+    public List<FundingQueueRow> fundingQueue(AppUserPrincipal a,String search,String sort,boolean descending,int page) {
+        String order=switch(sort){
+            case "number" -> "l.application_number";
+            case "applicant" -> "client";
+            case "product" -> "product";
+            case "amount" -> "l.amount";
+            case "deductions" -> "deductions";
+            case "payout" -> "payout";
+            case "status" -> "l.status";
+            default -> "l.created_at";
+        };
+        return jdbc.query("""
+            select l.id,l.application_number,l.loan_id,l.amount,l.status,
+              coalesce(b.full_name,m.full_name) client,
+              coalesce(nullif(l.policy_snapshot::jsonb->>'product',''),p.product_name,l.loan_type) product,
+              (l.financial_snapshot::jsonb->>'recordedChargeDeductions')::numeric deductions,
+              l.amount-(l.financial_snapshot::jsonb->>'recordedChargeDeductions')::numeric payout
+            from loan_applications l
+            left join loan_borrower_contact b on (b.loan_id,b.sacco_id,b.station_id)=(l.id,l.sacco_id,l.station_id)
+            left join members m on m.id=l.applicant_member_id and m.sacco_id=l.sacco_id
+            left join loan_product_settings p on p.id=l.loan_product_setting_id and p.sacco_id=l.sacco_id
+            where l.sacco_id=? and l.station_id=? and l.status='READY_FOR_DISBURSEMENT'
+              and (strpos(lower(coalesce(l.loan_id,'')),?)>0 or strpos(l.application_number::text,?)>0)
+            order by """+" "+order+(descending?" desc":" asc")+" nulls last,l.id limit 26 offset ?",
+            (r,n)->new FundingQueueRow(r.getObject(1,UUID.class),r.getLong(2),r.getString(3),r.getString("client"),
+                r.getString("product"),r.getBigDecimal(4),r.getString(5)),a.getSaccoId(),a.getStationId(),
+            search,search,page*25);
+    }
+    public Map<UUID,QueueFunding> queueFunding(AppUserPrincipal a,List<UUID> ids) {
+        if(ids.isEmpty())return Map.of();
+        return jdbc.query("""
+            select l.id,l.amount,coalesce((l.financial_snapshot::jsonb->>'recordedChargeDeductions')::numeric,0) deductions,
+              l.policy_snapshot::jsonb->>'recordingWorkflowVersion'='DIRECT_FUNDING_V1' direct,
+              exists(select 1 from jsonb_each_text(coalesce(l.financial_snapshot::jsonb->'chargeCollection','{}'::jsonb)) c
+                     where c.value='UPFRONT') upfront,
+              loan_upfront_fees_paid(l.id) fee_paid,
+              (select string_agg(c.key,',' order by c.key)
+                 from jsonb_each_text(coalesce(l.financial_snapshot::jsonb->'chargeCollection','{}'::jsonb)) c
+                where c.value='UPFRONT' and not exists(select 1 from loan_charge_term t
+                  join loan_upfront_fee_post u on u.term_id=t.id and u.reverses_id is null
+                  where t.loan_id=l.id and t.kind=c.key and not exists(select 1 from loan_upfront_fee_post v where v.reverses_id=u.posting_id))) unpaid_fees,
+              (select string_agg(t.kind,',' order by t.kind) from loan_charge_term t where t.loan_id=l.id
+                 and (t.timing='DEDUCT' or l.financial_snapshot::jsonb->'chargeCollection'->>t.kind='DEDUCT')) deducted_fees,
+              (select string_agg(p.reference,', ' order by p.reference) from loan_upfront_fee_post u join accountant_loan_post p on p.id=u.posting_id
+                where u.loan_id=l.id and u.reverses_id is null and p.state='POSTED'
+                  and not exists(select 1 from loan_upfront_fee_post v where v.reverses_id=u.posting_id)) fee_references,
+              coalesce((l.policy_snapshot::jsonb->>'disbursementProofRequired')::boolean,false) proof,
+              l.applicant_member_id is not null and l.top_up_source_loan_id is null
+                and l.status='READY_FOR_DISBURSEMENT' and not retired_group_application(l.id)
+                and (q.loan_id is null or (q.maker_id<>u.id and (u.position=r.funder_group or exists
+                    (select 1 from member_staff_roles s where s.member_id=u.id and s.role_name=r.funder_group)))) eligible
+            from loan_applications l join accountant_loan_record o on (o.loan_id,o.sacco_id,o.station_id)=(l.id,l.sacco_id,l.station_id)
+            join members u on u.id=? and u.sacco_id=l.sacco_id and u.station_id=l.station_id
+            left join loan_direct_funding_request q on q.loan_id=l.id left join loan_direct_funding_rule r on r.id=q.rule_id
+            where l.sacco_id=? and l.station_id=? and l.id=any(string_to_array(?,',')::uuid[])
+            """,rs->{
+                var result=new HashMap<UUID,QueueFunding>();
+                while(rs.next()){
+                    var deductions=rs.getBigDecimal("deductions");
+                    result.put(rs.getObject("id",UUID.class),new QueueFunding(deductions,rs.getBigDecimal("amount").subtract(deductions),
+                        rs.getBoolean("eligible"),rs.getBoolean("direct"),rs.getBoolean("upfront"),rs.getBoolean("fee_paid"),rs.getBoolean("proof"),
+                        rs.getString("unpaid_fees"),rs.getString("deducted_fees"),rs.getString("fee_references")));
+                }
+                return result;
+            },a.getMemberId(),a.getSaccoId(),a.getStationId(),ids.stream().map(UUID::toString).collect(java.util.stream.Collectors.joining(",")));
+    }
+    public boolean upfrontFeesPaid(AppUserPrincipal a,UUID loan) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+            select loan_upfront_fees_paid(l.id) from loan_applications l where l.id=? and l.sacco_id=? and l.station_id=?
+            """,Boolean.class,loan,a.getSaccoId(),a.getStationId()));
+    }
+    public Optional<String> fundingReturn(AppUserPrincipal a,UUID loan) {
+        return jdbc.query("""
+            select reason from loan_funding_return where loan_id=? and sacco_id=? and station_id=?
+            """,(r,n)->r.getString(1),loan,a.getSaccoId(),a.getStationId()).stream().findFirst();
+    }
+    public void insertFundingReturn(AppUserPrincipal a,UUID loan,String reason,OffsetDateTime at) {
+        jdbc.update("insert into loan_funding_return(loan_id,sacco_id,station_id,actor_id,reason,recorded_at) values(?,?,?,?,?,?)",
+            loan,a.getSaccoId(),a.getStationId(),a.getMemberId(),reason,at);
+    }
+    public boolean activeFundingAssessment(AppUserPrincipal a,UUID loan) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+            select exists(select 1 from loan_charge_command c where c.loan_id=? and c.sacco_id=? and c.station_id=? and c.kind='ASSESS'
+                and not exists(select 1 from loan_charge_command u where u.reverses_id=c.id))
+            """,Boolean.class,loan,a.getSaccoId(),a.getStationId()));
+    }
+    public void linkFundingReplacement(AppUserPrincipal a,UUID old,UUID replacement) {
+        jdbc.update("insert into loan_funding_replacement(returned_id,replacement_id,sacco_id,station_id) values(?,?,?,?)",
+            old,replacement,a.getSaccoId(),a.getStationId());
+    }
+    public boolean fundingReplacementExists(AppUserPrincipal a,UUID loan) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+            select exists(select 1 from loan_funding_replacement where returned_id=? and sacco_id=? and station_id=?)
+            """,Boolean.class,loan,a.getSaccoId(),a.getStationId()));
+    }
+    public void linkUpfrontFee(AppUserPrincipal a,UUID loan,UUID posting,UUID term,UUID reverses) {
+        jdbc.update("""
+            insert into loan_upfront_fee_post(posting_id,loan_id,term_id,sacco_id,station_id,reverses_id) values(?,?,?,?,?,?)
+            """,posting,loan,term,a.getSaccoId(),a.getStationId(),reverses);
+    }
+    public Optional<Map.Entry<UUID,UUID>> upfrontPosting(AppUserPrincipal a,UUID posting) {
+        return jdbc.query("""
+            select u.term_id,p.principal_account_id from loan_upfront_fee_post u
+            join accountant_loan_post p on (p.id,p.sacco_id,p.station_id)=(u.posting_id,u.sacco_id,u.station_id)
+            where u.posting_id=? and u.sacco_id=? and u.station_id=? and u.reverses_id is null
+            """,(r,n)->Map.entry(r.getObject(1,UUID.class),r.getObject(2,UUID.class)),
+            posting,a.getSaccoId(),a.getStationId()).stream().findFirst();
     }
     public Optional<GroupRequest> groupRequest(AppUserPrincipal a,UUID loan) {
         return jdbc.query("""
@@ -613,6 +788,27 @@ public class LoanRecordingRepository {
         and strpos(lower(coalesce(product_name,loan_type)),?)>0
         order by coalesce(display_order,2147483647),id limit 26 offset ?
         """,(r,n)->new Choice(r.getObject("id",UUID.class),r.getString("label"),""),a.getSaccoId(),search.toLowerCase(Locale.ROOT),page*25);}
+    public List<Choice> directProducts(AppUserPrincipal a,String search,int page) {
+        return jdbc.query("""
+            select p.id,coalesce(p.product_name,p.loan_type) label,coalesce(p.tenure_unit,'MONTHS') unit,
+              p.minimum_amount,p.maximum_amount,coalesce(p.min_tenure,p.min_repayment_months,1) min,
+              coalesce(p.max_tenure,p.max_repayment_months,600) max
+            from loan_product_settings p cross join lateral (
+              select enabled,maker_group from loan_direct_funding_rule
+              where sacco_id=p.sacco_id and station_id=? and product_id=p.id order by revision desc limit 1
+            ) r join members u on u.id=? and u.sacco_id=p.sacco_id and u.station_id=? and u.status='ACTIVE'
+            where p.sacco_id=? and p.active and coalesce(p.product_status,'ACTIVE')='ACTIVE'
+              and not p.custom_recording_configuration and p.loan_type<>'CUSTOMIZED_LOAN'
+              and p.guarantors_required=0 and not coalesce(p.collateral_required,false)
+              and not coalesce(p.applicant_attachment_required,false) and not coalesce(p.disbursement_proof_required,false)
+              and r.enabled and (u.position=r.maker_group or exists(select 1 from member_staff_roles s
+                where s.member_id=u.id and s.role_name=r.maker_group))
+              and strpos(lower(coalesce(p.product_name,p.loan_type)),?)>0
+            order by coalesce(p.display_order,2147483647),p.id limit 26 offset ?
+            """,(r,n)->new Choice(r.getObject(1,UUID.class),r.getString(2),"",r.getString(3),
+                r.getString(4),r.getString(5),r.getInt(6),r.getInt(7)),a.getStationId(),a.getMemberId(),
+            a.getStationId(),a.getSaccoId(),search.toLowerCase(Locale.ROOT),page*25);
+    }
     public Optional<Choice> filterProduct(AppUserPrincipal a,UUID id){return jdbc.query("""
         select id,coalesce(product_name,loan_type) label,coalesce(tenure_unit,'MONTHS') tenure_unit,minimum_amount,maximum_amount,
         coalesce(min_tenure,case when min_repayment_months>0 then min_repayment_months else 1 end) minimum_tenure,

@@ -1,0 +1,16 @@
+<%@ page pageEncoding="UTF-8" %>
+<fieldset class="accounting-grid" data-loan-collection-methods data-options-url="<c:url value='/finance/loan-recording/collection-options' />">
+    <legend><spring:message code="funding.collection" /></legend>
+    <c:forEach items="${['APPLICATION','PROCESSING','INSURANCE']}" var="feeKind">
+        <label data-collection-kind="${feeKind}"><spring:message code="charges.kind.${feeKind}" />
+            <form:select path="chargeMethods[${feeKind}]" cssClass="aws-control">
+                <form:option value=""><spring:message code="funding.collection.product" /></form:option>
+                <form:option value="DEDUCT"><spring:message code="funding.collection.DEDUCT" /></form:option>
+                <c:if test="${feeKind != 'INSURANCE'}"><form:option value="UPFRONT"><spring:message code="funding.collection.UPFRONT" /></form:option></c:if>
+                <form:option value="LATER"><spring:message code="funding.collection.LATER" /></form:option>
+            </form:select>
+            <output hidden></output>
+        </label>
+    </c:forEach>
+</fieldset>
+<script src="<c:url value='/js/loan-collection-methods.js' />" defer></script>

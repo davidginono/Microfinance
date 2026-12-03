@@ -1,0 +1,5 @@
+.funding-dialog:not([open]) { display: none; }
+.funding-dialog { box-sizing: border-box; width: min(45rem, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem); padding: 0; overflow: auto; }
+.funding-dialog::backdrop { background: rgb(15 27 42 / 55%); }
+[data-funding-queue] input[type=file] { display: block; max-width: 12rem; }
+[data-funding-vouchers] { overflow-wrap: anywhere; }

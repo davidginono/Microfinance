@@ -403,6 +403,42 @@ public class LoanChargeService {
     @Transactional(readOnly=true) public Balance balance(AppUserPrincipal a,UUID loan,LocalDate date){readable(a,loan,false);return repository.balance(loan,date);}
     @Transactional(readOnly=true) public Summary summary(AppUserPrincipal a,UUID loan){var identity=readable(a,loan,false);var assessment=repository.fundingAssessments(loan).stream().findFirst().orElse(null);return new Summary(displayPlan(a,loan),repository.balance(loan,clock.today()),assessment==null?null:assessment.journalId(),assessment==null?null:assessment.actorId(),identity.number(),identity.institution(),identity.branch());}
     @Transactional public UUID assess(AppUserPrincipal a,UUID loan,AssessmentForm f){accounting.requireActor(a,"LOAN_RECORDING_POST");return assessment(a,loan,f);}
+
+    @Transactional(readOnly=true)
+    public Map<String,String> collectionOptions(AppUserPrincipal a,LoanProductSetting product,LocalDate date) {
+        accounting.requireActor(a,"LOAN_RECORDING_CREATE");
+        var policy=repository.policy(a.getSaccoId(),product.getId(),date==null?clock.today():date).filter(Policy::enabled).orElse(null);
+        if(policy==null)return Map.of();
+        var options=new LinkedHashMap<String,String>();
+        String management=policy.managementTiming()==Timing.DEDUCT?"DEDUCT":policy.feeRecoveryAccountId()!=null?"LATER":"UPFRONT";
+        if(Objects.requireNonNullElse(product.getApplicationFee(),ZERO).signum()>0)options.put("APPLICATION",management);
+        if(Objects.requireNonNullElse(product.getProcessingFeeRate(),ZERO).signum()>0)options.put("PROCESSING",management);
+        if(Objects.requireNonNullElse(product.getInsuranceRate(),ZERO).signum()>0)
+            options.put("INSURANCE",policy.insuranceTiming()==Timing.DEDUCT?"DEDUCT":"CHOICE");
+        return options;
+    }
+    @Transactional(propagation=Propagation.MANDATORY)
+    public List<Object[]> collectUpfront(AppUserPrincipal a,UUID loan,Term term,LocalDate date,UUID journal,
+                                        UUID posting,String reference) {
+        accounting.requireActor(a,"LOAN_RECORDING_POST");
+        var identity=readable(a,loan,true);
+        require("READY_FOR_DISBURSEMENT".equals(identity.status()),"state");
+        require(!date.isBefore(identity.applicationDate()),"date");
+        require(repository.frozen(loan).terms().contains(term) && term.timing()==Timing.SEPARATE,"selection");
+        if(!repository.assessed(loan)){
+            var form=new AssessmentForm();
+            form.setRequestKey(UUID.nameUUIDFromBytes(("UPFRONT_ASSESS/"+loan+"/"+repository.sequence(loan)).getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+            form.setDate(date);
+            form.setEvidence(reference);
+            form.setReason("");
+            assessment(a,loan,form);
+        }
+        dated(loan,date);
+        repository.account(a.getSaccoId(),term.receivableAccountId(),"RECEIVABLE");
+        require(repository.outstanding(term.id()).compareTo(term.amount())==0,"amount");
+        repository.event(a,loan,term,"COLLECT",term.amount(),date,journal,posting,null,null,reference,"",clock.now());
+        return Collections.singletonList(new Object[]{term.receivableAccountId(),ZERO,term.amount()});
+    }
     private UUID assessment(AppUserPrincipal a,UUID loan,AssessmentForm f){
         require(f!=null && f.getRequestKey()!=null && f.getDate()!=null && !f.getDate().isAfter(clock.today()),"date");text(f.getEvidence(),true);text(f.getReason(),false);
         var l=readable(a,loan,true);String hash=hash(List.of(loan,f));var retry=repository.commandRetry(a,f.getRequestKey(),hash);if(retry.isPresent())return retry.get();require(Set.of("READY_FOR_DISBURSEMENT","DISBURSED").contains(l.status()),"state");require(!f.getDate().isBefore(l.applicationDate()),"date");

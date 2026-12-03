@@ -116,7 +116,7 @@ public class AdminController {
     @InitBinder("groupRuleForm")
     public void approvalBinder(org.springframework.web.bind.WebDataBinder binder) {
         binder.setAutoGrowCollectionLimit(10);
-        binder.setAllowedFields("expectedRevision", "groups[*]", "approvals[*]");
+        binder.setAllowedFields("expectedRevision", "groups[*]", "approvals[*]", "directEnabled", "directRevision", "directMaker", "directFunder");
     }
 
     private void productCharges(AppUserPrincipal actor,UUID product,Model model) {
@@ -157,11 +157,12 @@ public class AdminController {
         form.setProductId(id);
         try {
             if (errors.hasErrors()) throw new IllegalArgumentException("loanGroups.error.steps");
-            groupApprovals.saveRule(actor, form);
+            if (form.isDirectEnabled() || form.getDirectRevision()>0) groupApprovals.saveProductRule(actor, form);
+            else groupApprovals.saveRule(actor, form);
             flash.addFlashAttribute("message", messages.getMessage("recording.saved", null, org.springframework.context.i18n.LocaleContextHolder.getLocale()));
         } catch (IllegalArgumentException ex) {
             flash.addFlashAttribute("groupRuleForm", form);
-            flash.addFlashAttribute("groupError", ex.getMessage().startsWith("loanGroups.error.") ? ex.getMessage() : "loanGroups.error.steps");
+            flash.addFlashAttribute("groupError", ex.getMessage().startsWith("loanGroups.error.") || ex.getMessage().startsWith("recording.error.") ? ex.getMessage() : "loanGroups.error.steps");
         }
         return "redirect:/admin/settings-controls/loan-products/" + id + "/edit?tab=workflow";
     }

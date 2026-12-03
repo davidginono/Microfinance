@@ -12,8 +12,6 @@ import org.springframework.http.*;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
-import org.springframework.validation.BindingResult;
-import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.util.UriComponentsBuilder;
 
@@ -49,29 +47,6 @@ public class BankDisbursementController {
         String disposition=request.getRequestURI().endsWith("/print")?"inline":"attachment";
         return ResponseEntity.ok().contentType(MediaType.APPLICATION_PDF).header("Content-Disposition",disposition+"; filename=\"bank-disbursements.pdf\"").body(pdf);
     }
-    @GetMapping({"/new","/{id}/edit"}) public String form(@AuthenticationPrincipal AppUserPrincipal a,@PathVariable(required=false) UUID id,Model m){
-        var f=service.edit(a,id);m.addAttribute("form",f);return editor(a,f,m);
-    }
-    private String editor(AppUserPrincipal a,Form f,Model m){
-        m.addAttribute("accounts",service.accounts(a,"",0).stream().limit(25).toList());
-        service.selected(a,f.getAccountId()).ifPresent(c->m.addAttribute("selected",c));return VIEWS+"form";
-    }
-    @InitBinder("form") void bind(WebDataBinder b){b.setAllowedFields("id","revision","accountId","date","reference","debit","evidence","numbers");}
-    @PostMapping("/save") public String save(@AuthenticationPrincipal AppUserPrincipal a,@ModelAttribute("form") Form f,BindingResult result,Model m,HttpServletResponse response){
-        service.authorizeEdit(a);
-        if(!result.hasErrors()){
-            try{service.save(a,f);return "redirect:"+BASE+"/"+f.getId();}
-            catch(IllegalArgumentException invalid){
-                if(invalid.getMessage()==null || !invalid.getMessage().startsWith("bankRecon."))throw invalid;
-                result.reject(invalid.getMessage());
-            }
-        }
-        response.setStatus(400);return editor(a,f,m);
-    }
-    @GetMapping("/accounts") @ResponseBody public List<Choice> accounts(@AuthenticationPrincipal AppUserPrincipal a,
-        @RequestParam(defaultValue="") String search,@RequestParam(defaultValue="0") int page){return service.accounts(a,search,page);}
-    @GetMapping("/vouchers") @ResponseBody public List<Voucher> vouchers(@AuthenticationPrincipal AppUserPrincipal a,@RequestParam UUID account,
-        @RequestParam UUID transfer,@RequestParam(defaultValue="") String search,@RequestParam(defaultValue="0") int page){return service.candidates(a,account,transfer,search,page);}
     @ExceptionHandler(IllegalArgumentException.class) String invalid(IllegalArgumentException error,Model m,HttpServletResponse response){
         response.setStatus(400);m.addAttribute("managementError","bankRecon.large".equals(error.getMessage())?"bankRecon.large":"bankRecon.parameters");
         return "accounting/management/error";

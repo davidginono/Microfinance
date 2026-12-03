@@ -32,13 +32,14 @@ public class BankDisbursementPdf {
             if(!f.search().isBlank())context.add(label("reference",locale)+" "+f.search());
             try(var doc=new PDDocument();var out=new ByteArrayOutputStream();var font=new ClassPathResource("report-fonts/NotoSans-Regular.ttf").getInputStream()){
                 try(var sheet=new AccountingPdfDocument(doc,PDType0Font.load(doc,font),true,label("title",locale),context)){
-                    sheet.columns(List.of("date","account","reference","debit","count","total","difference","status").stream().map(k->label(k,locale)).toList(),
-                        new float[]{.095f,.155f,.15f,.13f,.07f,.135f,.13f,.135f},new boolean[]{false,false,false,true,true,true,true,false});
-                    for(var r:rows)sheet.row(List.of(r.date().toString(),r.account(),r.reference(),amount(r.debit(),money),Integer.toString(r.count()),
-                        amount(r.total(),money),amount(r.difference(),money),label(r.status(),locale)),false);
+                    sheet.columns(List.of("date","account","batch","reference","count","total","status").stream().map(k->label(k,locale)).toList(),
+                        new float[]{.10f,.18f,.24f,.14f,.08f,.13f,.13f},new boolean[]{false,false,false,false,true,true,false});
+                    for(var r:rows)sheet.row(List.of(r.date().toString(),r.account(),r.batchReference(),r.historical()?"—":r.reference(),
+                        Integer.toString(r.count()),amount(r.total(),money),label(r.status(),locale)),false);
                     if(rows.isEmpty())sheet.text(label("empty",locale));
                     if(id!=null){
-                        var r=rows.getFirst();sheet.endTable();sheet.text(label("evidence",locale)+" "+r.evidence());
+                        var r=rows.getFirst();sheet.endTable();
+                        if(r.historical())sheet.text(label("evidence",locale)+" "+r.evidence());
                         sheet.columns(List.of("voucher","date","loan","client","amount","reversal").stream().map(k->label(k,locale)).toList(),
                             new float[]{.2f,.14f,.16f,.21f,.15f,.14f},new boolean[]{false,false,false,false,true,false});
                         for(var v:reports.exportDetails(a,r,f.cutoff()))sheet.row(List.of(v.number(),v.date().toString(),v.loan(),Objects.toString(v.client(),"—"),
