@@ -25,7 +25,7 @@ class LoanGroupApprovalTest {
     final ApplicationClock clock=mock(ApplicationClock.class);
     final LoanRecordingService recording=mock(LoanRecordingService.class);
     final SaccoConfigurationService products=mock(SaccoConfigurationService.class);
-    final LoanGroupApprovalService service=new LoanGroupApprovalService(records,access,members,audit,clock,JsonMapper.builder().build(),recording,products);
+    final LoanGroupApprovalService service=new LoanGroupApprovalService(records,access,members,audit,clock,JsonMapper.builder().build(),recording,products,null);
     final UUID loan=UUID.randomUUID(),product=UUID.randomUUID(),client=UUID.randomUUID(),recorder=UUID.randomUUID(),maker=UUID.randomUUID(),rule=UUID.randomUUID();
     final GroupRequest request=new GroupRequest(UUID.randomUUID(),loan,rule,maker,1,"hash","RECORDED");
     final List<GroupDecision> decisions=new ArrayList<>();
@@ -65,13 +65,13 @@ class LoanGroupApprovalTest {
         var p=person(UUID.randomUUID(),Position.ICT_MANAGER);
         when(products.ensureCustomApprovalReference("I1")).thenReturn(product);
         when(records.filterProduct(p,product)).thenReturn(Optional.of(mock(Choice.class)));
-        var form=new GroupRuleForm();form.setProductId(UUID.randomUUID());form.getGroups().add(Position.CREDIT_OFFICER);form.getApprovals().add(2);
+        var form=new GroupRuleForm();form.setProductId(UUID.randomUUID());form.getGroups().add(Position.CREDIT_OFFICER);form.getApprovals().add(2);form.setPayoutGroup(Position.ACCOUNTANT);form.getActions().add(StageAction.APPROVAL);
         service.saveCustomRule(p,form);
         assertThat(form.getProductId()).isEqualTo(product);
         verify(records).groupRule(eq(p),argThat(r->r.product().equals(product)&&r.revision()==1),any());
         verify(access).requireActor(p,"APPROVAL_FLOW_VIEW");
         verify(access,never()).requireActor(p,"LOAN_PRODUCTS_CREATE");
-        when(records.groupRule(p,product)).thenReturn(Optional.of(new GroupRule(rule,product,1,"[]")));
+        when(records.groupRule(p,product)).thenReturn(Optional.of(new GroupRule(rule,product,1,"[]",WorkflowRoute.DIRECT,Position.ACCOUNTANT,Position.ACCOUNTANT)));
         assertThatThrownBy(()->service.saveCustomRule(p,form)).hasMessage("loanGroups.error.changed");
     }
     @Test void approvalRequiresEveryDistinctPersonInOrderAndNeverPostsMoney(){
@@ -140,7 +140,7 @@ class LoanGroupApprovalTest {
 
     @Test void submissionNeedsIndependentStaffCapacityAndRecordsNoApproval(){
         status="RECORDED";when(records.groupRequest(any(),eq(loan))).thenReturn(Optional.empty());
-        when(records.groupRule(any(),eq(product))).thenReturn(Optional.of(new GroupRule(rule,product,1,"[{\"group\":\"CREDIT_OFFICER\",\"approvals\":1},{\"group\":\"MANAGER\",\"approvals\":1}]")));
+        when(records.groupRule(any(),eq(product))).thenReturn(Optional.of(new GroupRule(rule,product,1,"[{\"group\":\"CREDIT_OFFICER\",\"approvals\":1},{\"group\":\"MANAGER\",\"approvals\":1}]",WorkflowRoute.REVIEW,null,Position.ACCOUNTANT)));
         var p=person(recorder,Position.LOAN_OFFICER);var overlapping=UUID.randomUUID();
         String documents="{\"required\":false,\"guarantorConsent\":false,\"documents\":[]}";when(recording.validateStaffReview(p,loan)).thenReturn(documents);
         when(records.groupCandidates(any(),any(),anyString())).thenReturn(Map.of(Position.CREDIT_OFFICER,List.of(overlapping),Position.MANAGER,List.of(overlapping)));

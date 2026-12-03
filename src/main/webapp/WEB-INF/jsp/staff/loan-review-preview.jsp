@@ -12,7 +12,8 @@
 
     <section>
         <h3><spring:message code="office.reviewTerms" /></h3>
-        <%@ include file="loan-review-terms.jspf" %>
+        <p><spring:message code="recording.recordedBy" /> <c:out value="${review.request.submittedBy}" /></p>
+    <%@ include file="loan-review-terms.jspf" %>
         <c:if test="${not empty evidence.fees}">
             <ul><c:forEach items="${evidence.fees}" var="fee"><li>
                 <spring:message code="charges.kind.${fee.kind}" /> · TZS <fmt:formatNumber value="${fee.amount}" minFractionDigits="2" maxFractionDigits="2" />

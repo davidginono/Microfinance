@@ -163,6 +163,14 @@ public class NotificationInboxService {
         Map<String, Object> details = toMap(payload.get("details"));
         String applicationId = resolveApplicationId(details, notification.getRecipientMemberId());
         String incidentId = stringValue(details.get("incidentId"));
+        if ("LOAN_WORKFLOW_SETUP_NEEDED".equals(notification.getType()) &&
+            access.has(principal,"APPROVAL_FLOW_CONFIGURE") && access.has(principal,"LOAN_PRODUCTS_VIEW")) {
+            String productId=stringValue(details.get("productId"));
+            if (isUuid(productId))return "/admin/settings-controls/loan-products/"+productId+"/edit?tab=workflow";
+        }
+        if ("LOAN_WORKFLOW_READY".equals(notification.getType()) && !applicationId.isBlank() &&
+            access.has(principal,"DISBURSEMENT_QUEUE_VIEW"))return "/disbursement/loan-applications/"+applicationId;
+
 
         if (notification.getType() != null && notification.getType().startsWith("GUARANTOR_UNDO_")) {
             return "GUARANTOR_UNDO_REQUESTED".equals(notification.getType())

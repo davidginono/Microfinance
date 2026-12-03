@@ -251,7 +251,7 @@ public class LoanRecordingEvidenceService {
     @Transactional
     public UUID saveApplication(AppUserPrincipal actor,RecordForm form,List<MultipartFile> files) {
         accounting.requireActor(actor,"LOAN_RECORDING_CREATE");
-        check("CONFIGURED".equals(form.getLoanMode()) && form.getTopUpSourceLoanId()==null,"details");
+        check("CONFIGURED".equals(form.getLoanMode()),"details");
         applyClientProfile(actor,form);
         check(form.getApplicationDetails().getFields()!=null && form.getApplicationDetails().getFields().keySet().stream().noneMatch(STANDARD::contains),"details");
         records.lockRequest(actor,form.getRequestKey());
@@ -259,6 +259,8 @@ public class LoanRecordingEvidenceService {
         // Keep previously recorded values for fields removed from the recording form.
         var previous=form.getApplicationId()==null?null:applications.recorded(actor,form.getApplicationId());
         if(previous!=null) {
+            var source=previous.getRecordingDraft()==null?null:previous.getRecordingDraft().getTopUpSourceLoanId();
+            check(Objects.equals(source,form.getTopUpSourceLoanId()),"details");
             if(form.getApplicationDetails()==null)form.setApplicationDetails(new ApplicationDetails());
             form.getApplicationDetails().setUseOfFunds(previous.getUseOfFunds());
             if(previous.getRecordingDraft()!=null) {

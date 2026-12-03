@@ -116,7 +116,7 @@ public class AdminController {
     @InitBinder("groupRuleForm")
     public void approvalBinder(org.springframework.web.bind.WebDataBinder binder) {
         binder.setAutoGrowCollectionLimit(10);
-        binder.setAllowedFields("expectedRevision", "groups[*]", "approvals[*]", "directEnabled", "directRevision", "directMaker", "directFunder");
+        binder.setAllowedFields("expectedRevision", "groups[*]", "approvals[*]", "route", "senderGroup", "payoutGroup", "actions[*]");
     }
 
     private void productCharges(AppUserPrincipal actor,UUID product,Model model) {
@@ -157,8 +157,7 @@ public class AdminController {
         form.setProductId(id);
         try {
             if (errors.hasErrors()) throw new IllegalArgumentException("loanGroups.error.steps");
-            if (form.isDirectEnabled() || form.getDirectRevision()>0) groupApprovals.saveProductRule(actor, form);
-            else groupApprovals.saveRule(actor, form);
+            groupApprovals.saveRule(actor, form);
             flash.addFlashAttribute("message", messages.getMessage("recording.saved", null, org.springframework.context.i18n.LocaleContextHolder.getLocale()));
         } catch (IllegalArgumentException ex) {
             flash.addFlashAttribute("groupRuleForm", form);

@@ -36,7 +36,7 @@
 <section class="recording-loan-panel" data-validation-step id="recording-panel-loan" aria-labelledby="loan-basic-information">
 <c:if test="${not empty recordForm.topUpSourceLoanId}"><%@ include file="topup-quote.jspf" %></c:if>
 <section class="accounting-section" aria-labelledby="loan-basic-information"><h2 id="loan-basic-information" tabindex="-1" data-recording-step-heading><spring:message code="recording.loanDetails" /></h2><div class="loan-form-grid">
-<c:if test="${not empty editingLoanId}"><form:hidden path="loanFor" /></c:if><c:if test="${empty editingLoanId and empty recordForm.topUpSourceLoanId}"><label><spring:message code="simpleGroup.loanFor" /><form:select path="loanFor" cssClass="aws-control"><form:option value="INDIVIDUAL"><spring:message code="simpleGroup.individual" /></form:option><form:option value="GROUP"><spring:message code="simpleGroup.groupLoan" /></form:option></form:select></label></c:if>
+<c:if test="${not empty editingLoanId}"><form:hidden path="loanFor" /></c:if><c:if test="${empty editingLoanId}"><label><spring:message code="simpleGroup.loanFor" /><form:select path="loanFor" cssClass="aws-control"><form:option value="INDIVIDUAL"><spring:message code="simpleGroup.individual" /></form:option><form:option value="GROUP"><spring:message code="simpleGroup.groupLoan" /></form:option></form:select></label></c:if>
 <%@ include file="simple-group-fields.jspf" %>
 <div data-individual-loan data-loan-choice data-category="clients"><label for="clientId"><spring:message code="recording.client" /><form:select path="clientId" id="clientId" required="required" disabled="${not empty recordForm.topUpSourceLoanId}" cssClass="aws-control" data-choice-select="true"><form:option value="" label="${chooseLabel}" /><c:if test="${not empty recordForm.clientId}"><form:option value="${recordForm.clientId}" data-client-kind="${selectedClientType}" label="${empty topUpQuote ? (empty selectedClientLabel ? recordForm.clientId : selectedClientLabel) : topUpQuote.client}" /></c:if></form:select></label><%@ include file="choice-search.jspf" %></div>
 <c:choose><c:when test="${not empty recordForm.topUpSourceLoanId}"><input type="hidden" id="loanMode" name="loanMode" value="CONFIGURED" /></c:when>
@@ -82,9 +82,15 @@
 <div hidden><c:forEach items="${errors.fieldErrors}" var="fieldError"><span class="coa-error" data-field-error-for="<c:out value='${fieldError.field}'/>"><spring:message message="${fieldError}" htmlEscape="true" /></span></c:forEach></div>
 </div>
 </spring:hasBindErrors>
-<div class="accounting-actions loan-form-actions" data-form-actions><a class="app-btn btn-neutral" href="<c:url value="${empty editingLoanId ? '/finance/loan-records' : '/finance/loan-records/'.concat(editingLoanId)}" />"><spring:message code="common.cancel" /></a><c:if test="${empty editingLoanId and empty recordForm.topUpSourceLoanId}"><sec:authorize access="@access.has(principal,'CLIENT_ONBOARDING_UPDATE')"><button type="submit" class="app-btn btn-neutral" name="action" value="draft" formnovalidate data-recording-draft><spring:message code="applications.save"/></button></sec:authorize></c:if><button type="button" class="app-btn btn-neutral" data-recording-previous hidden><spring:message code="common.previous" /></button>
+<c:if test="${empty editingLoanId}">
+    <input type="hidden" name="workflowRevision" value="<c:out value='${workflowRevision}' />" />
+    <c:url value="/finance/loan-recording/workflow" var="loanWorkflowUrl" />
+    <p data-recording-workflow="${loanWorkflowUrl}" aria-live="polite"
+       data-load-error="<spring:message code='office.reviewLoadError' htmlEscape='true' />"><c:out value="${workflowLabel}" /></p>
+</c:if>
+<div class="accounting-actions loan-form-actions" data-form-actions><a class="app-btn btn-neutral" href="<c:url value="${empty editingLoanId ? '/finance/loan-records' : '/finance/loan-records/'.concat(editingLoanId)}" />"><spring:message code="common.cancel" /></a><c:if test="${empty editingLoanId}"><sec:authorize access="@access.has(principal,'CLIENT_ONBOARDING_UPDATE')"><button type="submit" class="app-btn btn-neutral" name="action" value="draft" formnovalidate data-recording-draft><spring:message code="applications.save"/></button></sec:authorize></c:if><button type="button" class="app-btn btn-neutral" data-recording-previous hidden><spring:message code="common.previous" /></button>
 <button type="button" class="app-btn btn-launch" data-recording-next hidden><spring:message code="common.next" /></button>
-<button type="submit" class="app-btn btn-launch" name="action" value="save" data-recording-submit><spring:message code="${not empty editingLoanId ? 'kyc.saveChanges' : not empty recordForm.topUpSourceLoanId ? 'recording.save' : 'applications.submit'}" /></button></div>
+<button type="submit" class="app-btn btn-launch" name="action" value="${empty editingLoanId ? 'send' : 'save'}" data-recording-submit><spring:message code="${not empty editingLoanId ? 'kyc.saveChanges' : 'loanGroups.send'}" /></button></div>
 </form:form>
 <c:if test="${not empty savedApplicationDocuments}">
 <c:forEach items="${savedApplicationDocuments}" var="file" varStatus="index">

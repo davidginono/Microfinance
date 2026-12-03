@@ -25,16 +25,23 @@ public final class OfficeWork {
     }
     public record ReviewFields(UUID loanId,String groupName,String product,BigDecimal requested,Integer tenure,
                                String tenureUnit,String frequency,BigDecimal installment,LocalDate applied,
-                               OffsetDateTime recorded,String recorder,int approved,int required) {}
-    public record ReviewFilter(String product,LocalDate from,LocalDate to) {
+                               OffsetDateTime recorded,String recorder,int approved,int required,boolean verification) {
+        public ReviewFields(UUID loanId,String groupName,String product,BigDecimal requested,Integer tenure,
+                            String tenureUnit,String frequency,BigDecimal installment,LocalDate applied,
+                            OffsetDateTime recorded,String recorder,int approved,int required) {
+            this(loanId,groupName,product,requested,tenure,tenureUnit,frequency,installment,applied,recorded,recorder,approved,required,false);
+        }
+    }
+    public record ReviewFilter(String product,LocalDate from,LocalDate to,String recorder) {
+        public ReviewFilter(String product,LocalDate from,LocalDate to) { this(product,from,to,""); }
         public static final ReviewFilter EMPTY=new ReviewFilter("",null,null);
         public ReviewFilter {
-            if(product==null || product.length()>160 || (from!=null && to!=null && from.isAfter(to)))
+            if(recorder==null || recorder.length()>100 || product==null || product.length()>160 || (from!=null && to!=null && from.isAfter(to)))
                 throw new IllegalArgumentException("office.invalidFilter");
         }
     }
     public static final Set<String> REVIEW_SORTS=Set.of("number","number_desc","newest","oldest","name_asc","name_desc",
-        "product_asc","product_desc","amount_asc","amount_desc","recorded_asc","recorded_desc");
+        "product_asc","product_desc","amount_asc","amount_desc","recorded_asc","recorded_desc","recorder_asc","recorder_desc");
     public record Page(List<Task> rows, int page, boolean hasNext) {
         public static Page empty(int page) { return new Page(List.of(),page,false); }
     }
@@ -46,6 +53,7 @@ public final class OfficeWork {
             var parameters=new LinkedHashMap<>(Map.of("office",office.getSlug(),"officeSource","loan-reviews",
                 "officeSearch",search,"officeSort",sort,"officePage",Integer.toString(page)));
             if(!filter.product().isBlank())parameters.put("officeProduct",filter.product());
+            if(!filter.recorder().isBlank())parameters.put("officeRecorder",filter.recorder());
             if(filter.from()!=null)parameters.put("officeFrom",filter.from().toString());
             if(filter.to()!=null)parameters.put("officeTo",filter.to().toString());
             return Map.copyOf(parameters);
@@ -55,6 +63,7 @@ public final class OfficeWork {
             var url=UriComponentsBuilder.fromPath(office.getBase()+"/queue")
                 .queryParam("search",search).queryParam("sort",sort).queryParam("page",page);
             if(!filter.product().isBlank())url.queryParam("product",filter.product());
+            if(!filter.recorder().isBlank())url.queryParam("recorder",filter.recorder());
             if(filter.from()!=null)url.queryParam("from",filter.from());
             if(filter.to()!=null)url.queryParam("to",filter.to());
             return url.build().encode().toUriString();

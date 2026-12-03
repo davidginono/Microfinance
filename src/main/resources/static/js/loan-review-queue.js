@@ -22,7 +22,8 @@
         const sync=()=>{
             const row=selected();
             commands.forEach(command=>{
-                command.disabled=(command.dataset.reviewDecision==='APPROVE'?row?.dataset.canApprove:row?.dataset.canReject)!=='true';
+                const permission = {APPROVE:'canApprove', REJECT:'canReject', VERIFY:'canVerify', RETURN:'canVerify'};
+                command.disabled = row?.dataset[permission[command.dataset.reviewDecision]] !== 'true';
             });
         };
         let target, preview, saving=false, loaded=false, refreshOnClose=false;

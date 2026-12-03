@@ -87,21 +87,31 @@ class BankDisbursementPostgresTest {
             preview.fingerprint(),Map.of())).hasMessage("recording.error.batchChanged");
         assertThat(f.jdbc.queryForObject("select count(*) from accountant_loan_post where loan_id=? and kind='DISBURSEMENT'",Integer.class,second)).isZero();
     }
-    @Test void directApplicationRequiresAnotherStaffMemberAndKeepsTheDirectRouteOnReturn() {
-        f.service.configureDirect(f.actor,f.product,0,true,Position.ACCOUNTANT,Position.ACCOUNTANT);
-        var form=f.form();form.setFirstPaymentDate(null);
-        UUID loan=f.service.saveDirect(f.actor,form);
+    @Test void directApplicationLetsTheMakerPayOutAndCorrectThroughRecordLoan() {
+        var workflow=f.context.getBean(com.sacco.mvp.accounting.loans.service.LoanGroupApprovalService.class);
+        var rule=new com.sacco.mvp.accounting.loans.dto.LoanRecordingDtos.GroupRuleForm();
+        rule.setProductId(f.product);
+        rule.setRoute(com.sacco.mvp.accounting.loans.dto.LoanRecordingDtos.WorkflowRoute.DIRECT);
+        rule.setSenderGroup(Position.ACCOUNTANT);
+        rule.setPayoutGroup(Position.ACCOUNTANT);
+        workflow.saveRule(f.actor,rule);
+        var revision=workflow.workflow(f.actor,f.product).revision();
+        var form=f.form();
+        form.setFirstPaymentDate(null);
+        form.setWorkflowRevision(revision);
+        UUID loan=workflow.recordAndSend(f.actor,form,List.of(),null).id();
         assertThat(status(loan)).isEqualTo("READY_FOR_DISBURSEMENT");
-        assertThat(f.jdbc.queryForObject("select count(*) from loan_group_request where loan_id=?",Integer.class,loan)).isZero();
-        assertThatThrownBy(()->f.service.disburse(f.actor,f.post(loan,"1000.00","FUND-DIRECT")))
-            .hasMessage("recording.error.customTeller");
+        assertThat(f.jdbc.queryForObject("""
+            select count(*) from loan_group_decision d join loan_group_request r on r.id=d.request_id where r.loan_id=?
+            """,Integer.class,loan)).isZero();
         var payingStaff=f.operator("B1");
         f.service.returnFunding(payingStaff,loan,"Correct the term");
-        var corrected=f.service.fundingReplacement(f.actor,loan,true);
-        UUID replacement=f.service.saveDirect(f.actor,corrected);
-        var preview=f.service.previewFunding(payingStaff,List.of(replacement),f.cash,"NMB-direct");
+        var corrected=f.service.fundingReplacement(f.actor,loan);
+        corrected.setWorkflowRevision(revision);
+        UUID replacement=workflow.recordAndSend(f.actor,corrected,List.of(),null).id();
+        var preview=f.service.previewFunding(f.actor,List.of(replacement),f.cash,"NMB-direct");
         assertThat(preview.rows().getFirst().issue()).isNull();
-        f.service.confirmFunding(payingStaff,UUID.randomUUID(),List.of(replacement),f.cash,"NMB-direct",preview.fingerprint(),Map.of());
+        f.service.confirmFunding(f.actor,UUID.randomUUID(),List.of(replacement),f.cash,"NMB-direct",preview.fingerprint(),Map.of());
         assertThat(status(loan)).isEqualTo("WITHDRAWN");
         assertThat(status(replacement)).isEqualTo("DISBURSED");
     }

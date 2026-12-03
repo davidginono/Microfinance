@@ -96,52 +96,29 @@ public class LoanRecordingService {
     private final com.sacco.mvp.grouplending.service.SimpleGroupLoanService simpleGroups;
     private final LoanRecordingEvidenceService evidence;
     private final org.springframework.transaction.PlatformTransactionManager transactions;
+    private final com.sacco.mvp.service.OutboxService outbox;
     private static final BigDecimal ZERO=new BigDecimal("0.00");
     public void authorize(AppUserPrincipal actor,String action){accounting.requireActor(actor,"LOAN_RECORDING_"+action);}
 
-    @Transactional
-    public void configureDirect(AppUserPrincipal actor, UUID productId, int revision, boolean enabled, Position maker, Position funder) {
-        accounting.requireActor(actor,"APPROVAL_FLOW_CONFIGURE");
-        var product=products.findByIdAndSaccoId(productId,actor.getSaccoId()).orElseThrow(()->new IllegalArgumentException("recording.error.product"));
-        records.lockGroupRule(actor,productId);
-        var old=records.directRule(actor,productId).orElse(new DirectRule(null,0,false,null,null));
-        check(revision==old.revision(),"changed");
-        if(enabled)check(directEligible(product)&&directGroup(maker)&&directGroup(funder),"directProduct");
-        if(old.enabled()==enabled && (!enabled || (old.maker()==maker && old.funder()==funder)))return;
-        var rule=new DirectRule(UUID.randomUUID(),revision+1,enabled,enabled?maker:null,enabled?funder:null);
-        records.insertDirectRule(actor,productId,rule,clock.now());
-        audit.logEvent("LOAN_DIRECT_FUNDING_RULE",rule.id(),"DIRECT_FUNDING_RULE_CHANGED",actor.getMemberId(),
-            AuditEventStatus.SUCCESS,"DIRECT_FUNDING_RULE_CHANGED","LOAN_PRODUCT",productId.toString(),
-            actor.getSaccoId(),actor.getStationId(),Map.of("revision",rule.revision(),"enabled",enabled));
-    }
-
-    private static boolean directGroup(Position group) {
-        return group!=null && group!=Position.ADMIN && Position.staffAssignableRoles().contains(group);
-    }
-
-    private static boolean directEligible(LoanProductSetting product) {
-        return product.isAvailableForApplications()
-            && !product.isCustomRecordingConfiguration() && product.getLoanType()!=LoanType.CUSTOMIZED_LOAN
+    void validateDirectProduct(AppUserPrincipal actor,UUID productId) {
+        check(productId!=null,"directProduct");
+        var product=products.findByIdAndSaccoId(productId,actor.getSaccoId())
+            .orElseThrow(()->new IllegalArgumentException("recording.error.directProduct"));
+        check(product.isAvailableForApplications() && !product.isCustomRecordingConfiguration()
+            && product.getLoanType()!=LoanType.CUSTOMIZED_LOAN
             && Objects.requireNonNullElse(product.getGuarantorsRequired(),0)==0
-            && !product.isCollateralRequired() && !product.isApplicantAttachmentRequired() && !product.isDisbursementProofRequired();
+            && !product.isCollateralRequired() && !product.isApplicantAttachmentRequired()
+            && !product.isDisbursementProofRequired(),"directProduct");
     }
 
-    @Transactional(readOnly=true)
-    public List<Choice> directProducts(AppUserPrincipal a,String search,int page) {
-        authorize(a,"CREATE");
-        check(search!=null && search.length()<=100 && page>=0 && page<=10000,"filter");
-        return records.directProducts(a,search.strip(),page);
-    }
-
-    @Transactional(readOnly=true)
-    public Choice directProductChoice(AppUserPrincipal a,UUID productId) {
-        authorize(a,"CREATE");
-        return productId==null?null:records.filterProduct(a,productId).orElse(null);
-    }
-    @Transactional(readOnly=true)
-    public String directClientLabel(AppUserPrincipal a,UUID client) {
-        authorize(a,"CREATE");
-        return client==null?"":records.client(a,client).map(Choice::label).orElse("");
+    void validateDirectSubmission(AppUserPrincipal actor,UUID loanId,UUID productId) {
+        validateDirectProduct(actor,productId);
+        var loan=loans.findById(loanId).orElseThrow();
+        if(loan.getApplicantMemberId()==null || loan.getTopUpSourceLoanId()!=null || records.memberGroupForLoan(actor,loanId).isPresent())
+            throw new IllegalArgumentException("loanGroups.error.directLoan");
+        var policy=schedules.parseSummary(loan.getPolicySnapshot());
+        check(Objects.requireNonNullElse(loan.getRequiredGuarantors(),0)==0 && !Boolean.TRUE.equals(policy.get("collateralRequired"))
+            && !Boolean.TRUE.equals(policy.get("disbursementProofRequired")) && charges.pending(loan).isEmpty(),"directProduct");
     }
 
     @Transactional(readOnly=true)
@@ -151,44 +128,6 @@ public class LoanRecordingService {
         var product=products.findByIdAndSaccoId(productId,a.getSaccoId())
             .orElseThrow(()->new IllegalArgumentException("recording.error.product"));
         return charges.collectionOptions(a,product,date);
-    }
-
-    @Transactional(readOnly=true)
-    public Quote previewDirect(AppUserPrincipal actor,RecordForm form) {
-        requireDirectProduct(actor,form);
-        return preview(actor,form);
-    }
-
-    @Transactional
-    public UUID saveDirect(AppUserPrincipal actor, RecordForm form) {
-        authorize(actor,"CREATE");
-        check(form!=null && form.getProductId()!=null,"directProduct");
-        records.lockGroupRule(actor,form.getProductId());
-        var rule=requireDirectProduct(actor,form);
-        UUID id=saveInternal(actor,form,List.of(),null,null,null,false,true);
-        var saved=records.groupLoan(actor,id,true);
-        if(!"RECORDED".equals(saved.status()))return id;
-        validateStaffReview(actor,id);
-        var loan=loans.findById(id).orElseThrow();
-        check(charges.pending(loan).isEmpty(),"directProduct");
-        records.insertDirectRequest(actor,saved,rule.id(),clock.now());
-        records.groupStatus(actor,id,"READY_FOR_DISBURSEMENT",clock.now());
-        event(actor,id,"DIRECT_FUNDING_REQUESTED",Map.of("rule",rule.id()));
-        return id;
-    }
-
-    private DirectRule requireDirectProduct(AppUserPrincipal actor,RecordForm form) {
-        authorize(actor,"CREATE");
-        check(form!=null && "INDIVIDUAL".equals(form.getLoanFor()) && "CONFIGURED".equals(form.getLoanMode())
-            && form.getProductId()!=null && form.getApplicationId()==null && form.getTopUpSourceLoanId()==null
-            && form.getApplicationDetails()==null && form.getFirstPaymentDate()==null,"directProduct");
-        var rule=records.directRule(actor,form.getProductId()).filter(DirectRule::enabled)
-            .orElseThrow(()->new IllegalArgumentException("recording.error.directProduct"));
-        var selected=products.findByIdAndSaccoId(form.getProductId(),actor.getSaccoId())
-            .orElseThrow(()->new IllegalArgumentException("recording.error.directProduct"));
-        check(records.inFundingGroup(actor,rule.maker()) && directEligible(selected),"directProduct");
-        form.setTenureUnit(selected.getResolvedTenureUnit());
-        return rule;
     }
 
     @Transactional(readOnly=true)
@@ -1006,9 +945,6 @@ public class LoanRecordingService {
         return saveInternal(a,f,files,borrowerParty,payoutSnapshot,null,false);
     }
     private UUID saveInternal(AppUserPrincipal a,RecordForm f,List<org.springframework.web.multipart.MultipartFile> files,UUID borrowerParty,String payoutSnapshot,LoanApplication editing,boolean keepGroupConsent){
-        return saveInternal(a,f,files,borrowerParty,payoutSnapshot,editing,keepGroupConsent,false);
-    }
-    private UUID saveInternal(AppUserPrincipal a,RecordForm f,List<org.springframework.web.multipart.MultipartFile> files,UUID borrowerParty,String payoutSnapshot,LoanApplication editing,boolean keepGroupConsent,boolean direct){
         validateFiles(files);
         authorize(a,"CREATE");
         if(f.getTopUpSourceLoanId()!=null && f.getTopUpAdditionalAmount()!=null)f.setPrincipal(null);
@@ -1019,9 +955,9 @@ public class LoanRecordingService {
             f.setOtherDebt(null);
             evidence.applyClientProfile(a,f);
         }
-        if(f.getApplicationDetails()!=null){f.getApplicationDetails().setFieldLabels(new LinkedHashMap<>());f.getApplicationDetails().setLoanOfficerId(null);f.getApplicationDetails().setLoanOfficerLabel("");}String hash=direct?hash(Map.of("direct",f)):borrowerParty==null?uploadHash(f,files):hash(Map.of("form",f,"borrowerParty",borrowerParty,"payout",payoutSnapshot));records.lockRequest(a,f.getRequestKey());if(records.intakeRequest(a,f.getRequestKey()))throw new IllegalArgumentException("applications.error.retry");var previous=records.recordRequest(a,f.getRequestKey(),hash);if(previous.isPresent())return previous.get();
+        if(f.getApplicationDetails()!=null){f.getApplicationDetails().setFieldLabels(new LinkedHashMap<>());f.getApplicationDetails().setLoanOfficerId(null);f.getApplicationDetails().setLoanOfficerLabel("");}String hash=borrowerParty==null?uploadHash(f,files):hash(Map.of("form",f,"borrowerParty",borrowerParty,"payout",payoutSnapshot));records.lockRequest(a,f.getRequestKey());if(records.intakeRequest(a,f.getRequestKey()))throw new IllegalArgumentException("applications.error.retry");var previous=records.recordRequest(a,f.getRequestKey(),hash);if(previous.isPresent())return previous.get();
         if(f.getCorrectionOf()!=null){
-            var returned=fundingCorrectionSource(a,f.getCorrectionOf(),direct,true);
+            var returned=fundingCorrectionSource(a,f.getCorrectionOf(),true);
             check(borrowerParty==null && editing==null && f.getApplicationId()==null && f.getTopUpSourceLoanId()==null
                 && Objects.equals(f.getClientId(),returned.getApplicantMemberId()),"state");
         }
@@ -1031,6 +967,11 @@ public class LoanRecordingService {
             check("DRAFT".equals(current.status())&&current.recorder()==null&&Objects.equals(current.client(),f.getClientId()),"state");
             check(records.draftVersion(a,f.getApplicationId())==f.getExpectedVersion(),"changed");
             existingDraft=loans.findById(f.getApplicationId()).orElseThrow();
+            var draftData=schedules.parseSummary(existingDraft.getFormData());
+            Object source=null;
+            if(draftData.get("recordingDetails") instanceof Map<?,?> details
+                && details.get("recordingDraft") instanceof Map<?,?> draftRecord)source=draftRecord.get("topUpSourceLoanId");
+            check(Objects.equals(source,Objects.toString(f.getTopUpSourceLoanId(),null)),"topUpUnavailable");
         }
         var namedUploads=f.getApplicationDetails()==null?null:evidence.prepare(a,f,files);
         check(borrowerParty!=null || records.client(a,f.getClientId()).isPresent(),"client");
@@ -1083,7 +1024,6 @@ public class LoanRecordingService {
         boolean group="GROUP".equals(f.getLoanFor());
         int requiredGuarantors=group?0:Objects.requireNonNullElse(product.getGuarantorsRequired(),0);
         var policy=recordedPolicy(selectedProduct,product.getDisplayName(),requiredGuarantors);
-        if(direct)policy.put("recordingWorkflowVersion","DIRECT_FUNDING_V1");
         if(editing!=null){
             var prior=schedules.parseSummary(editing.getPolicySnapshot());
             for(String key:List.of("collateralPolicySource","collateralRequired","collateralCoverageRatio")){
@@ -1282,17 +1222,9 @@ public class LoanRecordingService {
             && !records.fundingReplacementExists(a,loan);
     }
     @Transactional(readOnly=true)
-    public boolean fundingReturnIsDirect(AppUserPrincipal a,UUID loanId) {
+    public RecordForm fundingReplacement(AppUserPrincipal a,UUID loanId) {
         authorize(a,"CREATE");
-        var source=records.groupLoan(a,loanId,false);
-        check(a.getMemberId().equals(source.recorder()) && records.fundingReturn(a,loanId).isPresent(),"state");
-        return isDirectFunding(loans.findById(loanId).orElseThrow());
-    }
-
-    @Transactional(readOnly=true)
-    public RecordForm fundingReplacement(AppUserPrincipal a,UUID loanId,boolean direct) {
-        authorize(a,"CREATE");
-        var previous=fundingCorrectionSource(a,loanId,direct,false);
+        var previous=fundingCorrectionSource(a,loanId,false);
         var previousForm=read(previous.getFormData(),RecordForm.class);
         var form=new RecordForm();
         form.setCorrectionOf(loanId);
@@ -1312,21 +1244,15 @@ public class LoanRecordingService {
         form.setCustomFrequency(previousForm.getCustomFrequency());
         form.setCustomMethod(previousForm.getCustomMethod());
         form.setChargeMethods(previousForm.getChargeMethods());
-        if(!direct)form.setApplicationDetails(new ApplicationDetails());
+        form.setApplicationDetails(new ApplicationDetails());
         return form;
     }
 
-    private LoanApplication fundingCorrectionSource(AppUserPrincipal a,UUID loanId,boolean direct,boolean lock) {
+    private LoanApplication fundingCorrectionSource(AppUserPrincipal a,UUID loanId,boolean lock) {
         var source=records.groupLoan(a,loanId,lock);
         check("WITHDRAWN".equals(source.status()) && a.getMemberId().equals(source.recorder())
             && records.fundingReturn(a,loanId).isPresent() && !records.fundingReplacementExists(a,loanId),"state");
-        var previous=loans.findById(loanId).orElseThrow();
-        check(direct==isDirectFunding(previous),"directProduct");
-        return previous;
-    }
-
-    private boolean isDirectFunding(LoanApplication loan) {
-        return "DIRECT_FUNDING_V1".equals(schedules.parseSummary(loan.getPolicySnapshot()).get("recordingWorkflowVersion"));
+        return loans.findById(loanId).orElseThrow();
     }
 
     @Transactional(timeout=15)
@@ -1459,7 +1385,7 @@ public class LoanRecordingService {
         if(a.getMemberId().equals(loan.getApplicantMemberId()))return false;
         var policy=schedules.parseSummary(loan.getPolicySnapshot());
         return "DIRECT_FUNDING_V1".equals(policy.get("recordingWorkflowVersion"))
-            ? records.directFunder(a,loan.getId()) : allowedTeller(loan,a.getMemberId());
+            ? records.directFunder(a,loan.getId()) : records.workflowPayoutAllowed(a,loan.getId()) && allowedTeller(loan,a.getMemberId());
     }
 
     private Map<String,String> collectionMethods(RecordForm form,com.sacco.mvp.accounting.charges.dto.LoanChargeDtos.Plan plan) {
@@ -1678,6 +1604,9 @@ public class LoanRecordingService {
         }
         reviews.save(ManagerReview.builder().id(UUID.randomUUID()).loanApplicationId(loan.getId()).managerMemberId(a.getMemberId()).reviewStage(ApprovalWorkflowStage.DISBURSEMENT_OFFICER).decision(ManagerDecision.ACCEPT).reasons(f.getNotes()).createdAt(now).build());
         routing.announceRecordedDisbursement(loan,a.getMemberId());
+        if(outbox!=null && record.get("actor_id") instanceof UUID recorder)
+            outbox.enqueue("LOAN_WORKFLOW",id,"LOAN_WORKFLOW_PAID_OUT",recorder,a.getMemberId(),a.getSaccoId(),
+                a.getStationId(),Map.of("loanId",loan.getId()));
         event(a,id,"LOAN_DISBURSEMENT_POSTED",Map.of("loan",loan.getId(),"amount",f.getAmount()));return records.posting(a,id);
     }
     @Transactional
@@ -1899,8 +1828,16 @@ public class LoanRecordingService {
     private static void validateFiles(List<org.springframework.web.multipart.MultipartFile> files){check(files!=null && files.size()<=10 && files.stream().allMatch(f->f.getSize()<=25L*1024*1024),"attachments");}
     @Transactional(readOnly=true) public List<Map<String,Object>> attachments(AppUserPrincipal a,UUID id){authorize(a,"VIEW");records.record(a,id,false);return attachments.parse(loans.findById(id).orElseThrow().getAttachmentsJson());}
     @Transactional(readOnly=true) public LoanAttachmentService.AttachmentResource attachment(AppUserPrincipal a,UUID id,String attachmentId){authorize(a,"VIEW");records.record(a,id,false);return attachments.load(id,attachmentId,loans.findById(id).orElseThrow().getAttachmentsJson());}
+    @Transactional
+    public UUID saveTopUpDraft(AppUserPrincipal actor,RecordForm form,
+                               List<org.springframework.web.multipart.MultipartFile> files) {
+        authorize(actor,"CREATE");
+        deriveTopUp(actor,form);
+        return evidence.saveApplication(actor,form,files);
+    }
+
     private TopUpQuote deriveTopUp(AppUserPrincipal actor,RecordForm form) {
-        check(form.getTopUpSourceLoanId()!=null && form.getApplicationId()==null && "INDIVIDUAL".equals(form.getLoanFor()),"topUpUnavailable");
+        check(form.getTopUpSourceLoanId()!=null && "INDIVIDUAL".equals(form.getLoanFor()),"topUpUnavailable");
         var settlement=topUpQuote(actor,form.getTopUpSourceLoanId(),form.getApplicationDate(),null);
         check(settlement.clientId().equals(form.getClientId()),"client");
         if(form.getTopUpAdditionalAmount()!=null){
@@ -1973,7 +1910,7 @@ public class LoanRecordingService {
     @Transactional(readOnly=true)
     public List<Choice> postingAccounts(AppUserPrincipal actor,UUID loan,String category,String search,int page) {
         accounting.requireActor(actor,"DISBURSEMENT_QUEUE_DISBURSE");records.record(actor,loan,false);
-        check(allowedTeller(loans.findById(loan).orElseThrow(),actor.getMemberId()),"customTeller");
+        check(fundingActor(actor,loans.findById(loan).orElseThrow()),"customTeller");
         check(Set.of("money","fee-money","principal","interest").contains(category) && search!=null && search.length()<=100 && page>=0 && page<=10000,"filter");
         var purpose=switch(category){case "money"->"FUNDING_MONEY";case "fee-money"->"FEE_MONEY";default->category.toUpperCase(Locale.ROOT);};
         return records.accounts(actor,purpose,search,page);
@@ -1981,7 +1918,7 @@ public class LoanRecordingService {
     @Transactional(readOnly=true)
     public Choice postingAccount(AppUserPrincipal actor,UUID loan,UUID id,String category) {
         accounting.requireActor(actor,"DISBURSEMENT_QUEUE_DISBURSE");records.record(actor,loan,false);
-        check(allowedTeller(loans.findById(loan).orElseThrow(),actor.getMemberId()),"customTeller");
+        check(fundingActor(actor,loans.findById(loan).orElseThrow()),"customTeller");
         check(Set.of("MONEY","PRINCIPAL","INTEREST").contains(category),"filter");
         return records.account(actor,id,category.equals("MONEY")?"FUNDING_MONEY":category,false);
     }

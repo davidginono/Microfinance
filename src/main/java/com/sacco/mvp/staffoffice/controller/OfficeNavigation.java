@@ -26,7 +26,7 @@ public class OfficeNavigation implements HandlerInterceptor {
             ||search.length()>100||!OfficeWork.REVIEW_SORTS.contains(sort)||page<0||page>10000)return null;
         try {
             return new Navigation(office,search,sort,page,new ReviewFilter(Objects.toString(request.getParameter("officeProduct"),""),
-                date(request.getParameter("officeFrom")),date(request.getParameter("officeTo"))));
+                date(request.getParameter("officeFrom")),date(request.getParameter("officeTo")),Objects.toString(request.getParameter("officeRecorder"),"")));
         } catch(DateTimeParseException | IllegalArgumentException invalid) {
             return null;
         }

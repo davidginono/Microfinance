@@ -239,3 +239,50 @@
     window.addEventListener('pageshow', event => {if(event.persisted){submitting=false;submitButtons.forEach(b=>b.disabled=initiallyDisabled.has(b));}});
   });
 })();
+
+window.WorkspaceNavigation?.onReady(function () {
+    document.querySelectorAll('[data-loan-workflow-config]').forEach(function (editor) {
+        const route = editor.querySelector('select[name="route"]');
+        const sender = editor.querySelector('[data-workflow-sender]');
+        if (!route || !sender || editor.dataset.workflowBound) return;
+        editor.dataset.workflowBound = 'true';
+        const sync = () => { sender.hidden = route.value !== 'DIRECT'; };
+        route.addEventListener('change', sync);
+        sync();
+    });
+    const next = document.querySelector('[data-recording-workflow]');
+    const form = next?.closest('form');
+    if (!form || form.dataset.workflowBound) return;
+    form.dataset.workflowBound = 'true';
+    const revision = form.elements.workflowRevision;
+    const product = form.elements.productId;
+    const refresh = async () => {
+        const custom = form.elements.loanMode?.value === 'CUSTOM';
+        const key = custom ? 'custom' : (product?.value || '');
+        if (key === refresh.key) return;
+        refresh.key = key;
+        refresh.active?.abort();
+        revision.value = '';
+        next.textContent = '';
+        if (!key) return;
+        const abort = new AbortController();
+        refresh.active = abort;
+        const url = new URL(next.dataset.recordingWorkflow, location.href);
+        if (custom) url.searchParams.set('custom', 'true');
+        else url.searchParams.set('productId', key);
+        try {
+            const response = await fetch(url, {signal: abort.signal, headers: {Accept: 'application/json'}});
+            if (!response.ok || response.redirected) throw new Error();
+            const result = await response.json();
+            if (abort.signal.aborted) return;
+            revision.value = result.revision || '';
+            next.textContent = result.label;
+        } catch (error) {
+            if (abort.signal.aborted) return;
+            refresh.key = null;
+            next.textContent = next.dataset.loadError;
+        }
+    };
+    form.addEventListener('change', refresh);
+    refresh();
+});

@@ -38,9 +38,8 @@ public class NotificationViewService {
     }
 
     public List<NotificationView> toViewsForPrincipal(List<Notification> notifications, AppUserPrincipal principal) {
-        return toViews(notifications).stream()
-            .filter(view -> isVisibleToPrincipal(view.type(), principal))
-            .toList();
+        return notifications==null?List.of():toViews(notifications.stream()
+            .filter(notification -> isVisibleToPrincipal(notification,principal)).toList());
     }
 
     public List<HeaderNotificationView> toHeaderViewsForPrincipal(List<Notification> notifications, AppUserPrincipal principal) {
@@ -49,7 +48,7 @@ public class NotificationViewService {
         }
         return notifications.stream()
             .filter(notification -> !isObsoleteRepaymentSyncNotification(notification))
-            .filter(notification -> isVisibleToPrincipal(notification.getType(), principal))
+            .filter(notification -> isVisibleToPrincipal(notification, principal))
             .map(this::toHeaderView)
             .toList();
     }
@@ -67,7 +66,13 @@ public class NotificationViewService {
     }
 
     public boolean isVisibleToPrincipal(Notification notification,AppUserPrincipal principal) {
-        return notification!=null&&!isObsoleteRepaymentSyncNotification(notification)&&isVisibleToPrincipal(notification.getType(),principal);
+        if(notification==null || isObsoleteRepaymentSyncNotification(notification)
+            || !isVisibleToPrincipal(notification.getType(),principal))return false;
+        if(notification.getType()==null || !notification.getType().startsWith("LOAN_WORKFLOW_"))return true;
+        var payload=parse(notification.getPayload());
+        return !principal.isPlatformIdentity()
+            && java.util.Objects.equals(principal.getSaccoId(),payload.get("saccoId"))
+            && java.util.Objects.equals(principal.getStationId(),payload.get("stationId"));
     }
     public boolean isObsoleteRepaymentSyncNotification(Notification notification) {
         return notification!=null&&isObsoleteRepaymentSyncNotification(notification.getPayload());
@@ -95,6 +100,10 @@ public class NotificationViewService {
         UUID senderId = parseUuid(payload.get("senderId"));
         UUID incidentId = parseIncidentId(payload.get("details"));
 
+        if (notification.getType()!=null && notification.getType().startsWith("LOAN_WORKFLOW_")) {
+            subject=workflowText("title");
+            message=workflowText(notification.getType().substring("LOAN_WORKFLOW_".length()));
+        }
         if (subject.isBlank()) {
             subject = humanizeType(notification.getType());
         }
@@ -129,6 +138,10 @@ public class NotificationViewService {
         String message = stringValue(payload.get("message"));
         String source = stringValue(payload.get("source"));
         String senderName = stringValue(payload.get("senderName"));
+        if (notification.getType()!=null && notification.getType().startsWith("LOAN_WORKFLOW_")) {
+            subject=workflowText("title");
+            message=workflowText(notification.getType().substring("LOAN_WORKFLOW_".length()));
+        }
         if (subject.isBlank()) {
             subject = humanizeType(notification.getType());
         }
@@ -146,6 +159,11 @@ public class NotificationViewService {
             parseIncidentId(payload.get("details")),
             formatCreatedAt(notification.getCreatedAt())
         );
+    }
+
+    private String workflowText(String suffix) {
+        return java.util.ResourceBundle.getBundle("messages",org.springframework.context.i18n.LocaleContextHolder.getLocale())
+            .getString("loanGroups.notice."+suffix);
     }
 
     private Map<String, Object> parse(String json) {

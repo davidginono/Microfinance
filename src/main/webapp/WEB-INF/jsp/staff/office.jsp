@@ -26,6 +26,10 @@
         <div class="accounting-actions" data-table-toolbar-for="staff-office-queue">
             <c:if test="${officeView.canApprove}"><button type="button" class="app-btn btn-neutral" data-table-command data-review-decision="APPROVE" disabled><spring:message code="loanGroups.approve" /></button></c:if>
             <c:if test="${officeView.canReject}"><button type="button" class="app-btn btn-neutral" data-table-command data-review-decision="REJECT" disabled><spring:message code="loanGroups.reject" /></button></c:if>
+            <c:if test="${officeView.canVerify}">
+                <button type="button" class="app-btn btn-neutral" data-table-command data-review-decision="VERIFY" disabled><spring:message code="loanGroups.verify" /></button>
+                <button type="button" class="app-btn btn-neutral" data-table-command data-review-decision="RETURN" disabled><spring:message code="loanGroups.return" /></button>
+            </c:if>
         </div>
     </div>
     <c:if test="${officeView.canReview}">
@@ -37,6 +41,7 @@
             <label><spring:message code="recording.product" /><input class="aws-control" type="search" name="product" maxlength="160" value="<c:out value='${filter.product}' />" /></label>
             <label><spring:message code="voucher.from" /><input class="aws-control" type="date" name="from" value="<c:out value='${filter.from}' />" /></label>
             <label><spring:message code="office.reviewTo" /><input class="aws-control" type="date" name="to" value="<c:out value='${filter.to}' />" /></label>
+            <label><spring:message code="recording.recordedBy" /><input class="aws-control" type="search" name="recorder" maxlength="100" value="<c:out value='${filter.recorder}' />" /></label>
             <div class="resource-table-filter-actions">
                 <button class="app-btn btn-neutral"><spring:message code="voucher.filter" /></button>
                 <a class="app-btn btn-neutral" href="${queueUrl}" data-table-query-for="staff-office-queue"><spring:message code="voucher.clear" /></a>
@@ -55,7 +60,7 @@
                 <th scope="col"><spring:message code="recording.installment" /> (TZS)</th>
                 <th scope="col" data-table-sort-asc="oldest" data-table-sort-desc="newest"><spring:message code="recording.applicationDate" /></th>
                 <th scope="col" data-table-sort-asc="recorded_asc" data-table-sort-desc="recorded_desc"><spring:message code="office.reviewRecordedAt" /></th>
-                <th scope="col"><spring:message code="recording.recordedBy" /></th>
+                <th scope="col" data-table-sort-asc="recorder_asc" data-table-sort-desc="recorder_desc"><spring:message code="recording.recordedBy" /></th>
                 <th scope="col"><spring:message code="loanGroups.count" /></th>
             </tr></thead>
             <tbody>
@@ -77,10 +82,10 @@
                     <td>${empty item.applied ? '—' : appTime:display(item.applied)}</td>
                     <td>${empty item.recorded ? '—' : appTime:display(item.recorded)}</td>
                     <td><c:out value="${item.recorder}" default="—" /></td>
-                    <td><spring:message code="userGroup.${task.reviewGroup}" /><small class="office-review-secondary"><spring:message code="office.reviewProgress"><spring:argument value="${item.approved}" /><spring:argument value="${item.required}" /></spring:message></small></td>
+                    <td><spring:message code="userGroup.${task.reviewGroup}" /><small class="office-review-secondary"><spring:message code="${item.verification ? 'loanGroups.action.VERIFICATION' : 'loanGroups.action.APPROVAL'}" /> · <spring:message code="office.reviewProgress"><spring:argument value="${item.approved}" /><spring:argument value="${item.required}" /></spring:message></small></td>
                 </tr>
             </c:forEach>
-            <c:if test="${empty officeView.work.rows}"><tr><td colspan="11"><spring:message code="${not officeView.canReview ? 'office.noWorkAssigned' : not empty search or not empty filter.product or not empty filter.from or not empty filter.to ? 'credit.noMatches' : 'office.noLoanReviews'}" /></td></tr></c:if>
+            <c:if test="${empty officeView.work.rows}"><tr><td colspan="11"><spring:message code="${not officeView.canReview ? 'office.noWorkAssigned' : not empty search or not empty filter.product or not empty filter.recorder or not empty filter.from or not empty filter.to ? 'credit.noMatches' : 'office.noLoanReviews'}" /></td></tr></c:if>
             </tbody>
         </table>
     </div>

@@ -25,6 +25,7 @@ public class LoanGroupApprovalService {
     private final ObjectMapper json;
     private final LoanRecordingService recording;
     private final SaccoConfigurationService products;
+    private final OutboxService outbox;
 
     @Transactional(readOnly=true)
     public com.sacco.mvp.staffoffice.dto.OfficeWork.Page officeReviews(AppUserPrincipal a,Position group,String search,String sort,int page) {
@@ -44,7 +45,8 @@ public class LoanGroupApprovalService {
         try {
             access.requireActor(a,"LOAN_RECORDING_APPROVE");
         } catch(AccessDeniedException noApproval) {
-            access.requireActor(a,"LOAN_RECORDING_REJECT");
+            try { access.requireActor(a,"LOAN_RECORDING_REJECT"); }
+            catch(AccessDeniedException noRejection) { access.requireActor(a,"LOAN_RECORDING_VERIFY"); }
         }
         if(StaffOffice.assigned(currentGroups(a)).stream().noneMatch(o->o.getGroup()==group))
             throw new AccessDeniedException("Current approval group required");
@@ -69,6 +71,7 @@ public class LoanGroupApprovalService {
     public void saveCustomRule(AppUserPrincipal a,GroupRuleForm form) {
         access.requireActor(a,"APPROVAL_FLOW_VIEW");access.requireActor(a,"APPROVAL_FLOW_CONFIGURE");
         form.setProductId(products.ensureCustomApprovalReference(a.getSaccoId()));
+        form.setRoute(WorkflowRoute.REVIEW);
         saveRule(a,form);
     }
     @Transactional(readOnly=true)
@@ -79,36 +82,66 @@ public class LoanGroupApprovalService {
         var f=new GroupRuleForm();f.setProductId(product);
         if(product!=null) {
             records.filterProduct(a,product).orElseThrow(()->invalid("product"));
-            records.groupRule(a,product).ifPresent(r->{f.setExpectedRevision(r.revision());for(var s:steps(r.steps())){f.getGroups().add(s.group());f.getApprovals().add(s.approvals());}});
-            var direct=records.directRule(a,product).orElse(new DirectRule(null,0,false,null,null));
-            f.setDirectEnabled(direct.enabled());
-            f.setDirectRevision(direct.revision());
-            f.setDirectMaker(direct.maker());
-            f.setDirectFunder(direct.funder());
+            records.groupRule(a,product).ifPresent(r->{
+                f.setExpectedRevision(r.revision());
+                f.setRoute(r.route());
+                f.setSenderGroup(r.senderGroup());
+                f.setPayoutGroup(r.payoutGroup());
+                for(var step:steps(r.steps())) {
+                    f.getGroups().add(step.group());
+                    f.getApprovals().add(step.approvals());
+                    f.getActions().add(step.action());
+                }
+            });
         }
         return f;
     }
 
-    @Transactional
-    public void saveProductRule(AppUserPrincipal a,GroupRuleForm form) {
-        if(form.getExpectedRevision()>0 || form.getGroups().stream().anyMatch(Objects::nonNull)
-            || !form.isDirectEnabled() && form.getDirectRevision()==0)saveRule(a,form);
-        recording.configureDirect(a,form.getProductId(),form.getDirectRevision(),form.isDirectEnabled(),
-            form.getDirectMaker(),form.getDirectFunder());
+    @Transactional(readOnly=true)
+    public WorkflowPreview workflow(AppUserPrincipal actor,UUID product) {
+        access.requireActor(actor,"LOAN_RECORDING_CREATE");
+        if(product==null)return null;
+        return records.groupRule(actor,product).filter(r->r.route()!=null).map(r->{
+            var first=steps(r.steps()).stream().findFirst().orElse(null);
+            return new WorkflowPreview(r.id(),r.route(),first==null?null:first.action(),first==null?r.payoutGroup():first.group());
+        }).orElse(null);
     }
+
+    @Transactional
+    public void waitForSetup(AppUserPrincipal a,UUID product) {
+        access.requireActor(a,"LOAN_RECORDING_CREATE");
+        if(product==null || records.filterProduct(a,product).isEmpty())return;
+        records.lockGroupRule(a,product);
+        if(records.groupRule(a,product).filter(r->r.route()!=null).isPresent() || !records.waitForWorkflow(a,product))return;
+        for(var recipient:records.workflowRecipients(a,null,"APPROVAL_FLOW_CONFIGURE","APPROVAL_FLOW_VIEW"))
+            notice(a,product,recipient,"SETUP_NEEDED",null,product);
+    }
+
     @Transactional(readOnly=true)
     public ReviewStaffing staffing(AppUserPrincipal actor,GroupRuleForm saved) {
         access.requireActor(actor,"APPROVAL_FLOW_VIEW");
-        if(saved.getExpectedRevision()==0)return null;
+        if(saved.getExpectedRevision()==0 || saved.getGroups().isEmpty())return null;
         var plan=new ArrayList<GroupStep>();
-        for(int i=0;i<saved.getGroups().size();i++)plan.add(new GroupStep(saved.getGroups().get(i),saved.getApprovals().get(i)));
-        var candidates=records.groupCandidates(actor,null,json.writeValueAsString(plan.stream().map(GroupStep::group).distinct().toList()));
-        return staffing(plan,candidates);
+        for(int i=0;i<saved.getGroups().size();i++)plan.add(new GroupStep(saved.getGroups().get(i),saved.getApprovals().get(i),
+            saved.getActions().size()>i?saved.getActions().get(i):StageAction.APPROVAL));
+        return staffing(plan,candidates(actor,null,plan));
     }
 
-    private static ReviewStaffing staffing(List<GroupStep> plan, Map<Position,List<UUID>> candidates) {
-        var slots=new ArrayList<Position>();
-        for(var step:plan)for(int i=0;i<step.approvals();i++)slots.add(step.group());
+    private Map<StageAction,Map<Position,List<UUID>>> candidates(AppUserPrincipal a,GroupLoan loan,List<GroupStep> plan) {
+        var result=new EnumMap<StageAction,Map<Position,List<UUID>>>(StageAction.class);
+        for(var action:StageAction.values()){
+            var groups=plan.stream().filter(step->step.action()==action).map(GroupStep::group).distinct().toList();
+            if(groups.isEmpty())continue;
+            String encoded=json.writeValueAsString(groups);
+            result.put(action,action==StageAction.APPROVAL?records.groupCandidates(a,loan,encoded)
+                :records.groupCandidates(a,loan,encoded,"LOAN_RECORDING_VERIFY"));
+        }
+        return result;
+    }
+
+    private static ReviewStaffing staffing(List<GroupStep> plan, Map<StageAction,Map<Position,List<UUID>>> candidates) {
+        var slots=new ArrayList<GroupStep>();
+        for(var step:plan)for(int i=0;i<step.approvals();i++)slots.add(step);
         var assigned=new HashMap<UUID,Integer>();
         for(int i=0;i<slots.size();i++)assign(i,slots,candidates,assigned,new HashSet<>());
         return new ReviewStaffing(slots.size(),assigned.size());
@@ -117,6 +150,11 @@ public class LoanGroupApprovalService {
     @Transactional
     public void saveRule(AppUserPrincipal a,GroupRuleForm f) {
         access.requireActor(a,"APPROVAL_FLOW_CONFIGURE");
+        require(f.getRoute()!=null&&staffGroup(f.getPayoutGroup()),"configuration");
+        if(f.getRoute()==WorkflowRoute.DIRECT) {
+            require(staffGroup(f.getSenderGroup()),"configuration");
+            recording.validateDirectProduct(a,f.getProductId());
+        } else f.setSenderGroup(null);
         require(f.getProductId()!=null,"product");records.filterProduct(a,f.getProductId()).orElseThrow(()->invalid("product"));
         require(f.getGroups()!=null&&f.getApprovals()!=null&&f.getGroups().size()==f.getApprovals().size()&&f.getGroups().size()<=10,"steps");
         var plan=new ArrayList<GroupStep>();
@@ -124,15 +162,22 @@ public class LoanGroupApprovalService {
             var group=f.getGroups().get(i);var count=f.getApprovals().get(i);
             if(group==null){require(count==null||count==1,"steps");continue;}
             require(group!=Position.ADMIN&&Position.staffAssignableRoles().contains(group)&&count!=null&&count>=1&&count<=10,"steps");
-            plan.add(new GroupStep(group,count));
+            require(i<f.getActions().size() && f.getActions().get(i)!=null,"steps");
+            plan.add(new GroupStep(group,count,f.getActions().get(i)));
         }
-        require(!plan.isEmpty()&&plan.stream().mapToInt(GroupStep::approvals).sum()<=50,"steps");
+        require(plan.stream().mapToInt(GroupStep::approvals).sum()<=50,"steps");
+        require(f.getRoute()==WorkflowRoute.DIRECT || plan.stream().anyMatch(step->step.action()==StageAction.APPROVAL),"approvalRequired");
         records.lockGroupRule(a,f.getProductId());
         var previous=records.groupRule(a,f.getProductId());
         require(previous.map(GroupRule::revision).orElse(0)==f.getExpectedRevision(),"changed");
-        if(previous.isPresent()&&steps(previous.get().steps()).equals(plan))return;
-        var rule=new GroupRule(UUID.randomUUID(),f.getProductId(),f.getExpectedRevision()+1,json.writeValueAsString(plan));
-        records.groupRule(a,rule,clock.now());event(a,rule.id(),"LOAN_GROUP_RULE_SAVED",Map.of("product",f.getProductId(),"revision",rule.revision()));
+        if(previous.filter(r->r.route()==f.getRoute() && r.senderGroup()==f.getSenderGroup()
+            && r.payoutGroup()==f.getPayoutGroup() && steps(r.steps()).equals(plan)).isPresent())return;
+        var rule=new GroupRule(UUID.randomUUID(),f.getProductId(),f.getExpectedRevision()+1,json.writeValueAsString(plan),
+            f.getRoute(),f.getSenderGroup(),f.getPayoutGroup());
+        records.groupRule(a,rule,clock.now());
+        event(a,rule.id(),"LOAN_GROUP_RULE_SAVED",Map.of("product",f.getProductId(),"revision",rule.revision()));
+        for(var recipient:records.takeWorkflowWaiters(a,rule.product()))
+            notice(a,rule.id(),recipient,"SETUP_READY",null,rule.product());
     }
     @Transactional(readOnly=true)
     public GroupReview progress(AppUserPrincipal actor,UserClaim permission,UUID loan) {
@@ -156,7 +201,10 @@ public class LoanGroupApprovalService {
         var plan=steps(records.groupSteps(a,r.rule()));var decisions=records.groupDecisions(r);int step=next(plan,decisions);
         boolean eligible=!records.retiredGroup(a,loan)&&"SUBMITTED".equals(l.status())&&r.termsHash().equals(l.termsHash())&&step<plan.size()
             &&independent(a,l,r,decisions)&&currentGroups(a).contains(plan.get(step).group());
-        return new GroupReview(r,plan,decisions,step,eligible&&a.getClaims().contains("LOAN_RECORDING_APPROVE"),eligible&&a.getClaims().contains("LOAN_RECORDING_REJECT"),canSubmit);
+        boolean verification=step<plan.size()&&plan.get(step).action()==StageAction.VERIFICATION;
+        return new GroupReview(r,plan,decisions,step,eligible&&!verification&&a.getClaims().contains("LOAN_RECORDING_APPROVE"),
+            eligible&&!verification&&a.getClaims().contains("LOAN_RECORDING_REJECT"),canSubmit,
+            eligible&&verification&&a.getClaims().contains("LOAN_RECORDING_VERIFY"));
     }
 
     @Transactional(readOnly=true)
@@ -176,15 +224,69 @@ public class LoanGroupApprovalService {
     }
 
     private static void requireQueueReview(GroupReview review,Position group) {
-        require((review.canApprove() || review.canReject()) && review.steps().get(review.step()).group()==group,"changed");
+        require((review.canApprove() || review.canReject() || review.canVerify()) && review.steps().get(review.step()).group()==group,"changed");
     }
+    public record SentLoan(UUID id,boolean memberGroup) {}
+
+    @Transactional(timeout=60)
+    public SentLoan recordAndSend(AppUserPrincipal actor,RecordForm form,
+            List<org.springframework.web.multipart.MultipartFile> files,
+            org.springframework.web.multipart.MultipartFile agreement) {
+        access.requireActor(actor,"LOAN_RECORDING_CREATE");
+        require(form!=null && form.getRequestKey()!=null,"request");
+        var product=workflowProduct(actor,form.getProductId(),"CUSTOM".equals(form.getLoanMode()));
+        require(product!=null,"rule");
+        var rule=currentRule(actor,product);
+        require(rule.id().equals(form.getWorkflowRevision()),"changed");
+        if(LoanRecordingService.memberGroup(form)) {
+            require(rule.route()==WorkflowRoute.REVIEW,"directLoan");
+            var group=recording.saveMemberGroup(actor,form);
+            submitMemberGroup(actor,group,LoanRecordingService.memberCommandKey(form.getRequestKey(),group,"SEND"),rule.id());
+            return new SentLoan(group,true);
+        }
+        if(rule.route()==WorkflowRoute.DIRECT)
+            require(!"GROUP".equals(form.getLoanFor()) && form.getTopUpSourceLoanId()==null,"directLoan");
+        var id="GROUP".equals(form.getLoanFor())?recording.saveGroup(actor,form,files,agreement):recording.save(actor,form,files);
+        submit(actor,id,LoanRecordingService.memberCommandKey(form.getRequestKey(),id,"SEND"),null,rule.id());
+        return new SentLoan(id,false);
+    }
+
+    @Transactional(readOnly=true)
+    public WorkflowPreview workflow(AppUserPrincipal actor,UUID product,boolean custom) {
+        access.requireActor(actor,"LOAN_RECORDING_CREATE");
+        return workflow(actor,workflowProduct(actor,product,custom));
+    }
+
+    @Transactional
+    public void waitForSetup(AppUserPrincipal actor,UUID product,boolean custom) {
+        waitForSetup(actor,workflowProduct(actor,product,custom));
+    }
+
+    private UUID workflowProduct(AppUserPrincipal actor,UUID product,boolean custom) {
+        return custom?products.customApprovalReference(actor.getSaccoId()):product;
+    }
+
+    @Transactional
+    public void waitForLoanSetup(AppUserPrincipal actor,UUID id,boolean memberGroup) {
+        access.requireActor(actor,"LOAN_RECORDING_CREATE");
+        var loan=memberGroup?memberGroup(actor,id,false).getFirst().loanId():id;
+        var record=records.groupLoan(actor,loan,false);
+        if(actor.getMemberId().equals(record.recorder()))waitForSetup(actor,record.product());
+    }
+
     @Transactional
     public void submit(AppUserPrincipal a,UUID loan,UUID key) {
         require(records.memberGroupForLoan(a,loan).isEmpty(),"memberGroup");
-        submit(a,loan,key,null);
+        submit(a,loan,key,null,null);
     }
 
-    private void submit(AppUserPrincipal a,UUID loan,UUID key,GroupRule groupRule) {
+    @Transactional
+    public void submit(AppUserPrincipal a,UUID loan,UUID key,UUID expectedRevision) {
+        require(records.memberGroupForLoan(a,loan).isEmpty(),"memberGroup");
+        submit(a,loan,key,null,expectedRevision);
+    }
+
+    private void submit(AppUserPrincipal a,UUID loan,UUID key,GroupRule groupRule,UUID expectedRevision) {
         access.requireActor(a,"LOAN_RECORDING_CREATE");require(key!=null,"request");
         var l=records.groupLoan(a,loan,true);
         if(!Objects.equals(l.recorder(),a.getMemberId()))throw new AccessDeniedException("Only the recorder may send this loan for review");
@@ -194,14 +296,22 @@ public class LoanGroupApprovalService {
             require(previous.get().maker().equals(a.getMemberId())&&previous.get().termsHash().equals(l.termsHash()),"retry");return;
         }
         require(Set.of("RECORDED","REJECTED").contains(l.status()),"state");
+        records.lockGroupRule(a,l.product());
+        var rule=groupRule==null?currentRule(a,l.product()):groupRule;
+        require(expectedRevision==null || expectedRevision.equals(rule.id()),"changed");
+        if(rule.route()==WorkflowRoute.DIRECT) {
+            require(records.inFundingGroup(a,rule.senderGroup()),"sender");
+            recording.validateDirectSubmission(a,loan,l.product());
+        }
         String documents=recording.validateStaffReview(a,loan);
-        var rule=groupRule==null?records.groupRule(a,l.product()).orElseThrow(()->invalid("rule")):groupRule;
         var plan=steps(rule.steps());
-        var candidates=records.groupCandidates(a,l,json.writeValueAsString(plan.stream().map(GroupStep::group).distinct().toList()));
-        var staffing=staffing(plan,candidates);
+        var staffing=staffing(plan,candidates(a,l,plan));
         require(staffing.available()==staffing.needed(),"staff");
         var r=new GroupRequest(key,loan,rule.id(),a.getMemberId(),previous.map(GroupRequest::round).orElse(0)+1,l.termsHash(),l.status());
-        records.groupRequest(a,r,clock.now(),documents);records.groupStatus(a,loan,"SUBMITTED",clock.now());
+        records.groupRequest(a,r,clock.now(),documents);
+        records.groupStatus(a,loan,"SUBMITTED",clock.now());
+        if(plan.isEmpty()) records.groupStatus(a,loan,"READY_FOR_DISBURSEMENT",clock.now());
+        handoff(a,l,r.id(),rule,plan,0,List.of());
         event(a,loan,"LOAN_GROUP_REVIEW_STARTED",Map.of("request",key,"rule",rule.id(),"previousStatus",l.status()));
     }
     @Transactional
@@ -224,7 +334,8 @@ public class LoanGroupApprovalService {
     }
 
     private void decideMember(AppUserPrincipal a,UUID loan,UUID request,UUID key,String decision,String reason,ExpectedStep expected) {
-        require(Set.of("APPROVE","REJECT").contains(decision),"decision");access.requireActor(a,"LOAN_RECORDING_"+decision);
+        require(Set.of("APPROVE","REJECT","VERIFY","RETURN").contains(decision),"decision");
+        access.requireActor(a,decisionClaim(decision));
         access.requireActor(a,"LOAN_RECORDING_VIEW");text(reason,"reason");require(key!=null,"request");
         var l=records.groupLoan(a,loan,true);var r=records.groupRequest(a,loan).orElseThrow(()->invalid("state"));
         require(!records.retiredGroup(a,loan),"retired");
@@ -240,11 +351,19 @@ public class LoanGroupApprovalService {
         var plan=steps(records.groupSteps(a,r.rule()));int step=next(plan,decisions);
         if(expected!=null)require(step==expected.step() && step<plan.size() && plan.get(step).group()==expected.group(),"changed");
         require(step<plan.size()&&independent(a,l,r,decisions),"independent");
+        require(plan.get(step).action()==StageAction.VERIFICATION
+            ?Set.of("VERIFY","RETURN").contains(decision):Set.of("APPROVE","REJECT").contains(decision),"decision");
         if(!currentGroups(a).contains(plan.get(step).group()))throw new AccessDeniedException("Current approval group required");
         var d=new GroupDecision(key,step,a.getMemberId(),a.getFullName(),decision,reason.strip(),"",clock.now());
         records.groupDecision(r,d);var all=new ArrayList<>(decisions);all.add(d);
-        if(decision.equals("REJECT"))records.groupStatus(a,loan,"REJECTED",clock.now());
-        else if(next(plan,all)==plan.size())records.groupStatus(a,loan,"READY_FOR_DISBURSEMENT",clock.now());
+        if(decision.equals("REJECT") || decision.equals("RETURN")) {
+            records.groupStatus(a,loan,decision.equals("RETURN")?"RECORDED":"REJECTED",clock.now());
+            notice(a,r.id(),l.recorder(),decision.equals("RETURN")?"RETURNED":"REJECTED",loan,l.product());
+        } else {
+            int next=next(plan,all);
+            if(next==plan.size())records.groupStatus(a,loan,"READY_FOR_DISBURSEMENT",clock.now());
+            if(next!=step)handoff(a,l,r.id(),records.frozenRule(a,loan).orElse(null),plan,next,all);
+        }
         event(a,loan,"LOAN_GROUP_"+decision,Map.of("request",r.id(),"step",step,"group",plan.get(step).group().name(),"reason",reason.strip()));
     }
     @Transactional(readOnly=true)
@@ -254,6 +373,10 @@ public class LoanGroupApprovalService {
 
     @Transactional(timeout=60)
     public void submitMemberGroup(AppUserPrincipal actor,UUID id,UUID key) {
+        submitMemberGroup(actor,id,key,null);
+    }
+
+    private void submitMemberGroup(AppUserPrincipal actor,UUID id,UUID key,UUID expectedRevision) {
         access.requireActor(actor,"LOAN_RECORDING_CREATE");
         require(key!=null,"request");
         var members=memberGroup(actor,id,true);
@@ -262,8 +385,11 @@ public class LoanGroupApprovalService {
         var request=records.groupRequest(actor,first.id());
         if(request.isPresent() && request.get().id().equals(LoanRecordingService.memberCommandKey(key,first.id(),"SUBMIT")))return;
         recording.validateMemberGroupRoster(actor,records.memberGroup(actor,id,false).orElseThrow());
-        var rule=records.groupRule(actor,first.product()).orElseThrow(()->invalid("rule"));
-        for(var member:members)submit(actor,member.loanId(),LoanRecordingService.memberCommandKey(key,member.loanId(),"SUBMIT"),rule);
+        records.lockGroupRule(actor,first.product());
+        var rule=currentRule(actor,first.product());
+        require(expectedRevision==null || expectedRevision.equals(rule.id()),"changed");
+        require(rule.route()==WorkflowRoute.REVIEW,"directLoan");
+        for(var member:members)submit(actor,member.loanId(),LoanRecordingService.memberCommandKey(key,member.loanId(),"SUBMIT"),rule,null);
     }
 
     @Transactional(timeout=60)
@@ -272,8 +398,8 @@ public class LoanGroupApprovalService {
     }
 
     private void decideMemberGroup(AppUserPrincipal actor,UUID id,UUID request,UUID key,String decision,String reason,ExpectedStep expected) {
-        require(Set.of("APPROVE","REJECT").contains(decision)&&key!=null&&request!=null,"request");
-        access.requireActor(actor,"LOAN_RECORDING_"+decision);
+        require(Set.of("APPROVE","REJECT","VERIFY","RETURN").contains(decision)&&key!=null&&request!=null,"request");
+        access.requireActor(actor,decisionClaim(decision));
         var members=memberGroup(actor,id,true);
         var first=records.groupRequest(actor,members.getFirst().loanId()).orElseThrow(()->invalid("state"));
         require(request.equals(first.id()),"changed");
@@ -301,17 +427,57 @@ public class LoanGroupApprovalService {
             &&decisions.stream().noneMatch(d->d.actor().equals(a.getMemberId()));
     }
     private static int next(List<GroupStep> plan,List<GroupDecision> decisions) {
-        if(decisions.stream().anyMatch(d->d.decision().equals("REJECT")))return plan.size();
-        for(int i=0;i<plan.size();i++){final int step=i;if(decisions.stream().filter(d->d.step()==step&&d.decision().equals("APPROVE")).count()<plan.get(i).approvals())return i;}
+        if(decisions.stream().anyMatch(d->Set.of("REJECT","RETURN").contains(d.decision())))return plan.size();
+        for(int i=0;i<plan.size();i++){final int step=i;if(decisions.stream().filter(d->d.step()==step&&d.decision().equals(plan.get(step).completion())).count()<plan.get(i).approvals())return i;}
         return plan.size();
     }
     private List<GroupStep> steps(String data){return Arrays.asList(json.readValue(data,GroupStep[].class));}
-    private static boolean assign(int slot,List<Position> slots,Map<Position,List<UUID>> candidates,Map<UUID,Integer> assigned,Set<UUID> visited) {
-        for(var person:candidates.getOrDefault(slots.get(slot),List.of()))if(visited.add(person)){
+    private static boolean assign(int slot,List<GroupStep> slots,Map<StageAction,Map<Position,List<UUID>>> candidates,
+                                  Map<UUID,Integer> assigned,Set<UUID> visited) {
+        var step=slots.get(slot);
+        for(var person:candidates.getOrDefault(step.action(),Map.of()).getOrDefault(step.group(),List.of()))if(visited.add(person)){
             var previous=assigned.get(person);
             if(previous==null||assign(previous,slots,candidates,assigned,visited)){assigned.put(person,slot);return true;}
         }
         return false;
+    }
+    private GroupRule currentRule(AppUserPrincipal a,UUID product) {
+        return records.groupRule(a,product).filter(r->r.route()!=null).orElseThrow(()->invalid("rule"));
+    }
+
+    private static boolean staffGroup(Position group) {
+        return group!=null&&group!=Position.ADMIN&&Position.staffAssignableRoles().contains(group);
+    }
+
+    private static String decisionClaim(String decision) {
+        return "LOAN_RECORDING_"+("RETURN".equals(decision)?"VERIFY":decision);
+    }
+
+    private void handoff(AppUserPrincipal a,GroupLoan loan,UUID round,GroupRule rule,List<GroupStep> plan,
+                         int next,List<GroupDecision> decisions) {
+        if(outbox==null)return;
+        if(next==plan.size()){
+            notice(a,round,loan.recorder(),"READY",loan.id(),loan.product());
+            if(rule!=null&&rule.payoutGroup()!=null)
+                for(var recipient:records.workflowRecipients(a,rule.payoutGroup(),"DISBURSEMENT_QUEUE_DISBURSE","DISBURSEMENT_QUEUE_VIEW"))
+                    if(!recipient.equals(loan.recorder()))notice(a,round,recipient,"READY",loan.id(),loan.product());
+        } else {
+            var stage=plan.get(next);
+            UUID event=LoanRecordingService.memberCommandKey(round,loan.id(),"STAGE_"+next);
+            var eligible=candidates(a,loan,List.of(stage)).getOrDefault(stage.action(),Map.of()).getOrDefault(stage.group(),List.of());
+            for(var recipient:eligible) {
+                if(decisions.stream().noneMatch(d->d.actor().equals(recipient)))
+                    notice(a,event,recipient,stage.action().name(),loan.id(),loan.product());
+            }
+        }
+    }
+
+    void notice(AppUserPrincipal a,UUID event,UUID recipient,String type,UUID loan,UUID product) {
+        if(recipient==null || outbox==null)return;
+        Map<String,Object> details=new LinkedHashMap<>();
+        if(loan!=null)details.put("loanId",loan);
+        if(product!=null)details.put("productId",product);
+        outbox.enqueue("LOAN_WORKFLOW",event,"LOAN_WORKFLOW_"+type,recipient,a.getMemberId(),a.getSaccoId(),a.getStationId(),details);
     }
     private void event(AppUserPrincipal a,UUID id,String action,Map<String,Object> details){audit.logEvent("LOAN",id,action,a.getMemberId(),AuditEventStatus.SUCCESS,action,"LOAN",id.toString(),a.getSaccoId(),a.getStationId(),details);}
     private static void text(String value,String key){require(value!=null&&!value.isBlank()&&value.length()<=500&&value.codePoints().noneMatch(Character::isISOControl),key);}

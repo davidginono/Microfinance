@@ -36,7 +36,11 @@ public class StaffOfficeService {
     private final AdminOfficeWorkService administration;
     private final AdminService admin;
 
-    public record View(StaffOffice office,boolean canReview,Page work,boolean canApprove,boolean canReject) {}
+    public record View(StaffOffice office,boolean canReview,Page work,boolean canApprove,boolean canReject,boolean canVerify) {
+        public View(StaffOffice office,boolean canReview,Page work,boolean canApprove,boolean canReject) {
+            this(office,canReview,work,canApprove,canReject,false);
+        }
+    }
     public record ReviewPreview(QueueReview target,QueueReviewEvidence evidence,boolean canExportAgreement) {}
 
     /** Validate the live assignment even for staff with an explicitly empty permission set. */
@@ -122,7 +126,7 @@ public class StaffOfficeService {
         var navigation=new Navigation(office,search,order,page,filter==null?ReviewFilter.EMPTY:filter);
         var rows=work.rows().stream().map(t->new Task(t.number(),t.name(),t.stateKey(),t.amount(),
             t.href()==null?null:navigation.attach(t.href()),t.reviewGroup(),t.review())).toList();
-        return new View(office,true,new Page(rows,page,work.hasNext()),has(actor,"LOAN_RECORDING_APPROVE"),has(actor,"LOAN_RECORDING_REJECT"));
+        return new View(office,true,new Page(rows,page,work.hasNext()),has(actor,"LOAN_RECORDING_APPROVE"),has(actor,"LOAN_RECORDING_REJECT"),has(actor,"LOAN_RECORDING_VERIFY"));
     }
 
     private static StaffOffice assignedOffice(AppUserPrincipal actor,String slug) {
@@ -135,8 +139,7 @@ public class StaffOfficeService {
         var actor=authorize(principal);
         if(!canReviewLoans(actor))throw new AccessDeniedException("Loan review unavailable");
         var target=reviews.queueReview(actor,assignedOffice(actor,slug).getGroup(),loan);
-        if(decision!=null && !(decision.equals("APPROVE") && target.review().canApprove()
-            || decision.equals("REJECT") && target.review().canReject()))
+        if(decision!=null && !target.review().canDecide(decision))
             throw new AccessDeniedException("Loan decision unavailable");
         return new ReviewPreview(target,loans.queueReviewEvidence(actor,loan),
             actor.getClaims().containsAll(Set.of("LOAN_DOCUMENTS_VIEW","LOAN_DOCUMENTS_EXPORT")));
@@ -150,7 +153,7 @@ public class StaffOfficeService {
     }
 
     private static boolean canReviewLoans(AppUserPrincipal a) {
-        return has(a,"LOAN_RECORDING_VIEW") && hasAny(a,"LOAN_RECORDING_APPROVE","LOAN_RECORDING_REJECT");
+        return has(a,"LOAN_RECORDING_VIEW") && hasAny(a,"LOAN_RECORDING_APPROVE","LOAN_RECORDING_REJECT","LOAN_RECORDING_VERIFY");
     }
     private Map<String,String> activityLinks(AppUserPrincipal a,StaffOffice office) {
         var links=new LinkedHashMap<String,String>();

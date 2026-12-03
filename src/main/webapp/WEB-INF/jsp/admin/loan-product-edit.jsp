@@ -114,7 +114,6 @@
                 <form method="post" action="<c:url value='/admin/settings-controls/loan-products/${product.id}/approval' />" data-workspace-submit="recover" data-product-approval-form>
                     <input type="hidden" name="${_csrf.parameterName}" value="${_csrf.token}" />
                     <%@ include file="../fragments/loan-product-approval-fields.jspf" %>
-                    <%@ include file="../fragments/loan-product-direct-funding-fields.jspf" %>
                     <sec:authorize access="@access.has(principal,'APPROVAL_FLOW_CONFIGURE')"><div class="accounting-actions product-approval-actions"><button class="app-btn btn-launch"><spring:message code="common.save" /></button></div></sec:authorize>
                 </form>
                 </sec:authorize>

@@ -59,6 +59,10 @@ public class OutboxPublisherScheduler {
                     continue;
                 }
 
+                if ("LOAN_WORKFLOW".equals(event.getAggregateType())) {
+                    outboxPublishService.markPublished(event);
+                    continue;
+                }
                 Notification savedNotification = notification.get();
                 NotificationViewService.NotificationView view = notificationViewService.toView(savedNotification);
                 NotificationDeliveryService.DeliveryContent content = loanNotificationFormatter.format(

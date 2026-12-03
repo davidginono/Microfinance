@@ -43,7 +43,7 @@ class LoanCancellationPostgresTest {
     void individualRule() {
         var rule=new com.sacco.mvp.accounting.loans.dto.LoanRecordingDtos.GroupRuleForm();rule.setProductId(f.product);
         rule.setExpectedRevision(new LoanRecordingRepository(f.jdbc).groupRule(f.actor,f.product).orElseThrow().revision());
-        rule.setGroups(List.of(Position.ACCOUNTANT));rule.setApprovals(List.of(1));workflow.service.saveRule(f.actor,rule);
+        rule.setGroups(List.of(Position.ACCOUNTANT));rule.setApprovals(List.of(1));rule.setRoute(com.sacco.mvp.accounting.loans.dto.LoanRecordingDtos.WorkflowRoute.REVIEW);rule.setPayoutGroup(Position.ACCOUNTANT);rule.setActions(List.of(com.sacco.mvp.accounting.loans.dto.LoanRecordingDtos.StageAction.APPROVAL));workflow.service.saveRule(f.actor,rule);
     }
     String status(UUID id) {return f.jdbc.queryForObject("select status from loan_applications where id=?",String.class,id);}
     Form form(UUID id) {

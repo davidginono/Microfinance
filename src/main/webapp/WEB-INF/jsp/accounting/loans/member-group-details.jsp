@@ -43,8 +43,8 @@
 <c:if test="${not empty review.request}">
     <section class="erp-resource-section"><h2><spring:message code="memberGroup.review"/></h2>
         <div class="erp-panel-body">
-            <c:forEach items="${review.decisions}" var="decision"><p><c:out value="${decision.name}"/> · <spring:message code="memberGroup.decision.${decision.decision}"/> · <c:out value="${decision.reason}"/></p></c:forEach>
-            <c:if test="${review.canApprove or review.canReject}">
+            <c:forEach items="${review.decisions}" var="decision"><p><c:out value="${decision.name}"/> · <spring:message code="loanGroups.${decision.decision}"/> · <c:out value="${decision.reason}"/></p></c:forEach>
+            <c:if test="${review.canApprove or review.canReject or review.canVerify}">
                 <form action="${groupUrl}/review" method="post">
                     <input type="hidden" name="${_csrf.parameterName}" value="${_csrf.token}"/>
                     <input type="hidden" name="requestKey" value="${requestKey}"/>
@@ -52,7 +52,11 @@
                     <label><spring:message code="simpleGroup.reason"/><textarea class="aws-control" name="reason" maxlength="500" required><c:out value="${reviewReason}"/></textarea></label>
                     <div class="accounting-actions">
                         <c:if test="${review.canReject}"><button class="app-btn btn-neutral" name="decision" value="REJECT"><spring:message code="memberGroup.decision.REJECT"/></button></c:if>
-                        <c:if test="${review.canApprove}"><button class="app-btn btn-launch" name="decision" value="APPROVE"><spring:message code="memberGroup.decision.APPROVE"/></button></c:if>
+                        <c:if test="${review.canVerify}">
+                <button type="submit" class="app-btn btn-neutral" name="decision" value="RETURN"><spring:message code="loanGroups.return" /></button>
+                <button type="submit" class="app-btn btn-launch" name="decision" value="VERIFY"><spring:message code="loanGroups.verify" /></button>
+            </c:if>
+            <c:if test="${review.canApprove}"><button class="app-btn btn-launch" name="decision" value="APPROVE"><spring:message code="memberGroup.decision.APPROVE"/></button></c:if>
                     </div>
                 </form>
             </c:if>

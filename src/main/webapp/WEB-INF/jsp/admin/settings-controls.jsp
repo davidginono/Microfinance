@@ -182,7 +182,7 @@
         <div class="erp-panel-header"><h2><spring:message code="admin.settings.workflow.title" /></h2></div>
         <form method="post" action="<c:url value='/admin/settings-controls/custom-loan/approval' />" class="erp-panel-body">
           <input type="hidden" name="${_csrf.parameterName}" value="${_csrf.token}" />
-          <%@ include file="../fragments/loan-product-approval-fields.jspf" %>
+          <c:set var="customWorkflow" value="true" /><%@ include file="../fragments/loan-product-approval-fields.jspf" %><c:remove var="customWorkflow" />
           <sec:authorize access="@access.has(principal,'APPROVAL_FLOW_CONFIGURE')"><div class="aws-settings-footer"><button class="app-btn btn-launch"><spring:message code="common.save" /></button></div></sec:authorize>
         </form>
       </section>
@@ -319,7 +319,7 @@
                         <div class="product-builder-section-body" data-product-config-panel hidden>
                             <c:set var="guarantorProduct" value="${null}" /><c:set var="guarantorFormId" value="loanProductCreateForm" />
                             <%@ include file="../fragments/loan-product-guarantor-field.jspf" %>
-                            <sec:authorize access="@access.has(principal,'APPROVAL_FLOW_VIEW')"><%@ include file="../fragments/loan-product-approval-fields.jspf" %><%@ include file="../fragments/loan-product-direct-funding-fields.jspf" %></sec:authorize>
+                            <sec:authorize access="@access.has(principal,'APPROVAL_FLOW_VIEW')"><%@ include file="../fragments/loan-product-approval-fields.jspf" %></sec:authorize>
                         </div>
                     </section>
                     <%@ include file="../fragments/loan-product-config-accounts-documents.jspf" %>

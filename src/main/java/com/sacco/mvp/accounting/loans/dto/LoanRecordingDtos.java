@@ -10,8 +10,6 @@ import java.util.*;
 import org.springframework.format.annotation.DateTimeFormat;
 
 public final class LoanRecordingDtos {
-    public record DirectRule(UUID id, int revision, boolean enabled,
-                             com.sacco.mvp.domain.Position maker, com.sacco.mvp.domain.Position funder) {}
     public record FundingLine(UUID loan, String number, String client,
                               @JsonFormat(shape=JsonFormat.Shape.STRING) BigDecimal principal,
                               @JsonFormat(shape=JsonFormat.Shape.STRING) BigDecimal deductions,
@@ -33,19 +31,30 @@ public final class LoanRecordingDtos {
     public record FundingQueueRow(UUID id,long applicationNumber,String loanId,String client,String product,BigDecimal amount,String status) {}
     public record FundingQueuePage(List<FundingQueueRow> rows,boolean hasNext) {}
     private LoanRecordingDtos() {}
-    public record GroupStep(Position group,int approvals) {}
+    public enum WorkflowRoute { DIRECT, REVIEW }
+    public enum StageAction { APPROVAL, VERIFICATION }
+    public record GroupStep(Position group,int approvals,StageAction action) {
+        public GroupStep {
+            if(action==null)action=StageAction.APPROVAL;
+        }
+        public GroupStep(Position group,int approvals) { this(group,approvals,StageAction.APPROVAL); }
+        public String completion() { return action==StageAction.VERIFICATION?"VERIFY":"APPROVE"; }
+    }
+    public record WorkflowPreview(UUID revision, WorkflowRoute route, StageAction firstAction, Position firstGroup) {}
     @Data public static class GroupRuleForm {
-        private boolean directEnabled;
-        private int directRevision;
-        private com.sacco.mvp.domain.Position directMaker;
-        private com.sacco.mvp.domain.Position directFunder;
+        private WorkflowRoute route;
+        private Position senderGroup;
+        private Position payoutGroup;
+        private List<StageAction> actions=new ArrayList<>();
         private UUID productId;
         private int expectedRevision;
         private List<Position> groups=new ArrayList<>();
         private List<Integer> approvals=new ArrayList<>();
     }
     public record ReviewStaffing(int needed,int available) {}
-    public record GroupRule(UUID id,UUID product,int revision,String steps) {}
+    public record GroupRule(UUID id,UUID product,int revision,String steps,WorkflowRoute route,Position senderGroup,Position payoutGroup) {
+        public GroupRule(UUID id,UUID product,int revision,String steps) { this(id,product,revision,steps,null,null,null); }
+    }
     public record GroupLoan(UUID id,UUID product,UUID client,UUID recorder,String status,String termsHash,String number,String clientName,BigDecimal amount,boolean relatedActor) {}
     public record GroupRequest(UUID id,UUID loan,UUID rule,UUID maker,int round,String termsHash,String previousStatus,
                                OffsetDateTime submittedAt,String submittedBy) {
@@ -55,7 +64,20 @@ public final class LoanRecordingDtos {
     }
     public record GroupDecision(UUID id,int step,UUID actor,String name,String decision,String reason,String evidence,OffsetDateTime at) {}
     public record ReviewDocuments(boolean required,boolean guarantorConsent,List<com.sacco.mvp.clients.applications.dto.ClientApplicationDtos.Requirement> documents) {}
-    public record GroupReview(GroupRequest request,List<GroupStep> steps,List<GroupDecision> decisions,int step,boolean canApprove,boolean canReject,boolean canSubmit) {}
+    public record GroupReview(GroupRequest request,List<GroupStep> steps,List<GroupDecision> decisions,int step,boolean canApprove,boolean canReject,boolean canSubmit,boolean canVerify) {
+        public GroupReview(GroupRequest request,List<GroupStep> steps,List<GroupDecision> decisions,int step,
+                           boolean canApprove,boolean canReject,boolean canSubmit) {
+            this(request,steps,decisions,step,canApprove,canReject,canSubmit,false);
+        }
+        public boolean canDecide(String decision) {
+            return switch(decision) {
+                case "APPROVE" -> canApprove;
+                case "REJECT" -> canReject;
+                case "VERIFY","RETURN" -> canVerify;
+                default -> false;
+            };
+        }
+    }
     public record QueueReview(GroupLoan loan,GroupReview review,MemberGroupApplication memberGroup,List<MemberGroupLoan> affected) {}
     public record QueueReviewEvidence(ApplicationDetails application,Map<UUID,String> guarantorNames,BigDecimal income,
         BigDecimal recordedDebt,String source,BigDecimal rate,String interestBasis,BigDecimal fixedInterest,
@@ -69,6 +91,8 @@ public final class LoanRecordingDtos {
     @com.fasterxml.jackson.annotation.JsonIgnoreProperties({"monthlyOutsideDebt"})
     @Data public static class RecordForm {
         private String loanFor="INDIVIDUAL";
+        @com.fasterxml.jackson.annotation.JsonIgnore
+        private UUID workflowRevision;
         @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
         private UUID correctionOf;
         @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_EMPTY)
@@ -207,7 +231,10 @@ public final class LoanRecordingDtos {
         UUID journalId,UUID transactionId,UUID reversesId,UUID reversedBy,UUID actorId,String evidence,String reason,BigDecimal sourceCharges,BigDecimal newDeductions) {
         public TopUpPosting(UUID id,UUID loan,UUID source,String number,String sourceNumber,LocalDate date,BigDecimal principal,BigDecimal interest,BigDecimal excluded,BigDecimal cash,UUID journal,UUID transaction,UUID reverses,UUID reversed,UUID actor,String evidence,String reason){this(id,loan,source,number,sourceNumber,date,principal,interest,excluded,cash,journal,transaction,reverses,reversed,actor,evidence,reason,new BigDecimal("0.00"),new BigDecimal("0.00"));}
     }
-    public record Filter(String search, LocalDate from, LocalDate through, String status, String sort, int page, UUID clientId, UUID productId) {
+    public record Filter(String search, LocalDate from, LocalDate through, String status, String sort, int page, UUID clientId, UUID productId, boolean mine) {
+        public Filter(String search,LocalDate from,LocalDate through,String status,String sort,int page,UUID clientId,UUID productId) {
+            this(search,from,through,status,sort,page,clientId,productId,false);
+        }
         public Filter(String search, LocalDate from, LocalDate through, String status, String sort, int page, UUID clientId) {
             this(search, from, through, status, sort, page, clientId, null);
         }

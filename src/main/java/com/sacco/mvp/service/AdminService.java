@@ -3157,12 +3157,11 @@ public class AdminService {
         product.setInterestAccrualMode(com.sacco.mvp.domain.InterestAccrualMode.DAILY);
         configureProductRepayment(product, adminId, repaymentForm);
         loanProductSettingRepository.save(product);
-        if (approval != null && (approval.isDirectEnabled() || !approval.getGroups().isEmpty() || !approval.getApprovals().isEmpty())) {
+        if (approval != null && (approval.getRoute()!=null || approval.getGroups().stream().anyMatch(java.util.Objects::nonNull))) {
             loanProductSettingRepository.flush();
             approval.setProductId(product.getId());
             approval.setExpectedRevision(0);
-            if (approval.isDirectEnabled()) groupApprovals.saveProductRule(actor, approval);
-            else groupApprovals.saveRule(actor, approval);
+            groupApprovals.saveRule(actor, approval);
         }
         if(applicantAttachmentRequired)productDocuments.replaceForProduct(product.getId(),documents);
         return product;

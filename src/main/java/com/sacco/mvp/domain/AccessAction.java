@@ -8,6 +8,7 @@ public enum AccessAction {
     CANCEL("Cancel loan"),
     UPDATE("Update"),
     APPROVE("Approve"),
+    VERIFY("Verify"),
     REJECT("Reject"),
     ASSIGN("Assign"),
     CONFIGURE("Configure"),

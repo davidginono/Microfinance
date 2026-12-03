@@ -13,6 +13,7 @@
     <p><spring:message code="userGroup.${review.steps[review.step].group}" /> ·
         <spring:message code="office.reviewStep"><spring:argument value="${review.step+1}" /></spring:message>
     </p>
+    <p><spring:message code="recording.recordedBy" /> <c:out value="${review.request.submittedBy}" /></p>
     <%@ include file="loan-review-terms.jspf" %>
     <c:if test="${not empty target.memberGroup}">
         <h3><c:out value="${target.memberGroup.groupName}" /></h3>

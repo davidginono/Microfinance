@@ -14,7 +14,7 @@ One confirmation writes the batch and each loan's journal, payment voucher and s
 
 ## Direct applications and charges
 
-The branch can enable Direct disbursement in a loan product's workflow settings. Choose a group to send requests and a group to fund them. The recorder uses the dedicated Direct disbursement form. Only eligible products without guarantor, collateral, upload or payout-proof requirements can be used there. A different staff member with current funding access posts the loan. Direct applications and applications that completed review share the queue.
+The branch can enable Direct disbursement in a loan product's workflow settings. Choose a group to send requests and a group to fund them. Staff use Record loan. Only eligible individual products without guarantor, collateral, upload or payout-proof requirements can use this route. Optional approval and verification stages run before payout. For newly sent loans on either route, a current member of the frozen payout group with disbursement permission can post, including the recorder or a reviewer. All ready loans share the disbursement queue.
 
 Record how each supported charge is collected. The approved choice travels with the loan. For an upfront fee, authorized staff record a separate charge receipt from the queue. A deduction comes out of the payout, and a separately received fee stays on its own receipt. A returned application remains in history. The recorder can create a linked corrected request on the same route.
 

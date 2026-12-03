@@ -32,6 +32,36 @@ class LoanGroupApprovalPostgresTest {
         org.springframework.test.util.ReflectionTestUtils.setField(recordingTarget,"evidence",evidence);
         service=f.context.getBean(LoanGroupApprovalService.class);
     }
+    @Test void verificationReturnReopensTheLoanAndKeepsTheFirstRound() {
+        var configured=new GroupRuleForm();
+        configured.setProductId(f.product);
+        configured.setExpectedRevision(1);
+        configured.setRoute(WorkflowRoute.REVIEW);
+        configured.setPayoutGroup(Position.ACCOUNTANT);
+        configured.setGroups(List.of(Position.ACCOUNTANT,Position.MANAGER));
+        configured.setApprovals(List.of(1,1));
+        configured.setActions(List.of(StageAction.VERIFICATION,StageAction.APPROVAL));
+        service.saveRule(f.actor,configured);
+        loan=f.service.save(f.actor,individual());
+        UUID original=submit();
+        assertThat(service.review(first,loan).canVerify()).isTrue();
+        assertThat(service.review(first,loan).canApprove()).isFalse();
+        assertThatThrownBy(()->decide(first,original,"APPROVE")).hasMessage("loanGroups.error.decision");
+        decide(first,original,"RETURN");
+        assertThat(status()).isEqualTo("RECORDED");
+        assertThat(f.service.editable(f.actor,loan)).isTrue();
+        var correction=f.service.editForm(f.actor,loan);
+        correction.setNotes("Corrected the recording after verification");
+        f.service.edit(f.actor,loan,correction,List.of());
+        UUID replacement=submit();
+        assertThatThrownBy(()->decide(manager,replacement,"VERIFY")).isInstanceOf(AccessDeniedException.class);
+        decide(first,replacement,"VERIFY");
+        decide(manager,replacement,"APPROVE");
+        assertThat(status()).isEqualTo("READY_FOR_DISBURSEMENT");
+        assertThat(f.jdbc.queryForObject("select decision from loan_group_decision where request_id=?",
+            String.class,original)).isEqualTo("RETURN");
+    }
+
     @Test void archiveCountsOnlyDisbursedLoansWithTheSignedInReviewersDecision() {
         decide(first,submit(),"REJECT");
         UUID request=submit();
@@ -128,10 +158,10 @@ class LoanGroupApprovalPostgresTest {
     AppUserPrincipal reviewer(Position role){
         var p=f.operator("B1");var m=f.context.getBean(MemberDirectoryService.class).find(p.getMemberId()).orElseThrow();m.setPosition(role);m.setStaffRoles(Set.of(role));
         f.jdbc.update("update members set position=? where id=?",role.name(),m.getId());
-        for(var claim:List.of("LOAN_RECORDING_VIEW","LOAN_RECORDING_APPROVE","LOAN_RECORDING_REJECT"))f.jdbc.update("insert into member_access_claims(member_id,claim_name) values(?,?)",m.getId(),claim);
+        for(var claim:List.of("LOAN_RECORDING_VIEW","LOAN_RECORDING_APPROVE","LOAN_RECORDING_REJECT","LOAN_RECORDING_VERIFY"))f.jdbc.update("insert into member_access_claims(member_id,claim_name) values(?,?)",m.getId(),claim);
         return new AppUserPrincipal(m,EnumSet.allOf(UserClaim.class));
     }
-    void rule(int expected,int count){var r=new GroupRuleForm();r.setProductId(f.product);r.setExpectedRevision(expected);r.setGroups(List.of(Position.ACCOUNTANT,Position.MANAGER));r.setApprovals(List.of(count,1));service.saveRule(f.actor,r);}
+    void rule(int expected,int count){var r=new GroupRuleForm();r.setProductId(f.product);r.setExpectedRevision(expected);r.setGroups(List.of(Position.ACCOUNTANT,Position.MANAGER));r.setApprovals(List.of(count,1));r.setRoute(WorkflowRoute.REVIEW);r.setPayoutGroup(Position.ACCOUNTANT);r.setActions(List.of(StageAction.APPROVAL,StageAction.APPROVAL));service.saveRule(f.actor,r);}
     UUID submit(){UUID key=UUID.randomUUID();service.submit(f.actor,loan,key);return key;}
     void decide(AppUserPrincipal p,UUID request,String decision){service.decide(p,loan,request,UUID.randomUUID(),decision,"Synthetic independent paper review");}
     String status(){return f.jdbc.queryForObject("select status from loan_applications where id=?",String.class,loan);}
@@ -151,7 +181,7 @@ class LoanGroupApprovalPostgresTest {
     }
     @Test void reviewerCardsKeepPendingFrozenAssignmentsAfterConfigurationChanges() {
         UUID request=submit();
-        var form=new GroupRuleForm();form.setProductId(f.product);form.setExpectedRevision(1);form.setGroups(List.of(Position.LOAN_OFFICER));form.setApprovals(List.of(1));
+        var form=new GroupRuleForm();form.setProductId(f.product);form.setExpectedRevision(1);form.setGroups(List.of(Position.LOAN_OFFICER));form.setApprovals(List.of(1));form.setRoute(WorkflowRoute.REVIEW);form.setPayoutGroup(Position.ACCOUNTANT);form.setActions(List.of(StageAction.APPROVAL));
         service.saveRule(f.actor,form);
         assertThat(queue(first,Position.ACCOUNTANT)).contains("/finance/loan-records/"+loan);
         decide(second,request,"REJECT");
@@ -209,7 +239,7 @@ class LoanGroupApprovalPostgresTest {
         assertThat(service.review(f.actor,otherLoan).request()).isNull();
 
         var configuration=new GroupRuleForm();configuration.setProductId(otherProduct);
-        configuration.setGroups(List.of(Position.MANAGER));configuration.setApprovals(List.of(1));
+        configuration.setGroups(List.of(Position.MANAGER));configuration.setApprovals(List.of(1));configuration.setRoute(WorkflowRoute.REVIEW);configuration.setPayoutGroup(Position.ACCOUNTANT);configuration.setActions(List.of(StageAction.APPROVAL));
         service.saveRule(f.actor,configuration);
         UUID request=submit(),otherRequest=UUID.randomUUID();service.submit(f.actor,otherLoan,otherRequest);
         assertThat(queue(first,Position.ACCOUNTANT)).containsExactly("/finance/loan-records/"+loan);

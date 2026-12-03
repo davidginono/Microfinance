@@ -53,12 +53,13 @@ public class StaffOfficeController {
     public String queue(@AuthenticationPrincipal AppUserPrincipal actor,@PathVariable String office,
             @RequestParam(defaultValue="") String search,
             @RequestParam(defaultValue="") String product,
+            @RequestParam(defaultValue="") String recorder,
             @RequestParam(required=false) @DateTimeFormat(iso=DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam(required=false) @DateTimeFormat(iso=DateTimeFormat.ISO.DATE) LocalDate to,
             @RequestParam(defaultValue="") String sort,@RequestParam(defaultValue="0") int page,Model model,HttpServletResponse response) {
         response.setHeader("Cache-Control","no-store");
         try {
-            var filter=new ReviewFilter(product,from,to);
+            var filter=new ReviewFilter(product,from,to,recorder);
             model.addAttribute("officeView",offices.queue(actor,office,search,sort,page,filter));
             model.addAttribute("filter",filter);
         } catch(IllegalArgumentException invalid) {throw new ResponseStatusException(HttpStatus.BAD_REQUEST,null,invalid);}
@@ -92,7 +93,8 @@ public class StaffOfficeController {
         try {
             String state=offices.decide(actor,office,loan,request,step,key,decision,reason);
             String code=switch(state) {
-                case "READY_FOR_DISBURSEMENT" -> "office.reviewApproved";
+                case "READY_FOR_DISBURSEMENT" -> "loanGroups.ready";
+                case "RECORDED" -> "loanGroups.RETURN";
                 case "REJECTED" -> "office.reviewRejected";
                 default -> "office.reviewRecorded";
             };

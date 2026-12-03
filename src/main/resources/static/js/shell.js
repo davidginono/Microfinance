@@ -2199,8 +2199,9 @@
         profileToggle.setAttribute('aria-expanded', 'false');
     }
 
-    let notificationsLoaded = false;
     let notificationsLoading = false;
+    let notificationSessionExpired = false;
+    let lastNotificationPayload;
 
     function appendNotificationText(parent, tagName, className, text) {
         const node = document.createElement(tagName);
@@ -2211,7 +2212,6 @@
     }
 
     function renderHeaderNotifications(payload) {
-        notificationsLoaded = true;
         notificationViewAll.href = payload.targetUrl || '#';
         notificationPanelBody.innerHTML = '';
         const count = Number(payload.count || 0);
@@ -2250,7 +2250,7 @@
     }
 
     function loadHeaderNotifications() {
-        if (notificationsLoaded || notificationsLoading) {
+        if (notificationsLoading || !notificationToggle.isConnected || document.hidden || notificationSessionExpired) {
             return;
         }
         notificationsLoading = true;
@@ -2259,13 +2259,24 @@
             credentials: 'same-origin'
         })
             .then(function (response) {
+                if(response.redirected || response.status===401 || response.status===403) {
+                    notificationSessionExpired = true;
+                    return null;
+                }
                 if (!response.ok) {
                     throw new Error('Notification request failed');
                 }
                 return response.json();
             })
-            .then(renderHeaderNotifications)
+            .then(payload => {
+                if (!payload) return;
+                const signature = JSON.stringify(payload);
+                if(signature === lastNotificationPayload) return;
+                lastNotificationPayload = signature;
+                renderHeaderNotifications(payload);
+            })
             .catch(function () {
+                if (lastNotificationPayload) return;
                 notificationPanelBody.innerHTML = '';
                 appendNotificationText(notificationPanelBody, 'div', 'erp-notification-empty', 'Notifications are temporarily unavailable.');
             })
@@ -2279,6 +2290,16 @@
     } else {
         window.setTimeout(loadHeaderNotifications, 1200);
     }
+
+    const notificationRefresh = window.setInterval(loadHeaderNotifications, 5000 + Math.random()*1000);
+    window.addEventListener('online', loadHeaderNotifications);
+    document.addEventListener('visibilitychange', loadHeaderNotifications);
+    window.addEventListener('pagehide', function (event) {
+        if(event.persisted) return;
+        window.clearInterval(notificationRefresh);
+        window.removeEventListener('online', loadHeaderNotifications);
+        document.removeEventListener('visibilitychange', loadHeaderNotifications);
+    }, {once:true});
 
     notificationToggle.addEventListener('click', function (event) {
         event.stopPropagation();

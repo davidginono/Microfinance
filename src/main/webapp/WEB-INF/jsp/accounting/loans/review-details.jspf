@@ -19,7 +19,7 @@
 </c:if>
 <c:if test="${not empty groupReview.request}">
 <c:if test="${not empty groupReview.steps}">
-<section class="erp-table-wrap" data-aws-table-region><div class="app-table-titlebar"><h2><spring:message code="loanGroups.steps" /></h2></div><div class="erp-table-scroll"><table class="erp-table" data-table-sort-mode="none" data-table-sort-reason="evidence-history"><thead><tr><th>#</th><th><spring:message code="loanGroups.group" /></th><th><spring:message code="loanGroups.count" /></th></tr></thead><tbody>
+<section class="erp-table-wrap" data-aws-table-region><div class="app-table-titlebar"><h2><spring:message code="loanGroups.steps" /></h2></div><div class="erp-table-scroll"><table class="erp-table" data-table-sort-mode="none" data-table-sort-reason="evidence-history"><thead><tr><th>#</th><th><spring:message code="loanGroups.group" /></th><th><spring:message code="loanGroups.action" /></th><th><spring:message code="loanGroups.count" /></th></tr></thead><tbody>
 <c:forEach items="${groupReview.steps}" var="s" varStatus="i"><tr ${i.index==groupReview.step?'aria-current="step"':''}><td>${i.count}</td><td><spring:message code="userGroup.${s.group}" /></td><td>${s.approvals}</td></tr></c:forEach>
 </tbody></table></div></section>
 </c:if>
@@ -30,7 +30,7 @@
 <c:forEach items="${groupReview.decisions}" var="d"><tr><td>${appTime:display(d.at)}</td><td><c:out value="${d.name}" /></td><td><span data-resource-status="${d.decision}"><spring:message code="loanGroups.${d.decision}" /></span></td><td><c:out value="${d.reason}" /></td><c:if test="${hasReviewEvidence}"><td><c:out value="${d.evidence}" /></td></c:if></tr></c:forEach>
 </tbody></table></div></section>
 </c:if>
-<c:set var="canDecideLoanReview" value="${not retiredGroupApplication and (groupReview.canApprove or groupReview.canReject)}" />
+<c:set var="canDecideLoanReview" value="${not retiredGroupApplication and (groupReview.canApprove or groupReview.canReject or groupReview.canVerify)}" />
 <c:if test="${not empty groupError and not canDecideLoanReview}">
     <div class="console-message" data-message-type="error" role="alert" tabindex="-1" data-workspace-response-error><spring:message code="${groupError}" /></div>
 </c:if>
@@ -62,6 +62,10 @@
         </c:if>
         <div class="accounting-actions loan-form-actions" data-form-actions>
             <c:if test="${groupReview.canReject}"><button type="submit" class="app-btn btn-neutral" name="decision" value="REJECT"><spring:message code="loanGroups.reject" /></button></c:if>
+            <c:if test="${groupReview.canVerify}">
+                <button type="submit" class="app-btn btn-neutral" name="decision" value="RETURN"><spring:message code="loanGroups.return" /></button>
+                <button type="submit" class="app-btn btn-launch" name="decision" value="VERIFY"><spring:message code="loanGroups.verify" /></button>
+            </c:if>
             <c:if test="${groupReview.canApprove}"><button type="submit" class="app-btn btn-launch" name="decision" value="APPROVE"><spring:message code="loanGroups.approve" /></button></c:if>
         </div>
     </form>
