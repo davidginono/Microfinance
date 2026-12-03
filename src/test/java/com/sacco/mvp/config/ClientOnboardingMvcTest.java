@@ -40,14 +40,26 @@ class ClientOnboardingMvcTest {
         when(service.latest(actor,client)).thenReturn(Optional.empty());when(service.documents(actor,client)).thenReturn(List.of());
         when(service.history(actor,client,0)).thenReturn(new Page<>(List.of(),0,false));when(service.today()).thenReturn(LocalDate.of(2026,11,13));
     }
-    @Test void registryPassesClientStatusAndGroupSortToTheService() throws Exception {
+    @Test void registryPassesClientStatusSelectedGroupAndSortToTheService() throws Exception {
+        var group=new GroupChoice(UUID.randomUUID(),"Example group");
         var records=new Page<>(List.of(new RegistryClient(client,"CL-TEST","Example client","INACTIVE","Example group")),1,true);
-        when(service.registry(actor,"Example","INACTIVE",1,"group_desc")).thenReturn(records);
+        when(service.registry(actor,"Example","INACTIVE",group.id(),1,"group_desc")).thenReturn(new Registry(records,group));
         mvc.perform(get("/finance/clients/onboarding").with(user(actor)).param("search","Example")
-                .param("status","INACTIVE").param("page","1").param("sort","group_desc"))
+                .param("status","INACTIVE").param("groupId",group.id().toString()).param("page","1").param("sort","group_desc"))
             .andExpect(status().isOk()).andExpect(view().name("onboarding/register"))
-            .andExpect(model().attribute("records",records)).andExpect(model().attribute("status","INACTIVE"))
+            .andExpect(model().attribute("records",records)).andExpect(model().attribute("selectedGroup",group))
+            .andExpect(model().attribute("status","INACTIVE"))
             .andExpect(model().attribute("sort","group_desc"));
+    }
+    @Test void registryGroupLookupAcceptsSearchAndPageForSignedInStaff() throws Exception {
+        var group=new GroupChoice(UUID.randomUUID(),"Example group");
+        when(service.registryGroups(actor,"Example",1)).thenReturn(List.of(group));
+        mvc.perform(get("/finance/clients/onboarding/group-filter-choices").with(user(actor))
+                .param("search","Example").param("page","1"))
+            .andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store"))
+            .andExpect(jsonPath("$[0].id").value(group.id().toString()))
+            .andExpect(jsonPath("$[0].label").value("Example group"));
+        mvc.perform(get("/finance/clients/onboarding/group-filter-choices")).andExpect(status().is3xxRedirection());
     }
     @Test void currentDetailsKeepPastDecisionsWithoutCreatingAReviewForm() throws Exception {
         var past=new Decision(UUID.randomUUID(),"VERIFY","Earlier recorded decision","","UNAVAILABLE","",LocalDate.of(2026,11,1),null,"",actor.getMemberId(),"Earlier reviewer",OffsetDateTime.now());

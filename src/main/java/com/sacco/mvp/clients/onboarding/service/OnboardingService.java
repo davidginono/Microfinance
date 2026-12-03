@@ -59,12 +59,20 @@ public class OnboardingService {
         return new ContactCheck(true,registration.contactRegistered(a,client,field,normalized));
     }
     @Transactional(readOnly=true)
-    public Page<RegistryClient> registry(AppUserPrincipal actor,String search,String status,int page,String sort) {
+    public Registry registry(AppUserPrincipal actor,String search,String status,UUID groupId,int page,String sort) {
         authorize(actor,"VIEW");check(search!=null&&search.length()<=100,"query");page(page);
         check(Set.of("","ACTIVE","INACTIVE").contains(status),"query");
         var order=clientOrder(sort,Map.of("number","m.member_no","name","m.full_name","state","client_status","group","group_names"));
-        var rows=records.registry(actor,search,status,page,order,today());
-        return new Page<>(rows.stream().limit(25).toList(),page,rows.size()>25);
+        var selectedGroup=groupId==null?null:records.registryGroup(actor,groupId)
+            .orElseThrow(()->new org.springframework.security.access.AccessDeniedException("Group unavailable"));
+        var rows=records.registry(actor,search,status,groupId,page,order,today());
+        return new Registry(new Page<>(rows.stream().limit(25).toList(),page,rows.size()>25),selectedGroup);
+    }
+    @Transactional(readOnly=true)
+    public List<GroupChoice> registryGroups(AppUserPrincipal actor,String search,int page) {
+        authorize(actor,"VIEW");
+        check(search!=null&&search.length()<=100,"query");page(page);
+        return records.registryGroups(actor,search.strip().toLowerCase(Locale.ROOT),page);
     }
     @Transactional(readOnly=true)
     public Page<Client> clients(AppUserPrincipal a,String search,String state,int page,String sort) {

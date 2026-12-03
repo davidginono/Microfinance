@@ -69,16 +69,27 @@ class ClientOnboardingPostgresTest {
             if (group.equals(ended)) groups.endMember(f.actor,group,membership,day,"Synthetic end of membership");
         }
         String groupNames=String.join(", ",List.of(first,second).stream().map(id->"Synthetic group "+id).sorted().toList());
-        var all=service.registry(f.actor,"","",0,"group_asc").rows();
+        var all=service.registry(f.actor,"","",null,0,"group_asc").records().rows();
         assertThat(all).extracting(RegistryClient::id).containsExactly(f.client,inactive);
         assertThat(all.getFirst().groupNames()).isEqualTo(groupNames);
         assertThat(all.getFirst().status()).isEqualTo("ACTIVE");
         assertThat(all.getLast().groupNames()).isNull();
         assertThat(all.getLast().status()).isEqualTo("INACTIVE");
-        assertThat(service.registry(f.actor,"","ACTIVE",0,"state_asc").rows()).containsExactly(all.getFirst());
-        assertThat(service.registry(f.actor,"","INACTIVE",0,"state_desc").rows()).containsExactly(all.getLast());
-        assertThat(service.registry(f.operator("B2"),"","",0,"number_asc").rows())
+        assertThat(service.registry(f.actor,"","ACTIVE",null,0,"state_asc").records().rows()).containsExactly(all.getFirst());
+        assertThat(service.registry(f.actor,"","INACTIVE",null,0,"state_desc").records().rows()).containsExactly(all.getLast());
+        var branchTwo=f.operator("B2");
+        assertThat(service.registry(branchTwo,"","",null,0,"number_asc").records().rows())
             .extracting(RegistryClient::id).containsExactly(foreign);
+        var filtered=service.registry(f.actor,"Synthetic","ACTIVE",first,0,"group_desc");
+        assertThat(filtered.records().rows()).containsExactly(all.getFirst());
+        assertThat(filtered.selectedGroup()).isEqualTo(new GroupChoice(first,"Synthetic group "+first));
+        assertThat(service.registry(f.actor,"Other search","ACTIVE",first,0,"number_asc").records().rows()).isEmpty();
+        assertThat(service.registry(f.actor,"","INACTIVE",first,0,"number_asc").records().rows()).isEmpty();
+        assertThat(service.registry(f.actor,"","",ended,0,"number_asc").records().rows()).isEmpty();
+        assertThat(service.registry(f.actor,"","",first,1,"number_asc").records().rows()).isEmpty();
+        assertThatThrownBy(()->service.registry(branchTwo,"","",first,0,"number_asc")).isInstanceOf(AccessDeniedException.class);
+        assertThat(service.registryGroups(branchTwo,"Synthetic",0)).isEmpty();
+        assertThat(service.registryGroups(f.actor,first.toString(),0)).containsExactly(filtered.selectedGroup());
         assertThat(service.client(f.actor,f.client).state()).isEqualTo("NOT_STARTED");
     }
     @Test void loanProfileUsesRecordedFiguresAndIgnoresLaterDraftsWithinTheCurrentBranch() {
