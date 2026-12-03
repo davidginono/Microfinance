@@ -82,14 +82,14 @@ class ReceiptBatchMvcTest {
         var b=new Batch(batch,"I1","B1",actor.getMemberId(),"Collections",7,"POSTING",false,null,OffsetDateTime.now());when(batches.get(actor,batch)).thenReturn(new Summary(b,2,0,2,0,new BigDecimal("3.03"),BigDecimal.ZERO));
         mvc.perform(post("/finance/batches/receipts/"+batch+"/post?version=6").with(user(actor)).with(csrf())).andExpect(status().isOk()).andExpect(jsonPath("$.remainingTotal").value("3.03")).andExpect(header().string("Cache-Control","no-store"));verify(batches).start(actor,batch,6,true);
     }
-    @Test void completedPostingReturnsToTheBatchRegisterWithASuccessNotice()throws Exception{
+    @Test void completedPostingReturnsToTheReceiptNumbersWithASuccessNotice()throws Exception{
         String path="/finance/batches/receipts/"+batch;
         var completed=new Batch(batch,"I1","B1",actor.getMemberId(),"Collections",1,"COMPLETED",false,null,null);
         var partial=new Batch(batch,"I1","B1",actor.getMemberId(),"Collections",1,"PARTIAL",false,null,null);
         when(batches.get(actor,batch)).thenReturn(
             new Summary(completed,2,2,0,0,BigDecimal.TEN,BigDecimal.TEN),
             new Summary(partial,2,1,0,1,BigDecimal.TEN,BigDecimal.ONE));
-        mvc.perform(get(path+"/posted").with(user(actor))).andExpect(redirectedUrl("/finance/batches/receipts"))
+        mvc.perform(get(path+"/posted").with(user(actor))).andExpect(redirectedUrl(path))
             .andExpect(flash().attribute("successMessageCode","batch.postSuccess"));
         mvc.perform(get(path+"/posted").with(user(actor))).andExpect(redirectedUrl(path))
             .andExpect(flash().attributeCount(0));
@@ -148,6 +148,25 @@ class ReceiptBatchMvcTest {
             .andExpect(redirectedUrl("/finance/batches/receipts/" + batch)).andExpect(flash().attribute("importedReceiptCount", 1));
         verify(batches).importDrafts(actor, batch, money, rows);
     }
+    @Test void unpaidExpectedSheetLeavesBatchUntouched() throws Exception {
+        var path = "/finance/batches/receipts/" + batch + "/spreadsheet";
+        var account = UUID.randomUUID();
+        var date = LocalDate.of(2026,11,1);
+        when(context.getBean(ApplicationClock.class).today()).thenReturn(date);
+        var sheet = context.getBean(com.sacco.mvp.accounting.batch.service.ExpectedRepaymentWorkbook.class);
+        when(sheet.read(eq(batch),eq(date),any())).thenReturn(new ExpectedEntries(List.of(),2,3));
+        var file = new org.springframework.mock.web.MockMultipartFile("file","expected.xlsx",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",new byte[]{1});
+        mvc.perform(multipart(path).file(file).param("expectedMode","true").param("paymentDate",date.toString())
+                .param("moneyAccountId",account.toString()).with(user(actor)).with(csrf()))
+            .andExpect(redirectedUrl("/finance/batches/receipts/"+batch))
+            .andExpect(result->org.assertj.core.api.Assertions.assertThat((Object[])result.getFlashMap().get("expectedImportCounts"))
+                .containsExactly(0,2,3));
+        verify(batches,never()).importDrafts(any(),any(),any(),any());
+        verify(context.getBean(com.sacco.mvp.accounting.management.service.ManagementReportService.class))
+            .authorize(actor,com.sacco.mvp.accounting.management.dto.ManagementReports.Kind.EXPECTED_REPAYMENTS,true);
+    }
+
     @Configuration @EnableWebMvc static class Config {
         @Bean("access") @Primary com.sacco.mvp.service.AccessControlService access(){return new com.sacco.mvp.service.AccessControlService();}
         @Bean ReceiptBatchService batches(){return mock(ReceiptBatchService.class);}
@@ -157,10 +176,12 @@ class ReceiptBatchMvcTest {
         @Bean ApplicationClock clock(){return mock(ApplicationClock.class);}
         @Bean ResourceBundleMessageSource messageSource(){var m=new ResourceBundleMessageSource();m.setBasename("messages");m.setDefaultEncoding("UTF-8");return m;}
         @Bean ReceiptBatchController controller(ReceiptBatchService batches,LoanReceiptService receipts,LoanRecordingService loans,RepaymentPolicyService policies,ApplicationClock clock,ResourceBundleMessageSource messages){return new ReceiptBatchController(batches,receipts,loans,policies,clock,messages);}
+        @Bean com.sacco.mvp.accounting.batch.service.ExpectedRepaymentWorkbook expectedWorkbook() { return mock(com.sacco.mvp.accounting.batch.service.ExpectedRepaymentWorkbook.class); }
+        @Bean com.sacco.mvp.accounting.management.service.ManagementReportService reports() { return mock(com.sacco.mvp.accounting.management.service.ManagementReportService.class); }
         @Bean ReceiptBatchSpreadsheetController spreadsheetController(ReceiptBatchService batches, LoanRecordingService loans,
                                                                     ResourceBundleMessageSource messages) {
             return new ReceiptBatchSpreadsheetController(batches, new ReceiptBatchWorkbook(messages), loans,
-                new ReportExportLimiter(1), messages);
+                new ReportExportLimiter(1), messages,expectedWorkbook(),reports(),clock());
         }
     }
 }

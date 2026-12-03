@@ -17,6 +17,14 @@ Open a batch you own and choose **Import repayments**. **Download template** lis
 
 Choose the receiving account and upload the completed template to the same batch. The file can contain up to 1,000 rows and be up to 2 MB. Each filled row adds one draft receipt. The server resolves Loan IDs within the selected branch and rejects the entire upload on an invalid or duplicate row. Existing batch limits apply. Review the drafts, then use the existing **Validate batch** and **Post batch** actions.
 
+### Expected repayments
+
+Choose **Expected repayments** to download all unpaid instalments due in a day, Monday–Sunday week, calendar month or year. The report sheet includes product totals, the branch, the reporting cutoff and any excluded history. The entry sheet includes the same instalments and their expected amounts. The existing report view and export permissions apply. Narrow the period or filters if it exceeds 5,000 instalments or 1,000 report groups.
+
+Enter the actual amount once per payment. A positive amount creates a draft, zero counts as unpaid, and a blank amount counts as unreviewed. Choose the receiving account and actual payment date on upload. A row can override that date. Enter the payer for joint-group receipts. The expected template has no collection-reference field. Re-uploading a paid instalment to the same batch is rejected, including after the receiving account changes. Only paid rows use batch capacity. An all-unpaid upload leaves the batch as it was.
+
+**Total entered (TZS)** below the receipt rows includes all pages and reflects edits before autosave. The **RV number** column shows **Pending** through validation. Posting assigns the read-only number and links it to receipt details. An unpaid or unreviewed instalment receives no RV number.
+
 ## Entry and review
 
 Each main grid row is one receipt. Select a branch client and loan, then enter the actual payment date and received amount. The receiving account and evidence reference are editable in that same row. New receipts inherit the receiving-account/date defaults. Selecting a default account also fills empty accounts on the displayed editable receipts, without replacing explicit selections; clearing a receipt's account falls back to the selected default. The resolved account is saved with the receipt and remains subject to server validation. A receipt can be expanded to add transactions for up to 50 distinct loans of that same client, with one payment date and receiving account. The total is calculated from its transactions. Manual drafts get a stable server-generated reference. Existing references and references supplied through Excel or payroll are retained. Receipt numbers are generated on posting.

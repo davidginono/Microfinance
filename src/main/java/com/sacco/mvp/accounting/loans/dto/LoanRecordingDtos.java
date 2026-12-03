@@ -177,6 +177,7 @@ public final class LoanRecordingDtos {
         public Choice(UUID id,String label,String purpose,String tenureUnit){this(id,label,purpose,tenureUnit,null,null,null,null);}
         public Choice(UUID id,String label,String purpose){this(id,label,purpose,null);}
     }
+    public record ReceiptInstalment(UUID loanId, LocalDate dueDate) {}
     public record ReceiptEntryLoan(UUID id, UUID clientId, String number, String client, String clientNumber,
                                    String product, LocalDate disbursed, LocalDate instalmentDate, BigDecimal instalmentAmount, boolean payerRequired) {
         public ReceiptEntryLoan(UUID id, UUID clientId, String number, String client, String clientNumber,

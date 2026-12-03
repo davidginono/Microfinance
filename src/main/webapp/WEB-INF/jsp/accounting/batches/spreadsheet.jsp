@@ -1,5 +1,6 @@
 <%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib prefix="c" uri="jakarta.tags.core" %><%@ taglib prefix="spring" uri="http://www.springframework.org/tags" %>
+<%@ taglib prefix="sec" uri="http://www.springframework.org/security/tags" %>
 <%@ include file="../../fragments/header.jspf" %><%@ include file="../../fragments/sidebar.jspf" %>
 <link rel="stylesheet" href="<c:url value='/css/accounting-ledger.css' />" />
 <link rel="stylesheet" href="<c:url value='/css/receipt-batches.css' />" />
@@ -15,24 +16,57 @@
     <c:if test="${not empty spreadsheetError}">
         <div class="console-message" data-message-type="error" data-download-error-message role="alert">
             <c:if test="${not empty spreadsheetErrorLine}"><spring:message code="batch.sheet.line" arguments="${spreadsheetErrorLine}" /> </c:if>
-            <spring:message code="${spreadsheetError}" />
+            <spring:message code="${spreadsheetError}" arguments="${errorArgument}" />
         </div>
     </c:if>
     <section class="erp-resource-section">
         <h2><spring:message code="batch.sheet.template" /></h2>
+        <sec:authorize access="@access.has(principal,'FINANCIAL_REPORTS_VIEW') and @access.has(principal,'LOAN_REPORTS_VIEW') and @access.has(principal,'FINANCIAL_REPORTS_EXPORT')">
+            <nav class="batch-template-types" aria-label="<spring:message code='batch.sheet.template' />">
+                <a class="resource-table-id-link" href="${spreadsheetUrl}" aria-current="${expectedMode eq true?'false':'page'}"><spring:message code="batch.sheet.standard" /></a>
+                <a class="resource-table-id-link" href="${spreadsheetUrl}/expected" aria-current="${expectedMode eq true?'page':'false'}"><spring:message code="batch.sheet.expected" /></a>
+            </nav>
+        </sec:authorize>
+        <c:choose><c:when test="${expectedMode eq true}">
+        <form method="get" action="${spreadsheetUrl}/expected.xlsx" class="batch-expected-form" data-expected-period>
+            <label><spring:message code="batch.sheet.period" /><select name="period" class="aws-control">
+                <c:forEach items="${['DAY','WEEK','MONTH','YEAR']}" var="unit"><option value="${unit}" ${period eq unit?'selected':''}><spring:message code="batch.sheet.period.${unit}" /></option></c:forEach>
+            </select></label>
+            <label><spring:message code="batch.sheet.day" /><input class="aws-control" type="date" name="day" required value="${empty day?today:day}" /></label>
+            <div><span><spring:message code="batch.sheet.range" /></span><output data-period-range aria-live="polite"><c:out value="${empty day?today:day}" /></output></div>
+            <c:forEach items="${['clients','products','staff']}" var="category">
+                <c:set var="field" value="${category=='clients'?'clientId':category=='products'?'productId':'registeredByStaffId'}" />
+                <label data-loan-choice data-lazy-choice data-choice-url="<c:url value='/reports/financial/operations/expected-repayments/choices/${category}' />">
+                    <spring:message code="management.${category=='clients'?'client':category=='products'?'productSearch':'registeredByStaff'}" />
+                    <select class="aws-control" name="${field}" data-choice-select data-searchable="true">
+                        <option value="" data-empty-option="true"><spring:message code="management.${category=='clients'?'allClients':category=='products'?'allLoans':'allStaff'}" /></option>
+                    </select>
+                    <%@ include file="../loans/choice-search.jspf" %>
+                </label>
+            </c:forEach>
+            <div><button type="submit" class="app-btn btn-neutral" data-download-error-response><spring:message code="batch.sheet.download" /></button></div>
+        </form>
+        </c:when><c:otherwise>
         <form class="batch-template-form" method="get" action="${spreadsheetUrl}/template.xlsx">
             <label class="grid gap-2"><spring:message code="batch.sheet.search" />
                 <input class="aws-control" name="search" maxlength="100" value="<c:out value='${search}' />" />
             </label>
             <button type="submit" class="app-btn btn-neutral" data-download-error-response><spring:message code="batch.sheet.download" /></button>
         </form>
+        </c:otherwise></c:choose>
     </section>
     <form method="post" enctype="multipart/form-data" class="accounting-create-form" action="${spreadsheetUrl}">
         <input type="hidden" name="${_csrf.parameterName}" value="${_csrf.token}" />
         <section class="erp-resource-section">
             <h2><spring:message code="batch.sheet.upload" /></h2>
             <div class="grid gap-3">
-                <p><spring:message code="batch.sheet.instructions" /></p>
+                <p><spring:message code="${expectedMode eq true?'batch.sheet.expectedInstructions':'batch.sheet.instructions'}" /></p>
+                <c:if test="${expectedMode eq true}">
+                    <input type="hidden" name="expectedMode" value="true" />
+                    <label class="grid gap-2"><spring:message code="batch.date" />
+                        <input class="aws-control" type="date" name="paymentDate" value="${empty paymentDate?today:paymentDate}" max="${today}" required />
+                    </label>
+                </c:if>
                 <label class="grid gap-2"><spring:message code="batch.receivingAccount" />
                     <select name="moneyAccountId" class="aws-control" data-batch-choice="money" data-searchable="true" required>
                         <option value=""><spring:message code="batch.choose" /></option>
@@ -54,5 +88,6 @@
     <div role="alert" data-batch-error hidden></div>
     <%@ include file="messages.jspf" %>
 </div>
+<c:if test="${expectedMode eq true}"><script src="<c:url value='/js/loan-recording.js' />" defer></script></c:if>
 <script src="<c:url value='/js/receipt-batches.js' />" defer></script>
 <%@ include file="../../fragments/footer.jspf" %>

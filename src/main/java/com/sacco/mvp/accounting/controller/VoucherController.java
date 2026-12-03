@@ -74,6 +74,7 @@ public class VoucherController {
     @PostMapping("/number") @ResponseBody
     public ResponseEntity<NumberReservation> number(@PathVariable String kind,@AuthenticationPrincipal AppUserPrincipal actor,
             @RequestParam UUID requestKey,@RequestParam @DateTimeFormat(iso=DateTimeFormat.ISO.DATE) LocalDate effectiveDate){
+        if (type(kind) == Type.RECEIPT) return ResponseEntity.notFound().build();
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(vouchers.reserveNumber(actor,type(kind),effectiveDate,requestKey));
     }
     @PostMapping

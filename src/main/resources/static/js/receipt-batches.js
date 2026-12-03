@@ -51,6 +51,28 @@ function initializeReceiptBatches() {
     const editor = document.querySelector('[data-receipt-batch]');
     const globalError = message => {const target = document.querySelector('[data-batch-error]');if(target){target.hidden = !message;target.textContent = message;}};
     document.querySelectorAll('[data-batch-choice]').forEach(select => picker(select,select.dataset.batchChoice,()=>null,()=>{},globalError));
+    const periodForm = document.querySelector('[data-expected-period]');
+    if(periodForm){
+        const range = periodForm.querySelector('[data-period-range]');
+        const updateRange = () => {
+            const anchor = periodForm.elements.day.valueAsDate;
+            if(!anchor){range.textContent = '—';return;}
+            const start = new Date(anchor), end = new Date(anchor);
+            switch(periodForm.elements.period.value){
+                case 'WEEK':
+                    start.setUTCDate(start.getUTCDate() - (start.getUTCDay() + 6) % 7);
+                    end.setTime(start.getTime());end.setUTCDate(start.getUTCDate() + 6);break;
+                case 'MONTH':
+                    start.setUTCDate(1);end.setUTCMonth(end.getUTCMonth() + 1,0);break;
+                case 'YEAR':
+                    start.setUTCMonth(0,1);end.setUTCMonth(11,31);break;
+            }
+            const format = date => date.toISOString().slice(0,10);
+            range.textContent = start.getTime() === end.getTime() ? format(start) : format(start) + ' – ' + format(end);
+        };
+        periodForm.addEventListener('change',updateRange);
+        updateRange();
+    }
     if(!editor)return;
     const id = editor.dataset.receiptBatch, url = base + '/' + id, body = editor.querySelector('[data-batch-rows]'), tableRegion = editor.querySelector('[data-resource-table]');
     const batchFilter = editor.querySelector('[data-batch-filter]'), defaultAccount = editor.querySelector('[data-default-account]');
@@ -72,7 +94,21 @@ function initializeReceiptBatches() {
         queueMicrotask(()=>{if(s.isConnected && !s.disabled)cleanups.push(picker(s,category,client,change,issue,auto));});return s;
     }
     function focusReceipt(item,loan = false){requestAnimationFrame(()=>{const tr = body.querySelector('[data-item="' + item.id + '"]');tr?.scrollIntoView({block:'nearest'});const s = tr?.querySelector(loan?'td:nth-child(4) select':'td:nth-child(2) select');(s?.closest('.neo-select')?.querySelector('button') || s)?.focus();});}
-    function saveStatus(){const node = editor.querySelector('[data-save-status]');node.textContent = removing || pending.size?t('saving'):dirty.size?t('unsaved'):t('savedStatus');}
+    let savedBatchCents = 0n, summaryRequest = 0;
+    function cents(value){
+        const match = /^(\d{1,20})(?:\.(\d{0,2}))?$/.exec(String(value ?? '0'));
+        return match ? BigInt(match[1]) * 100n + BigInt((match[2] || '').padEnd(2,'0')) : 0n;
+    }
+    function paintEnteredTotal(){
+        let total = savedBatchCents;
+        for(const id of dirty){
+            const item = rows.get(id);
+            if(item)total += item.form.rows.reduce((sum,row)=>sum + cents(row.amount),0n) - cents(item.total);
+        }
+        const output = editor.querySelector('[data-batch-entered-total]');
+        if(output)output.textContent = money(String(total / 100n) + '.' + String(total % 100n).padStart(2,'0'));
+    }
+    function saveStatus(){paintEnteredTotal();const node = editor.querySelector('[data-save-status]');node.textContent = removing || pending.size?t('saving'):dirty.size?t('unsaved'):t('savedStatus');}
     function syncField(binding){
         const controls = [binding.control,binding.control.closest('.neo-select')?.querySelector('button'),binding.control.closest('.erp-date-control')?.querySelector('[data-date-display]'),binding.control.closest('.erp-amount-control')?.querySelector('[data-amount-display]')].filter(Boolean);
         controls.forEach(control=>{control.setAttribute('aria-describedby',binding.issue.id);if(!binding.issue.hidden && binding.issue.dataset.state !== 'checking')control.setAttribute('aria-invalid','true');else control.removeAttribute('aria-invalid');});
@@ -163,7 +199,7 @@ function initializeReceiptBatches() {
         pending.add(item.id);saveStatus();
         item.saving = (async()=>{
             try {
-                const saved = await api(url + '/items/' + item.id,'PUT',{expectedVersion:item.version,form:snapshot});item.version = saved.version;item.labels = saved.labels;item.persisted = true;
+                const saved = await api(url + '/items/' + item.id,'PUT',{expectedVersion:item.version,form:snapshot});savedBatchCents += cents(saved.total) - cents(item.total);item.total = saved.total;item.version = saved.version;item.labels = saved.labels;item.persisted = true;
                 if(generation === item.generation){dirty.delete(item.id);item.failureKey = null;showIssue(item,'');}
                 await refreshSummary();
                 if(generation === item.generation && snapshot.clientId && snapshot.moneyAccountId && snapshot.effectiveDate && snapshot.rows.every(r=>r.loanId && r.amount)){
@@ -264,12 +300,14 @@ function initializeReceiptBatches() {
             await item.saving;
             if(item.persisted){
                 await api(url + '/items/' + item.id + '?version=' + item.version,'DELETE');
+                ++summaryRequest;
+                savedBatchCents -= cents(item.total);
                 summary.batch.state = 'DRAFT';
                 for(const other of rows.values())if(other !== item && other.state !== 'POSTED'){
                     other.state = 'DRAFT';other.failureKey = null;clearPreview(other);
                 }
             }
-            dirty.delete(item.id);rows.delete(item.id);
+            dirty.delete(item.id);rows.delete(item.id);paintEnteredTotal();
             if(!rows.size && !hasNext && page > 0)page--;
             rerender();
             await load();
@@ -291,7 +329,12 @@ function initializeReceiptBatches() {
         cell.append(select);tr.append(cell);
         const legacy = item.form.rows.length !== 1;
         item.fields = [];item.balance = el('div');
-        const cells = ['client','date','loan','balances','amount','receivingAccount','evidence','payer','status'].map(label=>{const td = el('td');td.dataset.label = t(label);tr.append(td);return td;});
+        const cells = ['client','date','loan','balances','amount','receivingAccount','evidence','payer','rvNumber','status'].map(label=>{const td = el('td');td.dataset.label = t(label);tr.append(td);return td;});
+        if(item.state === 'POSTED' && item.rvNumber && item.receiptId){
+            const link = el('a',item.rvNumber,'resource-table-id-link');
+            link.href = root + '/finance/vouchers/receipts/' + encodeURIComponent(item.receiptId);
+            cells[8].append(link);
+        }else cells[8].textContent = item.state === 'POSTED' ? '—' : t('rvPending');
         const wrapper = el('div',null,'batch-client');
         const remove = button('−',()=>removeReceipt(item),'app-btn btn-neutral erp-icon-btn batch-remove');
         remove.setAttribute('aria-label',t('removeReceipt'));remove.title = t('removeReceipt');
@@ -320,7 +363,7 @@ function initializeReceiptBatches() {
             amount.min = '.01';amount.step = '.01';amount.dataset.amountInput = 'true';cells[4].append(amount);bindField(item,'amount',amount,cells[4]);
             if(row.loanId && !item.preview)context(item,row,item.balance);
         }
-        item.status = cells[8];item.referenceIssue = el('span',null,'batch-field-error');item.referenceIssue.setAttribute('role','status');paintStatus(item);
+        item.status = cells[9];item.referenceIssue = el('span',null,'batch-field-error');item.referenceIssue.setAttribute('role','status');paintStatus(item);
         const receiving = selectControl({id:item.form.moneyAccountId,label:item.labels?.[item.form.moneyAccountId]},t('receivingAccount'),'money',()=>null,()=>{
             const account = receiving.value ? receiving : editor.querySelector('[data-default-account]');
             item.form.moneyAccountId = account.value || null;item.labels ||= {};
@@ -333,7 +376,7 @@ function initializeReceiptBatches() {
         if(legacy || !canRemove(item))tr.querySelectorAll('input:not([data-batch-select]),select').forEach(n=>n.disabled = true);
         paintReceiptBalance(item);body.append(tr);showIssue(item,item.failureKey?item.failureMessage || t('error.failed'):'',false,item.failureKey);
     }
-    function rerender(){selectReceipt(null);cleanups.forEach(fn=>fn());cleanups = [];body.replaceChildren();for(const item of rows.values())renderItem(item);if(!rows.size){const tr = el('tr'), td = el('td',null,'batch-empty-cell');td.colSpan = 10;td.append(el('span',t('empty'),'batch-empty-message'));tr.append(td);body.append(tr);}}
+    function rerender(){selectReceipt(null);cleanups.forEach(fn=>fn());cleanups = [];body.replaceChildren();for(const item of rows.values())renderItem(item);if(!rows.size){const tr = el('tr'), td = el('td',null,'batch-empty-cell');td.colSpan = 11;td.append(el('span',t('empty'),'batch-empty-message'));tr.append(td);body.append(tr);}}
     function spin(name,waiting){
         if(waiting && !spinners.has(name))spinners.set(name,window.AppLoading?.action(actionButtons[name]));
         if(!waiting && spinners.has(name)){spinners.get(name)?.();spinners.delete(name);}
@@ -366,7 +409,12 @@ function initializeReceiptBatches() {
         leaving = true;
         editor.querySelector('[data-batch-completed]').click();
     }
-    async function refreshSummary(signal){const data = await api(url + '/summary','GET',undefined,signal);if(signal?.aborted || !editor.isConnected)return;summary = data;canEdit = editor.dataset.canEdit === 'true';
+    async function refreshSummary(signal){
+        const request = ++summaryRequest;
+        const data = await api(url + '/summary','GET',undefined,signal);
+        if(request !== summaryRequest || signal?.aborted || !editor.isConnected || data.batch.version < (summary?.batch.version ?? 0))return;
+        if(!pending.size && !dirty.size)savedBatchCents = cents(data.total);
+        summary = data;paintEnteredTotal();canEdit = editor.dataset.canEdit === 'true';
         finishPosting();if(leaving)return;
         const area = editor.querySelector('[data-batch-summary]');area.replaceChildren();for(const [label,value] of [['status',t('state.' + summary.batch.state)],['receipts',summary.receipts],['total',money(summary.total)],['posted',summary.posted],['ready',summary.ready],['failed',summary.failed]]){const fact = el('div'),valueNode=el('dd');if(label==='status'){const state=el('span',String(value));state.dataset.resourceStatus=summary.batch.state;valueNode.append(state);}else valueNode.textContent=String(value);fact.append(el('dt',t(label)),valueNode);area.append(fact);}editor.querySelector('[data-batch-progress]').textContent = busy()?t('state.' + summary.batch.state):'';controls();}
     async function load(){

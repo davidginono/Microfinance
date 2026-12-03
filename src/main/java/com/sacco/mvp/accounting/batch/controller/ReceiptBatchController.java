@@ -52,10 +52,9 @@ public class ReceiptBatchController {
     @GetMapping("/{id}/posted")
     public String posted(@AuthenticationPrincipal AppUserPrincipal actor,@PathVariable UUID id,RedirectAttributes flash){
         var summary = batches.get(actor,id);
-        if(!"COMPLETED".equals(summary.batch().state()) || !actor.getMemberId().equals(summary.batch().owner()))
-            return "redirect:/finance/batches/receipts/"+id;
-        flash.addFlashAttribute("successMessageCode","batch.postSuccess");
-        return "redirect:/finance/batches/receipts";
+        if ("COMPLETED".equals(summary.batch().state()) && actor.getMemberId().equals(summary.batch().owner()))
+            flash.addFlashAttribute("successMessageCode","batch.postSuccess");
+        return "redirect:/finance/batches/receipts/"+id;
     }
     @GetMapping("/{id}/summary") @ResponseBody public Summary summary(@AuthenticationPrincipal AppUserPrincipal a,@PathVariable UUID id){return batches.get(a,id);}
     @GetMapping("/{id}/items") @ResponseBody public Page<Item> items(@AuthenticationPrincipal AppUserPrincipal a,@PathVariable UUID id,@RequestParam(defaultValue="0")int page,@RequestParam(defaultValue="")String state,Locale locale){var result=batches.items(a,id,page,state);return new Page<>(result.rows().stream().map(i->i.withFailureMessage(i.failureKey()==null?"":messages.getMessage(i.failureKey(),null,messages.getMessage("batch.error.failed",null,locale),locale))).toList(),result.page(),result.hasNext());}

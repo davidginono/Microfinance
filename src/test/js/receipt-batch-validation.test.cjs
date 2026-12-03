@@ -5,13 +5,13 @@ const {JSDOM}=require('jsdom');
 const source=readFileSync('src/main/resources/static/js/receipt-batches.js','utf8');
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
 const settle=async()=>{for(let n=0;n<6;n++)await tick();};
-async function setup(estimate,patch={},realWidgets=false,initialState='DRAFT',requestRows){
+async function setup(estimate,patch={},realWidgets=false,initialState='DRAFT',requestRows,batchTotal='500.00'){
   const messages=Object.fromEntries(readFileSync('src/main/resources/messages_en.properties','utf8').split(/\r?\n/).filter(line=>/^batch\.(?:field\.|(?:balances|viewBalances|totalLoanOutstanding|principalOutstanding|interestDue|chargesOutstanding)=)/.test(line)).map(line=>{const split=line.indexOf('=');return [line.slice(6,split),line.slice(split+1)];}));Object.assign(messages,{saveFailed:'Could not save draft.',checking:'Checking receipt...',client:'Client',status:'Status','state.DRAFT':'Draft',receipts:'Receipts',total:'Total',posted:'Posted',ready:'Ready',failed:'Needs attention',remaining:'Remaining',select:'Select',selected:'Selected','state.POSTED':'Posted','state.READY':'Ready','state.POSTING':'Posting','state.COMPLETED':'Completed'});
   const dom=new JSDOM(`<body data-shell-loading="Loading"><h1>Repayment 1</h1><main data-receipt-batch="batch" data-can-edit="true" data-today="2026-10-19">
     <section class="erp-resource-section"><h2>Batch details</h2><dl class="erp-detail-facts" data-batch-summary></dl></section><div data-batch-error hidden></div>
-    <section class="erp-table-wrap" data-resource-table="receipt-batch-entries" data-table-pagination-mode="external" data-table-selection="single"><div class="app-table-titlebar"><h2>Receipts</h2><div class="accounting-actions"><button data-batch-refresh data-aws-table-refresh>Refresh</button><button data-table-command data-batch-view disabled>View</button><button data-batch-add></button><button data-batch-save></button></div></div><button data-batch-validate></button><button data-batch-post></button><button data-batch-stop></button><span data-save-status></span>
+    <section class="erp-table-wrap" data-resource-table="receipt-batch-entries" data-table-pagination-mode="external" data-table-selection="single"><div class="app-table-titlebar"><h2>Receipts</h2><div class="accounting-actions"><button data-batch-refresh data-aws-table-refresh>Refresh</button><button data-table-command data-batch-view disabled>View</button><button data-batch-add></button><button data-batch-save></button></div></div><button data-batch-validate></button><button data-batch-post></button><button data-batch-stop></button><span data-save-status></span><output data-batch-entered-total></output>
     <div class="erp-table-toolbar aws-filter-toolbar batch-defaults"><label>Date<input data-default-date value="2026-10-19"></label><label>Account<select data-default-account data-batch-choice="money"></select></label><label>Show<select data-batch-filter></select></label></div>
-    <span data-batch-selection></span><div class="erp-table-scroll batch-grid-scroll"><table class="erp-table" data-table-sort-mode="none"><thead><tr>${Array.from({length:9},(_,i)=>`<th data-table-identifier>Column ${i}</th>`).join('')}</tr></thead><tbody data-batch-rows></tbody></table></div></section><span data-batch-progress></span><a hidden data-batch-completed href="/finance/batches/receipts/batch/posted"></a>
+    <span data-batch-selection></span><div class="erp-table-scroll batch-grid-scroll"><table class="erp-table" data-table-sort-mode="none"><thead><tr>${Array.from({length:11},(_,i)=>`<th data-table-identifier>Column ${i}</th>`).join('')}</tr></thead><tbody data-batch-rows></tbody></table></div></section><span data-batch-progress></span><a hidden data-batch-completed href="/finance/batches/receipts/batch/posted"></a>
     <div data-batch-confirm hidden><div role="dialog"><h2 id="batch-confirm-title"></h2><p data-confirm-message></p><div class="app-modal-actions"><button data-confirm-cancel></button><button data-confirm-post></button></div></div></div>
     <div data-batch-messages>${Object.entries(messages).map(([key,value])=>`<span data-message="${key}">${value}</span>`).join('')}</div>
   </main></body>`,{url:'http://localhost/finance/batches/receipts/batch',runScripts:'outside-only',pretendToBeVisual:true});
@@ -23,11 +23,11 @@ async function setup(estimate,patch={},realWidgets=false,initialState='DRAFT',re
   w.NeoSelect={search(){return {input:d.createElement('input'),more:d.createElement('button'),setLoading(){}};}};
   w.eval(readFileSync('src/main/resources/static/js/ui-loading.js','utf8'));
   if(realWidgets){w.requestAnimationFrame=fn=>nativeTimeout(fn,0);w.cancelAnimationFrame=nativeClear;d.body.append(d.querySelector('[data-batch-confirm]'));for(const file of ['live-search','select-enhancer','resource-table'])w.eval(readFileSync('src/main/resources/static/js/'+file+'.js','utf8'));}
-  const item={id:'receipt',lineNo:1,version:0,state:'FAILED',clientLabel:'Client One',labels:{loan:'1'},failureKey:'voucher.error.date',failureMessage:'Choose a valid payment date.',form:{clientId:'client',effectiveDate:'2026-10-19',moneyAccountId:'cash',reference:'RV-009',rows:[{loanId:'loan',amount:'500.00',description:''}]}};
+  const item={total:'500.00',id:'receipt',lineNo:1,version:0,state:'FAILED',clientLabel:'Client One',labels:{loan:'1'},failureKey:'voucher.error.date',failureMessage:'Choose a valid payment date.',form:{clientId:'client',effectiveDate:'2026-10-19',moneyAccountId:'cash',reference:'RV-009',rows:[{loanId:'loan',amount:'500.00',description:''}]}};
   Object.assign(item,patch);
   const response=(data,ok=true)=>({ok,redirected:false,headers:{get:()=> 'application/json'},json:async()=>data});
   w.fetch=async(url,options)=>{
-    if(url.endsWith('/summary'))return response({batch:{state:initialState,version:0},receipts:1,posted:0,ready:0,failed:1,total:'500.00',remainingTotal:'500.00'});
+    if(url.endsWith('/summary'))return response({batch:{state:initialState,version:0},receipts:1,posted:0,ready:0,failed:1,total:batchTotal,remainingTotal:'500.00'});
     if(url.includes('/items?')){const result=response({rows:[structuredClone(item)],hasNext:false});return requestRows?requestRows(result,options.signal):result;}
     if(options?.method==='PUT')return response({...item,version:1});
     if(url.endsWith('/estimate'))return estimate(response);
@@ -45,8 +45,8 @@ test('receipt rows load beneath the live editor and recover locally on failure o
   const {dom,w,d}=await setup(response=>Promise.resolve(response({lines:[]})),{},true,'DRAFT',(result,signal)=>new Promise((resolve,reject)=>requests.push({result,signal,resolve,reject})));
   try{
     const date=d.querySelector('[data-default-date]'),table=d.querySelector('[data-resource-table]'),body=table.querySelector('tbody');
-    assert.equal(table.querySelectorAll('thead th').length,9);assert.equal(date.disabled,false);assert.equal(d.querySelector('[data-batch-post]').disabled,true);
-    assert.equal(body.querySelector('tr.app-loading-row td').colSpan,9);assert.equal(d.querySelector('[data-batch-summary]').textContent.includes('500.00'),true);
+    assert.equal(table.querySelectorAll('thead th').length,11);assert.equal(date.disabled,false);assert.equal(d.querySelector('[data-batch-post]').disabled,true);
+    assert.equal(body.querySelector('tr.app-loading-row td').colSpan,11);assert.equal(d.querySelector('[data-batch-summary]').textContent.includes('500.00'),true);
     date.value='2026-10-18';requests[0].resolve(requests[0].result);await settle();
     assert.equal(body.querySelector('.app-loading-row'),null);const original=body.querySelector('.batch-row');assert.ok(original);
     const refresh=()=>table.dispatchEvent(new w.Event('resource-table:refresh',{cancelable:true}));
@@ -198,7 +198,7 @@ test('the balance dropdown shows only unpaid amounts and preserves the compact r
     select.dispatchEvent(new w.Event('change',{bubbles:true}));
     assert.equal(select.selectedOptions[0].textContent,'View balances');
     assert.equal(d.querySelector('input[type="number"]').value,'50.00');
-    assert.equal(d.querySelector('.batch-row').cells.length,9);
+    assert.equal(d.querySelector('.batch-row').cells.length,11);
   }finally{dom.window.close();}
 });
 test('missing loan balances remain unavailable after the payment date changes',async()=>{
@@ -385,5 +385,25 @@ test('a successful draft retry clears its obsolete save warning',async()=>{
     await edit('600');await save();assert.equal(d.querySelector('[data-batch-error]').hidden,false);
     d.querySelector('[data-batch-save]').click();await settle();assert.equal(d.querySelector('[data-batch-error]').hidden,true);
     assert.equal(d.querySelector('input[type="number"]').value,'600');
+  }finally{dom.window.close();}
+});
+
+test('the entered total includes off-page receipts, updates before autosave, and preserves cents',async()=>{
+  const fixture=await setup(r=>r({lines:[]}),{},false,'DRAFT',undefined,'9007199254741000.78');
+  const {dom,d,edit}=fixture;
+  try{
+    assert.equal(d.querySelector('[data-batch-entered-total]').textContent,'9,007,199,254,741,000.78');
+    await edit('350.23');
+    assert.equal(d.querySelector('[data-batch-entered-total]').textContent,'9,007,199,254,740,851.01');
+    assert.equal(d.querySelector('.batch-row td:nth-last-child(2)').textContent,'rvPending');
+  }finally{dom.window.close();}
+});
+
+test('posted rows show the immutable receipt number as a link',async()=>{
+  const {dom,d}=await setup(r=>r({}),{state:'POSTED',receiptId:'receipt-id',rvNumber:'RV-2026-00000123'});
+  try{
+    const link=d.querySelector('.batch-row .resource-table-id-link');
+    assert.equal(link.textContent,'RV-2026-00000123');
+    assert.equal(link.pathname,'/finance/vouchers/receipts/receipt-id');
   }finally{dom.window.close();}
 });

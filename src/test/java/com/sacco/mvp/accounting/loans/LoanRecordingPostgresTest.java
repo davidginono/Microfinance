@@ -1533,6 +1533,37 @@ class LoanRecordingPostgresTest {
         assertThat(reversal.rows().getFirst().reference()).isEqualTo("Fees and principal / 3 / 1");
         assertThat(jdbc.queryForObject("select reference from accountant_loan_receipt where id=?",String.class,reversal.header().id())).isEqualTo("BATCH/"+last.id());
     }
+    @Test void expectedInstalmentCreatesOneDraftAndOnlyPostingIssuesItsRv() {
+        seedHistoricalPolicy();
+        var loan = disbursed("D-EXPECTED-IMPORT");
+        var batch = batches().create(actor,"Expected collections");
+        var reports = new com.sacco.mvp.accounting.reports.ManagementReportRepository(new org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate(jdbc));
+        var parameters = new com.sacco.mvp.accounting.management.dto.ManagementReports.Parameters(
+            TODAY.minusMonths(2),TODAY.plusMonths(6),context.getBean(ApplicationClock.class).now(),null,null,client,"",0);
+        var report = reports.read(actor,com.sacco.mvp.accounting.management.dto.ManagementReports.Kind.EXPECTED_REPAYMENTS,parameters,true);
+        assertThat(report.rows()).isNotEmpty();
+        var row = report.rows().getFirst();
+        assertThat((BigDecimal)row.get("expectedTotal")).isPositive();
+        var instalment = (UUID)row.get("instalmentId");
+        var due = ((java.sql.Date)row.get("dueDate")).toLocalDate();
+        var entry = new ImportRow(4,(String)row.get("loanId"),new BigDecimal("35.25"),TODAY,null,(UUID)row.get("borrowerId"),"",instalment,due);
+        var wrong = new ImportRow(5,entry.loanNumber(),entry.amount(),TODAY,null,entry.clientId(),"",UUID.randomUUID(),due);
+        assertThatThrownBy(()->batches().importDrafts(actor,batch,cash,List.of(entry,wrong))).hasMessage("batch.error.importLoan");
+        assertThat(batches().get(actor,batch).receipts()).isZero();
+        assertThat(batches().importDrafts(actor,batch,cash,List.of(entry))).isOne();
+        var draft = batches().items(actor,batch,0,"").rows().getFirst();
+        assertThat(draft.rvNumber()).isNull();
+        assertThat(draft.form().getRows().getFirst().getLoanId()).isEqualTo(loan);
+        assertThatThrownBy(()->batches().importDrafts(actor,batch,cash,List.of(entry))).hasMessage("batch.error.importRepeated");
+        processBatch(batch,false);
+        assertThat(batches().items(actor,batch,0,"READY").rows().getFirst().rvNumber()).isNull();
+        assertThat(jdbc.queryForObject("select count(*) from accounting_voucher_number_reservation where request_key=?",Integer.class,draft.id())).isZero();
+        processBatch(batch,true);
+        var posted = batches().items(actor,batch,0,"POSTED").rows().getFirst();
+        assertThat(posted.rvNumber()).startsWith("RV-").isEqualTo(receiptService().find(actor,posted.receiptId()).orElseThrow().header().number());
+        assertThat(batches().get(actor,batch).postedTotal()).isEqualByComparingTo("35.25");
+    }
+
     @Test void spreadsheetImportIsScopedAtomicAndUsesTheExistingBatchWorker() {
         seedHistoricalPolicy();
         var loan = disbursed("D-SHEET");

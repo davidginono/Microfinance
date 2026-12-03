@@ -24,6 +24,7 @@
         <input type="hidden" name="requestKey" value="${receiptForm.requestKey}"/>
         <c:choose><c:when test="${empty receiptPreview}">
             <section class="erp-resource-section"><h2><c:out value="${choices.group.groupName}"/></h2><div class="erp-panel-body loan-form-grid">
+                <div><strong><spring:message code="batch.rvNumber"/></strong> <span><spring:message code="batch.rvPending"/></span></div>
                 <label><spring:message code="memberGroup.payer"/>
                     <select name="payerId" class="aws-control" required><option value=""><spring:message code="voucher.choose"/></option>
                         <c:forEach items="${choices.payers}" var="payer"><option value="${payer.id}" ${payer.id eq receiptForm.payerId?'selected':''}><c:out value="${payer.name}"/></option></c:forEach>
@@ -53,6 +54,7 @@
             <input type="hidden" name="reference" value="<c:out value='${receiptForm.reference}'/>"/>
             <input type="hidden" name="evidence" value="<c:out value='${receiptForm.evidence}'/>"/>
             <section class="erp-resource-section"><h2><c:out value="${choices.group.groupName}"/></h2><dl class="erp-detail-facts">
+                <div><dt><spring:message code="batch.rvNumber"/></dt><dd><spring:message code="batch.rvPending"/></dd></div>
                 <div><dt><spring:message code="memberGroup.payer"/></dt><dd><c:out value="${receiptForm.remitter}"/></dd></div>
                 <div><dt><spring:message code="memberGroup.received"/></dt><dd><c:out value="${receiptPreview.total}"/> TZS</dd></div>
             </dl></section>

@@ -71,7 +71,6 @@ public class GroupCollectionService {
             && rows.stream().map(Row::getAmount).reduce(java.math.BigDecimal.ZERO,java.math.BigDecimal::add).compareTo(form.getReceived())==0,"receiptTotal");
         form.setRows(rows);
     }
-    @Transactional public String number(AppUserPrincipal a,UUID id,GroupCollectionDtos.Form form){authorize(a,"POST");cycleReady(a,id);return vouchers.reserveNumber(a,Type.RECEIPT,form.getEffectiveDate(),form.getRequestKey()).number();}
     @Transactional(readOnly=true) public List<Choice> choices(AppUserPrincipal a,UUID cycle,String kind,String search,int page){
         authorize(a,"POST");cycleReady(a,cycle);check(search!=null && search.length()<=100 && page>=0 && page<=10000,"query");
         return switch(kind){case "loans"->receipts.loanChoices(a,cycle,search,page);case "payers"->receipts.payerChoices(a,cycle,search,page);default->throw new IllegalArgumentException("group.error.request");};
@@ -84,10 +83,10 @@ public class GroupCollectionService {
         receipts.payers(a,cycle,payerIds).values().forEach(p->labels.put(p.id(),p.number()+" - "+p.name()));
         if(form.getMoneyAccountId()!=null)labels.put(form.getMoneyAccountId(),loans.receiptMoneyAccount(a,form.getMoneyAccountId()).label());return labels;
     }
-    @Transactional public GroupCollectionDtos.Preview preview(AppUserPrincipal a,UUID cycle,GroupCollectionDtos.Form form){
-        authorize(a,"POST");var c=cycleReady(a,cycle);prepareMembers(a,c,form);validate(form);String number=vouchers.reserveNumber(a,Type.RECEIPT,form.getEffectiveDate(),form.getRequestKey()).number();return plan(a,c,form,number);
+    @Transactional(readOnly=true) public GroupCollectionDtos.Preview preview(AppUserPrincipal a,UUID cycle,GroupCollectionDtos.Form form){
+        authorize(a,"POST");var c=cycleReady(a,cycle);prepareMembers(a,c,form);validate(form);return plan(a,c,form);
     }
-    private GroupCollectionDtos.Preview plan(AppUserPrincipal a,Cycle cycle,GroupCollectionDtos.Form form,String number){
+    private GroupCollectionDtos.Preview plan(AppUserPrincipal a,Cycle cycle,GroupCollectionDtos.Form form){
         var amounts=totals(form);var ids=new ArrayList<>(amounts.keySet());var borrowers=receipts.beneficiaries(a,cycle.id(),ids);
         check(borrowers.size()==ids.size(),"collectionLoan");var payerIds=form.getRows().stream().map(Row::getPayerId).distinct().toList();
         var payers="MEMBER".equals(cycle.model())
@@ -98,14 +97,15 @@ public class GroupCollectionService {
         List<ReceiptContribution> contributions;
         if("SHARED".equals(cycle.model())){check(ids.size()==1,"collectionLoan");var id=ids.getFirst();contributions=SharedContributionAllocator.allocate(form,borrowers.get(id),payers,components.get(id),shared.balances(a,id));}
         else contributions=GroupContributionAllocator.allocate(form,borrowers,payers,components);
-        String fingerprint=hash(List.of(command(cycle.id(),form),number,rows,contributions,receipts.versions(a,ids)));
-        return new GroupCollectionDtos.Preview(fingerprint,number,List.copyOf(rows),contributions,amounts.values().stream().reduce(new BigDecimal("0.00"),BigDecimal::add));
+        String fingerprint=hash(List.of(command(cycle.id(),form),rows,contributions,receipts.versions(a,ids)));
+        return new GroupCollectionDtos.Preview(fingerprint,List.copyOf(rows),contributions,amounts.values().stream().reduce(new BigDecimal("0.00"),BigDecimal::add));
     }
     @Transactional public LoanReceipt post(AppUserPrincipal a,UUID cycle,GroupCollectionDtos.Form form){
         authorize(a,"POST");var c=cycleReady(a,cycle);prepareMembers(a,c,form);validate(form);String payload=hash(command(cycle,form));receipts.requestLock(a,form.getRequestKey());var retry=receipts.retry(a,form.getRequestKey(),payload);if(retry.isPresent())return find(a,retry.get()).orElseThrow();
         var amounts=totals(form);var ids=amounts.keySet().stream().sorted().toList();loans.lockReceiptLoans(a,ids,null);
-        String number=vouchers.reserveNumber(a,Type.RECEIPT,form.getEffectiveDate(),form.getRequestKey()).number();var preview=plan(a,c,form,number);
+        var preview=plan(a,c,form);
         check(form.getPreviewHash()!=null && form.getPreviewHash().equals(preview.hash()),"previewChanged");
+        String number=vouchers.reserveNumber(a,Type.RECEIPT,form.getEffectiveDate(),form.getRequestKey()).number();
         var rows=new ArrayList<LoanReceiptRow>();int line=0;
         for(var row:preview.loans()){
             var request=new PostForm();request.setRequestKey(GroupContributionAllocator.key(form.getRequestKey(),"LOAN/"+row.beneficiary().loanId()));request.setLoanId(row.beneficiary().loanId());request.setAmount(row.amount());request.setEffectiveDate(form.getEffectiveDate());request.setMoneyAccountId(form.getMoneyAccountId());

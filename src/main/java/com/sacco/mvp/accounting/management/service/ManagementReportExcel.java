@@ -50,7 +50,7 @@ public class ManagementReportExcel {
         }
     }
 
-    private Sheet reportSheet(AccountingReportWorkbook book, Result result, Locale locale) {
+    public Sheet reportSheet(AccountingReportWorkbook book, Result result, Locale locale) {
         Kind kind = result.kind();
         boolean audit = kind == Kind.DISBURSED_LOANS_AUDIT;
         boolean repayment = kind == Kind.LOAN_REPAYMENT_TRANSACTIONS;

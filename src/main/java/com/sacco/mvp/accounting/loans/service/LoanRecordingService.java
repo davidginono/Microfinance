@@ -364,6 +364,12 @@ public class LoanRecordingService {
     @Transactional(propagation=Propagation.MANDATORY)
     public void lockReceiptLoans(AppUserPrincipal a,List<UUID> ids,UUID client){authorize(a,"VIEW");check(ids!=null && !ids.isEmpty() && ids.size()<=50 && new HashSet<>(ids).size()==ids.size(),"request");check(records.lockReceiptLoans(a,ids,client).size()==ids.size(),"client");}
     @Transactional(readOnly=true)
+    public Map<UUID,ReceiptInstalment> receiptInstalments(AppUserPrincipal actor, List<UUID> ids) {
+        authorize(actor, "VIEW");
+        check(!ids.isEmpty() && ids.size() <= 1000, "request");
+        return records.receiptInstalments(actor, ids);
+    }
+    @Transactional(readOnly=true)
     public List<ReceiptEntryLoan> receiptEntryLoans(AppUserPrincipal actor, String search, List<String> numbers) {
         authorize(actor, "VIEW");
         check(search != null && search.length() <= 100 && numbers.size() <= 1000, "request");

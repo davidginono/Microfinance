@@ -42,12 +42,19 @@ public class ReceiptBatchRepository {
     public List<Batch> list(AppUserPrincipal a,String search,int page){return jdbc.query("select * from receipt_batch where sacco_id=? and station_id=? and strpos(lower(title),?)>0 order by "+com.sacco.mvp.support.ResourceTableSort.order("receipt-batches",Map.of("title","title","created","created_at","status","state"),"id","created_at desc,id")+" limit 26 offset ?",this::batch,a.getSaccoId(),a.getStationId(),search.toLowerCase(Locale.ROOT),page*25);}
     public Optional<Batch> find(AppUserPrincipal a,UUID id,boolean lock){return jdbc.query("select * from receipt_batch where id=? and sacco_id=? and station_id=?"+(lock?" for update":""),this::batch,id,a.getSaccoId(),a.getStationId()).stream().findFirst();}
     public Summary summary(Batch b){return jdbc.query("select count(*) receipts,count(*) filter(where state='POSTED') posted,count(*) filter(where state='READY') ready,count(*) filter(where state='FAILED') failed,coalesce(sum(total),0) total,coalesce(sum(total) filter(where state='POSTED'),0) posted_total from receipt_batch_item where batch_id=?",(r,n)->new Summary(b,r.getInt("receipts"),r.getInt("posted"),r.getInt("ready"),r.getInt("failed"),r.getBigDecimal("total"),r.getBigDecimal("posted_total")),b.id()).getFirst();}
-    public List<Item> items(UUID batch,int page,String state){return jdbc.query("select * from receipt_batch_item where batch_id=? and (?='' or state=?) order by line_no,id limit 26 offset ?",this::item,batch,state,state,page*25);}
-    public Optional<Item> item(UUID batch,UUID id){return jdbc.query("select * from receipt_batch_item where batch_id=? and id=?",this::item,batch,id).stream().findFirst();}
+    private static final String ITEM_SELECT = """
+        select i.*,r.number as rv_number from receipt_batch_item i
+        left join accountant_loan_receipt r on r.id=i.receipt_id and r.sacco_id=i.sacco_id and r.station_id=i.station_id
+        """;
+    public List<Item> items(UUID batch,int page,String state){return jdbc.query(ITEM_SELECT+" where i.batch_id=? and (?='' or i.state=?) order by i.line_no,i.id limit 26 offset ?",this::item,batch,state,state,page*25);}
+    public Optional<Item> item(UUID batch,UUID id){return jdbc.query(ITEM_SELECT+" where i.batch_id=? and i.id=?",this::item,batch,id).stream().findFirst();}
     public int transactions(UUID batch){return jdbc.queryForObject("select coalesce(sum(jsonb_array_length(form_json->'rows')),0) from receipt_batch_item where batch_id=?",Integer.class,batch);}
     public void save(Batch b,UUID id,int line,int version,Form f,String client,Map<UUID,String> labels,BigDecimal total,boolean fresh){
         if(fresh)jdbc.update(INSERT_ITEM,id,b.id(),b.institution(),b.branch(),line,write(f),f.getEffectiveDate(),total,client,write(labels));
         else jdbc.update("update receipt_batch_item set form_json=?::jsonb,payment_date=?,total=?,client_label=?,loan_labels=?::jsonb,version=version+1 where id=? and batch_id=? and version=? and state<>'POSTED'",write(f),f.getEffectiveDate(),total,client,write(labels),id,b.id(),version);
+    }
+    public Set<UUID> existingItems(UUID batch) {
+        return new HashSet<>(jdbc.queryForList("select id from receipt_batch_item where batch_id=? limit 1000",UUID.class,batch));
     }
     public List<String> collectionReferences(UUID batch, UUID account) {
         return jdbc.queryForList("""
@@ -81,7 +88,7 @@ public class ReceiptBatchRepository {
         UUID token=UUID.randomUUID();return jdbc.query("with candidate as (select id from receipt_batch where state in('VALIDATING','POSTING') and (lease_until is null or lease_until<?) order by updated_at,id limit 1 for update skip locked) update receipt_batch b set worker_token=?,lease_until=? from candidate c where b.id=c.id returning b.*",this::batch,now,token,now.plusSeconds(45)).stream().findFirst();
     }
     public Optional<Batch> workerLock(UUID id,UUID token){return jdbc.query("select * from receipt_batch where id=? and worker_token=? and state in('VALIDATING','POSTING') for update",this::batch,id,token).stream().findFirst();}
-    public Optional<Item> next(UUID batch,boolean posting){return jdbc.query("select * from receipt_batch_item where batch_id=? and state=? order by payment_date nulls last,line_no,id limit 1",this::item,batch,posting?"READY":"DRAFT").stream().findFirst();}
+    public Optional<Item> next(UUID batch,boolean posting){return jdbc.query(ITEM_SELECT+" where i.batch_id=? and i.state=? order by i.payment_date nulls last,i.line_no,i.id limit 1",this::item,batch,posting?"READY":"DRAFT").stream().findFirst();}
     public List<Plan> priorPlans(UUID batch,Set<String> loanIds){
         if(loanIds.isEmpty())return List.of();
         var args=new ArrayList<Object>();
@@ -103,6 +110,6 @@ public class ReceiptBatchRepository {
     public void defer(UUID batch,UUID token,OffsetDateTime now){jdbc.update("update receipt_batch set lease_until=? where id=? and worker_token=?",now.plusSeconds(10),batch,token);}
     public void release(UUID batch,UUID token,OffsetDateTime now){jdbc.update("update receipt_batch set worker_token=null,lease_until=null,updated_at=? where id=? and worker_token=?",now,batch,token);}
     private Batch batch(ResultSet r,int n)throws SQLException{return new Batch(r.getObject("id",UUID.class),r.getString("sacco_id"),r.getString("station_id"),r.getObject("created_by",UUID.class),r.getString("title"),r.getInt("version"),r.getString("state"),r.getBoolean("cancel_requested"),r.getObject("worker_token",UUID.class),r.getObject("created_at",OffsetDateTime.class));}
-    private Item item(ResultSet r,int n)throws SQLException{return new Item(r.getObject("id",UUID.class),r.getInt("line_no"),r.getInt("version"),r.getString("state"),json.readValue(r.getString("form_json"),Form.class),r.getString("client_label"),json.readValue(r.getString("loan_labels"),new TypeReference<Map<UUID,String>>(){}),r.getString("preview_json")==null?null:json.readValue(r.getString("preview_json"),Plan.class),r.getString("failure_key"),r.getObject("receipt_id",UUID.class),r.getBigDecimal("total"),null);}
+    private Item item(ResultSet r,int n)throws SQLException{return new Item(r.getObject("id",UUID.class),r.getInt("line_no"),r.getInt("version"),r.getString("state"),json.readValue(r.getString("form_json"),Form.class),r.getString("client_label"),json.readValue(r.getString("loan_labels"),new TypeReference<Map<UUID,String>>(){}),r.getString("preview_json")==null?null:json.readValue(r.getString("preview_json"),Plan.class),r.getString("failure_key"),r.getObject("receipt_id",UUID.class),r.getBigDecimal("total"),null,r.getString("rv_number"));}
     private String write(Object value){return json.writeValueAsString(value);}
 }

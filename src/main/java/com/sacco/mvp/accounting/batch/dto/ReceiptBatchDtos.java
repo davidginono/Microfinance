@@ -18,15 +18,25 @@ public final class ReceiptBatchDtos {
     public record Batch(UUID id,String institution,String branch,UUID owner,String title,int version,String state,
                         boolean cancelRequested,UUID workerToken,OffsetDateTime createdAt) {}
     public record Item(UUID id,int lineNo,int version,String state,Form form,String clientLabel,Map<UUID,String> labels,
-                       Plan preview,String failureKey,UUID receiptId,@JsonFormat(shape=STRING) BigDecimal total,String failureMessage) {
-        public Item withFailureMessage(String message){return new Item(id,lineNo,version,state,form,clientLabel,labels,preview,failureKey,receiptId,total,message);}
+                       Plan preview,String failureKey,UUID receiptId,@JsonFormat(shape=STRING) BigDecimal total,String failureMessage,String rvNumber) {
+        public Item withFailureMessage(String message){return new Item(id,lineNo,version,state,form,clientLabel,labels,preview,failureKey,receiptId,total,message,rvNumber);}
     }
     public record SaveItem(int expectedVersion,Form form) {}
     public record LinkAccounts(int expectedVersion) {}
-    public record ImportRow(int line, String loanNumber, BigDecimal amount, LocalDate date, String reference, UUID clientId, String payer) {
+    public record ImportRow(int line, String loanNumber, BigDecimal amount, LocalDate date, String reference, UUID clientId, String payer,
+                            UUID instalmentId, LocalDate dueDate) {
+        public ImportRow(int line,String loan,BigDecimal amount,LocalDate date,String reference,UUID clientId,String payer) {
+            this(line,loan,amount,date,reference,clientId,payer,null,null);
+        }
         public ImportRow(int line,String loanNumber,BigDecimal amount,LocalDate date,String reference,UUID clientId) {
             this(line,loanNumber,amount,date,reference,clientId,"");
         }
+    }
+    public record ExpectedEntries(List<ImportRow> paid, int unpaid, int unreviewed) {}
+    public static final class ImportCapacityError extends IllegalArgumentException {
+        private final int available;
+        public ImportCapacityError(int available) { super("batch.error.importCapacity"); this.available = available; }
+        public int available() { return available; }
     }
     public record ImportedDraft(Form form, String clientLabel, Map<UUID,String> labels) {}
     public static final class ImportRowError extends IllegalArgumentException {

@@ -578,6 +578,19 @@ public class LoanRecordingRepository {
         var args=new ArrayList<Object>();args.add(a.getSaccoId());args.add(a.getStationId());args.add(client);args.add(client);args.addAll(ids);
         return jdbc.query("select r.loan_id from accountant_loan_record r join loan_applications l on l.id=r.loan_id where r.sacco_id=? and r.station_id=? and (?::uuid is null or l.borrower_party_id=?::uuid) and r.loan_id in ("+String.join(",",Collections.nCopies(ids.size(),"?"))+") order by r.loan_id for update of r",(r,n)->r.getObject(1,UUID.class),args.toArray());
     }
+    public Map<UUID,ReceiptInstalment> receiptInstalments(AppUserPrincipal actor, List<UUID> ids) {
+        var args = new ArrayList<Object>(List.of(actor.getSaccoId(), actor.getStationId()));
+        args.addAll(ids);
+        String sql = """
+            select i.id,i.loan_application_id,i.due_date from loan_ledger_installments i
+            join loan_applications a on a.id=i.loan_application_id
+            where a.sacco_id=? and a.station_id=? and i.id in (%s)
+            """.formatted(String.join(",", Collections.nCopies(ids.size(), "?")));
+        var result = new HashMap<UUID,ReceiptInstalment>();
+        jdbc.query(sql, row -> { result.put(row.getObject(1,UUID.class),
+            new ReceiptInstalment(row.getObject(2,UUID.class),row.getObject(3,LocalDate.class))); }, args.toArray());
+        return result;
+    }
     public List<ReceiptEntryLoan> receiptEntryLoans(AppUserPrincipal actor, String search, List<String> numbers) {
         var parameters = new ArrayList<Object>();
         parameters.add(actor.getSaccoId());

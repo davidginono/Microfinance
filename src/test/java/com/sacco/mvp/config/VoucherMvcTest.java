@@ -93,6 +93,9 @@ class VoucherMvcTest {
   verify(workflows).transactions(actor,id,item,"fees",1);
  }
  @Test void numberReservationRequiresCreatePermissionAndReturnsAnUncachedVoucherNumber()throws Exception{
+  mvc.perform(post("/finance/vouchers/receipts/number").with(user(actor)).with(csrf())
+      .param("requestKey",UUID.randomUUID().toString()).param("effectiveDate","2026-10-08"))
+      .andExpect(status().isNotFound());
   UUID key=UUID.randomUUID();when(service.reserveNumber(actor,Type.PAYMENT,LocalDate.of(2026,10,8),key)).thenReturn(new NumberReservation("PV-2026-00000017"));
   mvc.perform(post("/finance/vouchers/payments/number").with(user(actor)).with(csrf()).param("requestKey",key.toString()).param("effectiveDate","2026-10-08"))
    .andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store")).andExpect(jsonPath("$.number").value("PV-2026-00000017"));

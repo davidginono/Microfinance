@@ -5,6 +5,8 @@ import com.sacco.mvp.accounting.batch.dto.ReceiptBatchDtos.Page;
 import com.sacco.mvp.accounting.batch.repository.ReceiptBatchRepository;
 import com.sacco.mvp.accounting.dto.VoucherDtos.*;
 import com.sacco.mvp.accounting.loans.dto.LoanRecordingDtos.ReceiptEntryLoan;
+import com.sacco.mvp.accounting.loans.dto.LoanRecordingDtos.ReceiptInstalment;
+import com.sacco.mvp.accounting.management.dto.ManagementReports.Result;
 import com.sacco.mvp.accounting.loans.service.LoanRecordingService;
 import com.sacco.mvp.accounting.repayment.service.RepaymentPolicyService;
 import com.sacco.mvp.accounting.service.LoanReceiptService;
@@ -94,23 +96,41 @@ public class ReceiptBatchService {
     }
 
     @Transactional
+    public void logExpectedTemplate(AppUserPrincipal actor, UUID id, Result report) {
+        spreadsheetBatch(actor,id);
+        var parameters = report.parameters();
+        var details = new LinkedHashMap<String,Object>();
+        details.put("from", parameters.from().toString());
+        details.put("through", parameters.through().toString());
+        details.put("recordedThrough", parameters.cutoff().toString());
+        details.put("rows", report.count());
+        if (parameters.clientId() != null) details.put("clientId",parameters.clientId().toString());
+        if (parameters.productId() != null) details.put("productId",parameters.productId().toString());
+        if (parameters.registeredByStaffId() != null) details.put("staffId",parameters.registeredByStaffId().toString());
+        event(actor,id,"RECEIPT_BATCH_EXPECTED_TEMPLATE_EXPORTED",details);
+    }
+
+    @Transactional
     public int importDrafts(AppUserPrincipal actor, UUID id, UUID accountId, List<ImportRow> rows) {
         authorize(actor, true);
         var batch = spreadsheetBatch(actor, id, true);
         require(accountId != null, "importAccount");
-        require(!rows.isEmpty() && rows.size() <= ReceiptBatchWorkbook.MAX_ROWS, "importEmpty");
-        require(repository.summary(batch).receipts() + rows.size() <= 1000
-            && repository.transactions(id) + rows.size() <= 2000, "limit");
+        require(!rows.isEmpty(), "importEmpty");
+        int remaining = Math.min(1000 - repository.summary(batch).receipts(), 2000 - repository.transactions(id));
+        if (rows.size() > remaining) throw new ImportCapacityError(remaining);
         var account = loans.receiptMoneyAccount(actor, accountId);
         var references = new HashSet<>(repository.collectionReferences(id, accountId));
         var numbers = rows.stream().map(ImportRow::loanNumber).distinct().toList();
         var eligible = loans.receiptEntryLoans(actor, "", numbers).stream()
             .collect(java.util.stream.Collectors.groupingBy(ReceiptEntryLoan::number));
+        var ids = rows.stream().map(ImportRow::instalmentId).filter(Objects::nonNull).distinct().toList();
+        var instalments = ids.isEmpty() ? Map.<UUID,ReceiptInstalment>of()
+            : loans.receiptInstalments(actor, ids);
+        var itemIds = ids.isEmpty() ? Set.<UUID>of() : repository.existingItems(id);
         var drafts = new ArrayList<ImportedDraft>(rows.size());
         var today = clock.today();
         for (var input : rows) {
-            if (input.amount() == null || input.amount().signum() <= 0 || input.date() == null
-                || input.reference() == null || input.reference().isBlank()) {
+            if (input.amount() == null || input.amount().signum() <= 0 || input.date() == null) {
                 throw new ImportRowError("batch.error.importRow", input.line());
             }
             var matches = eligible.getOrDefault(input.loanNumber(), List.of());
@@ -125,7 +145,18 @@ public class ReceiptBatchService {
             if (input.date().isAfter(today) || input.date().isBefore(loan.disbursed())) {
                 throw new ImportRowError("batch.error.importDate", input.line());
             }
-            if (!references.add(input.reference())) {
+            UUID itemId = UUID.randomUUID();
+            String reference = input.reference();
+            if (input.instalmentId() != null) {
+                var instalment = instalments.get(input.instalmentId());
+                if (instalment == null || !loan.id().equals(instalment.loanId()) || !instalment.dueDate().equals(input.dueDate()))
+                    throw new ImportRowError("batch.error.importLoan", input.line());
+                itemId = UUID.nameUUIDFromBytes(("EXPECTED/" + id + "/" + input.instalmentId()).getBytes(StandardCharsets.UTF_8));
+                if (!itemIds.add(itemId)) throw new ImportRowError("batch.error.importRepeated", input.line());
+                reference = "BATCH/" + itemId;
+            }
+            if (reference == null || reference.isBlank()) throw new ImportRowError("batch.error.importRow", input.line());
+            if (!references.add(reference)) {
                 throw new ImportRowError("batch.error.importReference", input.line());
             }
             var form = new Form();
@@ -138,7 +169,7 @@ public class ReceiptBatchService {
             payment.setLoanId(loan.id());
             payment.setAmount(input.amount());
             form.setRows(List.of(payment));
-            drafts.add(new ImportedDraft(canonical(UUID.randomUUID(), form, input.reference()), loan.clientNumber() + " - " + loan.client(),
+            drafts.add(new ImportedDraft(canonical(itemId, form, reference), loan.clientNumber() + " - " + loan.client(),
                 Map.of(loan.id(), loanLabel, accountId, account.label())));
         }
         repository.insertImportedDrafts(batch, drafts);

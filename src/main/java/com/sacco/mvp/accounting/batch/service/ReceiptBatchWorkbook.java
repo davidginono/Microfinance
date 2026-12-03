@@ -159,7 +159,7 @@ public class ReceiptBatchWorkbook {
     public List<ImportRow> read(UUID batch, byte[] content) {
         require(content.length > 0 && content.length <= MAX_BYTES, "importFile");
         try {
-            checkArchive(content);
+            checkArchive(content, 4 * 1024 * 1024);
             try (var book = new XSSFWorkbook(new ByteArrayInputStream(content))) {
                 require(book.getWorkbookType() == XSSFWorkbookType.XLSX && book.getNumberOfSheets() == 2
                     && LOAN_LIST.equals(book.getSheetName(1)) && book.getExternalLinksTable().isEmpty(), "importFile");
@@ -191,7 +191,7 @@ public class ReceiptBatchWorkbook {
                         String reference = text(row.getCell(6), 80);
                         require(!loan.isEmpty() && !reference.isEmpty(), "importRow");
                         UUID clientId = clientFirst ? UUID.fromString(text(row.getCell(CLIENT_KEY_COLUMN), 36)) : null;
-                        rows.add(new ImportRow(index + 1, loan, amount(row.getCell(4)), date(row.getCell(5)), reference, clientId,
+                        rows.add(new ImportRow(index + 1, loan, amount(row.getCell(4), false), date(row.getCell(5)), reference, clientId,
                             hasPayer && !blank(row.getCell(PAYER_COLUMN)) ? text(row.getCell(PAYER_COLUMN),160) : ""));
                     } catch (IllegalArgumentException | java.time.DateTimeException failure) {
                         throw new ImportRowError("batch.error.importRow", index + 1);
@@ -220,7 +220,7 @@ public class ReceiptBatchWorkbook {
         return true;
     }
 
-    private static BigDecimal amount(Cell cell) {
+    static BigDecimal amount(Cell cell, boolean allowZero) {
         require(cell != null, "importRow");
         boolean numeric = cell.getCellType() == CellType.NUMERIC;
         require(!numeric || !DateUtil.isCellDateFormatted(cell), "importRow");
@@ -229,13 +229,13 @@ public class ReceiptBatchWorkbook {
             ? value.matches("[0-9]{1,17}(\\.[0-9]{1,17})?([Ee][+-]?[0-9]{1,2})?")
             : value.matches("[0-9]{1,16}(\\.[0-9]{1,2})?")), "importRow");
         var money = new BigDecimal(value);
-        require(money.signum() > 0 && money.precision() - money.scale() <= 16
+        require((allowZero || money.signum() > 0) && money.precision() - money.scale() <= 16
             && money.stripTrailingZeros().scale() <= 2
             && (!numeric || money.stripTrailingZeros().precision() <= 15), "importRow");
         return money.setScale(2);
     }
 
-    private static LocalDate date(Cell cell) {
+    static LocalDate date(Cell cell) {
         require(cell != null, "importRow");
         if (cell.getCellType() == CellType.NUMERIC && DateUtil.isCellDateFormatted(cell)
             && cell.getNumericCellValue() >= 1 && cell.getNumericCellValue() % 1 == 0) {
@@ -246,12 +246,12 @@ public class ReceiptBatchWorkbook {
         return LocalDate.parse(value);
     }
 
-    private static boolean blank(Cell cell) {
+    static boolean blank(Cell cell) {
         return cell == null || cell.getCellType() == CellType.BLANK
             || (cell.getCellType() == CellType.STRING && cell.getStringCellValue().isBlank());
     }
 
-    private static String text(Cell cell, int maximum) {
+    static String text(Cell cell, int maximum) {
         if (blank(cell)) return "";
         require(cell.getCellType() == CellType.STRING, "importRow");
         String value = cell.getStringCellValue().strip();
@@ -259,7 +259,7 @@ public class ReceiptBatchWorkbook {
         return value;
     }
 
-    private static void checkArchive(byte[] content) throws IOException {
+    static void checkArchive(byte[] content, int maxEntryBytes) throws IOException {
         try (var zip = new ZipInputStream(new ByteArrayInputStream(content))) {
             int entries = 0;
             int total = 0;
@@ -273,7 +273,7 @@ public class ReceiptBatchWorkbook {
                 while ((read = zip.read(buffer)) != -1) {
                     size += read;
                     total += read;
-                    require(size <= 4 * 1024 * 1024 && total <= 16 * 1024 * 1024, "importFile");
+                    require(size <= maxEntryBytes && total <= 16 * 1024 * 1024, "importFile");
                 }
             }
             require(entries > 0, "importFile");
@@ -284,7 +284,7 @@ public class ReceiptBatchWorkbook {
         return messages.getMessage("batch.sheet." + key, null, locale);
     }
 
-    private static void require(boolean condition, String error) {
+    static void require(boolean condition, String error) {
         if (!condition) throw new IllegalArgumentException("batch.error." + error);
     }
 }

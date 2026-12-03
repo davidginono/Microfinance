@@ -30,5 +30,5 @@ public final class GroupCollectionDtos {
     public record Payer(UUID id,String number,String name) {}
     public record MemberReceiptChoices(Cycle group,List<Payer> payers,List<Beneficiary> loans) {}
     public record PreviewLoan(Beneficiary beneficiary,BigDecimal amount,AllocationPreview allocation) {}
-    public record Preview(String hash,String number,List<PreviewLoan> loans,List<com.sacco.mvp.accounting.dto.VoucherDtos.ReceiptContribution> contributions,BigDecimal total) {}
+    public record Preview(String hash,List<PreviewLoan> loans,List<com.sacco.mvp.accounting.dto.VoucherDtos.ReceiptContribution> contributions,BigDecimal total) {}
 }

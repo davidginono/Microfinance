@@ -665,6 +665,7 @@ public class ManagementReportRepository {
         return known+"""
             , report_rows as (
               select coalesce(r.product_name,a.loan_type) as "groupName",i.due_date::text||e.loan_id||i.id::text as "rowOrder",
+                i.id as "instalmentId",a.borrower_party_id as "borrowerId",
                 m.member_no as "clientNumber",m.full_name as name,m.phone,e.loan_id as "loanId",i.due_date as "dueDate",
                 e.principal as "principalBalance",i.principal-coalesce(pa.principal,0) as "principalDue",
                 i.interest-coalesce(pa.interest,0)-coalesce(pa.excluded,0)-coalesce(w.waived,0) as "interestDue",
