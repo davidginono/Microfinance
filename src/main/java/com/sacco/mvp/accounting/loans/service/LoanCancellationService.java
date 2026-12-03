@@ -31,6 +31,8 @@ public class LoanCancellationService {
     @Transactional(readOnly=true)
     public Action action(AppUserPrincipal actor,View loan) {
         if(!loan.actionable()) return new Action(null,loan.blockedReason());
+        if(!loan.funded() && records.memberGroupForLoan(actor,loan.id()).isPresent())
+            return new Action(null,"recording.error.memberGroup");
         try {
             access.requireActor(actor,"LOAN_RECORDING_CANCEL");
         } catch(org.springframework.security.access.AccessDeniedException denied) {
@@ -58,6 +60,8 @@ public class LoanCancellationService {
         cancellations.lockRequest(actor,form.getRequestKey());
         cancellations.lock(actor,id);
         var loan=cancellations.view(actor,id);
+        if(!loan.funded() && records.memberGroupForLoan(actor,id).isPresent())
+            throw new IllegalArgumentException("recording.error.memberGroup");
         if(loan.funded()) {
             adjustments.authorize(actor,"VIEW");adjustments.authorize(actor,"CREATE");
             check(form.getEffectiveDate()!=null,"date");

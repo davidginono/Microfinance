@@ -99,3 +99,32 @@ fieldset.recording-evidence-panel{min-width:0;margin:0}
 .funding-amount-row>label{flex:0 1 calc((100% - 16px)/2);min-width:min(100%,14rem)}
 .funding-amount-row>button{flex:0 0 auto;margin:0}
 @media(max-width:640px){.funding-amount-row>label{flex:1 1 12rem}}
+[data-member-roster] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+}
+
+.member-loan-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(10rem, 1fr);
+    align-items: center;
+    gap: .5rem 1rem;
+    padding: .75rem 0;
+    border-bottom: 1px solid #eaeded;
+}
+
+.member-loan-row details {
+    grid-column: 1 / -1;
+}
+
+.member-loan-row details label {
+    display: block;
+    margin: .5rem 0;
+}
+
+@media (max-width: 540px) {
+    .member-loan-row {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}

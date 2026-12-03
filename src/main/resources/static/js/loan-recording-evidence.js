@@ -7,7 +7,8 @@
         const previous = form.querySelector('[data-recording-previous]');
         const next = form.querySelector('[data-recording-next]');
         const submit = form.querySelector('[data-recording-submit]');
-        const last = panels.length - 1;
+        const memberGroup = () => form.elements.loanFor?.value === 'GROUP' && form.elements['groupApplication.loanType']?.value === 'MEMBER';
+        const lastStep = () => memberGroup() ? 0 : panels.length - 1;
         let active = 0, reached = 0;
         let pending, passedSubmit = false;
         const stepName = index => panels[index].id.replace('recording-panel-', '');
@@ -20,13 +21,14 @@
             buttons.forEach((button, i) => {
                 const counter = button.querySelector('.recording-step-number');
                 if (counter) counter.textContent = ++number;
+                button.closest('li').hidden = i > lastStep();
                 button.disabled = i > reached;
                 if (i === index) button.setAttribute('aria-current', 'step');
                 else button.removeAttribute('aria-current');
             });
             previous.hidden = index === 0;
-            next.hidden = index === last;
-            submit.hidden = index !== last;
+            next.hidden = index === lastStep();
+            submit.hidden = index !== lastStep();
             if (focus) {
                 const heading = panels[index].querySelector('[data-recording-step-heading]');
                 heading.focus({preventScroll:true});
@@ -88,7 +90,7 @@
         }
 
         async function go(index, saving = false) {
-            if (index < 0 || index > last) return;
+            if (index < 0 || index > lastStep()) return;
             if (index < active) { pending?.abort(); show(index); return; }
             if (pending || (!saving && index === active)) return;
             const attempt = new AbortController();
@@ -129,7 +131,10 @@
         form.addEventListener('change', event => {
             pending?.abort();
             sectionError(active, '');
-            if (['loanFor','loanMode','productId'].includes(event.target.name)) updateSteps();
+            if (['loanFor','loanMode','productId','groupApplication.loanType'].includes(event.target.name)) {
+                if (active > lastStep()) active = 0;
+                updateSteps();
+            }
         });
         form.addEventListener('input', () => pending?.abort());
         form.addEventListener('keydown', event => {
@@ -137,7 +142,7 @@
                 || !panels[active].contains(event.target)
                 || !event.target.matches('input:not([type="hidden"],[type="checkbox"],[type="radio"],[type="file"],[type="button"],[type="submit"])')) return;
             event.preventDefault();
-            if (active === last) form.requestSubmit(submit);
+            if (active === lastStep()) form.requestSubmit(submit);
             else move(1);
         });
         form.addEventListener('submit', event => {
@@ -378,6 +383,7 @@
                     var data = await response.json(); if (sequence !== productVersion) return;
                     form.dispatchEvent(new CustomEvent('recording:product',{detail:data.product}));
                     requirements = data.requirements; documentRequirements();
+                    form.dispatchEvent(new CustomEvent('recording:member-product',{detail:data}));
                     if(rule && typeof data.attachmentsRequired==='boolean' && form.elements.loanFor?.value!=='GROUP'){
                         rule.textContent=data.attachmentsRequired?(form.elements.loanFor?.value !== 'GROUP' && data.product.guarantors>0?rule.dataset.guarantor:rule.dataset.required):rule.dataset.optional;rule.hidden=false;
                     }

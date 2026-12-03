@@ -67,7 +67,7 @@ public class LoanRecordingController {
             return "redirect:/finance/loan-records/"+id+"/interest-terms";
         }
     }
-    @InitBinder("recordForm") public void recordBinder(WebDataBinder b){b.setAutoGrowCollectionLimit(50);b.setAllowedFields("loanFor","groupApplication.groupId","groupApplication.expectedVersion","groupApplication.signedOn","groupApplication.checked","groupApplication.removeAgreement","applicationId","expectedVersion","applicationDetails.declarationAccepted","applicationDetails.fields[*]","applicationDetails.guarantors[*].fullName","applicationDetails.guarantors[*].clientNumber","applicationDetails.guarantors[*].guaranteeBudget","applicationDetails.guarantors[*].guaranteeEvidence","applicationDetails.guarantors[*].signedOn","applicationDetails.guarantors[*].relationship","applicationDetails.guarantors[*].business","applicationDetails.guarantors[*].location","applicationDetails.guarantors[*].phone","applicationDetails.collateral[*].itemName","applicationDetails.collateral[*].itemNumber","applicationDetails.collateral[*].itemType","applicationDetails.collateral[*].description","applicationDetails.collateral[*].phone","applicationDetails.documentNames[*]","applicationDetails.documentTypes[*]","applicationDetails.requiredAttachmentIds[*]","requestKey","clientId","topUpSourceLoanId","topUpAdditionalAmount","productId","applicationDate","principal","months","tenureUnit","tenureValue","loanMode","interestEntry","interestBasis","interestPercent","interestAmount","customFrequency","customMethod","purpose","guarantors","collateral","evidence","customApplicationCharge","customProcessingCharge","insurancePremium","customProcessingPercent","customInsurancePercent","customProcessingBasis","customInsuranceBasis","chargeMethods[*]","correctionOf");}
+    @InitBinder("recordForm") public void recordBinder(WebDataBinder b){b.setAutoGrowCollectionLimit(50);b.setAllowedFields("loanFor","groupApplication.groupId","groupApplication.expectedVersion","groupApplication.signedOn","groupApplication.checked","groupApplication.removeAgreement","groupApplication.loanType","groupApplication.members[*].clientId","groupApplication.members[*].principal","groupApplication.members[*].files[*]","groupApplication.members[*].details.declarationAccepted","groupApplication.members[*].details.fields[*]","groupApplication.members[*].details.documentNames[*]","groupApplication.members[*].details.documentTypes[*]","groupApplication.members[*].details.requiredAttachmentIds[*]","groupApplication.members[*].details.guarantors[*].fullName","groupApplication.members[*].details.guarantors[*].phone","groupApplication.members[*].details.guarantors[*].relationship","groupApplication.members[*].details.collateral[*].itemName","groupApplication.members[*].details.collateral[*].itemNumber","groupApplication.members[*].details.collateral[*].itemType","groupApplication.members[*].details.collateral[*].phone","applicationId","expectedVersion","applicationDetails.declarationAccepted","applicationDetails.fields[*]","applicationDetails.guarantors[*].fullName","applicationDetails.guarantors[*].clientNumber","applicationDetails.guarantors[*].guaranteeBudget","applicationDetails.guarantors[*].guaranteeEvidence","applicationDetails.guarantors[*].signedOn","applicationDetails.guarantors[*].relationship","applicationDetails.guarantors[*].business","applicationDetails.guarantors[*].location","applicationDetails.guarantors[*].phone","applicationDetails.collateral[*].itemName","applicationDetails.collateral[*].itemNumber","applicationDetails.collateral[*].itemType","applicationDetails.collateral[*].description","applicationDetails.collateral[*].phone","applicationDetails.documentNames[*]","applicationDetails.documentTypes[*]","applicationDetails.requiredAttachmentIds[*]","requestKey","clientId","topUpSourceLoanId","topUpAdditionalAmount","productId","applicationDate","principal","months","tenureUnit","tenureValue","loanMode","interestEntry","interestBasis","interestPercent","interestAmount","customFrequency","customMethod","purpose","guarantors","collateral","evidence","customApplicationCharge","customProcessingCharge","insurancePremium","customProcessingPercent","customInsurancePercent","customProcessingBasis","customInsuranceBasis","chargeMethods[*]","correctionOf");}
     @GetMapping({"/loan-records","/loan-disbursements","/loan-repayments"})
     public String register(@AuthenticationPrincipal AppUserPrincipal a,@RequestParam(defaultValue="") String search,
         @RequestParam(required=false) @DateTimeFormat(iso=DateTimeFormat.ISO.DATE) LocalDate from,
@@ -136,7 +136,7 @@ public class LoanRecordingController {
             if(action.equals("draft")&&"GROUP".equals(recordForm.getLoanFor()))return "redirect:/finance/loan-records/new?groupDraftId="+service.saveGroupDraft(a,recordForm,attachments==null?List.of():attachments,groupAgreement);
             if(action.equals("draft"))return "redirect:/finance/loan-records/applications/"+evidence.saveApplication(a,recordForm,attachments==null?List.of():attachments)+"/edit";
             if(action.equals("preview")){model.addAttribute("quote",service.preview(a,recordForm));recordProductContext(a,recordForm,model);return "accounting/loans/record-form";}
-            if(!action.equals("save"))throw new IllegalArgumentException("recording.error.request");UUID id="GROUP".equals(recordForm.getLoanFor())?service.saveGroup(a,recordForm,attachments==null?List.of():attachments,groupAgreement):service.save(a,recordForm,attachments==null?List.of():attachments);flash.addFlashAttribute("recordingSaved",true);return "redirect:/finance/loan-records/"+id;
+            if(!action.equals("save"))throw new IllegalArgumentException("recording.error.request");if(LoanRecordingService.memberGroup(recordForm)){UUID group=service.saveMemberGroup(a,recordForm);flash.addFlashAttribute("recordingSaved",true);return "redirect:/finance/member-group-loans/"+group;}UUID id="GROUP".equals(recordForm.getLoanFor())?service.saveGroup(a,recordForm,attachments==null?List.of():attachments,groupAgreement):service.save(a,recordForm,attachments==null?List.of():attachments);flash.addFlashAttribute("recordingSaved",true);return "redirect:/finance/loan-records/"+id;
         }catch(SimpleGroupLoanService.GroupCreditHistoryException e){
             rejectGroupHistory(errors,recordForm,e);
         }catch(LoanRecordingEvidenceService.FieldValidation e){errors.rejectValue(e.field(),e.getMessage());}
@@ -340,6 +340,79 @@ public class LoanRecordingController {
         try{service.linkExistingProductAccounts(a,id);flash.addFlashAttribute("recordingSaved",true);}catch(IllegalArgumentException ex){flash.addFlashAttribute("productAccountsError",error(ex));}
         return "redirect:/finance/loan-records/"+id;
     }
+    @GetMapping("/member-group-loans/{id}")
+    public String memberGroup(@AuthenticationPrincipal AppUserPrincipal actor,@PathVariable UUID id,Model model) {
+        var group=service.memberGroupApplication(actor,id);
+        var members=service.memberLoans(actor,id);
+        model.addAttribute("memberGroup",group);
+        model.addAttribute("memberLoans",members);
+        model.addAttribute("canWithdrawGroup",group.batchId()==null&&group.recorder().equals(actor.getMemberId())
+            && actor.getClaims().contains("LOAN_RECORDING_CANCEL")&&!"WITHDRAWN".equals(members.getFirst().status()));
+        model.addAttribute("review",groupApprovals.memberGroupReview(actor,id));
+        model.addAttribute("memberStatus",group.batchId()==null?members.getFirst().status():"DISBURSED");
+        model.addAttribute("groupArrears",members.stream().map(MemberGroupLoan::arrears).filter(Objects::nonNull)
+            .reduce(BigDecimal.ZERO,BigDecimal::add));
+        model.addAttribute("overdueMembers",members.stream().filter(m->m.arrears()!=null&&m.arrears().signum()>0).count());
+        if(!model.containsAttribute("requestKey"))model.addAttribute("requestKey",UUID.randomUUID());
+        return "accounting/loans/member-group-details";
+    }
+
+    @PostMapping("/member-group-loans/{id}/submit")
+    public String submitMemberGroup(@AuthenticationPrincipal AppUserPrincipal actor,@PathVariable UUID id,
+            @RequestParam UUID requestKey,RedirectAttributes flash) {
+        try{groupApprovals.submitMemberGroup(actor,id,requestKey);}
+        catch(IllegalArgumentException ex){flash.addFlashAttribute("groupError",error(ex));}
+        return "redirect:/finance/member-group-loans/"+id;
+    }
+
+    @PostMapping("/member-group-loans/{id}/review")
+    public String reviewMemberGroup(@AuthenticationPrincipal AppUserPrincipal actor,@PathVariable UUID id,
+            @RequestParam UUID approvalRequest,@RequestParam UUID requestKey,@RequestParam String decision,
+            @RequestParam String reason,RedirectAttributes flash) {
+        try{groupApprovals.decideMemberGroup(actor,id,approvalRequest,requestKey,decision,reason);}
+        catch(IllegalArgumentException ex){flash.addFlashAttribute("groupError",error(ex));flash.addFlashAttribute("reviewReason",reason);}
+        return "redirect:/finance/member-group-loans/"+id;
+    }
+
+    @PostMapping("/member-group-loans/{id}/withdraw")
+    public String withdrawMemberGroup(@AuthenticationPrincipal AppUserPrincipal actor,@PathVariable UUID id,
+            @RequestParam UUID requestKey,@RequestParam String reason,RedirectAttributes flash) {
+        try{service.withdrawMemberGroup(actor,id,requestKey,reason);}
+        catch(IllegalArgumentException ex){flash.addFlashAttribute("groupError",error(ex));}
+        return "redirect:/finance/member-group-loans/"+id;
+    }
+
+    @GetMapping("/member-group-loans/{id}/funding")
+    public String memberGroupFunding(@AuthenticationPrincipal AppUserPrincipal actor,@PathVariable UUID id,Model model) {
+        model.addAttribute("memberGroup",service.memberGroupApplication(actor,id));
+        model.addAttribute("fundingAccounts",service.batchAccounts(actor,"",0));
+        if(!model.containsAttribute("requestKey"))model.addAttribute("requestKey",UUID.randomUUID());
+        return "accounting/loans/member-group-funding";
+    }
+
+    @PostMapping("/member-group-loans/{id}/funding")
+    public String postMemberGroupFunding(@AuthenticationPrincipal AppUserPrincipal actor,@PathVariable UUID id,
+            @RequestParam UUID requestKey,@RequestParam UUID account,@RequestParam(defaultValue="") String reference,
+            @RequestParam(defaultValue="") String fingerprint,
+            org.springframework.web.multipart.MultipartHttpServletRequest request,Model model) {
+        try{
+            if(!fingerprint.isBlank()){
+                var proof=new LinkedHashMap<UUID,List<org.springframework.web.multipart.MultipartFile>>();
+                for(var member:service.memberLoans(actor,id)){
+                    var files=request.getFiles("proof-"+member.loanId()).stream().filter(file->!file.isEmpty()).toList();
+                    if(!files.isEmpty())proof.put(member.loanId(),files);
+                }
+                service.confirmMemberGroupFunding(actor,id,requestKey,account,reference,fingerprint,proof);
+                return "redirect:/finance/member-group-loans/"+id;
+            }
+            model.addAttribute("fundingPreview",service.previewMemberGroupFunding(actor,id,account,reference));
+        }catch(IllegalArgumentException ex){model.addAttribute("groupError",error(ex));}
+        model.addAttribute("account",account);
+        model.addAttribute("reference",reference);
+        model.addAttribute("requestKey",requestKey);
+        return memberGroupFunding(actor,id,model);
+    }
+
     @GetMapping("/loan-records/{id}")
     public String detail(@AuthenticationPrincipal AppUserPrincipal a,@PathVariable UUID id,
                          @RequestParam(defaultValue="0") int schedulePage,
@@ -354,7 +427,9 @@ public class LoanRecordingController {
         model.addAttribute("canReplaceFunding",fundingReturn.isPresent() && service.canReplaceFunding(a,id));
         model.addAttribute("approvedCollectionMethods",service.fundingMethods(a,id,false));
         model.addAttribute("canEdit",service.editable(a,id));
-        model.addAttribute("groupReview",groupApprovals.review(a,id));
+        var memberGroup=service.memberGroupForLoan(a,id);
+        model.addAttribute("memberGroupId",memberGroup.orElse(null));
+        if(memberGroup.isEmpty())model.addAttribute("groupReview",groupApprovals.review(a,id));
         model.addAttribute("retiredGroupApplication",service.retiredGroup(a,id));
         model.addAttribute("reviewRequestKey",model.containsAttribute("reviewRequestKey")?model.getAttribute("reviewRequestKey"):UUID.randomUUID());
         model.addAttribute("simpleGroup",simpleGroups.contract(a,id).orElse(null));

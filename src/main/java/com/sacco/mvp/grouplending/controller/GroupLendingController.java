@@ -42,8 +42,10 @@ public class GroupLendingController {
         return "groups/create";
     }
     @GetMapping("/{id}") public String detail(@AuthenticationPrincipal AppUserPrincipal actor,@PathVariable UUID id,
-        @RequestParam(defaultValue="0") int page,@RequestParam(defaultValue="0") int draftPage,@RequestParam(defaultValue="startsOn_desc") String sort,Model model) {
+        @RequestParam(defaultValue="0") int page,@RequestParam(defaultValue="0") int draftPage,
+        @RequestParam(defaultValue="0") int loanPage,@RequestParam(defaultValue="startsOn_desc") String sort,Model model) {
         if(actor.getClaims().contains("LOAN_RECORDING_CREATE"))model.addAttribute("groupDrafts",simpleGroups.drafts(actor,id,draftPage));
+        if(actor.getClaims().contains("LOAN_RECORDING_VIEW"))model.addAttribute("memberLoanApplications",service.memberLoanApplications(actor,id,loanPage));
         var form=new MemberForm();form.setStartsOn(clock.today());model.addAttribute("memberForm",form);details(actor,id,page,sort,model);return "groups/details";
     }
     @PostMapping("/{id}/members") public String member(@AuthenticationPrincipal AppUserPrincipal actor,@PathVariable UUID id,

@@ -158,21 +158,25 @@ public class LoanRecordingRepository {
             default -> "l.created_at";
         };
         return jdbc.query("""
-            select l.id,l.application_number,l.loan_id,l.amount,l.status,
-              coalesce(b.full_name,m.full_name) client,
+            select l.id,l.application_number,case when mg.id is null then l.loan_id else 'GL-'||mg.id end loan_id,
+              coalesce(mg.principal,l.amount) amount,l.status,
+              coalesce(mg.group_name,b.full_name,m.full_name) client,
               coalesce(nullif(l.policy_snapshot::jsonb->>'product',''),p.product_name,l.loan_type) product,
               (l.financial_snapshot::jsonb->>'recordedChargeDeductions')::numeric deductions,
               l.amount-(l.financial_snapshot::jsonb->>'recordedChargeDeductions')::numeric payout
             from loan_applications l
             left join loan_borrower_contact b on (b.loan_id,b.sacco_id,b.station_id)=(l.id,l.sacco_id,l.station_id)
             left join members m on m.id=l.applicant_member_id and m.sacco_id=l.sacco_id
+            left join member_group_loan g on g.loan_id=l.id
+            left join member_group_application mg on mg.id=g.application_id
             left join loan_product_settings p on p.id=l.loan_product_setting_id and p.sacco_id=l.sacco_id
             where l.sacco_id=? and l.station_id=? and l.status='READY_FOR_DISBURSEMENT'
-              and (strpos(lower(coalesce(l.loan_id,'')),?)>0 or strpos(l.application_number::text,?)>0)
+              and (g.loan_id is null or (g.line_no=1 and ?))
+              and (strpos(lower(coalesce('GL-'||mg.id, l.loan_id,'')),?)>0 or strpos(l.application_number::text,?)>0)
             order by """+" "+order+(descending?" desc":" asc")+" nulls last,l.id limit 26 offset ?",
             (r,n)->new FundingQueueRow(r.getObject(1,UUID.class),r.getLong(2),r.getString(3),r.getString("client"),
                 r.getString("product"),r.getBigDecimal(4),r.getString(5)),a.getSaccoId(),a.getStationId(),
-            search,search,page*25);
+            a.getClaims().contains("GROUP_LENDING_VIEW"),search,search,page*25);
     }
     public Map<UUID,QueueFunding> queueFunding(AppUserPrincipal a,List<UUID> ids) {
         if(ids.isEmpty())return Map.of();
@@ -195,6 +199,7 @@ public class LoanRecordingRepository {
               coalesce((l.policy_snapshot::jsonb->>'disbursementProofRequired')::boolean,false) proof,
               l.applicant_member_id is not null and l.top_up_source_loan_id is null
                 and l.status='READY_FOR_DISBURSEMENT' and not retired_group_application(l.id)
+                and not exists(select 1 from member_group_loan m where m.loan_id=l.id)
                 and (q.loan_id is null or (q.maker_id<>u.id and (u.position=r.funder_group or exists
                     (select 1 from member_staff_roles s where s.member_id=u.id and s.role_name=r.funder_group)))) eligible
             from loan_applications l join accountant_loan_record o on (o.loan_id,o.sacco_id,o.station_id)=(l.id,l.sacco_id,l.station_id)
@@ -309,7 +314,68 @@ public class LoanRecordingRepository {
                 order by revision desc limit 1) then client_kyc_error(?,?,?,?) end
             """,String.class,actor.getSaccoId(),actor.getStationId(),client,actor.getSaccoId(),actor.getStationId(),day);
     }
+    public String collateralPreviewError(AppUserPrincipal actor,UUID loan,LocalDate day) {
+        return jdbc.queryForObject("select lending_collateral_error(?,?,?,?)",String.class,
+            loan,actor.getSaccoId(),actor.getStationId(),day);
+    }
     private final JdbcTemplate jdbc;
+
+    public Optional<UUID> memberGroupForLoan(AppUserPrincipal a,UUID loan) {
+        return jdbc.query("select application_id from member_group_loan where loan_id=? and sacco_id=? and station_id=?",
+            (row,n)->row.getObject(1,UUID.class),loan,a.getSaccoId(),a.getStationId()).stream().findFirst();
+    }
+
+    public Optional<MemberGroupApplication> memberGroup(AppUserPrincipal a,UUID id,boolean lock) {
+        return jdbc.query("""
+            select g.*,d.batch_id from member_group_application g
+            left join member_group_disbursement d on d.application_id=g.id
+            where g.id=? and g.sacco_id=? and g.station_id=?
+            """+(lock?" for update of g":""),(row,n)->new MemberGroupApplication(id,row.getObject("group_id",UUID.class),
+            row.getInt("group_version"),row.getString("group_name"),row.getObject("recorder_id",UUID.class),row.getString("payload_hash"),
+            row.getBigDecimal("principal"),row.getObject("batch_id",UUID.class)),id,a.getSaccoId(),a.getStationId()).stream().findFirst();
+    }
+
+    public List<MemberGroupLoan> memberGroupLoans(AppUserPrincipal a,UUID id,LocalDate today) {
+        return jdbc.query("""
+            select m.*,coalesce(l.loan_id,l.application_number::text) loan_number,l.status,l.installment_amount,
+                b.principal-b.principal_paid outstanding,
+                case when b.loan_application_id is null then null when l.status in ('DISBURSEMENT_REVERSED','WRITTEN_OFF') then 0
+                    else coalesce(d.arrears,0) end arrears
+            from member_group_loan m
+            join loan_applications l on (l.id,l.sacco_id,l.station_id)=(m.loan_id,m.sacco_id,m.station_id)
+            left join loan_ledgers b on b.loan_application_id=l.id
+            left join lateral (
+                select sum(i.principal-i.principal_paid+i.interest-i.interest_paid-i.interest_excluded-i.interest_waived) arrears
+                from loan_ledger_installments i where i.loan_application_id=l.id and i.due_date<?
+            ) d on b.loan_application_id is not null
+            where m.application_id=? and m.sacco_id=? and m.station_id=? order by m.line_no limit 50
+            """,(row,n)->new MemberGroupLoan(row.getObject("loan_id",UUID.class),row.getObject("client_id",UUID.class),
+            row.getString("client_number"),row.getString("client_name"),row.getString("loan_number"),row.getBigDecimal("principal"),
+            row.getBigDecimal("installment_amount"),row.getBigDecimal("outstanding"),row.getBigDecimal("arrears"),row.getString("status")),
+            today,id,a.getSaccoId(),a.getStationId());
+    }
+
+    public void insertMemberGroup(AppUserPrincipal a,RecordForm form,String groupName,int count,BigDecimal total,String payload,OffsetDateTime at) {
+        var group=form.getGroupApplication();
+        jdbc.update("""
+            insert into member_group_application(id,sacco_id,station_id,group_id,group_version,group_name,
+                product_id,recorder_id,payload_hash,member_count,principal,recorded_at) values (?,?,?,?,?,?,?,?,?,?,?,?)
+            """,form.getRequestKey(),a.getSaccoId(),a.getStationId(),group.getGroupId(),group.getExpectedVersion(),groupName,
+            form.getProductId(),a.getMemberId(),payload,count,total,at);
+    }
+
+    public void insertMemberGroupLoans(AppUserPrincipal a,UUID group,List<Object[]> rows) {
+        jdbc.batchUpdate("""
+            insert into member_group_loan(application_id,sacco_id,station_id,line_no,client_id,client_number,
+                client_name,principal,loan_id) values (?,?,?,?,?,?,?,?,?)
+            """,rows.stream().map(row->new Object[]{group,a.getSaccoId(),a.getStationId(),
+                row[0],row[1],row[2],row[3],row[4],row[5]}).toList());
+    }
+
+    public void linkMemberGroupDisbursement(AppUserPrincipal a,UUID id,UUID batch) {
+        jdbc.update("insert into member_group_disbursement(application_id,sacco_id,station_id,batch_id) values (?,?,?,?)",
+            id,a.getSaccoId(),a.getStationId(),batch);
+    }
 
     private static final String CURRENT_REVIEW_STEP = """
         select step.value from jsonb_array_elements(rule.steps) with ordinality step(value,n)
@@ -335,9 +401,12 @@ public class LoanRecordingRepository {
     public List<com.sacco.mvp.staffoffice.dto.OfficeWork.Task> officeReviews(AppUserPrincipal a,com.sacco.mvp.domain.Position group,String search,String sort,int page) {
         String order=switch(sort) {case "oldest"->"l.created_at,l.id";case "number"->"coalesce(l.loan_id,l.application_number::text),l.id";case "number_desc"->"coalesce(l.loan_id,l.application_number::text) desc,l.id desc";default->"l.created_at desc,l.id desc";};
         return jdbc.query("""
-            select l.id,coalesce(l.loan_id,l.application_number::text) number,b.full_name,l.amount
+            select l.id,mg.id group_id,coalesce('GL-'||mg.id,l.loan_id,l.application_number::text) number,
+                coalesce(mg.group_name,b.full_name) full_name,coalesce(mg.principal,l.amount) amount
             from loan_applications l
             join loan_borrower_directory b on b.party_id=l.borrower_party_id and b.sacco_id=l.sacco_id
+            left join member_group_loan mgl on mgl.loan_id=l.id
+            left join member_group_application mg on mg.id=mgl.application_id
             left join accountant_loan_record recorded on recorded.loan_id=l.id
             join lateral(select * from loan_group_request r where r.loan_id=l.id and r.sacco_id=l.sacco_id
                 and r.station_id=l.station_id order by r.round desc limit 1) request on true
@@ -345,16 +414,17 @@ public class LoanRecordingRepository {
             join lateral(%s) current_step on true
             where l.sacco_id=? and l.station_id=? and l.status='SUBMITTED'
                 and request.terms_hash=loan_group_terms(l) and not retired_group_application(l.id)
+                and (mgl.loan_id is null or (mgl.line_no=1 and ?))
                 and current_step.value->>'group'=?
                 and l.applicant_member_id is distinct from ?::uuid and recorded.actor_id is distinct from ?::uuid
                 and request.maker_id<>?::uuid and not loan_group_related(l.id,?::uuid)
                 and not exists(select 1 from loan_group_decision d where d.request_id=request.id
                     and (d.decision='REJECT' or d.actor_id=?::uuid))
-                and (strpos(lower(coalesce(l.loan_id,l.application_number::text)),?)>0 or strpos(lower(b.full_name),?)>0)
+                and (strpos(lower(coalesce('GL-'||mg.id,l.loan_id,l.application_number::text)),?)>0 or strpos(lower(coalesce(mg.group_name,b.full_name)),?)>0)
             """.formatted(CURRENT_REVIEW_STEP)+" order by "+order+" limit 26 offset ?",
             (r,n)->new com.sacco.mvp.staffoffice.dto.OfficeWork.Task(r.getString("number"),r.getString("full_name"),
-                "office.readyReview",r.getBigDecimal("amount"),"/finance/loan-records/"+r.getObject("id",UUID.class),group.name()),
-            a.getSaccoId(),a.getStationId(),group.name(),a.getMemberId(),a.getMemberId(),a.getMemberId(),a.getMemberId(),a.getMemberId(),
+                "office.readyReview",r.getBigDecimal("amount"),(r.getObject("group_id")==null?"/finance/loan-records/"+r.getObject("id",UUID.class):"/finance/member-group-loans/"+r.getObject("group_id",UUID.class)),group.name()),
+            a.getSaccoId(),a.getStationId(),a.getClaims().contains("GROUP_LENDING_VIEW"),group.name(),a.getMemberId(),a.getMemberId(),a.getMemberId(),a.getMemberId(),a.getMemberId(),
             search.toLowerCase(Locale.ROOT),search.toLowerCase(Locale.ROOT),page*25);
     }
 

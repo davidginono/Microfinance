@@ -29,6 +29,12 @@ public class GroupLendingService {
         var rows=groups.groups(a,search,sort,page);return new Page<>(rows.stream().limit(25).toList(),page,rows.size()>25);
     }
     @Transactional(readOnly=true) public Group detail(AppUserPrincipal a,UUID id){authorize(a,"VIEW");return groups.group(a,id,false);}
+    @Transactional(readOnly=true)
+    public Page<MemberLoanApplication> memberLoanApplications(AppUserPrincipal actor,UUID group,int page) {
+        authorize(actor,"VIEW");access.requireActor(actor,"LOAN_RECORDING_VIEW");query("",page);
+        var rows=groups.memberLoanApplications(actor,group,page);
+        return new Page<>(rows.stream().limit(25).toList(),page,rows.size()>25);
+    }
     @Transactional public UUID create(AppUserPrincipal a,GroupForm f) {
         authorize(a,"CREATE");check(f!=null && f.getRequestKey()!=null,"request");text(f.getName(),160);text(f.getEvidence(),500);
         check(f.getLegalForm()!=null && Set.of("INFORMAL","REGISTERED_GROUP","ORGANIZATION").contains(f.getLegalForm()),"form");

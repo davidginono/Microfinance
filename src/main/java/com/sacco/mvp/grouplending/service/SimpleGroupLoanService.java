@@ -30,6 +30,18 @@ public class SimpleGroupLoanService {
     private final java.util.concurrent.Semaphore paperValidation=new java.util.concurrent.Semaphore(2);
     private void authorize(AppUserPrincipal a,String action){access.requireActor(a,"GROUP_LENDING_"+action);}
     @Transactional(readOnly=true) public Setup setup(AppUserPrincipal a,UUID group){authorize(a,"VIEW");return records.setup(a,group,false);}
+    @Transactional
+    public Setup memberLoanRoster(AppUserPrincipal a,UUID group,int version,boolean lock) {
+        access.requireActor(a,"LOAN_RECORDING_CREATE");
+        authorize(a,"VIEW");
+        check(group!=null,"request");
+        var setup=records.setup(a,group,lock);
+        check(setup.version()==version,"changed");
+        check(records.active(a,group),"inactive");
+        check(setup.people().size()>=2 && setup.people().size()<=50
+            && setup.people().size()==records.currentMemberCount(a,group),"members");
+        return setup;
+    }
     private String incomeDocument(Map<String,Object> row){return row.get("income_document")==null?"":"CLIENT_DOCUMENT:"+row.get("income_document");}
     @Transactional(readOnly=true) public boolean hasHistory(AppUserPrincipal a,UUID loan){access.requireActor(a,"LOAN_RECORDING_VIEW");access.requireActor(a,"LOAN_DOCUMENTS_VIEW");authorize(a,"VIEW");return records.hasHistory(a,loan);}
     @Transactional(readOnly=true) public com.sacco.mvp.grouplending.dto.GroupLendingDtos.Page<HistoricalDocument> history(AppUserPrincipal a,UUID loan,int page){access.requireActor(a,"LOAN_RECORDING_VIEW");access.requireActor(a,"LOAN_DOCUMENTS_VIEW");authorize(a,"VIEW");check(page>=0&&page<=10000,"request");boolean coverage=a.getClaims().contains("GROUP_COVERAGE_VIEW");if(coverage)access.requireActor(a,"GROUP_COVERAGE_VIEW");var rows=records.history(a,loan,page,coverage);return new com.sacco.mvp.grouplending.dto.GroupLendingDtos.Page<>(rows.stream().limit(25).toList(),page,rows.size()>25);}
@@ -40,9 +52,67 @@ public class SimpleGroupLoanService {
     private UUID persistDraft(AppUserPrincipal a,RecordForm f){access.requireActor(a,"LOAN_RECORDING_CREATE");authorize(a,"VIEW");check(f!=null&&"GROUP".equals(f.getLoanFor())&&f.getRequestKey()!=null&&f.getGroupApplication()!=null&&f.getGroupApplication().getGroupId()!=null,"request");validateDraft(f);records.setup(a,f.getGroupApplication().getGroupId(),true);check(records.active(a,f.getGroupApplication().getGroupId()),"inactive");return records.draft(a,f.getApplicationId(),f.getRequestKey(),f.getExpectedVersion(),f.getGroupApplication().getGroupId(),json.writeValueAsString(f),clock.now());}
     @Transactional public UUID saveDraft(AppUserPrincipal a,RecordForm f,List<MultipartFile> files,MultipartFile agreement){
         access.requireActor(a,"LOAN_RECORDING_CREATE");authorize(a,"VIEW");check(f!=null&&f.getGroupApplication()!=null&&f.getGroupApplication().getGroupId()!=null,"request");records.setup(a,f.getGroupApplication().getGroupId(),true);var stored=f.getApplicationId()==null?new ArrayList<DraftFile>():new ArrayList<>(Arrays.asList(json.readValue(records.draftFiles(a,f.getApplicationId()),DraftFile[].class)));
+        if("MEMBER".equals(f.getGroupApplication().getLoanType())){
+            retainMemberDraftFiles(f,stored);
+            f.setGroupRequestHash(draftFileHash(stored));UUID id=persistDraft(a,f);
+            records.draftFiles(a,id,json.writeValueAsString(stored));event(a,id,"GROUP_DRAFT_SAVED");return id;
+        }
+        stored.removeIf(file->file.clientId()!=null);
         if(f.getApplicationId()!=null&&!sameMaterial(readForm(records.draft(a,f.getApplicationId(),true).data()),f))stored.removeIf(x->x.agreement()||"GUARANTOR_CONSENT".equals(x.purpose()));
         if(f.getGroupApplication().isRemoveAgreement())stored.removeIf(DraftFile::agreement);
         appendFiles(stored,f,files,agreement);f.setGroupRequestHash(draftFileHash(stored));UUID id=persistDraft(a,f);records.draftFiles(a,id,json.writeValueAsString(stored));event(a,id,"GROUP_DRAFT_SAVED");return id;
+    }
+    private void retainMemberDraftFiles(RecordForm f,List<DraftFile> stored) {
+        var amounts=f.getGroupApplication().getMembers();
+        check(amounts!=null&&amounts.size()<=50,"members");
+        var clients=new HashSet<UUID>();
+        BigDecimal total=BigDecimal.ZERO;
+        for(var member:amounts){
+            check(member!=null&&member.getClientId()!=null&&clients.add(member.getClientId()),"members");
+            if(member.getPrincipal()!=null){money(member.getPrincipal(),true);total=total.add(member.getPrincipal());}
+            check(member.getFiles()!=null&&member.getFiles().size()<=10&&member.getDetails()!=null,"document");
+            for(int slot=0;slot<member.getFiles().size();slot++){
+                var file=member.getFiles().get(slot);
+                if(file==null||file.isEmpty())continue;
+                int index=slot;
+                stored.removeIf(saved->member.getClientId().equals(saved.clientId())&&Objects.equals(index,saved.slot()));
+                check(file.getSize()<=10*1024*1024,"document");
+                var details=member.getDetails();
+                try{stored.add(new DraftFile(file.getOriginalFilename(),file.getContentType(),file.getBytes(),
+                    uploadLabel(details.getDocumentNames(),slot),uploadLabel(details.getDocumentTypes(),slot),
+                    uploadLabel(details.getRequiredAttachmentIds(),slot),false,member.getClientId(),slot));}
+                catch(java.io.IOException ex){throw new IllegalArgumentException("simpleGroup.error.document",ex);}
+            }
+        }
+        stored.removeIf(file->file.clientId()==null||!clients.contains(file.clientId()));
+        check(stored.stream().mapToLong(file->file.bytes().length).sum()<=30L*1024*1024,"document");
+        f.setPrincipal(total.signum()==0?null:total);
+    }
+
+    @Transactional
+    public void restoreMemberDraftFiles(AppUserPrincipal actor,RecordForm form) {
+        access.requireActor(actor,"LOAN_RECORDING_CREATE");authorize(actor,"VIEW");
+        if(form.getApplicationId()==null)return;
+        var draft=records.draft(actor,form.getApplicationId(),true);
+        var earlier=readForm(draft.data());
+        check(draft.version()==form.getExpectedVersion() && Objects.equals(form.getProductId(),earlier.getProductId())
+            && Objects.equals(form.getGroupApplication().getGroupId(),earlier.getGroupApplication().getGroupId())
+            && "MEMBER".equals(earlier.getGroupApplication().getLoanType()),"changed");
+        var uploads=Arrays.asList(json.readValue(records.draftFiles(actor,draft.id()),DraftFile[].class));
+        for(var member:form.getGroupApplication().getMembers()) {
+            var details=member.getDetails();
+            for(var upload:uploads)if(member.getClientId().equals(upload.clientId()) && upload.slot()!=null){
+                int index=upload.slot();
+                if(!Objects.equals(upload.requirement(),uploadLabel(details.getRequiredAttachmentIds(),index)))continue;
+                while(member.getFiles().size()<=index)member.getFiles().add(null);
+                var current=member.getFiles().get(index);
+                if(current==null||current.isEmpty())member.getFiles().set(index,new SavedFile(upload));
+            }
+        }
+    }
+
+    private static String uploadLabel(List<String> values,int index) {
+        return values!=null&&index<values.size()?Objects.toString(values.get(index),""):"";
     }
     private String draftFileHash(List<DraftFile> files){try{return HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(json.writeValueAsBytes(files)));}catch(java.security.NoSuchAlgorithmException e){throw new IllegalStateException(e);}}
     private void appendFiles(List<DraftFile> stored,RecordForm f,List<MultipartFile> files,MultipartFile agreement){

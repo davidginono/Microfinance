@@ -2,6 +2,22 @@
 
 This increment replaces the former individual/shared/organization group-origination choices, loan cycles, borrowing mandates, reciprocal guarantees and coverage workspaces. Staff approval groups remain the institution's ordinary loan approval mechanism.
 
+## A loan for each member
+
+In **Record loan**, choose **Group loan** and then either **One shared loan** or **A loan for each member**. The instructions below for one shared loan still apply to existing joint contracts.
+
+For a loan for each member, staff choose one configured product and enter a positive amount for every current member. The group total is calculated from the amounts. Repayment previews and evidence are tied to the selected member. The loan records freeze each client's amount, product terms and evidence together with the group application reference. One review action records the decision for each member loan under the same configured workflow. Before funding, a material correction can be made by withdrawing and recording a new group application.
+
+**Post disbursement** records all approved member loans in one transaction and links their journals and vouchers to the same batch. It records the accounting entry and any required evidence. The batch is available in bank disbursement reconciliation. Each borrower has their own loan ID, ledger and dated schedule. No group receivable is opened.
+
+Group posting uses the eligibility rules for standard disbursement batches. Products that require the separate fee-recovery funding flow are blocked in the group funding preview.
+
+For a payment covering several members, open **Group repayment** in Receipt vouchers. Choose the group application and the payer, enter the amount received, and allocate it to the members' loan IDs. The split must match the receipt total. The ordinary repayment allocator posts each loan's share, and the group receipt links those postings. An independent correction reverses the whole receipt. Single-loan receipts continue to use the ordinary form.
+
+From Groups, open the recorded group application to see its member loans, overdue count and total arrears. The totals come from the member ledgers. Staff can follow a member's Loan ID to see that person's schedule, balance and transactions. The group reference is for retrieval and review. Each member owes their own loan.
+
+Apply V204 as a forward migration with a verified backup. Before live use, use the institution's approved application and agreement for the separate borrower obligations and confirm regulatory classification and reporting with its compliance owner. See [BoT Tier 2 regulations 37–44](https://www.bot.go.tz/Publications/Acts%2C%20Regulations%2C%20Circulars%2C%20Guidelines/Regulations/en/2020021122490967551.pdf#page=16) and [BoT guidance on changes to lending documents](https://www.bot.go.tz/Publications/Acts%2C%20Regulations%2C%20Circulars%2C%20Guidelines/Guidelines/en/2026092118400398.pdf#page=10).
+
 ## Staff flow
 
 1. Open Groups, create a group, and register clients through the shared client form or add existing scoped clients. Registration creates a real membership record and never creates client credentials.

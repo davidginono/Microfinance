@@ -353,6 +353,13 @@ public class LoanRecordingService {
     @Transactional(readOnly=true) public Choice receiptPrincipalAccount(AppUserPrincipal a,UUID loan){authorize(a,"VIEW");records.loan(a,loan,clock.today());return records.account(a,records.principalAccount(loan),"PRINCIPAL",false);}
     @Transactional(readOnly=true) public Choice receiptMoneyAccount(AppUserPrincipal a,UUID id){authorize(a,"VIEW");return records.account(a,id,"MONEY",false);}
     @Transactional(readOnly=true)
+    public List<Choice> memberReceiptAccounts(AppUserPrincipal a,String search,int page) {
+        authorizeMemberGroup(a,"LOAN_RECORDING_POST");
+        accounting.requireActor(a,"GROUP_LENDING_POST");
+        check(search!=null && search.length()<=100 && page>=0 && page<=10000,"filter");
+        return records.accounts(a,"MONEY",search.strip(),page);
+    }
+    @Transactional(readOnly=true)
     public com.sacco.mvp.accounting.repayment.dto.RepaymentPolicyDtos.Policy receiptDefaults(AppUserPrincipal a,com.sacco.mvp.accounting.dto.VoucherDtos.Form form){authorize(a,"POST");var policy=repaymentPolicies.effective(a,form.getEffectiveDate()==null?clock.today():form.getEffectiveDate(),false);form.setInterestAccountId(null);return policy;}
     @Transactional(propagation=Propagation.MANDATORY)
     public void lockReceiptLoans(AppUserPrincipal a,List<UUID> ids,UUID client){authorize(a,"VIEW");check(ids!=null && !ids.isEmpty() && ids.size()<=50 && new HashSet<>(ids).size()==ids.size(),"request");check(records.lockReceiptLoans(a,ids,client).size()==ids.size(),"client");}
@@ -622,6 +629,22 @@ public class LoanRecordingService {
     public void validateStep(AppUserPrincipal actor,RecordForm form,String step,List<org.springframework.web.multipart.MultipartFile> files,
                              org.springframework.web.multipart.MultipartFile agreement,UUID editingId) {
         authorize(actor,"CREATE");
+        if(memberGroup(form)){
+            check(editingId==null,"state");
+            var terms=memberTerms(actor,form,false);
+            if("loan".equals(step))for(var row:terms.amounts().values()){
+                var child=memberForm(form,row);
+                try{
+                    validateRecord(child);
+                    var product=product(actor,child);
+                    calculate(child,product);
+                }catch(IllegalArgumentException ex){
+                    int index=form.getGroupApplication().getMembers().indexOf(row);
+                    throw new FieldValidation("groupApplication.members["+index+"].principal",ex.getMessage());
+                }
+            }
+            return;
+        }
         if(form.getApplicationDetails()==null)form.setApplicationDetails(new ApplicationDetails());
         boolean group="GROUP".equals(form.getLoanFor());
         if(editingId!=null){
@@ -711,8 +734,174 @@ public class LoanRecordingService {
         check("INDIVIDUAL".equals(f.getLoanFor()),"request");
         return saveInternal(a,f,files,null,null);
     }
+
+    public static boolean memberGroup(RecordForm form) {
+        return "GROUP".equals(form.getLoanFor()) && form.getGroupApplication()!=null
+            && "MEMBER".equals(form.getGroupApplication().getLoanType());
+    }
+
     @Transactional(readOnly=true)
-    public boolean editable(AppUserPrincipal a,UUID id){authorize(a,"VIEW");return a.getClaims().contains("LOAN_RECORDING_CREATE")&&records.editable(a,id);}
+    public MemberGroupApplication memberGroupApplication(AppUserPrincipal actor,UUID id) {
+        authorizeMemberGroup(actor,"LOAN_RECORDING_VIEW");
+        return requiredMemberGroup(actor,id,false);
+    }
+
+    @Transactional(readOnly=true)
+    public Optional<UUID> memberGroupForLoan(AppUserPrincipal actor,UUID loan) {
+        authorize(actor,"VIEW");
+        return records.memberGroupForLoan(actor,loan);
+    }
+
+    @Transactional(readOnly=true)
+    public Optional<UUID> memberGroupForFunding(AppUserPrincipal actor,UUID loan) {
+        accounting.requireActor(actor,"DISBURSEMENT_QUEUE_VIEW");
+        return records.memberGroupForLoan(actor,loan);
+    }
+
+    @Transactional(readOnly=true)
+    public List<MemberGroupLoan> memberLoans(AppUserPrincipal actor,UUID id) {
+        authorizeMemberGroup(actor,"LOAN_RECORDING_VIEW");
+        return records.memberGroupLoans(actor,id,clock.today());
+    }
+
+    private void authorizeMemberGroup(AppUserPrincipal actor,String claim) {
+        accounting.requireActor(actor,"GROUP_LENDING_VIEW");
+        accounting.requireActor(actor,claim);
+    }
+
+    private MemberGroupApplication requiredMemberGroup(AppUserPrincipal actor,UUID id,boolean lock) {
+        return records.memberGroup(actor,id,lock).orElseThrow(()->new AccessDeniedException("Group loan unavailable"));
+    }
+
+    void validateMemberGroupRoster(AppUserPrincipal actor,MemberGroupApplication group) {
+        simpleGroups.memberLoanRoster(actor,group.groupId(),group.groupVersion(),true);
+    }
+
+    @Transactional(timeout=60)
+    public void withdrawMemberGroup(AppUserPrincipal actor,UUID id,UUID key,String reason) {
+        authorizeMemberGroup(actor,"LOAN_RECORDING_CANCEL");
+        check(key!=null,"request");
+        text(reason,500,true);
+        var group=requiredMemberGroup(actor,id,true);
+        check(group.batchId()==null,"state");
+        if(!group.recorder().equals(actor.getMemberId()))throw new AccessDeniedException("Only the recorder may withdraw this group loan");
+        for(var member:records.memberGroupLoans(actor,id,clock.today())){
+            var loan=records.groupLoan(actor,member.loanId(),true);
+            check(Set.of("RECORDED","SUBMITTED","REJECTED","READY_FOR_DISBURSEMENT","WITHDRAWN").contains(loan.status()),"state");
+            records.withdrawGroup(actor,loan,memberCommandKey(key,loan.id(),"WITHDRAW"),reason,clock.now());
+        }
+        event(actor,id,"MEMBER_GROUP_LOAN_WITHDRAWN",Map.of("reason",reason.strip()));
+    }
+
+    private record MemberTerms(com.sacco.mvp.grouplending.dto.SimpleGroupLoanDtos.Setup roster,
+        Map<UUID,com.sacco.mvp.grouplending.dto.SimpleGroupLoanDtos.MemberAmount> amounts,BigDecimal total) {}
+
+    private MemberTerms memberTerms(AppUserPrincipal actor,RecordForm form,boolean lock) {
+        check(memberGroup(form) && "CONFIGURED".equals(form.getLoanMode()) && form.getProductId()!=null
+            && form.getClientId()==null && form.getTopUpSourceLoanId()==null && form.getCorrectionOf()==null,"memberGroupProduct");
+        var group=form.getGroupApplication();
+        var roster=simpleGroups.memberLoanRoster(actor,group.getGroupId(),group.getExpectedVersion(),lock);
+        var rows=group.getMembers();
+        var ids=roster.people().stream().map(person->person.id()).collect(java.util.stream.Collectors.toSet());
+        check(rows!=null && rows.size()==ids.size(),"memberGroupAmounts");
+        var amounts=new LinkedHashMap<UUID,com.sacco.mvp.grouplending.dto.SimpleGroupLoanDtos.MemberAmount>();
+        BigDecimal total=ZERO;
+        for(int index=0;index<rows.size();index++){
+            var row=rows.get(index);
+            check(row!=null && ids.contains(row.getClientId()) && amounts.putIfAbsent(row.getClientId(),row)==null,"memberGroupAmounts");
+            try{money(row.getPrincipal());}catch(IllegalArgumentException ex){
+                throw new FieldValidation("groupApplication.members["+index+"].principal","recording.error.amount");
+            }
+            total=total.add(row.getPrincipal());
+        }
+        money(total);
+        return new MemberTerms(roster,amounts,total);
+    }
+
+    private RecordForm memberForm(RecordForm form,com.sacco.mvp.grouplending.dto.SimpleGroupLoanDtos.MemberAmount row) {
+        var child=json.convertValue(form,RecordForm.class);
+        child.setLoanFor("INDIVIDUAL");child.setGroupApplication(new com.sacco.mvp.grouplending.dto.SimpleGroupLoanDtos.ApplicationForm());
+        child.setGroupRequestHash(null);child.setGroupAgreementChecksum(null);
+        child.setApplicationId(null);child.setExpectedVersion(0);child.setClientId(row.getClientId());
+        child.setFirstPaymentDate(null);
+        child.setPrincipal(row.getPrincipal());child.setRequestedPrincipal(row.getPrincipal());
+        child.setApplicationDetails(json.convertValue(row.getDetails(),ApplicationDetails.class));
+        child.setRequestKey(memberCommandKey(form.getRequestKey(),row.getClientId(),"RECORD"));
+        return child;
+    }
+
+    static UUID memberCommandKey(UUID key,UUID subject,String action) {
+        return UUID.nameUUIDFromBytes(("MEMBER_GROUP/"+action+"/"+key+"/"+subject).getBytes(StandardCharsets.UTF_8));
+    }
+
+    @Transactional(timeout=60)
+    public UUID saveMemberGroup(AppUserPrincipal actor,RecordForm form) {
+        authorizeMemberGroup(actor,"LOAN_RECORDING_CREATE");
+        check(memberGroup(form) && form.getRequestKey()!=null,"request");
+        var rows=form.getGroupApplication().getMembers();
+        check(rows!=null && rows.size()>=2 && rows.size()<=50 && rows.stream().noneMatch(Objects::isNull),"memberGroupAmounts");
+        long bytes=0;
+        var uploadHashes=new ArrayList<String>();
+        for(var row:rows){
+            check(row.getFiles()!=null && row.getFiles().size()<=10,"attachments");
+            var files=row.getFiles().stream().filter(Objects::nonNull).toList();
+            validateFiles(files);
+            bytes+=files.stream().mapToLong(org.springframework.web.multipart.MultipartFile::getSize).sum();
+            check(bytes<=30L*1024*1024,"attachments");
+            uploadHashes.add(uploadHash(row.getClientId()==null?"":row.getClientId(),files));
+        }
+        UUID id=form.getRequestKey();
+        var payload=hash(List.of(form,uploadHashes));
+        records.lockRequest(actor,id);
+        var previous=records.memberGroup(actor,id,false);
+        if(previous.isPresent()){
+            check(previous.get().recorder().equals(actor.getMemberId()) && previous.get().payloadHash().equals(payload),"retry");
+            return id;
+        }
+        var terms=memberTerms(actor,form,true);
+        if(form.getApplicationId()!=null){
+            var draft=simpleGroups.draft(actor,form.getApplicationId());
+            check(memberGroup(draft) && Objects.equals(draft.getGroupApplication().getGroupId(),terms.roster().groupId())
+                && draft.getExpectedVersion()==form.getExpectedVersion(),"changed");
+            simpleGroups.restoreMemberDraftFiles(actor,form);
+        }
+        records.insertMemberGroup(actor,form,terms.roster().name(),terms.amounts().size(),terms.total(),payload,clock.now());
+        var linked=new ArrayList<Object[]>();
+        var memberIds=terms.amounts().keySet();
+        for(var person:terms.roster().people()){
+            var row=terms.amounts().get(person.id());
+            var child=memberForm(form,row);
+            check(child.getApplicationDetails()!=null,"memberGroupEvidence");
+            var guarantors=child.getApplicationDetails().getGuarantors();
+            check(guarantors!=null && guarantors.stream().noneMatch(guarantor->guarantor==null
+                || memberIds.contains(guarantor.getClientId()) || terms.roster().people().stream().anyMatch(p->
+                    p.name().equalsIgnoreCase(Objects.toString(guarantor.getFullName(),"").strip()))),"memberGroupGuarantee");
+            var files=new ArrayList<org.springframework.web.multipart.MultipartFile>();
+            var details=child.getApplicationDetails();
+            var names=new ArrayList<String>();var types=new ArrayList<String>();var requirements=new ArrayList<String>();
+            for(int index=0;index<row.getFiles().size();index++){
+                var file=row.getFiles().get(index);
+                if(file==null||file.isEmpty())continue;
+                files.add(file);
+                names.add(memberUploadValue(details.getDocumentNames(),index));
+                types.add(memberUploadValue(details.getDocumentTypes(),index));
+                requirements.add(memberUploadValue(details.getRequiredAttachmentIds(),index));
+            }
+            details.setDocumentNames(names);details.setDocumentTypes(types);details.setRequiredAttachmentIds(requirements);
+            var loan=saveInternal(actor,child,files,null,null);
+            linked.add(new Object[]{linked.size()+1,person.id(),person.number(),person.name(),row.getPrincipal(),loan});
+        }
+        records.insertMemberGroupLoans(actor,id,linked);
+        simpleGroups.consumeDraft(actor,form);
+        event(actor,id,"MEMBER_GROUP_LOAN_RECORDED",Map.of("principal",terms.total(),"members",linked.size()));
+        return id;
+    }
+
+    private static String memberUploadValue(List<String> values,int index) {
+        return values!=null && index<values.size()?Objects.toString(values.get(index),""):"";
+    }
+    @Transactional(readOnly=true)
+    public boolean editable(AppUserPrincipal a,UUID id){authorize(a,"VIEW");return a.getClaims().contains("LOAN_RECORDING_CREATE")&&records.editable(a,id)&&records.memberGroupForLoan(a,id).isEmpty();}
     @Transactional(readOnly=true)
     public RecordForm editForm(AppUserPrincipal a,UUID id){
         authorize(a,"CREATE");authorize(a,"VIEW");requireEditable(a,id);
@@ -731,7 +920,7 @@ public class LoanRecordingService {
         if(form.getApplicationDetails()!=null){form.getApplicationDetails().setDocumentNames(new ArrayList<>());form.getApplicationDetails().setDocumentTypes(new ArrayList<>());form.getApplicationDetails().setRequiredAttachmentIds(new ArrayList<>());}
         return form;
     }
-    private void requireEditable(AppUserPrincipal a,UUID id){if(!records.editable(a,id))throw new AccessDeniedException("Only the recorder may edit this loan before its first review");}
+    private void requireEditable(AppUserPrincipal a,UUID id){if(!records.editable(a,id)||records.memberGroupForLoan(a,id).isPresent())throw new AccessDeniedException("Only the recorder may edit this loan before its first review");}
     private RecordForm requireSameGroupEdit(AppUserPrincipal a,UUID id,RecordForm form){
         var original=read(records.record(a,id,false).get("metadata").toString(),RecordForm.class);
         check("GROUP".equals(original.getLoanFor()) && form.getApplicationId()==null && form.getGroupApplication()!=null
@@ -792,6 +981,7 @@ public class LoanRecordingService {
     @Transactional(propagation=Propagation.NOT_SUPPORTED)
     public UUID saveGroup(AppUserPrincipal a,RecordForm input,List<org.springframework.web.multipart.MultipartFile> files,org.springframework.web.multipart.MultipartFile agreement){
         authorize(a,"CREATE");check(input!=null&&"GROUP".equals(input.getLoanFor()),"request");
+        check(!memberGroup(input),"memberGroup");
         var f=json.convertValue(input,RecordForm.class);f.setGroupAgreementChecksum(null);f.setGroupRequestHash(null);validateRecord(f,true);validateFiles(files);
         var fingerprints=new ArrayList<String>();
         try{for(var file:files)if(!file.isEmpty())fingerprints.add("ATTACHMENT/"+file.getOriginalFilename()+"/"+HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(file.getBytes())));
@@ -1026,6 +1216,7 @@ public class LoanRecordingService {
     @Transactional
     public void returnFunding(AppUserPrincipal a,UUID loanId,String reason) {
         accounting.requireActor(a,"DISBURSEMENT_QUEUE_DISBURSE");
+        check(records.memberGroupForLoan(a,loanId).isEmpty(),"memberGroup");
         text(reason,500,true);
         sharedLoans.lock(a,loanId);
         records.record(a,loanId,true);
@@ -1103,11 +1294,11 @@ public class LoanRecordingService {
     @Transactional(timeout=15)
     public FundingPreview previewFunding(AppUserPrincipal a,List<UUID> selected,UUID account,String reference) {
         accounting.requireActor(a,"DISBURSEMENT_QUEUE_DISBURSE");
-        return fundingPreview(a,selected,account,reference,false);
+        return fundingPreview(a,selected,account,reference,false,null);
     }
 
-    private FundingPreview fundingPreview(AppUserPrincipal a,List<UUID> selected,UUID account,String reference,boolean lock) {
-        check(selected!=null && !selected.isEmpty() && selected.size()<=25 && account!=null
+    private FundingPreview fundingPreview(AppUserPrincipal a,List<UUID> selected,UUID account,String reference,boolean lock,UUID memberGroup) {
+        check(selected!=null && !selected.isEmpty() && selected.size()<=(memberGroup==null?25:50) && account!=null
             && selected.stream().noneMatch(Objects::isNull) && new HashSet<>(selected).size()==selected.size(),"batchSelection");
         var money=records.account(a,account,"FUNDING_MONEY",lock);
         text(cleanFundingReference(reference),100,!"CASH".equals(money.purpose()));
@@ -1122,12 +1313,15 @@ public class LoanRecordingService {
             LocalDate first=null;
             BigDecimal deductions=null;
             if(loan.getStatus()!=LoanStatus.READY_FOR_DISBURSEMENT)issue="recording.error.state";
-            else if(loan.getApplicantMemberId()==null || loan.getTopUpSourceLoanId()!=null
+            else if(!Objects.equals(memberGroup,records.memberGroupForLoan(a,id).orElse(null))
+                || loan.getApplicantMemberId()==null || loan.getTopUpSourceLoanId()!=null
                 || records.retiredGroup(a,id) || charges.pending(loan).isPresent())issue="recording.error.batchDetail";
             else if(!fundingActor(a,loan))issue="recording.error.customTeller";
             else {
-                issue=loans.kycError(id,a.getSaccoId(),a.getStationId(),date);
-                if(issue==null)issue=loans.collateralError(id,a.getSaccoId(),a.getStationId(),date);
+                issue=lock?loans.kycError(id,a.getSaccoId(),a.getStationId(),date)
+                    :records.clientKycError(a,loan.getApplicantMemberId(),date);
+                if(issue==null)issue=lock?loans.collateralError(id,a.getSaccoId(),a.getStationId(),date)
+                    :records.collateralPreviewError(a,id,date);
                 if(issue==null && !fundingFeesReady(a,loan))issue="recording.error.upfrontFee";
                 var tenure=LoanTenure.fromSnapshot(schedules.parseSummary(loan.getFinancialSnapshot()),loan.getTenorMonths());
                 first=tenure.firstDate(date,loan.getRepaymentFrequency());
@@ -1152,9 +1346,34 @@ public class LoanRecordingService {
     public UUID confirmFunding(AppUserPrincipal a,UUID key,List<UUID> selected,UUID account,String reference,String fingerprint,
             Map<UUID,List<org.springframework.web.multipart.MultipartFile>> proof) {
         accounting.requireActor(a,"DISBURSEMENT_QUEUE_DISBURSE");
+        return confirmFunding(a,key,selected,account,reference,fingerprint,proof,null);
+    }
+
+    @Transactional(readOnly=true)
+    public FundingPreview previewMemberGroupFunding(AppUserPrincipal actor,UUID id,UUID account,String reference) {
+        authorizeMemberGroup(actor,"DISBURSEMENT_QUEUE_DISBURSE");
+        var group=requiredMemberGroup(actor,id,false);
+        check(group.batchId()==null,"state");
+        var selected=records.memberGroupLoans(actor,id,clock.today()).stream().map(MemberGroupLoan::loanId).toList();
+        return fundingPreview(actor,selected,account,reference,false,id);
+    }
+
+    @Transactional(timeout=60)
+    public UUID confirmMemberGroupFunding(AppUserPrincipal actor,UUID id,UUID key,UUID account,String reference,
+            String fingerprint,Map<UUID,List<org.springframework.web.multipart.MultipartFile>> proof) {
+        authorizeMemberGroup(actor,"DISBURSEMENT_QUEUE_DISBURSE");
+        var group=requiredMemberGroup(actor,id,true);
+        check(group.batchId()==null || group.batchId().equals(key),"state");
+        var selected=records.memberGroupLoans(actor,id,clock.today()).stream().map(MemberGroupLoan::loanId).toList();
+        return confirmFunding(actor,key,selected,account,reference,fingerprint,proof,id);
+    }
+
+    private UUID confirmFunding(AppUserPrincipal a,UUID key,List<UUID> selected,UUID account,String reference,String fingerprint,
+            Map<UUID,List<org.springframework.web.multipart.MultipartFile>> proof,UUID memberGroup) {
+        int limit=memberGroup==null?25:50;
         check(key!=null && fingerprint!=null && fingerprint.matches("[a-f0-9]{64}") && selected!=null
-            && !selected.isEmpty() && selected.size()<=25 && selected.stream().noneMatch(Objects::isNull)
-            && proof!=null && proof.size()<=25 && selected.containsAll(proof.keySet()),"batchSelection");
+            && !selected.isEmpty() && selected.size()<=limit && selected.stream().noneMatch(Objects::isNull)
+            && proof!=null && proof.size()<=limit && selected.containsAll(proof.keySet()),"batchSelection");
         var evidence=new TreeMap<UUID,String>();
         long bytes=0;
         for(var entry:proof.entrySet()){
@@ -1171,7 +1390,7 @@ public class LoanRecordingService {
             check(prior.get().actor().equals(a.getMemberId()) && prior.get().payloadHash().equals(hash),"request");
             return key;
         }
-        var preview=fundingPreview(a,ordered,account,reference,true);
+        var preview=fundingPreview(a,ordered,account,reference,true,memberGroup);
         check(preview.fingerprint().equals(fingerprint),"batchChanged");
         check(preview.rows().stream().allMatch(row->row.issue()==null),"batchBlocked");
         check(preview.rows().stream().allMatch(row->!row.proof() || proof.getOrDefault(row.loan(),List.of()).stream().anyMatch(file->!file.isEmpty())),"attachments");
@@ -1188,9 +1407,10 @@ public class LoanRecordingService {
             command.setMoneyAccountId(account);
             command.setReference("BD/"+key+"/"+row.loan());
             command.setEvidence(external);
-            var posting=disburse(a,command,proof.getOrDefault(row.loan(),List.of()));
+            var posting=disburse(a,command,proof.getOrDefault(row.loan(),List.of()),memberGroup);
             records.linkFundingBatch(a,key,posting.id());
         }
+        if(memberGroup!=null)records.linkMemberGroupDisbursement(a,memberGroup,key);
         event(a,key,"LOAN_DISBURSEMENT_BATCH_POSTED",Map.of("count",preview.rows().size(),"account",account,"payout",preview.payout()));
         return key;
     }
@@ -1294,8 +1514,14 @@ public class LoanRecordingService {
     public Posting disburse(AppUserPrincipal a,PostForm f){return disburse(a,f,List.of());}
     @Transactional
     public Posting disburse(AppUserPrincipal a,PostForm f,List<org.springframework.web.multipart.MultipartFile> files){
+        return disburse(a,f,files,null);
+    }
+
+    private Posting disburse(AppUserPrincipal a,PostForm f,List<org.springframework.web.multipart.MultipartFile> files,UUID memberGroup){
         validateFiles(files);
-        accounting.requireActor(a,"DISBURSEMENT_QUEUE_DISBURSE");validatePost(f);String hash=uploadHash(f,files);records.lockRequest(a,f.getRequestKey());var prior=records.postRequest(a,f.getRequestKey(),hash);if(prior.isPresent())return prior.get();
+        accounting.requireActor(a,"DISBURSEMENT_QUEUE_DISBURSE");validatePost(f);
+        check(Objects.equals(memberGroup,records.memberGroupForLoan(a,f.getLoanId()).orElse(null)),"memberGroup");
+        String hash=uploadHash(f,files);records.lockRequest(a,f.getRequestKey());var prior=records.postRequest(a,f.getRequestKey(),hash);if(prior.isPresent())return prior.get();
         sharedLoans.lock(a,f.getLoanId());
         var source=records.topUpSource(a,f.getLoanId());
         if(source.isPresent())records.lockTopUpPair(a,source.get(),f.getLoanId());

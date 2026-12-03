@@ -1,0 +1,32 @@
+<section class="accounting-section" data-member-amounts hidden
+    data-amount-label="<spring:message code='memberGroup.amount' htmlEscape='true'/>"
+    data-evidence-label="<spring:message code='memberGroup.evidence' htmlEscape='true'/>"
+    data-document-label="<spring:message code='memberGroup.applicationPaper' htmlEscape='true'/>"
+    data-declaration-label="<spring:message code='memberGroup.consent' htmlEscape='true'/>"
+    data-schedule-label="<spring:message code='memberGroup.schedule' htmlEscape='true'/>"
+    data-guarantor-label="<spring:message code='applications.guarantors' htmlEscape='true'/>"
+    data-collateral-label="<spring:message code='applications.collateral' htmlEscape='true'/>"
+    data-name-label="<spring:message code='memberGroup.name' htmlEscape='true'/>"
+    data-phone-label="<spring:message code='memberGroup.phone' htmlEscape='true'/>"
+    data-item-label="<spring:message code='memberGroup.item' htmlEscape='true'/>">
+    <h2><spring:message code="memberGroup.amounts" /></h2>
+    <button type="button" class="app-btn btn-neutral" data-group-reload><spring:message code="simpleGroup.retry"/></button>
+    <div class="loan-form-grid" data-member-roster>
+        <c:forEach items="${groupSetup.people}" var="person">
+            <span data-member-source data-id="<c:out value='${person.id}'/>" data-name="<c:out value='${person.name}'/>"
+                data-number="<c:out value='${person.number}'/>"></span>
+        </c:forEach>
+    </div>
+    <c:forEach items="${recordForm.groupApplication.members}" var="row" varStatus="memberIndex">
+        <span data-member-saved data-id="<c:out value='${row.clientId}' />" data-amount="<c:out value='${row.principal}' />"
+            data-consent="${row.details.declarationAccepted}" hidden>
+            <c:forEach items="${row.details.fields}" var="field"><span data-member-field="<c:out value='${field.key}'/>"><c:out value="${field.value}"/></span></c:forEach>
+            <c:forEach items="${row.details.guarantors}" var="guarantor"><span data-member-guarantor data-name="<c:out value='${guarantor.fullName}'/>" data-phone="<c:out value='${guarantor.phone}'/>"></span></c:forEach>
+            <c:forEach items="${row.details.collateral}" var="collateral"><span data-member-collateral data-name="<c:out value='${collateral.itemName}'/>" data-phone="<c:out value='${collateral.phone}'/>"></span></c:forEach>
+        </span>
+    </c:forEach>
+    <div class="loan-form-grid">
+        <label><spring:message code="memberGroup.total"/> <output data-member-total aria-live="polite">0.00</output></label>
+        <label><spring:message code="memberGroup.schedule"/><select data-member-schedule class="aws-control"></select></label>
+    </div>
+</section>

@@ -13,6 +13,12 @@ import java.util.*;
 public class SimpleGroupLoanRepository {
     private final JdbcTemplate jdbc;
     public boolean active(AppUserPrincipal a,UUID group){return Boolean.TRUE.equals(jdbc.queryForObject("select exists(select 1 from lending_group where id=? and sacco_id=? and station_id=? and status='ACTIVE')",Boolean.class,group,a.getSaccoId(),a.getStationId()));}
+    public int currentMemberCount(AppUserPrincipal a,UUID group) {
+        return jdbc.queryForObject("""
+            select count(*) from lending_group_member
+            where group_id=? and sacco_id=? and station_id=? and ends_on is null and starts_on<=current_date
+            """,Integer.class,group,a.getSaccoId(),a.getStationId());
+    }
     public boolean mayFund(AppUserPrincipal a,UUID loan,LocalDate day){return Boolean.TRUE.equals(jdbc.queryForObject("select exists(select 1 from staff_group_loan c join lending_group g on g.id=c.group_id where c.loan_id=? and c.sacco_id=? and c.station_id=? and g.status='ACTIVE' and not exists(select 1 from staff_group_borrower b join members m on m.id=b.client_id where b.loan_id=c.loan_id and (b.signed_on>? or m.status<>'ACTIVE' or m.sacco_id<>c.sacco_id or m.station_id<>c.station_id)) and not exists(select 1 from staff_group_guarantor where loan_id=c.loan_id and signed_on>?))",Boolean.class,loan,a.getSaccoId(),a.getStationId(),day,day));}
     private static final String HISTORY="""
         with scoped as (select id,sacco_id,station_id from loan_applications where id=? and sacco_id=? and station_id=?),

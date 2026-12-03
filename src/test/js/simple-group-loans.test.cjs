@@ -3,13 +3,19 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const {JSDOM} = require('jsdom');
 const source = fs.readFileSync('src/main/resources/static/js/simple-group-loans.js','utf8');
-function setup({editing=false}={}) {
+function setup({editing=false,member=false}={}) {
   const dom = new JSDOM(`<form data-simple-group data-group-root="/finance/loan-recording/groups">
     <select name="loanFor"><option>GROUP</option><option>INDIVIDUAL</option></select><div data-individual-loan><input name="clientId"></div>
     <div data-simple-group-fields><select id="simple-group"><option value="">Choose</option><option value="g1">Group 1</option><option value="g2">Group 2</option></select>
     <input name="groupApplication.expectedVersion"><input type="date" name="groupApplication.signedOn">
     <p data-group-load-error hidden><button type="button" data-group-retry>Retry</button></p>
     </div>
+    ${member?`<select name="groupApplication.loanType"><option value="SHARED">One shared loan</option><option value="MEMBER" selected>A loan for each member</option></select>
+    <select name="loanMode"><option value="CONFIGURED">Configured</option><option value="CUSTOM">Custom</option></select>
+    <label data-single-principal><input id="principal" name="principal"></label>
+    <section data-member-amounts data-amount-label="Loan amount (TZS)" data-evidence-label="Evidence" data-declaration-label="Consent">
+      <div data-member-roster></div><select data-member-schedule></select><output data-member-total></output>
+    </section>`:''}
     <section id="recording-panel-collateral"><div data-group-confirmation><p>Group responsibility</p><input type="checkbox" name="groupApplication.checked" required></div></section>
     <section id="recording-panel-attachments"><div data-group-agreement-upload><input type="hidden" name="groupApplication.removeAgreement" value="false"><label><input type="file" name="groupAgreement" data-error="Choose a PDF up to 10 MB"></label><p data-group-agreement-error hidden></p><div data-group-agreement-selected></div><template data-group-agreement-template><div><span data-group-agreement-name></span><span data-group-agreement-size></span><button type="button" data-remove-group-agreement data-remove-label="Remove"><svg><path d="M6 6l12 12M18 6L6 18"/></svg></button></div></template></div><input type="file" name="attachments" multiple></section>
     <button type="button" data-recording-draft>Save draft</button></form>`,{runScripts:'outside-only'});
@@ -86,4 +92,25 @@ test('invalid agreement selections can be removed or replaced without blocking a
 });
 test('changing groups clears the agreement token and marks any saved agreement for removal',async()=>{
   const s=setup();s.choose(new s.w.File(['%PDF'],'signed.pdf',{type:'application/pdf'}));await s.load();assert.equal(s.form.elements.groupAgreement.files.length,0);assert.equal(s.form.querySelector('[data-group-agreement-selected]').children.length,0);assert.equal(s.form.elements['groupApplication.removeAgreement'].value,'true');s.dom.window.close();
+});
+test('separate member amounts add exactly and select one schedule',async()=>{
+  const s=setup({member:true});await s.load();
+  const rows=s.form.querySelectorAll('.member-loan-row');
+  assert.equal(rows.length,2);
+  assert.match(rows[0].textContent,/Asha/);
+  assert.match(rows[1].textContent,/Juma/);
+  const amounts=[...s.form.querySelectorAll('[name$=".principal"]')];
+  amounts.forEach((field,index)=>{
+    field.value=['500000.01','300000.99'][index];
+    field.dispatchEvent(new s.w.Event('input',{bubbles:true}));
+  });
+  assert.equal(s.form.querySelector('[data-member-total]').value,'800,001.00');
+  const schedule=s.form.querySelector('[data-member-schedule]');
+  schedule.value='c2';schedule.dispatchEvent(new s.w.Event('change',{bubbles:true}));
+  assert.equal(s.form.elements.principal.value,'300000.99');
+  s.form.elements['groupApplication.loanType'].value='SHARED';
+  s.form.elements['groupApplication.loanType'].dispatchEvent(new s.w.Event('change',{bubbles:true}));
+  assert.equal(s.form.querySelector('[data-member-amounts]').hidden,true);
+  assert.ok(amounts.every(field=>field.disabled));
+  s.dom.window.close();
 });

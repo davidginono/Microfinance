@@ -36,6 +36,7 @@
 <div class="voucher-field" data-voucher-activities data-max-activities="${maxVoucherActivities}"
      data-add-label="${addVoucherActivity}" data-change-label="${changeVoucherActivity}" data-switch-label="${switchVoucherActivity}">
     <form:hidden path="receiptPurpose" data-receipt-purpose="true" />
+    <c:if test="${voucherType=='RECEIPT' and canLoanReceipt}"><sec:authorize access="@access.has(principal,'GROUP_LENDING_VIEW') and @access.has(principal,'GROUP_LENDING_POST')"><p><a class="resource-table-id-link" href="<c:url value='/finance/vouchers/receipts/group-repayment'/>"><spring:message code="memberGroup.repayment"/></a></p></sec:authorize></c:if>
     <label id="voucher-activities-label"><spring:message code="voucher.activities" /></label>
     <div class="voucher-activity-list" data-voucher-activity-list role="group" aria-labelledby="voucher-activities-label">
         <c:set var="activityField" value="${not empty voucherForm.activityId and empty voucherForm.activityIds?'activityId':'activityIds'}" />

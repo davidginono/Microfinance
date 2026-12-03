@@ -22,6 +22,11 @@ public final class LoanRecordingDtos {
                                  @JsonFormat(shape=JsonFormat.Shape.STRING) BigDecimal deductions,
                                  @JsonFormat(shape=JsonFormat.Shape.STRING) BigDecimal payout, String fingerprint) {}
     public record FundingBatch(UUID id, UUID actor, String payloadHash) {}
+    public record MemberGroupApplication(UUID id,UUID groupId,int groupVersion,String groupName,UUID recorder,
+                                         String payloadHash,BigDecimal principal,UUID batchId) {}
+    public record MemberGroupLoan(UUID loanId,UUID clientId,String clientNumber,String client,
+                                  String number, BigDecimal principal,BigDecimal installment,
+                                  BigDecimal outstanding,BigDecimal arrears,String status) {}
     public record QueueFunding(BigDecimal deductions,BigDecimal payout,boolean selectable,boolean direct,
                                boolean upfront,boolean feePaid,boolean proof,String unpaidFees,String deductedFees,String feeReferences) {}
     public record BatchVoucher(UUID journal,String number,String loan,@JsonFormat(shape=JsonFormat.Shape.STRING) BigDecimal amount) {}

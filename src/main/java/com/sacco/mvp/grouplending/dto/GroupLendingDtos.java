@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.UUID;
 
 public final class GroupLendingDtos {
+    public record MemberLoanApplication(UUID id,java.math.BigDecimal amount,String status,java.time.OffsetDateTime recordedAt) {}
     private GroupLendingDtos() {}
     public record Page<T>(List<T> rows, int page, boolean hasNext) {}
     public record Group(UUID id, String code, String name, String legalForm, String evidence,

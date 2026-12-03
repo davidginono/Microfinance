@@ -5,6 +5,7 @@
 <%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ include file="support.jspf" %>
 <div class="accounting-workspace" data-resource-details-page="hub" data-copy-policy="explicit">
+<c:if test="${not empty memberGroupId}"><sec:authorize access="@access.has(principal,'GROUP_LENDING_VIEW')"><p><a class="resource-table-id-link" href="<c:url value='/finance/member-group-loans/${memberGroupId}'/>"><spring:message code="memberGroup.separate"/></a></p></sec:authorize></c:if>
 <c:if test="${not empty fundingReturnReason}">
     <div class="console-message" role="status"><strong><spring:message code="funding.returned" /></strong>
         <c:out value="${fundingReturnReason}" />

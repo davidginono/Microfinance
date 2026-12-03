@@ -319,6 +319,8 @@ public class DisbursementController {
                          @AuthenticationPrincipal AppUserPrincipal principal,
                          Model model) {
         LoanApplication app = requireVisibleApplication(id, principal.getSaccoId(), principal.getStationId());
+        var groupLoan=loanRecordingService.memberGroupForFunding(principal,id);
+        if(groupLoan.isPresent())return "redirect:/finance/member-group-loans/"+groupLoan.get()+"/funding";
         Member applicant = memberDirectoryService.find(app.getApplicantMemberId()).orElse(null);
         List<GuarantorRequest> guarantorRequests = loanPresentationService.guarantorRequests(id);
         List<Member> guarantorMembers = memberDirectoryService.findAll(

@@ -58,6 +58,81 @@ class SimpleGroupLoanPostgresTest {
         return onboarding.attach(f.actor,client,document,file);
     }
     UUID record(){return f.service.saveGroup(f.actor,application(),List.of(),paper());}
+    @Test void memberAmountsPostAsSeparateLoansAndReconcileGroupRepayment() {
+        var form=application();
+        form.setFirstPaymentDate(null);
+        form.getGroupApplication().setLoanType("MEMBER");
+        var amounts=List.of("500000.00","300000.00","200000.00","200000.00","200000.00");
+        for(int i=0;i<clients.size();i++){
+            var member=new MemberAmount();
+            member.setClientId(clients.get(i));member.setPrincipal(new BigDecimal(amounts.get(i)));
+            member.getDetails().setDeclarationAccepted(true);
+            form.getGroupApplication().getMembers().add(member);
+        }
+        var groupLoan=f.service.saveMemberGroup(f.actor,form);
+        assertThat(f.service.saveMemberGroup(f.actor,form)).isEqualTo(groupLoan);
+        assertThatThrownBy(()->f.service.memberGroupApplication(f.operator("B2"),groupLoan))
+            .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
+        var members=f.service.memberLoans(f.actor,groupLoan);
+        assertThat(members).hasSize(5);
+        assertThat(members.stream().map(m->m.principal()).reduce(BigDecimal.ZERO,BigDecimal::add)).isEqualByComparingTo("1400000.00");
+        assertThat(members).allSatisfy(member->assertThat(member.outstanding()).isNull());
+
+        var reviewer=f.operator("B1");
+        for(var claim:List.of("LOAN_RECORDING_VIEW","LOAN_RECORDING_APPROVE"))f.jdbc.update(
+            "insert into member_access_claims(member_id,claim_name) values(?,?) on conflict do nothing",reviewer.getMemberId(),claim);
+        var repo=new com.sacco.mvp.accounting.loans.repository.LoanRecordingRepository(f.jdbc);
+        var rule=new com.sacco.mvp.accounting.loans.dto.LoanRecordingDtos.GroupRule(
+            UUID.randomUUID(),f.product,1,"[{\"group\":\"ACCOUNTANT\",\"approvals\":1}]");
+        repo.groupRule(f.actor,rule,DAY.atTime(12,0).atOffset(ZoneOffset.ofHours(3)));
+        var review=f.context.getBean(com.sacco.mvp.accounting.loans.service.LoanGroupApprovalService.class);
+        assertThatThrownBy(()->review.submit(f.actor,members.getFirst().loanId(),UUID.randomUUID())).hasMessage("loanGroups.error.memberGroup");
+        review.submitMemberGroup(f.actor,groupLoan,UUID.randomUUID());
+        var reviewId=review.memberGroupReview(reviewer,groupLoan).request().id();
+        review.decideMemberGroup(reviewer,groupLoan,reviewId,UUID.randomUUID(),"APPROVE","Synthetic reviewed member amounts");
+        assertThat(f.service.memberLoans(f.actor,groupLoan)).allSatisfy(member->assertThat(member.status()).isEqualTo("READY_FOR_DISBURSEMENT"));
+        var quote=f.service.previewMemberGroupFunding(f.actor,groupLoan,f.cash,"MEMBER-DISBURSEMENT");
+        assertThat(quote.rows()).allSatisfy(row->assertThat(row.issue()).isNull());
+        var key=UUID.randomUUID();
+        var audit=f.context.getBean(com.sacco.mvp.service.AuditService.class);
+        doThrow(new IllegalStateException("Synthetic last member failure")).when(audit).logEvent(
+            eq("LOAN_RECORDING"),any(),eq("LOAN_DISBURSEMENT_POSTED"),
+            any(),any(),any(),any(),any(),any(),any(),
+            argThat(detail->detail instanceof Map<?,?> values && quote.rows().getLast().loan().equals(values.get("loan"))));
+        assertThatThrownBy(()->f.service.confirmMemberGroupFunding(f.actor,groupLoan,key,f.cash,
+            "MEMBER-DISBURSEMENT",quote.fingerprint(),Map.of())).hasMessage("Synthetic last member failure");
+        assertThat(f.service.memberGroupApplication(f.actor,groupLoan).batchId()).isNull();
+        assertThat(f.service.memberLoans(f.actor,groupLoan)).allSatisfy(member->assertThat(member.outstanding()).isNull());
+        reset(audit);
+        assertThat(f.service.confirmMemberGroupFunding(f.actor,groupLoan,key,f.cash,"MEMBER-DISBURSEMENT",quote.fingerprint(),Map.of())).isEqualTo(key);
+        assertThat(f.service.confirmMemberGroupFunding(f.actor,groupLoan,key,f.cash,"MEMBER-DISBURSEMENT",quote.fingerprint(),Map.of())).isEqualTo(key);
+        assertThat(f.service.memberLoans(f.actor,groupLoan)).allSatisfy(member->assertThat(member.outstanding()).isEqualByComparingTo(member.principal()));
+
+        var clock=f.context.getBean(ApplicationClock.class);
+        var firstDue=quote.rows().getFirst().firstDate();
+        when(clock.today()).thenReturn(firstDue);
+        var collection=f.context.getBean(com.sacco.mvp.grouplending.service.GroupCollectionService.class);
+        var receipt=new com.sacco.mvp.grouplending.dto.GroupCollectionDtos.Form();
+        receipt.setEffectiveDate(firstDue);receipt.setPayerId(clients.getFirst());receipt.setMoneyAccountId(f.cash);
+        receipt.setReference("MEMBER-COLLECTION");receipt.setEvidence("Synthetic deposit slip");receipt.getRows().clear();
+        for(var member:members)if(!member.clientId().equals(clients.getFirst())){
+            var line=new com.sacco.mvp.grouplending.dto.GroupCollectionDtos.Row();
+            line.setLoanId(member.loanId());line.setAmount(member.installment());receipt.getRows().add(line);
+        }
+        receipt.setReceived(receipt.getRows().stream().map(row->row.getAmount()).reduce(BigDecimal.ZERO,BigDecimal::add));
+        receipt.setPreviewHash(collection.preview(f.actor,groupLoan,receipt).hash());
+        var posted=collection.post(f.actor,groupLoan,receipt);
+        assertThat(posted.rows()).hasSize(4);
+        assertThat(collection.post(f.actor,groupLoan,receipt).header().id()).isEqualTo(posted.header().id());
+        when(clock.today()).thenReturn(firstDue.plusDays(1));
+        var overdue=f.service.memberLoans(f.actor,groupLoan).stream().filter(member->member.arrears().signum()>0).toList();
+        assertThat(overdue).singleElement().satisfies(member->{
+            assertThat(member.clientId()).isEqualTo(clients.getFirst());
+            assertThat(member.arrears()).isEqualByComparingTo("50000.00");
+        });
+        var correction=collection.reverse(reviewer,posted.header().id(),UUID.randomUUID(),firstDue.plusDays(1),"Synthetic refund correction");
+        assertThat(correction.rows()).hasSize(4);
+    }
     @Test void recordedGroupCorrectionKeepsTheLoanAndCanBeSentForReview(){
         var original=application();
         UUID loan=f.service.saveGroup(f.actor,original,List.of(),null);

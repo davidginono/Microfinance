@@ -149,6 +149,11 @@ public class LoanGroupApprovalService {
     }
     @Transactional
     public void submit(AppUserPrincipal a,UUID loan,UUID key) {
+        require(records.memberGroupForLoan(a,loan).isEmpty(),"memberGroup");
+        submit(a,loan,key,null);
+    }
+
+    private void submit(AppUserPrincipal a,UUID loan,UUID key,GroupRule groupRule) {
         access.requireActor(a,"LOAN_RECORDING_CREATE");require(key!=null,"request");
         var l=records.groupLoan(a,loan,true);
         if(!Objects.equals(l.recorder(),a.getMemberId()))throw new AccessDeniedException("Only the recorder may send this loan for review");
@@ -159,7 +164,7 @@ public class LoanGroupApprovalService {
         }
         require(Set.of("RECORDED","REJECTED").contains(l.status()),"state");
         String documents=recording.validateStaffReview(a,loan);
-        var rule=records.groupRule(a,l.product()).orElseThrow(()->invalid("rule"));
+        var rule=groupRule==null?records.groupRule(a,l.product()).orElseThrow(()->invalid("rule")):groupRule;
         var plan=steps(rule.steps());
         var candidates=records.groupCandidates(a,l,json.writeValueAsString(plan.stream().map(GroupStep::group).distinct().toList()));
         var staffing=staffing(plan,candidates);
@@ -170,6 +175,11 @@ public class LoanGroupApprovalService {
     }
     @Transactional
     public void decide(AppUserPrincipal a,UUID loan,UUID request,UUID key,String decision,String reason) {
+        require(records.memberGroupForLoan(a,loan).isEmpty(),"memberGroup");
+        decideMember(a,loan,request,key,decision,reason);
+    }
+
+    private void decideMember(AppUserPrincipal a,UUID loan,UUID request,UUID key,String decision,String reason) {
         require(Set.of("APPROVE","REJECT").contains(decision),"decision");access.requireActor(a,"LOAN_RECORDING_"+decision);
         access.requireActor(a,"LOAN_RECORDING_VIEW");text(reason,"reason");require(key!=null,"request");
         var l=records.groupLoan(a,loan,true);var r=records.groupRequest(a,loan).orElseThrow(()->invalid("state"));
@@ -187,6 +197,48 @@ public class LoanGroupApprovalService {
         else if(next(plan,all)==plan.size())records.groupStatus(a,loan,"READY_FOR_DISBURSEMENT",clock.now());
         event(a,loan,"LOAN_GROUP_"+decision,Map.of("request",r.id(),"step",step,"group",plan.get(step).group().name(),"reason",reason.strip()));
     }
+    @Transactional(readOnly=true)
+    public GroupReview memberGroupReview(AppUserPrincipal actor,UUID id) {
+        return review(actor,memberGroup(actor,id,false).getFirst().loanId());
+    }
+
+    @Transactional(timeout=60)
+    public void submitMemberGroup(AppUserPrincipal actor,UUID id,UUID key) {
+        access.requireActor(actor,"LOAN_RECORDING_CREATE");
+        require(key!=null,"request");
+        var members=memberGroup(actor,id,true);
+        var first=records.groupLoan(actor,members.getFirst().loanId(),false);
+        if(!actor.getMemberId().equals(first.recorder()))throw new AccessDeniedException("Only the recorder may send this group loan for review");
+        var request=records.groupRequest(actor,first.id());
+        if(request.isPresent() && request.get().id().equals(LoanRecordingService.memberCommandKey(key,first.id(),"SUBMIT")))return;
+        recording.validateMemberGroupRoster(actor,records.memberGroup(actor,id,false).orElseThrow());
+        var rule=records.groupRule(actor,first.product()).orElseThrow(()->invalid("rule"));
+        for(var member:members)submit(actor,member.loanId(),LoanRecordingService.memberCommandKey(key,member.loanId(),"SUBMIT"),rule);
+    }
+
+    @Transactional(timeout=60)
+    public void decideMemberGroup(AppUserPrincipal actor,UUID id,UUID request,UUID key,String decision,String reason) {
+        require(Set.of("APPROVE","REJECT").contains(decision)&&key!=null&&request!=null,"request");
+        access.requireActor(actor,"LOAN_RECORDING_"+decision);
+        var members=memberGroup(actor,id,true);
+        var first=records.groupRequest(actor,members.getFirst().loanId()).orElseThrow(()->invalid("state"));
+        require(request.equals(first.id()),"changed");
+        for(var member:members){
+            var current=records.groupRequest(actor,member.loanId()).orElseThrow(()->invalid("state"));
+            require(first.round()==current.round() && first.rule().equals(current.rule()),"changed");
+            decideMember(actor,member.loanId(),current.id(),LoanRecordingService.memberCommandKey(key,member.loanId(),"DECIDE"),decision,reason);
+        }
+    }
+
+    private List<MemberGroupLoan> memberGroup(AppUserPrincipal a,UUID id,boolean lock) {
+        access.requireActor(a,"GROUP_LENDING_VIEW");
+        access.requireActor(a,"LOAN_RECORDING_VIEW");
+        records.memberGroup(a,id,lock).orElseThrow(()->new AccessDeniedException("Group loan unavailable"));
+        var members=records.memberGroupLoans(a,id,clock.today());
+        require(members.size()>=2 && members.stream().noneMatch(m->m.clientId().equals(a.getMemberId())),"independent");
+        return members;
+    }
+
     private Set<Position> currentGroups(AppUserPrincipal a) {
         return members.find(a.getMemberId()).filter(Member::isStaffAccessActive).map(Member::getActiveStaffRolesResolved).orElse(Set.of());
     }

@@ -14,6 +14,17 @@ import java.util.*;
 @Repository @RequiredArgsConstructor
 public class GroupLendingRepository {
     private final JdbcTemplate jdbc;
+
+    public List<MemberLoanApplication> memberLoanApplications(AppUserPrincipal actor,UUID group,int page) {
+        return jdbc.query("""
+            select a.id,a.principal,a.recorded_at,case when d.batch_id is not null then 'DISBURSED' else l.status end status
+            from member_group_application a join member_group_loan m on m.application_id=a.id and m.line_no=1
+            join loan_applications l on l.id=m.loan_id left join member_group_disbursement d on d.application_id=a.id
+            where a.group_id=? and a.sacco_id=? and a.station_id=?
+            order by a.recorded_at desc,a.id limit 26 offset ?
+            """,(r,n)->new MemberLoanApplication(r.getObject("id",UUID.class),r.getBigDecimal("principal"),r.getString("status"),
+            r.getObject("recorded_at",OffsetDateTime.class)),group,actor.getSaccoId(),actor.getStationId(),page*25);
+    }
     private static final String GROUPS = """
         select g.*,(select count(*) from lending_group_member gm where gm.group_id=g.id and gm.ends_on is null) members
         from lending_group g where g.sacco_id=? and g.station_id=?
