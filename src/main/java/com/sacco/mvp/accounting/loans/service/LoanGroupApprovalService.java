@@ -6,6 +6,8 @@ import com.sacco.mvp.accounting.service.GeneralLedgerService;
 import com.sacco.mvp.domain.*;
 import com.sacco.mvp.security.AppUserPrincipal;
 import com.sacco.mvp.service.*;
+import com.sacco.mvp.staffoffice.dto.OfficeWork;
+import com.sacco.mvp.staffoffice.model.StaffOffice;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
@@ -26,17 +28,26 @@ public class LoanGroupApprovalService {
 
     @Transactional(readOnly=true)
     public com.sacco.mvp.staffoffice.dto.OfficeWork.Page officeReviews(AppUserPrincipal a,Position group,String search,String sort,int page) {
+        return officeReviews(a,group,search,sort,page,null);
+    }
+
+    @Transactional(readOnly=true)
+    public OfficeWork.Page officeReviews(AppUserPrincipal a,Position group,String search,String sort,int page,OfficeWork.ReviewFilter filter) {
+        requireOfficeReview(a,group);
+        require(search!=null&&search.length()<=100&&page>=0&&page<=10000&&OfficeWork.REVIEW_SORTS.contains(sort),"filter");
+        var rows=filter==null?records.officeReviews(a,group,search,sort,page):records.officeReviews(a,group,search,sort,page,filter);
+        return new OfficeWork.Page(rows.stream().limit(25).toList(),page,rows.size()>25);
+    }
+
+    private void requireOfficeReview(AppUserPrincipal a,Position group) {
         access.requireActor(a,"LOAN_RECORDING_VIEW");
         try {
             access.requireActor(a,"LOAN_RECORDING_APPROVE");
         } catch(AccessDeniedException noApproval) {
             access.requireActor(a,"LOAN_RECORDING_REJECT");
         }
-        require(search!=null&&search.length()<=100&&page>=0&&page<=10000&&Set.of("newest","oldest","number","number_desc").contains(sort),"filter");
-        if(!com.sacco.mvp.staffoffice.model.StaffOffice.assigned(currentGroups(a)).stream().anyMatch(o->o.getGroup()==group))
+        if(StaffOffice.assigned(currentGroups(a)).stream().noneMatch(o->o.getGroup()==group))
             throw new AccessDeniedException("Current approval group required");
-        var rows=records.officeReviews(a,group,search,sort,page);
-        return new com.sacco.mvp.staffoffice.dto.OfficeWork.Page(rows.stream().limit(25).toList(),page,rows.size()>25);
     }
     @Transactional(readOnly=true,isolation=org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
     public com.sacco.mvp.accounting.loans.dto.LoanRecordingDtos.ReviewArchive archive(AppUserPrincipal actor, String search, String sort, int page) {
@@ -147,6 +158,26 @@ public class LoanGroupApprovalService {
             &&independent(a,l,r,decisions)&&currentGroups(a).contains(plan.get(step).group());
         return new GroupReview(r,plan,decisions,step,eligible&&a.getClaims().contains("LOAN_RECORDING_APPROVE"),eligible&&a.getClaims().contains("LOAN_RECORDING_REJECT"),canSubmit);
     }
+
+    @Transactional(readOnly=true)
+    public QueueReview queueReview(AppUserPrincipal a,Position group,UUID loan) {
+        requireOfficeReview(a,group);
+        var selected=records.groupLoan(a,loan,false);
+        var review=review(a,loan);
+        requireQueueReview(review,group);
+        var id=records.memberGroupForLoan(a,loan);
+        if(id.isEmpty())return new QueueReview(selected,review,null,List.of());
+        var affected=memberGroup(a,id.get(),false);
+        var primary=affected.getFirst().loanId().equals(loan)?review:review(a,affected.getFirst().loanId());
+        requireQueueReview(primary,group);
+        require(primary.step()==review.step() && primary.request().round()==review.request().round()
+            && primary.request().rule().equals(review.request().rule()),"changed");
+        return new QueueReview(selected,primary,records.memberGroup(a,id.get(),false).orElseThrow(),affected);
+    }
+
+    private static void requireQueueReview(GroupReview review,Position group) {
+        require((review.canApprove() || review.canReject()) && review.steps().get(review.step()).group()==group,"changed");
+    }
     @Transactional
     public void submit(AppUserPrincipal a,UUID loan,UUID key) {
         require(records.memberGroupForLoan(a,loan).isEmpty(),"memberGroup");
@@ -176,19 +207,38 @@ public class LoanGroupApprovalService {
     @Transactional
     public void decide(AppUserPrincipal a,UUID loan,UUID request,UUID key,String decision,String reason) {
         require(records.memberGroupForLoan(a,loan).isEmpty(),"memberGroup");
-        decideMember(a,loan,request,key,decision,reason);
+        decideMember(a,loan,request,key,decision,reason,null);
     }
 
-    private void decideMember(AppUserPrincipal a,UUID loan,UUID request,UUID key,String decision,String reason) {
+    private record ExpectedStep(Position group,int step) {}
+
+    @Transactional(timeout=60)
+    public String decideFromQueue(AppUserPrincipal a,Position group,UUID loan,UUID request,int step,UUID key,String decision,String reason) {
+        requireOfficeReview(a,group);
+        require(step>=0 && request!=null && key!=null,"request");
+        var expected=new ExpectedStep(group,step);
+        var id=records.memberGroupForLoan(a,loan);
+        if(id.isPresent())decideMemberGroup(a,id.get(),request,key,decision,reason,expected);
+        else decideMember(a,loan,request,key,decision,reason,expected);
+        return records.groupLoan(a,loan,false).status();
+    }
+
+    private void decideMember(AppUserPrincipal a,UUID loan,UUID request,UUID key,String decision,String reason,ExpectedStep expected) {
         require(Set.of("APPROVE","REJECT").contains(decision),"decision");access.requireActor(a,"LOAN_RECORDING_"+decision);
         access.requireActor(a,"LOAN_RECORDING_VIEW");text(reason,"reason");require(key!=null,"request");
         var l=records.groupLoan(a,loan,true);var r=records.groupRequest(a,loan).orElseThrow(()->invalid("state"));
         require(!records.retiredGroup(a,loan),"retired");
         require(r.id().equals(request),"changed");var decisions=records.groupDecisions(r);
         var retry=decisions.stream().filter(d->d.id().equals(key)).findFirst();
-        if(retry.isPresent()) {var d=retry.get();require(d.actor().equals(a.getMemberId())&&d.decision().equals(decision)&&d.reason().equals(reason.strip()),"retry");return;}
+        if(retry.isPresent()) {
+            var d=retry.get();
+            require(d.actor().equals(a.getMemberId())&&d.decision().equals(decision)&&d.reason().equals(reason.strip())
+                && (expected==null || (d.step()==expected.step() && steps(records.groupSteps(a,r.rule())).get(d.step()).group()==expected.group())),"retry");
+            return;
+        }
         require("SUBMITTED".equals(l.status())&&r.termsHash().equals(l.termsHash()),"changed");
         var plan=steps(records.groupSteps(a,r.rule()));int step=next(plan,decisions);
+        if(expected!=null)require(step==expected.step() && step<plan.size() && plan.get(step).group()==expected.group(),"changed");
         require(step<plan.size()&&independent(a,l,r,decisions),"independent");
         if(!currentGroups(a).contains(plan.get(step).group()))throw new AccessDeniedException("Current approval group required");
         var d=new GroupDecision(key,step,a.getMemberId(),a.getFullName(),decision,reason.strip(),"",clock.now());
@@ -218,6 +268,10 @@ public class LoanGroupApprovalService {
 
     @Transactional(timeout=60)
     public void decideMemberGroup(AppUserPrincipal actor,UUID id,UUID request,UUID key,String decision,String reason) {
+        decideMemberGroup(actor,id,request,key,decision,reason,null);
+    }
+
+    private void decideMemberGroup(AppUserPrincipal actor,UUID id,UUID request,UUID key,String decision,String reason,ExpectedStep expected) {
         require(Set.of("APPROVE","REJECT").contains(decision)&&key!=null&&request!=null,"request");
         access.requireActor(actor,"LOAN_RECORDING_"+decision);
         var members=memberGroup(actor,id,true);
@@ -226,7 +280,7 @@ public class LoanGroupApprovalService {
         for(var member:members){
             var current=records.groupRequest(actor,member.loanId()).orElseThrow(()->invalid("state"));
             require(first.round()==current.round() && first.rule().equals(current.rule()),"changed");
-            decideMember(actor,member.loanId(),current.id(),LoanRecordingService.memberCommandKey(key,member.loanId(),"DECIDE"),decision,reason);
+            decideMember(actor,member.loanId(),current.id(),LoanRecordingService.memberCommandKey(key,member.loanId(),"DECIDE"),decision,reason,expected);
         }
     }
 

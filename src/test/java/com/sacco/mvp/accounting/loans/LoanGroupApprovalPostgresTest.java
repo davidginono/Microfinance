@@ -30,7 +30,6 @@ class LoanGroupApprovalPostgresTest {
             new LoanProductRequiredAttachmentService(f.context.getBean(com.sacco.mvp.repository.LoanProductRequiredAttachmentRepository.class)),mock(com.sacco.mvp.clients.applications.service.ClientApplicationService.class),f.context.getBean(com.sacco.mvp.clients.onboarding.service.OnboardingService.class));
         Object recordingTarget=org.springframework.test.util.AopTestUtils.getUltimateTargetObject(f.service);
         org.springframework.test.util.ReflectionTestUtils.setField(recordingTarget,"evidence",evidence);
-        f.context.registerBean(LoanGroupApprovalService.class,()->new LoanGroupApprovalService(new LoanRecordingRepository(f.jdbc),f.context.getBean(GeneralLedgerService.class),f.context.getBean(MemberDirectoryService.class),f.context.getBean(AuditService.class),f.context.getBean(ApplicationClock.class),f.context.getBean(tools.jackson.databind.ObjectMapper.class),f.service,mock(SaccoConfigurationService.class)));
         service=f.context.getBean(LoanGroupApprovalService.class);
     }
     @Test void archiveCountsOnlyDisbursedLoansWithTheSignedInReviewersDecision() {
@@ -83,6 +82,32 @@ class LoanGroupApprovalPostgresTest {
         var ready=f.service.detail(f.actor,loan).loan();
         assertThat(ready.status()).isEqualTo("READY_FOR_DISBURSEMENT");
         assertThat(ready.reviewGroup()).isNull();
+    }
+    @Test void queueUsesScopedFiltersAndRequiresTheReviewedStepUnderLock() {
+        UUID request=submit();
+        var filter=new com.sacco.mvp.staffoffice.dto.OfficeWork.ReviewFilter("",SimpleGroupLoanPostgresTest.DAY,SimpleGroupLoanPostgresTest.DAY);
+        var page=service.officeReviews(first,Position.ACCOUNTANT,"","oldest",0,filter);
+        assertThat(page.rows()).singleElement().satisfies(row->{
+            assertThat(row.review().loanId()).isEqualTo(loan);
+            assertThat(row.review().required()).isEqualTo(2);
+            assertThat(row.review().approved()).isZero();
+            assertThat(row.review().installment()).isPositive();
+        });
+        var mismatch=new com.sacco.mvp.staffoffice.dto.OfficeWork.ReviewFilter("missing product",null,null);
+        assertThat(service.officeReviews(first,Position.ACCOUNTANT,"","number",0,mismatch).rows()).isEmpty();
+        assertThatThrownBy(()->service.queueReview(f.operator("B2"),Position.ACCOUNTANT,loan)).isInstanceOf(AccessDeniedException.class);
+        var preview=service.queueReview(first,Position.ACCOUNTANT,loan);
+        assertThat(preview.review().request().id()).isEqualTo(request);
+        assertThat(f.service.queueReviewEvidence(first,loan).sharedGroup().borrowers()).hasSize(5);
+        UUID key=UUID.randomUUID();
+        assertThat(service.decideFromQueue(first,Position.ACCOUNTANT,loan,request,0,key,"APPROVE","Checked group evidence")).isEqualTo("SUBMITTED");
+        assertThat(service.decideFromQueue(first,Position.ACCOUNTANT,loan,request,0,key,"APPROVE","Checked group evidence")).isEqualTo("SUBMITTED");
+        decide(second,request,"APPROVE");
+        assertThatThrownBy(()->service.decideFromQueue(manager,Position.MANAGER,loan,request,0,UUID.randomUUID(),"APPROVE","Checked group evidence"))
+            .hasMessage("loanGroups.error.changed");
+        assertThat(status()).isEqualTo("SUBMITTED");
+        assertThat(service.decideFromQueue(manager,Position.MANAGER,loan,request,1,UUID.randomUUID(),"APPROVE","Checked group evidence"))
+            .isEqualTo("READY_FOR_DISBURSEMENT");
     }
     @AfterAll void stop(){s.stop();}
     @Test void historicalReferencesStayReadOnlyAlongsideNewDecisionsWithoutReferences(){

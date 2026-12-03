@@ -378,7 +378,7 @@ public class LoanRecordingRepository {
     }
 
     private static final String CURRENT_REVIEW_STEP = """
-        select step.value from jsonb_array_elements(rule.steps) with ordinality step(value,n)
+        select step.value,step.n from jsonb_array_elements(rule.steps) with ordinality step(value,n)
         where (select count(*) from loan_group_decision d where d.request_id=request.id and d.step=step.n-1
             and d.decision='APPROVE') < (step.value->>'approvals')::int
         order by step.n limit 1
@@ -399,33 +399,85 @@ public class LoanRecordingRepository {
     }
 
     public List<com.sacco.mvp.staffoffice.dto.OfficeWork.Task> officeReviews(AppUserPrincipal a,com.sacco.mvp.domain.Position group,String search,String sort,int page) {
-        String order=switch(sort) {case "oldest"->"l.created_at,l.id";case "number"->"coalesce(l.loan_id,l.application_number::text),l.id";case "number_desc"->"coalesce(l.loan_id,l.application_number::text) desc,l.id desc";default->"l.created_at desc,l.id desc";};
+        return officeReviews(a,group,search,sort,page,null);
+    }
+
+    public List<com.sacco.mvp.staffoffice.dto.OfficeWork.Task> officeReviews(AppUserPrincipal a,com.sacco.mvp.domain.Position group,
+            String search,String sort,int page,com.sacco.mvp.staffoffice.dto.OfficeWork.ReviewFilter filter) {
+        boolean expanded=filter!=null;
+        String number=expanded?"coalesce(l.loan_id,l.application_number::text)":"coalesce('GL-'||mg.id,l.loan_id,l.application_number::text)";
+        String name=expanded?"coalesce(mgl.client_name,b.full_name)":"coalesce(mg.group_name,b.full_name)";
+        String date=expanded?"applied":"l.created_at";
+        String order=switch(sort) {
+            case "oldest"->date+" asc nulls last,l.id";
+            case "number"->"number,l.id";
+            case "number_desc"->"number desc,l.id desc";
+            case "name_asc"->"full_name,l.id";
+            case "name_desc"->"full_name desc,l.id";
+            case "product_asc"->"product,l.id";
+            case "product_desc"->"product desc,l.id";
+            case "amount_asc"->"amount,l.id";
+            case "amount_desc"->"amount desc,l.id";
+            case "recorded_asc"->"recorded.recorded_at nulls last,l.id";
+            case "recorded_desc"->"recorded.recorded_at desc nulls last,l.id";
+            default->date+" desc nulls last,l.id desc";
+        };
+        String reviewFields=expanded?"""
+            ,mg.group_name,coalesce(recorded.product_name,l.loan_type) product,recorded.requested_principal,
+             coalesce((l.financial_snapshot->>'tenureValue')::int,l.tenor_months) tenure,
+             coalesce(l.financial_snapshot->>'tenureUnit','MONTHS') tenure_unit,l.repayment_frequency,l.installment_amount,
+             recorded.application_date applied,recorded.recorded_at,recorder.full_name recorder,
+             (select count(*) from loan_group_decision d where d.request_id=request.id
+               and d.step=current_step.n-1 and d.decision='APPROVE') approved,
+             (current_step.value->>'approvals')::int required
+            """:"";
+        String q=search.strip().toLowerCase(Locale.ROOT);
+        var params=new ArrayList<Object>(List.of(a.getSaccoId(),a.getStationId(),a.getClaims().contains("GROUP_LENDING_VIEW"),
+            expanded,group.name(),a.getMemberId(),a.getMemberId(),a.getMemberId(),a.getMemberId(),a.getMemberId(),q,q,q,q));
+        if(expanded) {
+            params.add(filter.product().strip().toLowerCase(Locale.ROOT));
+            params.add(filter.from());params.add(filter.from());params.add(filter.to());params.add(filter.to());
+        }
+        params.add(page*25);
         return jdbc.query("""
-            select l.id,mg.id group_id,coalesce('GL-'||mg.id,l.loan_id,l.application_number::text) number,
-                coalesce(mg.group_name,b.full_name) full_name,coalesce(mg.principal,l.amount) amount
+            select l.id,mg.id group_id,%1$s number,%2$s full_name,%3$s amount %4$s
             from loan_applications l
             join loan_borrower_directory b on b.party_id=l.borrower_party_id and b.sacco_id=l.sacco_id
-            left join member_group_loan mgl on mgl.loan_id=l.id
-            left join member_group_application mg on mg.id=mgl.application_id
-            left join accountant_loan_record recorded on recorded.loan_id=l.id
+            left join member_group_loan mgl on mgl.loan_id=l.id and mgl.sacco_id=l.sacco_id and mgl.station_id=l.station_id
+            left join member_group_application mg on mg.id=mgl.application_id and mg.sacco_id=l.sacco_id and mg.station_id=l.station_id
+            left join accountant_loan_record recorded on recorded.loan_id=l.id and recorded.sacco_id=l.sacco_id and recorded.station_id=l.station_id
+            left join members recorder on recorder.id=recorded.actor_id and recorder.sacco_id=l.sacco_id
             join lateral(select * from loan_group_request r where r.loan_id=l.id and r.sacco_id=l.sacco_id
                 and r.station_id=l.station_id order by r.round desc limit 1) request on true
             join loan_group_rule rule on rule.id=request.rule_id and rule.sacco_id=l.sacco_id and rule.station_id=l.station_id
-            join lateral(%s) current_step on true
+            join lateral(%5$s) current_step on true
             where l.sacco_id=? and l.station_id=? and l.status='SUBMITTED'
                 and request.terms_hash=loan_group_terms(l) and not retired_group_application(l.id)
-                and (mgl.loan_id is null or (mgl.line_no=1 and ?))
+                and (mgl.loan_id is null or (? and (? or mgl.line_no=1)))
                 and current_step.value->>'group'=?
                 and l.applicant_member_id is distinct from ?::uuid and recorded.actor_id is distinct from ?::uuid
                 and request.maker_id<>?::uuid and not loan_group_related(l.id,?::uuid)
                 and not exists(select 1 from loan_group_decision d where d.request_id=request.id
                     and (d.decision='REJECT' or d.actor_id=?::uuid))
-                and (strpos(lower(coalesce('GL-'||mg.id,l.loan_id,l.application_number::text)),?)>0 or strpos(lower(coalesce(mg.group_name,b.full_name)),?)>0)
-            """.formatted(CURRENT_REVIEW_STEP)+" order by "+order+" limit 26 offset ?",
-            (r,n)->new com.sacco.mvp.staffoffice.dto.OfficeWork.Task(r.getString("number"),r.getString("full_name"),
-                "office.readyReview",r.getBigDecimal("amount"),(r.getObject("group_id")==null?"/finance/loan-records/"+r.getObject("id",UUID.class):"/finance/member-group-loans/"+r.getObject("group_id",UUID.class)),group.name()),
-            a.getSaccoId(),a.getStationId(),a.getClaims().contains("GROUP_LENDING_VIEW"),group.name(),a.getMemberId(),a.getMemberId(),a.getMemberId(),a.getMemberId(),a.getMemberId(),
-            search.toLowerCase(Locale.ROOT),search.toLowerCase(Locale.ROOT),page*25);
+                and (strpos(lower(%1$s),?)>0 or strpos(lower(%2$s),?)>0
+                  or strpos(lower(mg.group_name),?)>0 or strpos('gl-'||mg.id,?)>0)
+            """.formatted(number,name,expanded?"l.amount":"coalesce(mg.principal,l.amount)",reviewFields,CURRENT_REVIEW_STEP)+
+            (expanded?"""
+                and strpos(lower(coalesce(recorded.product_name,l.loan_type)),?)>0
+                and (?::date is null or recorded.application_date>=?::date)
+                and (?::date is null or recorded.application_date<=?::date)
+                """:"")+" order by "+order+" limit 26 offset ?",
+            (r,n)-> {
+                UUID loan=r.getObject("id",UUID.class), memberGroup=r.getObject("group_id",UUID.class);
+                var fields=expanded?new com.sacco.mvp.staffoffice.dto.OfficeWork.ReviewFields(loan,r.getString("group_name"),
+                    r.getString("product"),r.getBigDecimal("requested_principal"),r.getObject("tenure",Integer.class),
+                    r.getString("tenure_unit"),r.getString("repayment_frequency"),r.getBigDecimal("installment_amount"),
+                    r.getObject("applied",LocalDate.class),r.getObject("recorded_at",OffsetDateTime.class),r.getString("recorder"),
+                    r.getInt("approved"),r.getInt("required")):null;
+                return new com.sacco.mvp.staffoffice.dto.OfficeWork.Task(r.getString("number"),r.getString("full_name"),
+                    "office.readyReview",r.getBigDecimal("amount"),expanded||memberGroup==null?"/finance/loan-records/"+loan:
+                    "/finance/member-group-loans/"+memberGroup,group.name(),fields);
+            },params.toArray());
     }
 
     private static final String BRANCH_LOANS = """

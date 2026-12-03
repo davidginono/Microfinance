@@ -5,3 +5,18 @@
 [data-resource-table^="staff-office-"] .office-amount {
     font-variant-numeric: tabular-nums;
 }
+.office-queue-filters {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
+    align-items: end;
+    gap: 8px;
+    margin: 0 0 12px;
+}
+.office-queue-filters label { min-width: 0; }
+.office-queue-filters .aws-control { width: 100%; }
+.office-review-secondary { display: block; }
+.office-review-evidence section + section { margin-top: 16px; }
+.office-review-evidence-table { max-height: 260px; overflow: auto; }
+.office-review-dialog { width: min(740px, calc(100vw - 24px)); }
+.office-review-dialog [name="reason"] { display: block; width: 100%; }
+.office-review-dialog [data-review-reason]:not([hidden]) { display: block; margin-top: 12px; }

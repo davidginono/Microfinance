@@ -1,0 +1,11 @@
+<%@ page pageEncoding="UTF-8" %>
+<div class="erp-table-scroll office-review-evidence-table" role="region" tabindex="0" aria-label="<spring:message code='group.members' />">
+    <table class="erp-table" data-table-sort-mode="none" data-table-sort-reason="collective-review">
+        <thead><tr><th scope="col"><spring:message code="office.reviewLoanId" /></th><th scope="col"><spring:message code="office.name" /></th><th scope="col"><spring:message code="recording.principal" /> (TZS)</th><th scope="col"><spring:message code="recording.installment" /> (TZS)</th></tr></thead>
+        <tbody><c:forEach items="${target.affected}" var="member">
+            <tr><td><c:out value="${member.number}" /></td><td><c:out value="${member.client}" /></td>
+                <td><fmt:formatNumber value="${member.principal}" minFractionDigits="2" maxFractionDigits="2" /></td>
+                <td><c:choose><c:when test="${not empty member.installment}"><fmt:formatNumber value="${member.installment}" minFractionDigits="2" maxFractionDigits="2" /></c:when><c:otherwise>—</c:otherwise></c:choose></td></tr>
+        </c:forEach></tbody>
+    </table>
+</div>

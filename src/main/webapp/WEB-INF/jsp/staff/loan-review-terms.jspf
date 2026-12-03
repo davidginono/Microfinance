@@ -1,0 +1,19 @@
+<%@ page pageEncoding="UTF-8" %>
+<dl class="erp-detail-facts">
+    <div><dt><spring:message code="recording.principal" /> (TZS)</dt><dd><fmt:formatNumber value="${target.loan.amount}" minFractionDigits="2" maxFractionDigits="2" /></dd></div>
+    <div><dt><spring:message code="recording.tenureUnit" /></dt><dd>${evidence.tenure} <spring:message code="recording.tenure.${evidence.tenureUnit}" text="—" /></dd></div>
+    <div><dt><spring:message code="recording.installment" /> (TZS)</dt><dd>
+        <c:choose><c:when test="${not empty evidence.installment}"><fmt:formatNumber value="${evidence.installment}" minFractionDigits="2" maxFractionDigits="2" /></c:when><c:otherwise>—</c:otherwise></c:choose>
+        <c:if test="${not empty evidence.frequency}"> · <spring:message code="recording.frequency.${evidence.frequency}" text="—" /></c:if>
+    </dd></div>
+    <div><dt><spring:message code="recording.interest" /></dt><dd>
+        <c:choose>
+            <c:when test="${not empty evidence.fixedInterest}">TZS <fmt:formatNumber value="${evidence.fixedInterest}" minFractionDigits="2" maxFractionDigits="2" /></c:when>
+            <c:when test="${not empty evidence.rate}"><fmt:formatNumber value="${evidence.rate*100}" maxFractionDigits="4" />% · <spring:message code="recording.basis.${evidence.interestBasis}" text="—" /></c:when>
+            <c:otherwise>—</c:otherwise>
+        </c:choose>
+        <c:if test="${not empty evidence.method}"> · <spring:message code="recording.method.${evidence.method}" text="—" /></c:if>
+    </dd></div>
+    <div><dt><spring:message code="funding.deductions" /></dt><dd><c:choose><c:when test="${not empty evidence.deductions}"><fmt:formatNumber value="${evidence.deductions}" minFractionDigits="2" maxFractionDigits="2" /></c:when><c:otherwise>—</c:otherwise></c:choose></dd></div>
+    <div><dt><spring:message code="office.reviewPayout" /></dt><dd><c:choose><c:when test="${not empty evidence.payout}"><fmt:formatNumber value="${evidence.payout}" minFractionDigits="2" maxFractionDigits="2" /></c:when><c:otherwise>—</c:otherwise></c:choose></dd></div>
+</dl>

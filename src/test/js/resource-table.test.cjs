@@ -501,6 +501,68 @@ test('desktop split starts closed, opens only on request and clears stale facts'
     dom.window.close();
 });
 
+test('loan review switches evidence in place and requires fresh confirmation after a stale decision',async()=>{
+    const rows=['one','two'].map(id=>`<tr data-review-loan="${id}" data-split-url="/queue/${id}/preview" data-can-approve="true"><td><input type="checkbox"></td><td>${id}</td><td>100</td></tr>`).join('');
+    const markup=table('review-queue',rows,'data-table-selection="single" data-resource-split data-split-remote data-review-queue data-queue-url="/queue"')
+        .replace('<th>Reference</th><th>Amount</th><th>Status</th>','<th>Select</th><th>Loan ID</th><th>Principal</th>')
+        .replace('<a class="app-btn btn-primary" href="/create">Create</a>','<button data-table-command data-review-decision="APPROVE" disabled>Approve</button>');
+    const modal=`<dialog data-review-dialog><form data-review-form><input name="_csrf" value="token"><h2>Review</h2>
+        <div data-review-confirmation></div><label data-review-reason><textarea name="reason" required></textarea></label>
+        <p data-review-error hidden></p><button type="button" data-review-reload hidden>Refresh</button>
+        <button type="button" data-review-close>Cancel</button><button type="submit" data-review-submit>Approve</button></form></dialog>`;
+    const {dom,window:w,document:d}=await setup(markup+modal);
+    try {
+        const confirm=w.document.querySelector('[data-review-form]');
+        const panel=d.querySelector('.resource-split-panel'), show=d.querySelector('[aria-label="Show details"]');
+        const action=d.querySelector('[data-review-decision]');
+        const inputs=[...d.querySelectorAll('tbody input')];
+        let oldEvidence, oldSignal, confirmations=0, refreshes=0;
+        const posts=[];
+        const html=text=>({ok:true,text:async()=>text});
+        w.fetch=async(url,options)=>{
+            const path=String(url);
+            if(options.method==='POST'){
+                posts.push(Object.fromEntries(options.body));
+                return {ok:posts.length===2,status:posts.length===1?409:200,
+                    headers:{get:()=> 'application/json'},json:async()=>({message:posts.length===1?'Record changed':'Approved'})};
+            }
+            if(path.includes('decision='))return html(`<section data-review-confirmation-content>
+                <input name="request" value="frozen"><input name="step" value="${confirmations}">
+                <input name="key" value="command-${++confirmations}">Members in group</section>`);
+            if(path.includes('/two/'))return html('<section data-split-content><p data-split-identity>Loan two</p>Two guarantors</section>');
+            oldSignal=options.signal;
+            return new Promise(resolve=>{oldEvidence=resolve;});
+        };
+        w.ResourceTable.refresh=()=>{refreshes++;};
+        w.eval(readFileSync('src/main/resources/static/js/loan-review-queue.js','utf8'));
+        assert.equal(action.disabled,true);
+        inputs[0].click();await settle();
+        assert.equal(panel.hidden,true);
+        show.click();
+        inputs[1].click();await settle();
+        assert.equal(oldSignal.aborted,true);
+        oldEvidence(html('<section data-split-content>First loan</section>'));await settle();
+        assert.match(panel.textContent,/Loan two.*Two guarantors/s);
+        assert.doesNotMatch(panel.textContent,/First loan/);
+        assert.equal(inputs[0].checked,false);
+        action.click();await settle();
+        assert.match(confirm.textContent,/Members in group/);
+        confirm.elements.reason.value='Checked signed evidence';
+        const submit=()=>confirm.dispatchEvent(new w.SubmitEvent('submit',{bubbles:true,cancelable:true}));
+        submit();submit();await settle();
+        assert.equal(posts.length,1);
+        assert.equal(confirm.elements.reason.value,'Checked signed evidence');
+        assert.equal(confirm.querySelector('[data-review-submit]').disabled,true);
+        confirm.querySelector('[data-review-reload]').click();await settle();
+        assert.equal(posts.length,1);
+        submit();await settle();
+        assert.deepEqual(posts[1],{_csrf:'token',request:'frozen',step:'1',key:'command-2',reason:'Checked signed evidence',decision:'APPROVE'});
+        assert.equal(refreshes,1);
+        d.querySelector('[data-review-queue]').dispatchEvent(new w.Event('resource-table:reset'));
+        assert.equal(panel.hidden,true);
+    } finally {dom.window.close();}
+});
+
 test('all viewport sizes and saved split preferences start closed, including history restoration',async()=>{
     const markup=table('closed-default','<tr><td>A001</td><td>100</td><td><a class="app-btn" href="/record/1">View</a></td></tr>','data-resource-split').replace('<th>Status</th>','<th data-table-actions-header>Actions</th>');
     for(const width of [360,768,1366,1920]){

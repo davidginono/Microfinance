@@ -1178,11 +1178,43 @@ public class LoanRecordingService {
     }
     @Transactional(readOnly=true)
     public Map<UUID,String> supportingGuarantors(AppUserPrincipal actor,UUID id) {
-        var details=supportingDetails(actor,id);
+        return supportingGuarantors(actor,supportingDetails(actor,id));
+    }
+    private Map<UUID,String> supportingGuarantors(AppUserPrincipal actor,ApplicationDetails details) {
         if(details==null || details.getGuarantors()==null)return Map.of();
         return records.evidenceClients(actor,details.getGuarantors().stream()
             .map(com.sacco.mvp.clients.applications.dto.ClientApplicationDtos.Guarantor::getClientId)
             .filter(Objects::nonNull).toList());
+    }
+
+    @Transactional(readOnly=true)
+    public QueueReviewEvidence queueReviewEvidence(AppUserPrincipal actor,UUID id) {
+        authorize(actor,"VIEW");
+        var stored=read(records.record(actor,id,false).get("metadata").toString(),RecordForm.class);
+        var application=stored.getApplicationDetails();
+        var loan=loans.findById(id).orElseThrow();
+        var snapshot=schedules.parseSummary(loan.getFinancialSnapshot());
+        var policy=schedules.parseSummary(loan.getPolicySnapshot());
+        var tenure=LoanTenure.fromSnapshot(snapshot,loan.getTenorMonths());
+        var plan=charges.quotedTerms(actor,id);
+        var methods=collectionMethods(loan);
+        var fees=plan.terms().stream().map(term->new ReviewCharge(term.kind(),term.amount(),
+            Objects.toString(methods.get(term.kind()),term.timing().name().equals("DEDUCT")?"DEDUCT":"LATER"))).toList();
+        var files=attachments.parse(loan.getAttachmentsJson()).stream()
+            .filter(file->!Boolean.TRUE.equals(file.get("superseded"))).toList();
+        boolean fixed="AMOUNT".equals(stored.getInterestEntry());
+        String basis="CUSTOM".equals(stored.getLoanMode())?stored.getInterestBasis():"ANNUAL";
+        return new QueueReviewEvidence(application,supportingGuarantors(actor,application),stored.getIncome(),stored.getOtherDebt(),
+            stored.getInformationSource(),fixed?null:reviewMoney(snapshot,"interestRate"),basis,
+            fixed?reviewMoney(snapshot,"interestAmount"):null,Objects.toString(snapshot.get("interestMethod"),null),
+            tenure.value(),tenure.unit(),Objects.toString(snapshot.get("repaymentFrequency"),null),loan.getInstallmentAmount(),
+            policy.get("collateralRequired") instanceof Boolean required?required:null,reviewDocuments(actor,loan),files,fees,
+            reviewMoney(snapshot,"recordedChargeDeductions"),reviewMoney(snapshot,"recordedNetCashEstimate"),
+            simpleGroups.contract(actor,id).orElse(null));
+    }
+
+    private static BigDecimal reviewMoney(Map<String,?> snapshot,String key) {
+        return snapshot.get(key)==null?null:new BigDecimal(snapshot.get(key).toString());
     }
     @Transactional(readOnly=true)
     public Set<UUID> intakeIds(AppUserPrincipal actor,List<UUID> ids) {

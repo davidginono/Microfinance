@@ -1,0 +1,22 @@
+<%@ page pageEncoding="UTF-8" %>
+<dialog class="app-modal-dialog office-review-dialog" data-review-dialog aria-labelledby="office-review-dialog-title">
+    <form class="app-modal-content" data-review-form data-native-navigation>
+        <input type="hidden" name="${_csrf.parameterName}" value="${_csrf.token}" />
+        <div class="app-modal-header">
+            <h2 id="office-review-dialog-title"><spring:message code="loanGroups.review" /></h2>
+            <button type="button" class="app-modal-close" data-review-close aria-label="<spring:message code='common.closeModal' />">×</button>
+        </div>
+        <div class="app-modal-scroll">
+            <div data-review-confirmation aria-live="polite"></div>
+            <label data-review-reason data-required-message="<spring:message code='loanGroups.error.reason' htmlEscape='true' />" hidden><spring:message code="loanGroups.reason" />
+                <input class="aws-control" name="reason" required maxlength="500" />
+            </label>
+            <p role="alert" data-review-error hidden></p>
+        </div>
+        <div class="app-modal-footer">
+            <button type="button" class="app-btn btn-neutral" data-review-close><spring:message code="common.cancel" /></button>
+            <button type="button" class="app-btn btn-neutral" data-review-reload hidden><spring:message code="common.refresh" /></button>
+            <button type="submit" class="app-btn btn-primary" data-review-submit disabled><spring:message code="loanGroups.decision" /></button>
+        </div>
+    </form>
+</dialog>

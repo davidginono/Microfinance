@@ -59,7 +59,7 @@ class StaffOfficeMvcTest {
 
         var reviewer=actor(Position.LOAN_OFFICER,"B1",UserClaim.VOUCHER_WORKSPACE_VIEW,UserClaim.ACCOUNTING_JOURNALS_VIEW,
             UserClaim.LOAN_RECORDING_VIEW,UserClaim.LOAN_RECORDING_APPROVE);
-        when(reviews.officeReviews(any(),eq(Position.LOAN_OFFICER),eq("LN-1"),eq("oldest"),eq(0)))
+        when(reviews.officeReviews(any(),eq(Position.LOAN_OFFICER),eq("LN-1"),eq("oldest"),eq(0),eq(OfficeWork.ReviewFilter.EMPTY)))
             .thenReturn(new OfficeWork.Page(List.of(new OfficeWork.Task("LN-1","Borrower","office.readyReview",null,"/finance/loan-records/1")),0,false));
         var result=mvc.perform(get(url).with(user(reviewer)).param("source","voucher-reviews").param("search","LN-1").param("sort","oldest"))
             .andExpect(status().isOk()).andReturn();
@@ -92,6 +92,20 @@ class StaffOfficeMvcTest {
         for(var office:StaffOffice.values())
             mvc.perform(get(office.getBase()+"/dashboard").with(user(actor(office.getGroup(),"B1"))))
                 .andExpect(status().is3xxRedirection()).andExpect(redirectedUrl("/staff/dashboard"));
+    }
+    @Test void queueCommandsRequireTheAssignedOfficeLiveClaimsAndCsrf()throws Exception {
+        var reviewer=actor(Position.LOAN_OFFICER,"B1",UserClaim.LOAN_RECORDING_VIEW,UserClaim.LOAN_RECORDING_APPROVE);
+        var loan=UUID.randomUUID();
+        String path="/staff/offices/loan-officer/queue/"+loan;
+        mvc.perform(post(path+"/decide").with(user(reviewer))).andExpect(status().isForbidden());
+        mvc.perform(get("/staff/offices/chief-accountant/queue/"+loan+"/preview").with(user(reviewer))).andExpect(status().isForbidden());
+        var member=members.find(reviewer.getMemberId()).orElseThrow();
+        when(claims.effectiveClaims(member.getId(),member.getActiveStaffRolesResolved(),false)).thenReturn(Set.of(UserClaim.LOAN_RECORDING_VIEW));
+        mvc.perform(get(path+"/preview").with(user(reviewer))).andExpect(status().isForbidden());
+        mvc.perform(post(path+"/decide").with(user(reviewer)).with(csrf())
+            .param("request",UUID.randomUUID().toString()).param("step","0").param("key",UUID.randomUUID().toString())
+            .param("decision","APPROVE").param("reason","Checked")).andExpect(status().isForbidden());
+        verifyNoInteractions(reviews);
     }
     @Configuration @EnableWebMvc @Import({StaffOfficeService.class,StaffOfficeController.class}) static class Config {
         @Bean("access") @Primary AccessControlService access(){return new AccessControlService();}

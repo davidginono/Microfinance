@@ -5,6 +5,7 @@ import com.sacco.mvp.accounting.charges.dto.LoanChargeDtos.Term;
 import com.sacco.mvp.accounting.charges.dto.LoanChargeDtos.Timing;
 import com.sacco.mvp.clients.onboarding.dto.OnboardingDtos.CreateForm;
 import com.sacco.mvp.clients.onboarding.service.OnboardingService;
+import com.sacco.mvp.domain.Position;
 import com.sacco.mvp.grouplending.dto.GroupLendingDtos.*;
 import com.sacco.mvp.grouplending.dto.SimpleGroupLoanDtos.*;
 import com.sacco.mvp.grouplending.service.*;
@@ -88,13 +89,31 @@ class SimpleGroupLoanPostgresTest {
         var review=f.context.getBean(com.sacco.mvp.accounting.loans.service.LoanGroupApprovalService.class);
         assertThatThrownBy(()->review.submit(f.actor,members.getFirst().loanId(),UUID.randomUUID())).hasMessage("loanGroups.error.memberGroup");
         review.submitMemberGroup(f.actor,groupLoan,UUID.randomUUID());
-        var reviewId=review.memberGroupReview(reviewer,groupLoan).request().id();
-        review.decideMemberGroup(reviewer,groupLoan,reviewId,UUID.randomUUID(),"APPROVE","Synthetic reviewed member amounts");
+        var queue=review.officeReviews(reviewer,Position.ACCOUNTANT,"","number",0,com.sacco.mvp.staffoffice.dto.OfficeWork.ReviewFilter.EMPTY);
+        assertThat(queue.rows()).extracting(row->row.review().loanId()).containsExactlyInAnyOrderElementsOf(members.stream().map(m->m.loanId()).toList());
+        assertThat(review.officeReviews(reviewer,Position.ACCOUNTANT,"","number",0).rows()).hasSize(1);
+        var selected=members.get(1).loanId();
+        var preview=review.queueReview(reviewer,Position.ACCOUNTANT,selected);
+        assertThat(preview.loan().id()).isEqualTo(selected);
+        assertThat(preview.affected()).extracting(MemberGroupLoan::loanId).containsExactlyElementsOf(members.stream().map(MemberGroupLoan::loanId).toList());
+        assertThat(preview.affected()).allSatisfy(member->assertThat(member.status()).isEqualTo("SUBMITTED"));
+        var reviewId=preview.review().request().id();
+        var reviewKey=UUID.randomUUID();
+        var audit=f.context.getBean(com.sacco.mvp.service.AuditService.class);
+        doThrow(new IllegalStateException("Synthetic last member review failure")).when(audit).logEvent(
+            eq("LOAN"),eq(members.getLast().loanId()),eq("LOAN_GROUP_APPROVE"),any(),any(),any(),any(),any(),any(),any(),any());
+        assertThatThrownBy(()->review.decideFromQueue(reviewer,Position.ACCOUNTANT,selected,reviewId,0,reviewKey,"APPROVE","Reviewed member amounts"))
+            .hasMessage("Synthetic last member review failure");
+        assertThat(f.service.memberLoans(f.actor,groupLoan)).allSatisfy(member->assertThat(member.status()).isEqualTo("SUBMITTED"));
+        reset(audit);
+        assertThat(review.decideFromQueue(reviewer,Position.ACCOUNTANT,selected,reviewId,0,reviewKey,"APPROVE","Reviewed member amounts"))
+            .isEqualTo("READY_FOR_DISBURSEMENT");
+        assertThat(review.decideFromQueue(reviewer,Position.ACCOUNTANT,selected,reviewId,0,reviewKey,"APPROVE","Reviewed member amounts"))
+            .isEqualTo("READY_FOR_DISBURSEMENT");
         assertThat(f.service.memberLoans(f.actor,groupLoan)).allSatisfy(member->assertThat(member.status()).isEqualTo("READY_FOR_DISBURSEMENT"));
         var quote=f.service.previewMemberGroupFunding(f.actor,groupLoan,f.cash,"MEMBER-DISBURSEMENT");
         assertThat(quote.rows()).allSatisfy(row->assertThat(row.issue()).isNull());
         var key=UUID.randomUUID();
-        var audit=f.context.getBean(com.sacco.mvp.service.AuditService.class);
         doThrow(new IllegalStateException("Synthetic last member failure")).when(audit).logEvent(
             eq("LOAN_RECORDING"),any(),eq("LOAN_DISBURSEMENT_POSTED"),
             any(),any(),any(),any(),any(),any(),any(),

@@ -56,6 +56,14 @@ public final class LoanRecordingDtos {
     public record GroupDecision(UUID id,int step,UUID actor,String name,String decision,String reason,String evidence,OffsetDateTime at) {}
     public record ReviewDocuments(boolean required,boolean guarantorConsent,List<com.sacco.mvp.clients.applications.dto.ClientApplicationDtos.Requirement> documents) {}
     public record GroupReview(GroupRequest request,List<GroupStep> steps,List<GroupDecision> decisions,int step,boolean canApprove,boolean canReject,boolean canSubmit) {}
+    public record QueueReview(GroupLoan loan,GroupReview review,MemberGroupApplication memberGroup,List<MemberGroupLoan> affected) {}
+    public record QueueReviewEvidence(ApplicationDetails application,Map<UUID,String> guarantorNames,BigDecimal income,
+        BigDecimal recordedDebt,String source,BigDecimal rate,String interestBasis,BigDecimal fixedInterest,
+        String method,Integer tenure,String tenureUnit,String frequency,BigDecimal installment,
+        Boolean collateralRequired,ReviewDocuments documents,List<Map<String,Object>> files,
+        List<ReviewCharge> fees,BigDecimal deductions,BigDecimal payout,
+        com.sacco.mvp.grouplending.dto.SimpleGroupLoanDtos.Contract sharedGroup) {}
+    public record ReviewCharge(String kind,BigDecimal amount,String collection) {}
     public record ChargeField(String code,String percentage,String amount) {}
     public record ChargeQuote(com.sacco.mvp.accounting.charges.dto.LoanChargeDtos.Plan plan,List<ChargeField> fields) {}
     @com.fasterxml.jackson.annotation.JsonIgnoreProperties({"monthlyOutsideDebt"})

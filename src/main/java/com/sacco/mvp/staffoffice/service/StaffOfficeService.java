@@ -10,6 +10,9 @@ import com.sacco.mvp.lending.controls.service.CreditControlService;
 import com.sacco.mvp.security.AppUserPrincipal;
 import com.sacco.mvp.service.*;
 import com.sacco.mvp.staffoffice.dto.OfficeWork.*;
+import com.sacco.mvp.staffoffice.dto.OfficeWork;
+import com.sacco.mvp.accounting.loans.dto.LoanRecordingDtos.QueueReview;
+import com.sacco.mvp.accounting.loans.dto.LoanRecordingDtos.QueueReviewEvidence;
 import com.sacco.mvp.staffoffice.model.StaffOffice;
 import com.sacco.mvp.staffoffice.dto.PersonalDashboard;
 import lombok.RequiredArgsConstructor;
@@ -33,7 +36,8 @@ public class StaffOfficeService {
     private final AdminOfficeWorkService administration;
     private final AdminService admin;
 
-    public record View(StaffOffice office,boolean canReview,Page work) {}
+    public record View(StaffOffice office,boolean canReview,Page work,boolean canApprove,boolean canReject) {}
+    public record ReviewPreview(QueueReview target,QueueReviewEvidence evidence,boolean canExportAgreement) {}
 
     /** Validate the live assignment even for staff with an explicitly empty permission set. */
     private AppUserPrincipal authorize(AppUserPrincipal actor) {
@@ -101,19 +105,48 @@ public class StaffOfficeService {
 
     @Transactional(readOnly=true)
     public View queue(AppUserPrincipal principal,String slug,String search,String sort,int page) {
-        var office=StaffOffice.fromSlug(slug).orElseThrow(()->new AccessDeniedException("Office unavailable"));
+        return queue(principal,slug,search,sort,page,null);
+    }
+
+    @Transactional(readOnly=true)
+    public View queue(AppUserPrincipal principal,String slug,String search,String sort,int page,ReviewFilter filter) {
         var actor=authorize(principal);
-        if(!StaffOffice.assigned(actor.getStaffRoles()).contains(office))throw new AccessDeniedException("Office unavailable");
-        if(search==null || search.length()>100
-            || page<0 || page>10000 || !Set.of("","number","number_desc","newest","oldest").contains(sort))
-            throw new IllegalArgumentException("office.invalidFilter");
-        if(!canReviewLoans(actor))return new View(office,false,Page.empty(0));
+        var office=assignedOffice(actor,slug);
         String order=sort.isBlank()?"number":sort;
-        var work=reviews.officeReviews(actor,office.getGroup(),search,order,page);
-        var navigation=new Navigation(office,search,order,page);
+        if(search==null || search.length()>100
+            || page<0 || page>10000 || !OfficeWork.REVIEW_SORTS.contains(order))
+            throw new IllegalArgumentException("office.invalidFilter");
+        if(!canReviewLoans(actor))return new View(office,false,Page.empty(0),false,false);
+        var work=filter==null?reviews.officeReviews(actor,office.getGroup(),search,order,page):
+            reviews.officeReviews(actor,office.getGroup(),search,order,page,filter);
+        var navigation=new Navigation(office,search,order,page,filter==null?ReviewFilter.EMPTY:filter);
         var rows=work.rows().stream().map(t->new Task(t.number(),t.name(),t.stateKey(),t.amount(),
-            t.href()==null?null:navigation.attach(t.href()),t.reviewGroup())).toList();
-        return new View(office,true,new Page(rows,page,work.hasNext()));
+            t.href()==null?null:navigation.attach(t.href()),t.reviewGroup(),t.review())).toList();
+        return new View(office,true,new Page(rows,page,work.hasNext()),has(actor,"LOAN_RECORDING_APPROVE"),has(actor,"LOAN_RECORDING_REJECT"));
+    }
+
+    private static StaffOffice assignedOffice(AppUserPrincipal actor,String slug) {
+        return StaffOffice.fromSlug(slug).filter(StaffOffice.assigned(actor.getStaffRoles())::contains)
+            .orElseThrow(()->new AccessDeniedException("Office unavailable"));
+    }
+
+    @Transactional(readOnly=true,isolation=org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
+    public ReviewPreview reviewPreview(AppUserPrincipal principal,String slug,UUID loan,String decision) {
+        var actor=authorize(principal);
+        if(!canReviewLoans(actor))throw new AccessDeniedException("Loan review unavailable");
+        var target=reviews.queueReview(actor,assignedOffice(actor,slug).getGroup(),loan);
+        if(decision!=null && !(decision.equals("APPROVE") && target.review().canApprove()
+            || decision.equals("REJECT") && target.review().canReject()))
+            throw new AccessDeniedException("Loan decision unavailable");
+        return new ReviewPreview(target,loans.queueReviewEvidence(actor,loan),
+            actor.getClaims().containsAll(Set.of("LOAN_DOCUMENTS_VIEW","LOAN_DOCUMENTS_EXPORT")));
+    }
+
+    @Transactional(timeout=60)
+    public String decide(AppUserPrincipal principal,String slug,UUID loan,UUID request,int step,UUID key,String decision,String reason) {
+        var actor=authorize(principal);
+        if(!canReviewLoans(actor))throw new AccessDeniedException("Loan review unavailable");
+        return reviews.decideFromQueue(actor,assignedOffice(actor,slug).getGroup(),loan,request,step,key,decision,reason);
     }
 
     private static boolean canReviewLoans(AppUserPrincipal a) {
