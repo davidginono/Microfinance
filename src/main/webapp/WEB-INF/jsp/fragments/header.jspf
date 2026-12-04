@@ -323,10 +323,10 @@
         <button type="button" class="workspace-flashbar-toggle" aria-expanded="false">
             <span class="workspace-flashbar-label"><spring:message code="notifications.title" /></span>
             <span class="workspace-flashbar-counts">
-                <span data-flashbar-icon="status-negative"><span class="sr-only"><spring:message code="form.notification.error" /> </span><span data-flashbar-count="error"></span></span>
-                <span data-flashbar-icon="status-warning"><span class="sr-only"><spring:message code="form.notification.warning" /> </span><span data-flashbar-count="warning"></span></span>
-                <span data-flashbar-icon="status-positive"><span class="sr-only"><spring:message code="form.notification.success" /> </span><span data-flashbar-count="success"></span></span>
-                <span data-flashbar-icon="status-info"><span class="sr-only"><spring:message code="form.notification.info" /> </span><span data-flashbar-count="info"></span></span>
+                <span data-flashbar-icon="status-negative"><span class="sr-only"><spring:message code="form.notification.error" text="Errors" /> </span><span data-flashbar-count="error"></span></span>
+                <span data-flashbar-icon="status-warning"><span class="sr-only"><spring:message code="form.notification.warning" text="Warnings" /> </span><span data-flashbar-count="warning"></span></span>
+                <span data-flashbar-icon="status-positive"><span class="sr-only"><spring:message code="form.notification.success" text="Successes" /> </span><span data-flashbar-count="success"></span></span>
+                <span data-flashbar-icon="status-info"><span class="sr-only"><spring:message code="form.notification.info" text="Info" /> </span><span data-flashbar-count="info"></span></span>
             </span>
             <span class="workspace-flashbar-chevron" data-flashbar-icon="angle-right"></span>
         </button>

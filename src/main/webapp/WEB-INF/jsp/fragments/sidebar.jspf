@@ -48,7 +48,7 @@
                         <a href="/admin/dashboard" class="shell-sidebar-subitem ${requestUri eq '/admin/dashboard' ? 'shell-nav-active' : ''}">
                             <spring:message code="menu.dashboard" text="Dashboard" />
                         </a>
-                        <h2 class="shell-sidebar-nav-heading"><spring:message code="menu.administration" /></h2>
+                        <h2 class="shell-sidebar-nav-heading"><spring:message code="menu.administration" text="Administration" /></h2>
                         <a href="/admin/saccos" class="shell-sidebar-subitem ${platformSaccosActive ? 'shell-nav-active' : ''}">
                             <spring:message code="menu.admin.saccos" text="Institutions" />
                         </a>
@@ -111,7 +111,7 @@
                             <a href="/account/security"
                                class="shell-sidebar-subitem ${requestUri eq '/account/security' ? 'shell-nav-active' : ''}"
                                <c:if test="${requestUri eq '/account/security'}">aria-current="page"</c:if>>
-                                <span class="shell-sidebar-subitem-label"><spring:message code="menu.otpSecurity" /></span>
+                                <span class="shell-sidebar-subitem-label"><spring:message code="menu.otpSecurity" text="OTP Security" /></span>
                             </a>
                             <a href="/profile"
                                class="shell-sidebar-subitem ${requestUri eq '/profile' ? 'shell-nav-active' : ''}"
