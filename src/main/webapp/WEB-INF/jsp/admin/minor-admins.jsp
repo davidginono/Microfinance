@@ -23,8 +23,8 @@
 <c:choose>
     <c:when test="${empty registeredSaccos}">
         <div class="erp-panel overflow-hidden">
-            <div class="border-b border-slate-200 bg-slate-50 px-5 py-4 sm:px-6">
-                <p class="erp-panel-title"><spring:message code="admin.minorAdmins.registerSaccoFirst" text="Register An Institution First" /></p>
+            <div class="erp-panel-header">
+                <h2 class="erp-panel-title"><spring:message code="admin.minorAdmins.registerSaccoFirst" text="Register An Institution First" /></h2>
             </div>
             <div class="erp-panel-body space-y-4">
                 <p class="text-sm text-slate-600"><spring:message code="admin.minorAdmins.registerSaccoFirstHelp" text="Institution admin accounts need an institution and branch assignment. Register the institution from the sidebar first, then return here to register the account." /></p>

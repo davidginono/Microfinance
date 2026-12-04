@@ -334,8 +334,11 @@
                 titlebar.className = 'app-table-titlebar';
                 const heading = document.createElement('div');
                 heading.className = 'app-table-heading';
-                const title = document.createElement('h2');
-                title.textContent = resolveConsoleTableTitle(region, index);
+                let title = region.querySelector(':scope > h2, :scope > h3');
+                if (!title) {
+                    title = document.createElement('h2');
+                    title.textContent = resolveConsoleTableTitle(region, index);
+                }
                 heading.appendChild(title);
                 const toolbar = document.createElement('div');
                 toolbar.className = 'app-table-toolbar';

@@ -1,8 +1,8 @@
 <%@ taglib prefix="c" uri="jakarta.tags.core" %>
 <%@ taglib prefix="spring" uri="http://www.springframework.org/tags" %>
 
-<section class="loan-simple-progress" aria-labelledby="loanApplicationProgressTitle">
-    <h3 id="loanApplicationProgressTitle"><spring:message code="loan.progress" text="Progress" /></h3>
+<section class="erp-panel loan-simple-progress" aria-labelledby="loanApplicationProgressTitle">
+    <h3 class="erp-resource-heading" id="loanApplicationProgressTitle"><spring:message code="loan.progress" text="Progress" /></h3>
     <div class="loan-simple-progress-list">
         <c:forEach items="${loanProgressItems}" var="item">
             <div class="loan-simple-progress-item is-${item.state}" ${item.current?'aria-current="step"':''}>

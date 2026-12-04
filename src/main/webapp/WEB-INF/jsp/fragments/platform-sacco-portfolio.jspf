@@ -11,7 +11,7 @@
     <c:otherwise>
         <section class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
             <c:forEach items="${portfolioSummaries}" var="summary">
-                <article class="erp-panel overflow-hidden border-t-4 ${summary.toneCardClass}">
+                <article class="erp-panel overflow-hidden">
                     <div class="erp-panel-body space-y-4">
                         <div class="platform-sacco-card-header flex items-start justify-between gap-3">
                             <div class="platform-sacco-card-title flex min-w-0 items-center gap-3">
@@ -28,7 +28,7 @@
                                     </c:otherwise>
                                 </c:choose>
                                 <div class="min-w-0">
-                                    <p class="break-words text-lg font-semibold text-slate-900">${summary.saccoName}</p>
+                                    <h3 class="erp-panel-title break-words">${summary.saccoName}</h3>
                                     <p class="break-words text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">${summary.saccoId}</p>
                                 </div>
                             </div>

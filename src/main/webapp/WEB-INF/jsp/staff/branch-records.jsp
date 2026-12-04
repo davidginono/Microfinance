@@ -14,7 +14,7 @@
     <form method="get" action="${registryUrl}" class="aws-filter-toolbar" data-aws-filter-toolbar data-table-filter-for="other-branch-records">
         <input type="hidden" name="branch" value="<c:out value='${branch.id}' />" />
         <input type="hidden" name="sort" value="<c:out value='${sort}' />" />
-        <label><span class="sr-only"><spring:message code="common.search" /></span><input name="search" type="search" class="aws-control" value="<c:out value='${search}' />" maxlength="100" placeholder="<spring:message code='common.search' />" /></label>
+        <label><span><spring:message code="common.search" /></span><input name="search" type="search" class="aws-control" value="<c:out value='${search}' />" maxlength="100" placeholder="<spring:message code='common.search' />" /></label>
         <button class="app-btn btn-neutral"><spring:message code="voucher.filter" /></button>
         <c:url value="${registryUrl}" var="clearUrl"><c:param name="branch" value="${branch.id}" /></c:url>
         <a class="app-btn btn-neutral" href="<c:out value='${clearUrl}' />"><spring:message code="voucher.clear" /></a>

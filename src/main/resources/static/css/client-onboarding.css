@@ -133,9 +133,9 @@
 .kyc-profile-step[hidden], .kyc-client-form [data-profile-next][hidden], .kyc-client-form [data-profile-previous][hidden], .kyc-client-form button[type="submit"][hidden] { display: none !important; }
 .kyc-profile-step > h2 { margin: 0; font-size: 20px; line-height: 26px; font-weight: 700; }
 .kyc-profile-step > h2, [data-profile-evidence] h4 { scroll-margin-top: calc(var(--kyc-step-top, 0px) + 8px); }
-.kyc-profile-review-heading { display: flex; flex-flow: row wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 20px; border-bottom: 1px solid #eaeded; background: #fafafa; }
-.kyc-profile-review-heading h3 { margin: 0; font-size: 16px; font-weight: 700; }
-.kyc-profile-review dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin: 0; padding: 20px; }
+.kyc-profile-review-heading { display: flex; flex-flow: row wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 16px; }
+.kyc-profile-review-heading h3 { margin: 0; font-size: var(--card-title-size); line-height: var(--card-title-height); font-weight: 700; }
+.kyc-profile-review dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin: 0; }
 .kyc-profile-review dl > div { min-width: 0; overflow-wrap: anywhere; }
 .kyc-profile-review dt { color: var(--aws-muted, #545b64); }
 .kyc-profile-review dd { margin: 4px 0 0; white-space: pre-wrap; }

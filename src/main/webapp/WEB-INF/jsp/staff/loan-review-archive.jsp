@@ -13,7 +13,7 @@
         </h2>
     </div>
     <form method="get" action="${archiveUrl}" class="aws-filter-toolbar" data-aws-filter-toolbar data-table-filter-for="staff-loan-review-archive">
-        <label><span class="sr-only"><spring:message code="common.search" /></span><input type="search" class="aws-control" name="search" maxlength="100" value="<c:out value='${search}' />" placeholder="<spring:message code='common.search' />" /></label>
+        <label><span><spring:message code="common.search" /></span><input type="search" class="aws-control" name="search" maxlength="100" value="<c:out value='${search}' />" placeholder="<spring:message code='common.search' />" /></label>
         <input type="hidden" name="sort" value="<c:out value='${sort}' />" />
         <button class="app-btn btn-neutral"><spring:message code="voucher.filter" /></button>
         <a class="app-btn btn-neutral" href="${archiveUrl}"><spring:message code="voucher.clear" /></a>

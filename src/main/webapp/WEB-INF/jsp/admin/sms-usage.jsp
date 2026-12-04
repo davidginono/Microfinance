@@ -35,7 +35,7 @@
 <c:if test="${superAdmin}">
     <section class="grid gap-3 xl:grid-cols-2" aria-label="SMS usage controls">
         <div class="erp-panel">
-            <div class="erp-panel-header"><p class="erp-panel-title">Add SMS Units</p></div>
+            <div class="erp-panel-header"><h2 class="erp-panel-title">Add SMS Units</h2></div>
             <form method="post" action="/admin/sms-usage/allocations" class="erp-panel-body relative flex flex-row items-end gap-2 flex-wrap">
                 <input type="hidden" name="${_csrf.parameterName}" value="${_csrf.token}" />
                 <label class="min-w-[12rem] flex-[1_1_14rem] text-xs font-semibold text-slate-700">
@@ -64,7 +64,7 @@
         </div>
 
         <div class="erp-panel">
-            <div class="erp-panel-header"><p class="erp-panel-title">Warning Thresholds</p></div>
+            <div class="erp-panel-header"><h2 class="erp-panel-title">Warning Thresholds</h2></div>
             <form method="post" action="/admin/sms-usage/thresholds" class="erp-panel-body relative flex flex-row items-end gap-2 flex-wrap">
                 <input type="hidden" name="${_csrf.parameterName}" value="${_csrf.token}" />
                 <label class="min-w-[10rem] flex-[1_1_12rem] text-xs font-semibold text-slate-700">
@@ -109,9 +109,9 @@
             </div>
         </div>
         <form method="get" action="/admin/sms-usage" class="aws-filter-toolbar" data-aws-filter-toolbar data-table-filter-for="admin-sms-usage-1">
-            <label class="min-w-[12rem] flex-[1_1_14rem]"><span class="sr-only">Filter by Institution</span><select id="smsBalanceSacco" name="saccoId" class="fcms-control w-full"><option value="">All Institutions</option><c:forEach items="${registeredSaccos}" var="Sacco"><option value="${Sacco.saccoId}" ${selectedSaccoId eq Sacco.saccoId ? 'selected' : ''}>${Sacco.saccoName}</option></c:forEach></select></label>
-            <label class="min-w-[10rem] flex-[1_1_12rem]"><span class="sr-only">Filter by Branch</span><select id="smsBalanceStation" name="stationId" data-selected-station="${selectedStationId}" class="fcms-control w-full"><option value="">Select an institution first</option></select></label>
-            <label class="min-w-[10rem] flex-[0_1_12rem]"><span class="sr-only">Filter by status</span><select name="status" class="fcms-control w-full"><option value="">All statuses</option><c:forEach items="${smsStatuses}" var="item"><option value="${item}" ${selectedSmsStatus eq item.toString() ? 'selected' : ''}>${item}</option></c:forEach></select></label>
+            <label class="min-w-[12rem] flex-[1_1_14rem]"><span><spring:message code="common.sacco" /></span><select id="smsBalanceSacco" name="saccoId" class="fcms-control w-full"><option value="">All Institutions</option><c:forEach items="${registeredSaccos}" var="Sacco"><option value="${Sacco.saccoId}" ${selectedSaccoId eq Sacco.saccoId ? 'selected' : ''}>${Sacco.saccoName}</option></c:forEach></select></label>
+            <label class="min-w-[10rem] flex-[1_1_12rem]"><span><spring:message code="branches.branch" /></span><select id="smsBalanceStation" name="stationId" data-selected-station="${selectedStationId}" class="fcms-control w-full"><option value="">Select an institution first</option></select></label>
+            <label class="min-w-[10rem] flex-[0_1_12rem]"><span><spring:message code="common.status" /></span><select name="status" class="fcms-control w-full"><option value="">All statuses</option><c:forEach items="${smsStatuses}" var="item"><option value="${item}" ${selectedSmsStatus eq item.toString() ? 'selected' : ''}>${item}</option></c:forEach></select></label>
             <button type="submit" class="app-btn btn-primary shrink-0">Apply</button>
             <a href="/admin/sms-usage" class="app-btn btn-neutral shrink-0">Reset</a>
         </form>
@@ -152,7 +152,7 @@
 
 <c:if test="${not empty selectedAccount}">
     <section class="erp-panel mt-3">
-        <div class="erp-panel-header"><p class="erp-panel-title">OTP Delivery Policy</p></div>
+        <div class="erp-panel-header"><h2 class="erp-panel-title">OTP Delivery Policy</h2></div>
         <div class="erp-panel-body relative flex flex-row items-center justify-between gap-2 flex-wrap">
             <span class="text-sm text-slate-600">${selectedAccount.saccoId} / ${selectedAccount.stationId}</span>
             <strong class="text-sm text-sacco-ink">${selectedOtpDeliveryChannel}</strong>

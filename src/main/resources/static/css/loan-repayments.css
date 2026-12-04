@@ -4,7 +4,6 @@
 .repayment-facts > div { min-width: 0; }
 .repayment-facts dt { color: var(--text-muted); font-size: 12px; }
 .repayment-facts dd { margin: 4px 0 0; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
-.repayment-section > h2 { font-size: 15px; font-weight: 600; margin-bottom: 12px; }
 .repayment-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; max-width: 760px; }
 .repayment-form > label { display: grid; gap: 6px; min-width: 0; font-size: 13px; }
 .repayment-form .aws-control { width: 100%; min-width: 0; max-width: 100%; }

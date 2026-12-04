@@ -32,7 +32,7 @@
     </c:otherwise>
 </c:choose>
 
-<section class="loan-view-hero-summary loan-staff-review-template" data-staff-review-page="true">
+<section class="erp-panel loan-view-hero-summary loan-staff-review-template" data-staff-review-page="true">
     <h2 class="erp-resource-heading"><spring:message code="loan.detail" /></h2>
     <div class="loan-staff-review-overview">
         <div class="loan-hero-with-photo">

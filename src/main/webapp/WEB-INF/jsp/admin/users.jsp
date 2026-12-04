@@ -37,7 +37,7 @@
 
     <form method="get" action="/admin/users" class="admin-filter-form aws-filter-toolbar admin-users-filter-form" data-aws-filter-toolbar data-table-filter-for="admin-users-1">
         <label class="admin-users-filter-field admin-users-filter-field--type">
-            <span class="sr-only"><spring:message code="admin.workspace.searchBy" /></span>
+            <span><spring:message code="admin.workspace.searchBy" /></span>
             <select name="searchBy" class="fcms-control w-full" aria-label="<spring:message code='admin.workspace.searchBy' />">
                 <option value="userId" ${selectedUserSearchBy eq 'userId' ? 'selected' : ''}><spring:message code="admin.workspace.userId" /></option>
                 <option value="name" ${selectedUserSearchBy eq 'name' ? 'selected' : ''}><spring:message code="admin.workspace.name" /></option>
@@ -45,7 +45,7 @@
         </label>
 
         <label class="admin-users-filter-field admin-users-filter-field--query">
-            <span class="sr-only"><spring:message code="common.search" /></span>
+            <span><spring:message code="common.search" /></span>
             <input type="search"
                    name="query"
                    value="${selectedUserQuery}"
@@ -56,7 +56,7 @@
 
         <c:if test="${staffBranches.size() gt 1}">
             <label class="admin-users-filter-field admin-users-filter-field--branch">
-                <span class="sr-only"><spring:message code="branches.branch" /></span>
+                <span><spring:message code="branches.branch" /></span>
                 <select class="fcms-control w-full" name="branch">
                     <c:forEach var="choice" items="${staffBranches}">
                         <option value="<c:out value='${choice}' />" ${selectedStaffBranch eq choice ? 'selected' : ''}><c:out value="${choice}" /></option>

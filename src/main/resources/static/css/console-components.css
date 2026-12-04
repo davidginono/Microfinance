@@ -1503,8 +1503,7 @@ dialog::backdrop {
         grid-template-columns: auto minmax(0, 1fr);
         align-items: start;
         gap: 8px;
-        border: 1px solid var(--aws-line);
-        border-left: 3px solid var(--aws-orange);
+        border: 1px solid var(--card-line);
         border-radius: 2px;
         background: #fff;
         padding: 10px;
@@ -2038,18 +2037,6 @@ dialog::backdrop {
         min-width: 0;
         overflow: hidden;
     }
-    .profile-page-panel-header {
-        border-bottom: 1px solid var(--aws-line, #d5dbdb);
-        background: var(--aws-panel-muted, #f7f8f8);
-        padding: 10px 12px;
-    }
-    .profile-page-panel-header h2 {
-        margin: 2px 0 0;
-        color: var(--aws-ink, #16191f);
-        font-size: 16px;
-        font-weight: 700;
-        line-height: 22px;
-    }
     .profile-page-body {
         min-width: 0;
         padding: 12px !important;
@@ -2157,17 +2144,17 @@ dialog::backdrop {
     }
     .profile-identity-panel {
         min-width: 0;
-        border: 1px solid var(--aws-line, #d5dbdb);
+        border: 1px solid var(--card-line);
         border-radius: 2px;
-        background: var(--aws-panel-muted, #f7f8f8);
-        padding: 10px 12px;
+        background: #fff;
+        padding: 12px var(--card-inset) var(--card-inset);
     }
     .profile-identity-panel h3 {
         margin: 0 0 8px;
         color: var(--aws-ink, #16191f);
-        font-size: 16px;
+        font-size: var(--card-title-size);
         font-weight: 700;
-        line-height: 22px;
+        line-height: var(--card-title-height);
         overflow-wrap: anywhere;
     }
     .profile-identity-panel dl {
@@ -4020,30 +4007,14 @@ html.session-timeout-active,
     }
 
 /* Shared controls */
-.loan-view-hero-summary {
-        border: 1px solid var(--panel-border);
-        border-radius: 0.35rem;
-        background: #ffffff;
-        box-shadow: var(--panel-shadow);
-        overflow: hidden;
-    }
     .loan-view-summary-card {
         border: 1px solid #d7e1ea;
         border-radius: 0.35rem;
         background: #ffffff;
         box-shadow: none;
     }
-    .loan-staff-review-template[data-staff-review-page="true"] {
-        border: 1px solid #d5dbdb;
-        border-radius: 2px;
-        background: #ffffff;
-        box-shadow: 0 1px 1px rgba(0, 28, 36, 0.08);
-        overflow: hidden;
-    }
     .loan-staff-review-template[data-staff-review-page="true"] .loan-staff-review-overview {
-        border-bottom: 1px solid #d5dbdb;
-        padding: 10px;
-        background: #ffffff;
+        border-bottom: 1px solid var(--card-line);
     }
     .loan-staff-review-template[data-staff-review-page="true"] .loan-hero-with-photo {
         display: grid;
@@ -4054,12 +4025,11 @@ html.session-timeout-active,
     .loan-staff-review-template[data-staff-review-page="true"] .loan-stat-label {
         display: block;
         margin: 0;
-        color: #5f6b7a;
-        font-size: 11px;
+        color: var(--aws-ink);
+        font-size: 14px;
         font-weight: 700;
-        letter-spacing: 0;
-        line-height: 16px;
-        text-transform: uppercase;
+        line-height: 20px;
+        overflow-wrap: anywhere;
     }
     .loan-staff-review-template[data-staff-review-page="true"] .loan-stat-value {
         display: block;
@@ -4083,10 +4053,7 @@ html.session-timeout-active,
         min-height: 0;
         align-items: center;
         justify-content: center;
-        border: 1px solid #d5dbdb !important;
-        border-radius: 2px !important;
         padding: 8px;
-        background: #f7f8f8 !important;
     }
     .loan-staff-review-template[data-staff-review-page="true"] .loan-applicant-photo-frame {
         width: 80px;
@@ -4112,7 +4079,7 @@ html.session-timeout-active,
         grid-template-columns: repeat(4, minmax(0, 1fr));
         gap: 8px;
         margin: 0;
-        padding: 10px;
+        padding: 12px var(--card-inset) var(--card-inset);
     }
     .loan-staff-review-template[data-staff-review-page="true"] .loan-staff-kpi-card {
         display: grid;
@@ -4123,11 +4090,7 @@ html.session-timeout-active,
         min-width: 0;
         min-height: 72px;
         margin: 0;
-        border: 1px solid #d5dbdb !important;
-        border-left: 3px solid #ec7211 !important;
-        border-radius: 2px !important;
         padding: 8px 10px;
-        background: #ffffff !important;
     }
     .loan-staff-review-template[data-staff-review-page="true"] .loan-staff-kpi-icon {
         display: inline-flex;
@@ -4151,12 +4114,11 @@ html.session-timeout-active,
     }
     .loan-staff-review-template[data-staff-review-page="true"] .loan-staff-review-progress {
         border-top: 1px solid #d5dbdb;
-        padding: 10px;
+        padding: var(--card-inset);
         background: #ffffff;
     }
     .loan-staff-review-template[data-staff-review-page="true"] .loan-staff-review-progress .loan-simple-progress {
         margin: 0;
-        box-shadow: none;
     }
     @media (max-width: 1023px) {
         .loan-staff-review-template[data-staff-review-page="true"] .loan-staff-kpi-grid {
@@ -4177,26 +4139,12 @@ html.session-timeout-active,
     .loan-simple-progress {
         margin-top: 12px;
         overflow: hidden;
-        border: 1px solid #d5dbdb;
-        border-radius: 2px;
-        background: #ffffff;
-        box-shadow: 0 1px 1px rgba(0, 28, 36, 0.08);
-    }
-    .loan-simple-progress h3 {
-        margin: 0;
-        border-bottom: 1px solid #d5dbdb;
-        background: #f7f8f8;
-        padding: 8px 10px;
-        color: #16191f;
-        font-size: 14px;
-        font-weight: 700;
-        line-height: 20px;
     }
     .loan-simple-progress-list {
         display: grid;
         gap: 0;
         margin: 0;
-        padding: 10px 12px;
+        padding: 12px var(--card-inset) var(--card-inset);
     }
     .loan-simple-progress-item {
         position: relative;
@@ -4287,9 +4235,6 @@ html.session-timeout-active,
     @media (max-width: 640px) {
         .loan-staff-kpi-grid {
             grid-template-columns: 1fr;
-        }
-        .loan-simple-progress-list {
-            padding: 8px;
         }
         .loan-simple-progress-content {
             padding-right: 0;

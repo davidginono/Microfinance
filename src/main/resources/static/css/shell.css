@@ -431,9 +431,6 @@ button:active {
     justify-content: space-between;
     gap: 0.75rem;
 }
-.erp-stat-label {
-    opacity: 0.92;
-}
 .erp-stat-value {
     margin-top: 0.35rem;
     font-weight: 800;
@@ -530,8 +527,7 @@ button:active {
     position: sticky;
     top: 0;
     z-index: 2;
-    background: #f8fafc;
-    box-shadow: inset 0 -1px 0 #e5e7eb;
+    background: #fff;
 }
 .erp-table-scroll tbody tr:last-child td {
     border-bottom: 0;
@@ -827,7 +823,7 @@ button:active {
     overflow: auto !important;
     overscroll-behavior-x: contain;
     overscroll-behavior-y: auto;
-    scrollbar-gutter: stable both-edges;
+    scrollbar-gutter: auto;
 }
 
 .admin-register-shell {
@@ -1317,8 +1313,16 @@ body.aws-console {
     padding: var(--card-inset) !important;
 }
 
+.erp-stat-label {
+    color: var(--aws-ink);
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 20px;
+    letter-spacing: normal;
+    text-transform: none;
+}
+
 .erp-widget-title,
-.erp-stat-label,
 .fcms-label {
     color: #414d5c !important;
     font-size: 12px !important;
@@ -3375,19 +3379,18 @@ body.aws-console {
     }
 }
 
-/* Shared old-AWS content surfaces for workflows, registers, queues and progress. */
+/* Shared workflow and dashboard containers. */
 .aws-console .workflow-table,
 .aws-console [data-board-reviewer-list],
 .aws-console [data-credit-committee-reviewer-list],
-.aws-console .admin-register-shell,
 .aws-console .member-dashboard-flow-shell,
 .aws-console .member-dashboard-mobile-flow {
     min-width: 0;
     overflow: hidden;
-    border: 1px solid var(--aws-line) !important;
+    border: 1px solid var(--card-line) !important;
     border-radius: 2px !important;
     background: #fff !important;
-    box-shadow: 0 1px 1px rgba(0, 28, 36, .08) !important;
+    box-shadow: none !important;
 }
 
 .aws-console .workflow-table { overflow-x: auto; }
@@ -3401,11 +3404,11 @@ body.aws-console {
     position: sticky;
     top: 0;
     z-index: 1;
-    border-bottom: 1px solid var(--aws-line) !important;
-    background: #eaeded !important;
+    border-bottom: 1px solid var(--card-line) !important;
+    background: #fff !important;
     color: var(--aws-ink) !important;
-    font-size: 12px !important;
-    letter-spacing: .02em !important;
+    font-size: 14px !important;
+    letter-spacing: normal !important;
     text-transform: none !important;
 }
 .aws-console .workflow-table-head > div,
@@ -4946,12 +4949,7 @@ body.aws-console:has(.app-modal-overlay:is(.is-open,[aria-hidden="false"]):not([
     outline-offset: -2px !important;
 }
 
-.aws-console .shell-sidebar-scroll :is(a, button) > span:first-child:has(svg, i),
-.aws-console .shell-sidebar-scroll button[aria-controls] > svg {
-    display: none !important;
-}
-
-.aws-console .shell-sidebar-scroll :is(a, button) > span:not(:has(svg, i)) {
+.aws-console .shell-sidebar-scroll :is(a, button) > span {
     width: auto !important;
     min-width: 0 !important;
     height: auto !important;
@@ -4960,23 +4958,24 @@ body.aws-console:has(.app-modal-overlay:is(.is-open,[aria-hidden="false"]):not([
 
 .aws-console .shell-sidebar-scroll button[aria-controls] {
     position: relative;
+    font-size: 16px !important;
+    line-height: 22px !important;
     justify-content: flex-start;
     font-weight: 700 !important;
 }
 
-.aws-console .shell-sidebar-scroll button[aria-controls]::before {
-    content: "";
+.aws-console .shell-sidebar-disclosure > .shell-sidebar-chevron {
     position: absolute;
-    top: 11px;
-    left: 10px;
-    width: 6px;
-    height: 8px;
-    background: currentColor;
-    clip-path: polygon(0 0, 100% 50%, 0 100%);
+    top: 50%;
+    left: 6px;
+    width: 14px;
+    height: 14px;
+    color: inherit;
+    transform: translateY(-50%) rotate(-90deg);
 }
 
-.aws-console .shell-sidebar-scroll button[aria-expanded="true"]::before {
-    transform: rotate(90deg);
+.aws-console .shell-sidebar-disclosure[aria-expanded="true"] > .shell-sidebar-chevron {
+    transform: translateY(-50%);
 }
 
 .aws-console .shell-sidebar-group > div {
@@ -5032,7 +5031,6 @@ body.aws-console:has(.app-modal-overlay:is(.is-open,[aria-hidden="false"]):not([
     .app-institution-brand { display: none; }
     .aws-console .app-global-brand { flex: 0 0 128px; padding: 0; }
     .aws-console .shell-sidebar-scroll :is(a, button) { min-height: 40px !important; padding-top: 10px !important; padding-bottom: 10px !important; }
-    .aws-console .shell-sidebar-scroll button[aria-controls]::before { top: 16px; }
 }
 
 @media (max-width: 420px) {

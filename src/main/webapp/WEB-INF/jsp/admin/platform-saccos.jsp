@@ -11,7 +11,7 @@
 
 <section class="erp-panel">
     <div class="erp-panel-header">
-        <p class="erp-panel-title"><spring:message code="admin.saccos.portfolio" text="Institution Portfolio" /></p>
+        <h2 class="erp-panel-title"><spring:message code="admin.saccos.portfolio" text="Institution Portfolio" /></h2>
     </div>
     <div class="erp-panel-body space-y-4">
         <c:set var="portfolioSummaries" value="${platformDashboard.saccos}" />

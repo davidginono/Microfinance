@@ -34,6 +34,9 @@
     text-transform:none!important;
     overflow-wrap:anywhere;
 }
+.aws-console .erp-table-wrap:not([data-resource-table]) > .app-table-titlebar {
+    flex-wrap:wrap; padding-bottom:8px!important;
+}
 .aws-console .erp-form-wrap:not(.aws-filter-toolbar):not(.erp-filter-form) {
     width:100%;max-width:960px;padding:var(--card-inset);
 }
@@ -53,7 +56,7 @@
     margin:0;padding:12px var(--card-inset) 0;color:var(--aws-ink);
     font-size:var(--card-title-size);line-height:var(--card-title-height);font-weight:700;
 }
-.aws-console .loan-staff-review-template[data-staff-review-page] .loan-staff-review-overview {padding:20px;}
+.aws-console .loan-staff-review-template[data-staff-review-page] .loan-staff-review-overview {padding:var(--card-inset);}
 .aws-console .loan-view-hero-summary > .erp-panel-body {padding:20px!important;background:#fff!important;}
 .aws-console .loan-view-hero-summary .erp-detail-facts dd {white-space:normal;}
 .aws-console .loan-view-hero-summary .loan-status-badge {vertical-align:top;max-width:100%;}
@@ -120,7 +123,6 @@
     .aws-console main .aws-filter-toolbar .app-btn {white-space:nowrap;flex:none;}
 }
 @media(max-width:767px) {
-    .aws-console .loan-staff-review-template[data-staff-review-page] .loan-staff-review-overview {padding:16px;}
     .aws-console .loan-view-hero-summary > .erp-panel-body {padding:16px!important;}
     .aws-console .resource-table-tools > .resource-table-filters > :is(label,[class*=field]) {flex:1 1 100%;}
 }

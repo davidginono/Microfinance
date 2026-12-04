@@ -11,7 +11,7 @@
 
 <section class="erp-panel max-w-4xl overflow-hidden">
     <div class="erp-panel-header">
-        <p class="erp-panel-title"><spring:message code="admin.support.request" text="Support Request" /></p>
+        <h2 class="erp-panel-title"><spring:message code="admin.support.request" text="Support Request" /></h2>
     </div>
     <form action="/admin/support" method="post" class="erp-panel-body space-y-4">
         <input type="hidden" name="${_csrf.parameterName}" value="${_csrf.token}" />

@@ -167,23 +167,23 @@
                 <div class="staff-summary-grid">
                     <div class="staff-summary-item">
                         <span class="staff-summary-icon tone-blue"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M16 21v-2a4 4 0 0 0-8 0v2"/><circle cx="12" cy="7" r="4"/><path d="M4 21v-2a4 4 0 0 1 3-3.87"/><path d="M20 21v-2a4 4 0 0 0-3-3.87"/></svg></span>
-                        <div><p class="erp-widget-title"><spring:message code="staff.analytics.loansHandled" text="Loans Handled" /></p><p class="staff-metric-value"><fmt:formatNumber value="${staffPortfolio.handledLoans}" /></p></div>
+                        <div><p class="erp-stat-label"><spring:message code="staff.analytics.loansHandled" text="Loans Handled" /></p><p class="staff-metric-value"><fmt:formatNumber value="${staffPortfolio.handledLoans}" /></p></div>
                     </div>
                     <div class="staff-summary-item">
                         <span class="staff-summary-icon tone-green"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.6 2.6L16.5 9"/></svg></span>
-                        <div><p class="erp-widget-title"><spring:message code="staff.analytics.loansApproved" text="Loans Approved" /></p><p class="staff-metric-value"><fmt:formatNumber value="${staffPortfolio.approvedLoans}" /></p></div>
+                        <div><p class="erp-stat-label"><spring:message code="staff.analytics.loansApproved" text="Loans Approved" /></p><p class="staff-metric-value"><fmt:formatNumber value="${staffPortfolio.approvedLoans}" /></p></div>
                     </div>
                     <div class="staff-summary-item">
                         <span class="staff-summary-icon tone-rose"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="9"/><path d="M9 9l6 6"/><path d="M15 9l-6 6"/></svg></span>
-                        <div><p class="erp-widget-title"><spring:message code="staff.analytics.loansRejected" text="Loans Rejected" /></p><p class="staff-metric-value"><fmt:formatNumber value="${staffPortfolio.rejectedLoans}" /></p></div>
+                        <div><p class="erp-stat-label"><spring:message code="staff.analytics.loansRejected" text="Loans Rejected" /></p><p class="staff-metric-value"><fmt:formatNumber value="${staffPortfolio.rejectedLoans}" /></p></div>
                     </div>
                     <div class="staff-summary-item">
                         <span class="staff-summary-icon tone-violet"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M3 10h18"/><path d="M5 10l7-5 7 5"/><path d="M6 10v8"/><path d="M18 10v8"/><path d="M4 18h16"/></svg></span>
-                        <div><p class="erp-widget-title"><spring:message code="staff.analytics.loansDisbursed" text="Loans Disbursed" /></p><p class="staff-metric-value"><fmt:formatNumber value="${staffPortfolio.disbursedLoans}" /></p></div>
+                        <div><p class="erp-stat-label"><spring:message code="staff.analytics.loansDisbursed" text="Loans Disbursed" /></p><p class="staff-metric-value"><fmt:formatNumber value="${staffPortfolio.disbursedLoans}" /></p></div>
                     </div>
                     <div class="staff-summary-item">
                         <span class="staff-summary-icon tone-orange"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M10.3 4.2 2.9 17a2 2 0 0 0 1.7 3h14.8a2 2 0 0 0 1.7-3L13.7 4.2a2 2 0 0 0-3.4 0z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg></span>
-                        <div><p class="erp-widget-title"><spring:message code="staff.analytics.defaultedAfterApproval" text="Defaulted" /></p><p class="staff-metric-value"><fmt:formatNumber value="${staffPortfolio.defaultedAfterApproval}" /></p></div>
+                        <div><p class="erp-stat-label"><spring:message code="staff.analytics.defaultedAfterApproval" text="Defaulted" /></p><p class="staff-metric-value"><fmt:formatNumber value="${staffPortfolio.defaultedAfterApproval}" /></p></div>
                     </div>
                 </div>
                 </c:if>
@@ -192,7 +192,7 @@
                         <div class="staff-interest-summary">
                             <span class="staff-summary-icon tone-emerald"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12 3v18"/><path d="M17 7H9.5a3.5 3.5 0 0 0 0 7H14a3.5 3.5 0 0 1 0 7H6"/></svg></span>
                             <div class="min-w-0">
-                                <p class="erp-widget-title"><spring:message code="staff.analytics.totalInterestAccumulated" text="Total Paid Interest Accumulated" /></p>
+                                <p class="erp-stat-label"><spring:message code="staff.analytics.totalInterestAccumulated" text="Total Paid Interest Accumulated" /></p>
                                 <p class="staff-metric-value is-financial">${totalInterestAccumulatedLabel}</p>
                                 <p class="staff-interest-meta">
                                     <spring:message code="staff.analytics.totalInterestScope" arguments="${selectedLoanProductLabel},${fromDate},${toDate}" text="Based on {0} from {1} to {2}." />
@@ -200,15 +200,15 @@
                             </div>
                         </div>
                         <div class="staff-financial-breakdown-card">
-                            <p class="erp-widget-title"><spring:message code="staff.analytics.totalInterestUnpaid" text="Total Interest Unpaid Yet" /></p>
+                            <p class="erp-stat-label"><spring:message code="staff.analytics.totalInterestUnpaid" text="Total Interest Unpaid Yet" /></p>
                             <p class="staff-metric-value is-financial">${totalInterestUnpaidLabel}</p>
                         </div>
                         <div class="staff-financial-breakdown-card">
-                            <p class="erp-widget-title"><spring:message code="staff.analytics.totalLoanAmountPaid" text="Total Loan Amount Paid" /></p>
+                            <p class="erp-stat-label"><spring:message code="staff.analytics.totalLoanAmountPaid" text="Total Loan Amount Paid" /></p>
                             <p class="staff-metric-value is-financial">${totalLoanAmountPaidLabel}</p>
                         </div>
                         <div class="staff-financial-breakdown-card">
-                            <p class="erp-widget-title"><spring:message code="staff.analytics.totalLoanAmountUnpaid" text="Total Loan Amount Unpaid Yet" /></p>
+                            <p class="erp-stat-label"><spring:message code="staff.analytics.totalLoanAmountUnpaid" text="Total Loan Amount Unpaid Yet" /></p>
                             <p class="staff-metric-value is-financial">${totalLoanAmountUnpaidLabel}</p>
                         </div>
                     </div>

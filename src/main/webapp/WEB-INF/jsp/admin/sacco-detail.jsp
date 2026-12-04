@@ -107,7 +107,7 @@
                     <div class="app-table-titlebar"><h2 class="erp-panel-title"><spring:message code="admin.institutionDetails.clients" /> <span class="app-table-count">(${saccoMembersPage.totalElements})</span></h2></div>
                     <form method="get" action="/admin/saccos/${saccoDetail.saccoId}" class="aws-filter-toolbar" data-aws-filter-toolbar>
                         <input type="hidden" name="section" value="members" /><input type="hidden" name="stationId" value="<c:out value='${saccoDetail.selectedStationId}' />" />
-                        <label><span class="sr-only"><spring:message code="admin.institutionDetails.searchClients" /></span><input type="search" name="memberQuery" value="<c:out value='${selectedMemberQuery}' />" class="aws-control" placeholder="<spring:message code='admin.institutionDetails.searchClients' />" /></label>
+                        <label><span><spring:message code="admin.institutionDetails.searchClients" /></span><input type="search" name="memberQuery" value="<c:out value='${selectedMemberQuery}' />" class="aws-control" placeholder="<spring:message code='admin.institutionDetails.searchClients' />" /></label>
                         <label data-institution-page-size><span class="sr-only"><spring:message code="admin.institutionDetails.rows" /></span><select name="memberSize" class="aws-control" aria-label="<spring:message code='admin.institutionDetails.rows' />"><c:forTokens items="25,50,100" delims="," var="size"><option value="${size}" ${selectedMemberPageSize eq size ? 'selected' : ''}>${size}</option></c:forTokens></select></label>
                         <button type="submit" class="app-btn btn-neutral"><spring:message code="common.search" /></button>
                     </form>

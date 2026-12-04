@@ -35,7 +35,7 @@
 .aws-console:has([data-admin-workspace]) .product-builder-form .neo-select-button {min-height:32px;height:32px;margin-top:4px;}
 .aws-console:has([data-admin-workspace]) .product-config-workspace {display:block;gap:0;}
 .aws-console:has([data-admin-workspace]) .product-config-workspace-nav {position:static!important;width:auto;max-width:none;border:0!important;background:transparent!important;padding:0!important;box-shadow:none!important;}
-.aws-console:has([data-admin-workspace]) .product-config-workspace-summary {padding:0 0 20px;margin-bottom:24px;}
+.aws-console:has([data-admin-workspace]) .product-config-workspace-summary {padding:0 0 var(--card-inset);margin-bottom:24px;}
 .aws-console:has([data-admin-workspace]) .product-config-workspace-summary>h2 {padding:12px var(--card-inset) 0;margin:0 0 16px;font-size:var(--card-title-size);line-height:var(--card-title-height);}
 .aws-console:has([data-admin-workspace]) .product-config-workspace-summary>.erp-widget-title {display:none;}
 .aws-console:has([data-admin-workspace]) .product-config-workspace-summary .erp-detail-facts {padding:0 20px;}

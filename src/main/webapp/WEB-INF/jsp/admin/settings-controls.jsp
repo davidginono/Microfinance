@@ -23,8 +23,8 @@
 
 <c:if test="${settingsSection eq 'otp'}">
     <section class="erp-panel overflow-hidden">
-        <div class="border-b border-slate-200 bg-slate-50 px-5 py-4">
-            <h2 class="mt-1 text-xl font-bold text-sacco-ink"><spring:message code="admin.settings.otp.title" text="Branch OTP Delivery" /></h2>
+        <div class="erp-panel-header">
+            <h2 class="erp-panel-title"><spring:message code="admin.settings.otp.title" text="Branch OTP Delivery" /></h2>
         </div>
         <form action="/admin/settings-controls/otp-delivery" method="post" class="erp-panel-body">
             <input type="hidden" name="${_csrf.parameterName}" value="${_csrf.token}" />
@@ -216,7 +216,7 @@
             <div class="app-modal-scroll">
                 <div class="app-modal-header">
                     <div>
-                        <h2 class="mt-1 text-xl font-bold text-sacco-ink"><spring:message code="admin.settings.editApplicationFee" text="Edit Application Fee" /></h2>
+                        <h2 class="erp-panel-title"><spring:message code="admin.settings.editApplicationFee" text="Edit Application Fee" /></h2>
                         <p class="mt-1 text-sm text-slate-500"><spring:message code="admin.settings.applicationFeeHelp" text="Default fee used when a loan product has no product-specific application fee." /></p>
                     </div>
                     <button type="button" class="app-modal-close" data-product-modal-close="application-fee" aria-label="Close modal">

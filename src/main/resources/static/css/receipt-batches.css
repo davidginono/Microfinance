@@ -12,7 +12,7 @@
 .batch-grid-scroll { max-height:65vh; overflow:auto; }
 .batch-grid-scroll > .batch-grid { table-layout:fixed; min-width:1830px; width:100%; }
 .batch-entry-total { display:flex; flex-wrap:wrap; gap:.5rem; padding:.65rem .9rem; border-top:1px solid #eaeded; font-variant-numeric:tabular-nums; }
-.batch-grid th { position:sticky; top:0; z-index:2; background:#fafafa; }
+.batch-grid th { position:sticky; top:0; z-index:2; background:#fff; }
 .batch-grid td { vertical-align:top; text-align:left; min-width:0; }
 .batch-grid :is(.aws-control,.neo-select) { width:100%; min-width:0; }
 .batch-grid > thead > tr > th:nth-child(1) { width:42px; }

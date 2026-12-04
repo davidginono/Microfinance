@@ -11,7 +11,7 @@
 </div>
 
 <section class="erp-panel overflow-hidden">
-    <div class="border-b border-slate-200 bg-slate-50 px-5 py-4">
+    <div class="erp-panel-header">
         <div class="flex flex-wrap items-center justify-between gap-3">
             <h2 class="erp-panel-title">Disbursement Proof Preview</h2>
             <div class="flex flex-wrap gap-2">

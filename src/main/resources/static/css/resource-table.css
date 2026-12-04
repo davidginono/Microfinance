@@ -29,14 +29,17 @@
 .aws-console .resource-table-icon svg,.aws-console .resource-table-page svg { width:16px; height:16px; flex:none; }
 .aws-console [data-resource-table] .resource-table-actions .resource-table-icon { padding:4px 9px; order:-1; }
 .aws-console .resource-table-preferences-button { border:0 !important; border-left:1px solid #d5dbdb !important; border-radius:0 !important; background:transparent !important; padding:5px 8px 5px 12px; min-width:32px; min-height:28px; }
+.aws-console [data-resource-table] > .resource-table-description {margin:0 var(--card-inset) 8px;overflow-wrap:anywhere;}
+
 /* Inset the viewport itself so sticky columns, empty states and the scrollbar align with the tools. */
 @media screen {
-    .aws-console [data-resource-table] > :is(.erp-table-scroll,.resource-split-layout) {
+    .aws-console [data-resource-table] > :is(.erp-table-scroll,.resource-split-layout),
+    .aws-console .erp-table-wrap:not([data-resource-table],.management-preview) > .erp-table-scroll {
         margin-inline:var(--card-inset);
         width:calc(100% - 2 * var(--card-inset));
     }
 }
-.aws-console [data-resource-table] > .erp-table-scroll { min-width:0; max-width:100%; overflow:auto; scrollbar-gutter:auto!important; }
+.aws-console [data-resource-table] > .erp-table-scroll { min-width:0; max-width:100%; overflow:auto; }
 .aws-console [data-resource-table] .erp-table { width:100%; }
 /* Center opted-in empty messages in the visible canvas of wide tables. */
 .aws-console [data-resource-table]>.erp-table-scroll:has(.resource-table-empty-message){container-type:inline-size}
@@ -182,4 +185,4 @@
 
 .resource-table-retry {margin-left:12px;}
 
-.aws-console .app-table-titlebar .app-table-count,.aws-console [data-table-summary-count] > .erp-panel-header .app-table-count {font-size:var(--card-title-size);line-height:var(--card-title-height);font-weight:400;color:#545b64;}
+.aws-console .app-table-titlebar :is(.app-table-count,.resource-table-count),.aws-console [data-table-summary-count] > .erp-panel-header .app-table-count {font-size:var(--card-title-size);line-height:var(--card-title-height);font-weight:400;color:#545b64;}

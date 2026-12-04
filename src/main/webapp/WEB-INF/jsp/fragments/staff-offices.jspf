@@ -1,32 +1,32 @@
 <sec:authorize access="@access.notPlatformIdentity(principal)">
 <sec:authorize access="@access.staffDashboardAccess(principal)">
-<a href="<c:url value='/staff/dashboard' />" class="shell-sidebar-subitem block px-3 py-2 text-sm font-semibold ${requestUri eq '/staff/dashboard' ? 'shell-nav-active' : ''}" <c:if test="${requestUri eq '/staff/dashboard'}">aria-current="page"</c:if>><spring:message code="menu.dashboard" /></a>
+<a href="<c:url value='/staff/dashboard' />" class="shell-sidebar-subitem ${requestUri eq '/staff/dashboard' ? 'shell-nav-active' : ''}" <c:if test="${requestUri eq '/staff/dashboard'}">aria-current="page"</c:if>><spring:message code="menu.dashboard" /></a>
 </sec:authorize>
 <sec:authorize access="@access.staffAnalyticsAccess(principal)" var="canOpenStaffAnalytics" />
 <c:forEach items="${staffOffices}" var="staffOffice" varStatus="officeStatus">
     <div class="shell-sidebar-nav-heading"><span><spring:message code="${staffOffice.labelKey}" /></span></div>
-    <div class="shell-sidebar-group space-y-1">
+    <div class="shell-sidebar-group">
         <c:set var="officePath" value="${staffOffice.base}/queue" />
-        <a href="<c:url value='${officePath}' />" class="shell-sidebar-subitem block px-3 py-2 text-sm font-semibold ${requestUri eq officePath ? 'shell-nav-active' : ''}" ${requestUri eq officePath ? 'aria-current="page"' : ''}>
+        <a href="<c:url value='${officePath}' />" class="shell-sidebar-subitem ${requestUri eq officePath ? 'shell-nav-active' : ''}" ${requestUri eq officePath ? 'aria-current="page"' : ''}>
             <spring:message code="office.section.queue" />
         </a>
         <c:if test="${canOpenStaffAnalytics}">
             <c:set var="analyticsActive" value="${requestUri eq '/staff/analytics' and officeStatus.first}" />
-            <a href="<c:url value='/staff/analytics' />" class="shell-sidebar-subitem block px-3 py-2 text-sm font-semibold ${analyticsActive ? 'shell-nav-active' : ''}" ${analyticsActive ? 'aria-current="page"' : ''}>
+            <a href="<c:url value='/staff/analytics' />" class="shell-sidebar-subitem ${analyticsActive ? 'shell-nav-active' : ''}" ${analyticsActive ? 'aria-current="page"' : ''}>
                 <spring:message code="menu.staffReportsAnalytics" />
             </a>
         </c:if>
     </div>
 </c:forEach>
 <sec:authorize access="@access.has(principal,'LOAN_RECORDING_VIEW')">
-<a href="<c:url value='/staff/offices/loan-review-archive' />" class="shell-sidebar-subitem block px-3 py-2 text-sm font-semibold ${requestUri eq '/staff/offices/loan-review-archive' ? 'shell-nav-active' : ''}"><spring:message code="office.archive" /></a>
+<a href="<c:url value='/staff/offices/loan-review-archive' />" class="shell-sidebar-subitem ${requestUri eq '/staff/offices/loan-review-archive' ? 'shell-nav-active' : ''}"><spring:message code="office.archive" /></a>
 </sec:authorize>
-<sec:authorize access="@access.has(principal,'OTHER_BRANCHES_VIEW')"><a href="<c:url value='/staff/branches' />" class="shell-sidebar-subitem block px-3 py-2 text-sm font-semibold ${fn:startsWith(requestUri,'/staff/branches') ? 'shell-nav-active' : ''}"><spring:message code="branches.oversight" /></a></sec:authorize>
+<sec:authorize access="@access.has(principal,'OTHER_BRANCHES_VIEW')"><a href="<c:url value='/staff/branches' />" class="shell-sidebar-subitem ${fn:startsWith(requestUri,'/staff/branches') ? 'shell-nav-active' : ''}"><spring:message code="branches.oversight" /></a></sec:authorize>
 <%@ include file="office-activities.jspf" %>
 <sec:authorize access="@access.hasAny(principal,'USER_ACCESS_VIEW','SUPPORT_VIEW','OUTBOX_VIEW','SMS_USAGE_VIEW','BRANCHES_VIEW')"><div class="shell-sidebar-nav-heading"><span><spring:message code="admin.tools" /></span></div></sec:authorize>
-<sec:authorize access="@access.has(principal,'BRANCHES_VIEW')"><a href="<c:url value='/admin/branches' />" class="shell-sidebar-subitem block px-3 py-2 text-sm font-semibold ${fn:startsWith(requestUri,'/admin/branches') ? 'shell-nav-active' : ''}"><spring:message code="branches.title" /></a></sec:authorize>
-<sec:authorize access="@access.has(principal,'USER_ACCESS_VIEW')"><a href="<c:url value='/admin/users' />" class="shell-sidebar-subitem block px-3 py-2 text-sm font-semibold ${fn:startsWith(requestUri,'/admin/users') ? 'shell-nav-active' : ''}"><spring:message code="menu.admin.usersRoles" /></a></sec:authorize>
-<sec:authorize access="@access.has(principal,'SUPPORT_VIEW')"><a href="<c:url value='/admin/incidents' />" class="shell-sidebar-subitem block px-3 py-2 text-sm font-semibold ${fn:startsWith(requestUri,'/admin/incidents') ? 'shell-nav-active' : ''}"><spring:message code="menu.admin.incidents" /></a></sec:authorize>
-<sec:authorize access="@access.has(principal,'OUTBOX_VIEW')"><a href="<c:url value='/admin/outbox' />" class="shell-sidebar-subitem block px-3 py-2 text-sm font-semibold ${fn:startsWith(requestUri,'/admin/outbox') ? 'shell-nav-active' : ''}"><spring:message code="menu.admin.outboxMonitor" /></a></sec:authorize>
-<sec:authorize access="@access.has(principal,'SMS_USAGE_VIEW')"><a href="<c:url value='/admin/sms-usage' />" class="shell-sidebar-subitem block px-3 py-2 text-sm font-semibold ${fn:startsWith(requestUri,'/admin/sms-usage') ? 'shell-nav-active' : ''}"><spring:message code="office.smsUsage" /></a></sec:authorize>
+<sec:authorize access="@access.has(principal,'BRANCHES_VIEW')"><a href="<c:url value='/admin/branches' />" class="shell-sidebar-subitem ${fn:startsWith(requestUri,'/admin/branches') ? 'shell-nav-active' : ''}"><spring:message code="branches.title" /></a></sec:authorize>
+<sec:authorize access="@access.has(principal,'USER_ACCESS_VIEW')"><a href="<c:url value='/admin/users' />" class="shell-sidebar-subitem ${fn:startsWith(requestUri,'/admin/users') ? 'shell-nav-active' : ''}"><spring:message code="menu.admin.usersRoles" /></a></sec:authorize>
+<sec:authorize access="@access.has(principal,'SUPPORT_VIEW')"><a href="<c:url value='/admin/incidents' />" class="shell-sidebar-subitem ${fn:startsWith(requestUri,'/admin/incidents') ? 'shell-nav-active' : ''}"><spring:message code="menu.admin.incidents" /></a></sec:authorize>
+<sec:authorize access="@access.has(principal,'OUTBOX_VIEW')"><a href="<c:url value='/admin/outbox' />" class="shell-sidebar-subitem ${fn:startsWith(requestUri,'/admin/outbox') ? 'shell-nav-active' : ''}"><spring:message code="menu.admin.outboxMonitor" /></a></sec:authorize>
+<sec:authorize access="@access.has(principal,'SMS_USAGE_VIEW')"><a href="<c:url value='/admin/sms-usage' />" class="shell-sidebar-subitem ${fn:startsWith(requestUri,'/admin/sms-usage') ? 'shell-nav-active' : ''}"><spring:message code="office.smsUsage" /></a></sec:authorize>
 </sec:authorize>

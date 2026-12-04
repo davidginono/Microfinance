@@ -9,15 +9,15 @@
     </div>
     <form method="get" action="${registerUrl}" data-table-filter-for="client-onboarding">
         <label>
-            <span class="sr-only"><spring:message code="common.search"/></span>
+            <span><spring:message code="common.search"/></span>
             <input class="aws-control" type="search" id="kycSearch" name="search" placeholder="<spring:message code='common.search' htmlEscape='true'/>" value="<c:out value='${search}'/>" maxlength="100"/>
         </label>
         <label>
-            <span class="sr-only"><spring:message code="kyc.field.state"/></span>
+            <span><spring:message code="kyc.field.state"/></span>
             <select class="aws-control" name="status"><option value=""><spring:message code="kyc.allStates"/></option><c:forEach items="${['ACTIVE','INACTIVE']}" var="s"><option value="${s}" ${status==s?'selected':''}><spring:message code="kyc.clientStatus.${s}"/></option></c:forEach></select>
         </label>
         <label data-loan-choice data-lazy-choice data-choice-url="${registerUrl}/group-filter-choices">
-            <span class="sr-only"><spring:message code="simpleGroup.group"/></span>
+            <span><spring:message code="simpleGroup.group"/></span>
             <select class="aws-control" name="groupId" data-choice-select data-searchable="true">
                 <option value=""><spring:message code="kyc.allGroups"/></option>
                 <c:if test="${not empty selectedGroup}">

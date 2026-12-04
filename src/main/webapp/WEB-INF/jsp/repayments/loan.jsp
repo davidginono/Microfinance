@@ -10,7 +10,7 @@
     <div class="erp-page-header" data-aws-page-header><h1 class="erp-page-title" id="repayments-loan-title"><spring:message code="repayment.title" /></h1><p><spring:message code="repayment.asOf" /> <c:out value="${ledger.asOf}" /></p><c:if test="${not empty waiverPageLink}"><a class="app-btn btn-neutral" href="<c:url value='${waiverPageLink}' />"><sec:authorize access="@access.has(principal,'LOAN_INTEREST_WAIVE')" var="mayWaiveInterest" /><spring:message code="${mayWaiveInterest?'prepayment.waiveAction':'prepayment.history'}" /></a></c:if></div>
     <c:if test="${not empty repaymentError}"><div class="repayment-error" role="alert"><spring:message code="${repaymentError}" /></div></c:if>
     <c:if test="${ledger.financialState=='WRITTEN_OFF' or ledger.financialState=='DISBURSEMENT_REVERSED'}"><p role="status"><span data-resource-status="${ledger.financialState}"><spring:message code="recording.status.${ledger.financialState}" /></span>. <spring:message code="adjustment.historicalSchedule" /></p></c:if>
-    <section class="repayment-section"><h2><spring:message code="recording.loanDetails" /></h2><dl class="repayment-facts erp-detail-facts">
+    <section class="erp-resource-section"><h2><spring:message code="recording.loanDetails" /></h2><dl class="repayment-facts erp-detail-facts">
         <div><dt><spring:message code="loan.loanId" /></dt><dd><c:out value="${ledger.loanId}" /></dd></div>
         <div><dt><spring:message code="repayment.principalOutstanding" /></dt><dd>TZS <fmt:formatNumber value="${ledger.outstandingPrincipal}" minFractionDigits="2" maxFractionDigits="2" /></dd></div>
         <div><dt><spring:message code="repayment.principalDue" /></dt><dd>TZS <fmt:formatNumber value="${ledger.duePrincipal}" minFractionDigits="2" maxFractionDigits="2" /></dd></div>
@@ -40,7 +40,7 @@
         </div>
     </section>
     <sec:authorize access="@access.has(principal, 'LOAN_REPAYMENTS_REVERSE')">
-        <c:if test="${not empty latestReceipt and ledger.financialState!='WRITTEN_OFF' and ledger.financialState!='DISBURSEMENT_REVERSED'}"><section class="repayment-section"><h2><spring:message code="repayment.reverseLatest" /></h2>
+        <c:if test="${not empty latestReceipt and ledger.financialState!='WRITTEN_OFF' and ledger.financialState!='DISBURSEMENT_REVERSED'}"><section class="erp-resource-section"><h2><spring:message code="repayment.reverseLatest" /></h2>
             <p class="repayment-reference"><c:out value="${latestReceipt.reference}" /> | TZS <fmt:formatNumber value="${latestReceipt.amount}" minFractionDigits="2" maxFractionDigits="2" /> | <c:out value="${appTime:display(latestReceipt.paymentDate)}" /></p>
             <form method="post" action="<c:url value='/repayments/loans/${ledger.id}/payments/${ledger.latestPaymentId}/reverse' />" class="repayment-form" data-repayment-form>
                 <input type="hidden" name="${_csrf.parameterName}" value="${_csrf.token}" /><input type="hidden" name="requestKey" value="${reversalRequestKey}" />

@@ -103,7 +103,7 @@
 </c:if>
 
 <section class="erp-panel profile-page-panel">
-    <div class="profile-page-panel-header">
+    <div class="erp-panel-header">
         <h2><spring:message code="profile.photo.title" text="Passport Photo" /></h2>
     </div>
     <div class="erp-panel-body profile-page-body">
