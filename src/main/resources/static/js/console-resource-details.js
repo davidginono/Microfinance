@@ -160,23 +160,78 @@
         scope.addEventListener('invalid',event=>{const panel=panels.find(panel=>panel.contains(event.target));if(panel)activate(panel.id);},true);
         window.addEventListener('popstate',()=>activate(new URL(location.href).searchParams.get('detailTab') || saved() || panels[0].id,false,false));
     }
-    function init(scope=document) {
-        scope.querySelectorAll('[data-workspace-flashbar] [data-feedback-dismiss]').forEach(button=>{
-            if(button.dataset.feedbackReady)return;
-            button.dataset.feedbackReady='true';
-            button.addEventListener('click',()=>{
-                const notice=button.closest('[data-app-toast]');if(!notice)return;
-                const next=notice.nextElementSibling || notice.previousElementSibling || document.querySelector('main h1');
-                if(next){if(!next.hasAttribute('tabindex'))next.tabIndex=-1;next.focus({preventScroll:true});}
-                notice.remove();
+    const updateWorkspaceFlashbar = function (container, newNotice) {
+        const notices = [...container.querySelectorAll(':scope > [data-app-toast]')];
+        let summary = container.querySelector(':scope > .workspace-flashbar-summary');
+        if (notices.length < 2) {
+            summary?.remove();
+            if (notices[0]) notices[0].hidden = false;
+            return;
+        }
+
+        if (!summary) {
+            const template = document.getElementById('workspace-flashbar-summary');
+            if (!template) return;
+            summary = template.content.firstElementChild.cloneNode(true);
+            summary.querySelectorAll('[data-flashbar-icon]').forEach(function (item) {
+                item.prepend(icon(item.dataset.flashbarIcon));
             });
+            const toggle = summary.querySelector('button');
+            toggle.addEventListener('click', function () {
+                toggle.setAttribute('aria-expanded', String(toggle.getAttribute('aria-expanded') !== 'true'));
+                updateWorkspaceFlashbar(container);
+            });
+        }
+
+        const expanded = summary.querySelector('button').getAttribute('aria-expanded') === 'true';
+        const counts = { error: 0, warning: 0, success: 0, info: 0 };
+        notices.forEach(function (notice, index) {
+            const type = notice.dataset.messageType || notice.dataset.toastType;
+            counts[Object.hasOwn(counts, type) ? type : 'info']++;
+            notice.hidden = !expanded && index > 0;
         });
+        summary.dataset.flashbarDepth = String(Math.min(notices.length, 3));
+        summary.querySelectorAll('[data-flashbar-count]').forEach(function (count) {
+            count.textContent = counts[count.dataset.flashbarCount];
+        });
+        if (notices[0].nextElementSibling !== summary) notices[0].after(summary);
+        if (newNotice?.hidden) {
+            document.getElementById('workspace-flashbar-live')?.replaceChildren(newNotice.querySelector('[data-toast-text]').textContent);
+        }
+    };
+
+    const removeWorkspaceToast = function (toast, afterRemove) {
+        const container = toast.parentElement;
+        if (!container) return;
+        const focus = document.activeElement;
+        const restoreFocus = toast.contains(focus) || (container.contains(focus) && focus.matches('.workspace-flashbar-toggle'));
+        toast.remove();
+        updateWorkspaceFlashbar(container, afterRemove?.());
+
+        if (restoreFocus) {
+            const next = container.querySelector('[data-app-toast]:not([hidden]) :is(.app-toast-close,[data-feedback-dismiss])');
+            const workspace = container.closest('main');
+            const target = focus.isConnected ? focus : next || workspace?.querySelector('.erp-page-title,h1,[data-workspace-title]') || workspace;
+            if (target) {
+                if (target !== focus && target !== next && !target.hasAttribute('tabindex')) target.tabIndex = -1;
+                target.focus({ preventScroll: true });
+            }
+        }
+    };
+
+    document.addEventListener('click', function (event) {
+        const button = event.target.closest?.('[data-workspace-flashbar] [data-feedback-dismiss]');
+        const toast = button?.closest('[data-app-toast]');
+        if (toast) removeWorkspaceToast(toast);
+    });
+
+    function init(scope=document) {
         scope.querySelectorAll('.loan-status-badge,.voucher-status,.staff-recent-disbursements-status').forEach(node=>{
             if(!node.querySelector('[data-resource-status]') && (!node.hasAttribute('data-resource-status') || node.dataset.statusAuto==='true')){node.dataset.statusAuto='true';node.dataset.resourceStatus=node.textContent.trim();}
         });
         scope.querySelectorAll('[data-resource-status]').forEach(status);messages(scope);values(scope);links(scope);breadcrumbs();
     }
-    window.ConsoleResourceDetails={init,icon,status};
+    window.ConsoleResourceDetails={init,icon,status,updateWorkspaceFlashbar,removeWorkspaceToast};
     onReady(()=>{window.ResourceTable?.init();details();init();
         let queued=false;new MutationObserver(records=>{
             if(queued || !records.some(record=>record.type==='attributes'

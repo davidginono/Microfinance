@@ -748,11 +748,14 @@
     };
 
     const promoteQueuedToast = function (state) {
+        let promoted;
         while (state.visible.length < maxVisibleToasts && state.queue.length > 0) {
             const entry = state.queue.shift();
             state.visible.push(entry);
             state.container.appendChild(entry.toast);
+            promoted = entry.toast;
         }
+        return promoted;
     };
 
     window.showToast = function (type, message, options) {
@@ -778,6 +781,7 @@
         window.ConsoleResourceDetails?.init(toast);
 
         const entry = { toast: toast, dismiss: null };
+        const workspace = state.container.hasAttribute('data-workspace-flashbar');
         const dismiss = function () {
             if (!toast.isConnected || toast.classList.contains('app-toast-exit')) {
                 const queuedIndex = state.queue.indexOf(entry);
@@ -789,12 +793,17 @@
             toast.classList.remove('app-toast-enter');
             toast.classList.add('app-toast-exit');
             window.setTimeout(function () {
-                toast.remove();
-                const visibleIndex = state.visible.indexOf(entry);
-                if (visibleIndex >= 0) {
-                    state.visible.splice(visibleIndex, 1);
+                const release = function () {
+                    const visibleIndex = state.visible.indexOf(entry);
+                    if (visibleIndex >= 0) state.visible.splice(visibleIndex, 1);
+                    return promoteQueuedToast(state);
+                };
+                if (workspace && window.ConsoleResourceDetails) {
+                    window.ConsoleResourceDetails.removeWorkspaceToast(toast, release);
+                } else {
+                    toast.remove();
+                    release();
                 }
-                promoteQueuedToast(state);
             }, 190);
         };
         entry.dismiss = dismiss;
@@ -808,6 +817,7 @@
         if (state.visible.length < maxVisibleToasts) {
             state.visible.push(entry);
             state.container.appendChild(toast);
+            if (workspace) window.ConsoleResourceDetails?.updateWorkspaceFlashbar(state.container, toast);
         } else {
             state.queue.push(entry);
         }
@@ -2150,6 +2160,14 @@
         initConsoleTableLoading();
         applyPlaceholderTitles();
         restoreScrollAfterReload();
+        const [flashbar, ...otherFlashbars] = document.querySelectorAll('.shell-main [data-workspace-flashbar]');
+        if (flashbar) {
+            otherFlashbars.forEach(function (other) {
+                flashbar.append(...other.querySelectorAll(':scope > [data-app-toast]'));
+                other.remove();
+            });
+            window.ConsoleResourceDetails?.updateWorkspaceFlashbar(flashbar);
+        }
         document.querySelectorAll('[data-toast-message]').forEach(function (element) {
             const message = element.getAttribute('data-toast-message');
             if (!message) {

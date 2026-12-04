@@ -309,6 +309,7 @@
     </div>
 </nav>
 <div id="appToastContainer" class="pointer-events-none fixed right-4 top-[calc(var(--shell-nav-height)+0.75rem)] z-[140] flex w-[min(100vw-1rem,24rem)] max-w-full flex-col gap-3 sm:right-5 sm:top-[calc(var(--shell-nav-height)+1rem)]" aria-live="polite" aria-atomic="false"></div>
+<div id="workspace-flashbar-live" class="sr-only" aria-live="polite" aria-atomic="true"></div>
 <div id="sidebarOverlay" class="fixed inset-0 z-40 hidden bg-slate-900/45 lg:hidden"></div>
 <div class="aws-app-shell relative min-h-screen">
 <script>window.currentAdminScopeStation = '${not empty adminScope ? adminScope.stationId : ""}';</script>
@@ -317,6 +318,20 @@
 <script src="<c:url value='/js/shell-language.js' />" defer></script>
 <%@ include file="resource-table-labels.jspf" %>
 <template id="console-resource-labels" data-copy="<spring:message code='common.copy' />" data-copied="<spring:message code='common.copied' />" data-opens-new-tab="<spring:message code='common.opensNewTab' text='opens in a new tab' />" data-copy-failed="<spring:message code='common.copyFailed' />" data-breadcrumb="<spring:message code='common.breadcrumb' />" data-sections="<spring:message code='common.detailSections' />"></template>
+<template id="workspace-flashbar-summary">
+    <div class="workspace-flashbar-summary">
+        <button type="button" class="workspace-flashbar-toggle" aria-expanded="false">
+            <span class="workspace-flashbar-label"><spring:message code="notifications.title" /></span>
+            <span class="workspace-flashbar-counts">
+                <span data-flashbar-icon="status-negative"><span class="sr-only"><spring:message code="form.notification.error" /> </span><span data-flashbar-count="error"></span></span>
+                <span data-flashbar-icon="status-warning"><span class="sr-only"><spring:message code="form.notification.warning" /> </span><span data-flashbar-count="warning"></span></span>
+                <span data-flashbar-icon="status-positive"><span class="sr-only"><spring:message code="form.notification.success" /> </span><span data-flashbar-count="success"></span></span>
+                <span data-flashbar-icon="status-info"><span class="sr-only"><spring:message code="form.notification.info" /> </span><span data-flashbar-count="info"></span></span>
+            </span>
+            <span class="workspace-flashbar-chevron" data-flashbar-icon="angle-right"></span>
+        </button>
+    </div>
+</template>
 <script src="<c:url value='/js/console-resource-details.js' />" defer></script>
 <script src="<c:url value='/js/resource-split-view.js' />" defer></script>
 <script src="<c:url value='/js/resource-table.js' />" defer></script>

@@ -3,13 +3,22 @@ const assert=require('node:assert/strict');
 const {readFileSync}=require('node:fs');
 const {JSDOM}=require('jsdom');
 const read=file=>readFileSync('src/main/resources/static/js/'+file,'utf8');
+const header = readFileSync('src/main/webapp/WEB-INF/jsp/fragments/header.jspf', 'utf8');
+const messages = new Map(readFileSync('src/main/resources/messages_sw.properties', 'utf8')
+    .split(/\r?\n/).filter(line => line.includes('=')).map(line => {
+        const separator = line.indexOf('=');
+        return [line.slice(0, separator), line.slice(separator + 1)];
+    }));
+const summaryTemplate = header.match(/<template id="workspace-flashbar-summary">[\s\S]*?<\/template>/)[0]
+    .replace(/<spring:message code="([^"]+)"\s*\/>/g, (_, code) => messages.get(code));
+const liveRegion = header.match(/<div id="workspace-flashbar-live"[^>]*><\/div>/)[0];
 function setup(){
- const dom=new JSDOM('<body class="aws-console" data-dismiss-notification="Funga"><div id="appToastContainer"></div><main><div data-workspace-flashbar></div></main><div id="modal" class="app-modal-overlay" aria-hidden="false"><section class="app-modal-panel"><header class="app-modal-header">Edit</header><form><input value="keep"><button id="save">Save</button></form></section></div></body>',{url:'http://localhost/admin/users',runScripts:'outside-only',pretendToBeVisual:true});
+ const dom=new JSDOM(`<body class="aws-console" data-dismiss-notification="Funga">${summaryTemplate}${liveRegion}<div id="appToastContainer"></div><main class="shell-main"><div data-workspace-flashbar></div><h1>Users</h1></main><div id="modal" class="app-modal-overlay" aria-hidden="false"><section class="app-modal-panel"><header class="app-modal-header">Edit</header><form><input value="keep"><button id="save">Save</button></form></section></div></body>`,{url:'http://localhost/admin/users',runScripts:'outside-only',pretendToBeVisual:true});
  const w=dom.window,d=w.document,ready=[];
  w.matchMedia=()=>({matches:false,addEventListener(){}});
  w.WorkspaceNavigation={onReady:callback=>ready.push(callback)};
  w.eval(read('shell.js'));w.eval(read('console-resource-details.js'));
- return {dom,w,d};
+ return {dom,w,d,ready};
 }
 test('every severity uses the shared surface, semantic icon, accessible role and localized dismissal',()=>{
  const {dom,w,d}=setup();
@@ -57,6 +66,76 @@ test('dismissal promotes queued notices without losing messages or dismissing th
   assert.equal(notices[0].element.isConnected,false);assert.equal(notices[3].element.isConnected,true);
   assert.deepEqual([...d.querySelectorAll('[data-toast-text]')].map(node=>node.textContent),['Notice 1','Notice 2','Notice 3']);
  }finally{dom.window.close();}
+});
+
+test('workspace notices share one localized expandable stack and keep focus on dismissal', () => {
+ const {dom,w,d} = setup();
+ try {
+  const timers = [];
+  w.setTimeout = callback => timers.push(callback);
+  const flashbar = d.querySelector('[data-workspace-flashbar]');
+  const [{element: saved}, {element: failed}, {element: warning}] = [
+      w.showToast('success', 'Saved'), w.showToast('error', 'Could not reload'), w.showToast('warning', 'Review the details')
+  ];
+  const toggle = flashbar.querySelector('.workspace-flashbar-toggle');
+  const visibleNotices = () => [...flashbar.querySelectorAll('[data-app-toast]:not([hidden])')];
+  assert.deepEqual(visibleNotices(), [saved]);
+  assert.equal(toggle.getAttribute('aria-expanded'), 'false');
+  assert.equal(toggle.querySelector('.workspace-flashbar-label').textContent, 'Arifa');
+  assert.equal(toggle.querySelector('[data-flashbar-count="error"]').parentElement.textContent.trim(), 'Makosa 1');
+  assert.equal(toggle.querySelector('[data-flashbar-count="warning"]').textContent, '1');
+  assert.equal(toggle.querySelector('[data-flashbar-count="info"]').textContent, '0');
+  assert.equal(d.querySelector('#workspace-flashbar-live').textContent, 'Review the details');
+
+  toggle.click();
+  assert.equal(toggle.getAttribute('aria-expanded'), 'true');
+  assert.deepEqual(visibleNotices(), [saved, failed, warning]);
+  const failedClose = failed.querySelector('button');
+  failedClose.focus();
+  failedClose.click();
+  timers.shift()();
+  assert.deepEqual(visibleNotices(), [saved, warning]);
+  assert.equal(toggle.querySelector('[data-flashbar-count="error"]').textContent, '0');
+  assert.equal(d.activeElement, saved.querySelector('button'));
+
+  toggle.click();
+  assert.deepEqual(visibleNotices(), [saved]);
+  saved.querySelector('button').click();
+  timers.shift()();
+  assert.deepEqual(visibleNotices(), [warning]);
+  assert.equal(toggle.isConnected, false);
+  warning.querySelector('button').click();
+  timers.shift()();
+  assert.equal(flashbar.childElementCount, 0);
+  assert.equal(d.activeElement, d.querySelector('h1'));
+ } finally {
+  dom.window.close();
+ }
+});
+
+test('server-rendered notices are grouped on workspace load and use the same dismissal', () => {
+ const {dom,w,d,ready} = setup();
+ try {
+  const main = d.querySelector('main');
+  main.scrollTo = () => {};
+  main.insertAdjacentHTML('afterbegin', `<div data-workspace-flashbar>
+    <div data-app-toast data-message-type="success" role="status">Saved<button data-feedback-dismiss>Close</button></div>
+  </div><div data-workspace-flashbar>
+    <div data-app-toast data-toast-type="info" role="status">No further changes<button data-feedback-dismiss>Close</button></div>
+  </div>`);
+  ready.forEach(callback => callback());
+  assert.equal(main.querySelectorAll('[data-workspace-flashbar]').length, 1);
+  const [saved, info] = main.querySelectorAll('[data-app-toast]');
+  const toggle = main.querySelector('.workspace-flashbar-toggle');
+  assert.equal(toggle.querySelector('[data-flashbar-count="info"]').textContent, '1');
+  assert.equal(info.hidden, true);
+  saved.querySelector('button').click();
+  assert.equal(saved.isConnected, false);
+  assert.equal(toggle.isConnected, false);
+  assert.equal(info.hidden, false);
+ } finally {
+  dom.window.close();
+ }
 });
 
 test('scroll-wrapped modal feedback stays below its header and reuses one notification region',()=>{
