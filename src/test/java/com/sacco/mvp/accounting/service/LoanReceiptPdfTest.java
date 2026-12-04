@@ -5,9 +5,11 @@ import com.sacco.mvp.accounting.loans.service.LoanRecordingPdfService;
 import com.sacco.mvp.service.ReportExportLimiter;
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.text.PDFTextStripper;
+import org.apache.pdfbox.text.PDFTextStripperByArea;
 import org.apache.pdfbox.rendering.PDFRenderer;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.support.ResourceBundleMessageSource;
+import java.awt.geom.Rectangle2D;
 import java.math.BigDecimal;
 import java.nio.file.*;
 import java.time.*;
@@ -25,7 +27,7 @@ class LoanReceiptPdfTest {
         var v=new Voucher(UUID.randomUUID(),"RV-GROUP-TEST",Type.RECEIPT,LocalDate.of(2026,10,25),"Synthetic treasurer","GROUP-REF","Synthetic group collection","Verified synthetic cash evidence",UUID.randomUUID(),new BigDecimal("3000.00"),2,null,UUID.randomUUID(),"Synthetic accountant",OffsetDateTime.parse("2026-10-25T10:30:00+03:00"),null,null,"Synthetic institution","Synthetic branch",List.of());
         var receipt=new LoanReceipt(v,"",rows,new GroupReceipt(UUID.randomUUID(),"GRP-TEST","Synthetic trading group",attributions,"RV-ORIGINAL-123",""));
         for(var locale:List.of(Locale.ENGLISH,Locale.forLanguageTag("sw")))try(var document=Loader.loadPDF(renderer.render(receipt,locale,null))){
-            var text=new PDFTextStripper().getText(document);assertThat(text).contains("GRP-TEST","RV-ORIGINAL-123","Synthetic treasurer","PAYER-50","BORROWER-1","Contribution 50","60.00").doesNotContain("PRIVATE CASH ACCOUNT","PRIVATE PRINCIPAL ACCOUNT","PRIVATE INTEREST ACCOUNT",messages.getMessage("voucher.print.method",null,locale).toUpperCase(Locale.ROOT));
+            var text=new PDFTextStripper().getText(document);assertThat(text).contains("GRP-TEST","RV-ORIGINAL-123","Synthetic treasurer","PAYER-50","BORROWER-1","Contribution 50","60.00","GROUP-REF/G1","GROUP-REF/G2").doesNotContain("PRIVATE CASH ACCOUNT","PRIVATE PRINCIPAL ACCOUNT","PRIVATE INTEREST ACCOUNT",messages.getMessage("voucher.print.method",null,locale).toUpperCase(Locale.ROOT));
             if(locale.equals(Locale.ENGLISH)){javax.imageio.ImageIO.write(new PDFRenderer(document).renderImageWithDPI(0,100),"png",Path.of("target/group-receipt-first.png").toFile());javax.imageio.ImageIO.write(new PDFRenderer(document).renderImageWithDPI(document.getNumberOfPages()-1,100),"png",Path.of("target/group-receipt-last.png").toFile());}
         }
     }
@@ -70,7 +72,18 @@ class LoanReceiptPdfTest {
             try(var doc=Loader.loadPDF(bytes)){
                 String text=new PDFTextStripper().getText(doc);
                 assertThat(text).contains("LN-"+count,"BANK-REF/"+count,"CLIENT-001","120.01").doesNotContain("APPROVALS","CHECKED BY","APPROVED BY","111001","110401","210001",messages.getMessage("accounting.debit",null,locale).toUpperCase(locale),messages.getMessage("accounting.credit",null,locale).toUpperCase(locale));
-                if(count==1)assertThat(doc.getNumberOfPages()).isEqualTo(1);
+                if(count==1){
+                    assertThat(doc.getNumberOfPages()).isEqualTo(1);
+                    var cells=new PDFTextStripperByArea();
+                    cells.addRegion("receiptDetails",new Rectangle2D.Float(325,170,248,42));
+                    cells.addRegion("particulars",new Rectangle2D.Float(55,218,270,120));
+                    cells.addRegion("reference",new Rectangle2D.Float(325,218,138,120));
+                    cells.extractRegions(doc.getPage(0));
+                    assertThat(cells.getTextForRegion("receiptDetails")).contains("BANK-REF");
+                    assertThat(cells.getTextForRegion("particulars")).contains("Synthetic collection 1").doesNotContain("BANK-REF/1");
+                    assertThat(cells.getTextForRegion("reference")).contains(
+                        messages.getMessage("voucher.lineReference",null,locale).toUpperCase(locale),"BANK-REF/1");
+                }
                 if(count==50)assertThat(doc.getNumberOfPages()).isGreaterThan(2);
                 if(locale.equals(Locale.ENGLISH)){
                     Files.write(Path.of("target/loan-receipt-"+count+".pdf"),bytes);

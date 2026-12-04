@@ -35,9 +35,11 @@ public final class VoucherPdfDocument implements AutoCloseable {
         int split=Math.min(3,source.party().size());
         float partyEnd=fields(source.party().subList(0,split),LEFT,top,275,80);
         if(split<source.party().size())partyEnd=fields(source.party().subList(split,source.party().size()),LEFT,partyEnd-18,275,80);
+        boolean hasMethods=!source.methods().isEmpty();
         paymentMethods(top);
-        float detailsEnd=fields(source.details(),325,top-48,248,108);
-        y=Math.min(top-130,Math.min(partyEnd,detailsEnd)-18);
+        float detailsEnd=fields(source.details(),325,hasMethods?top-48:top,248,108);
+        y=Math.min(partyEnd,detailsEnd)-18;
+        if(hasMethods)y=Math.min(top-130,y);
         tableHeader();
         for(var row:source.rows())row(row);
         // Preserve stationery spacing without numbering empty writing slots.

@@ -17,21 +17,23 @@ public class LoanReceiptPdfService {
     private final MessageSource messages;
     public byte[] render(LoanReceipt receipt,Locale locale,byte[] logo){
         var v=receipt.header();var rows=new ArrayList<List<String>>();
-        if(receipt.group()!=null)for(var r:receipt.group().contributions()){
-            String description=(r.sourceLineNo()==null?"":label("group.contribution",locale)+" "+r.sourceLineNo()+"\n")+label("group.payer",locale)+": "+r.payerNumber()+" - "+r.payer()+"\n"+label("group.paidFor",locale)+": "+r.beneficiaryNumber()+" - "+r.beneficiary()+"\n"+label("loan.loanId",locale)+": "+r.loanNumber()+"\n"+r.description()+"\n"+
-                label("recording.principal",locale)+": "+money(r.principal(),locale)+"; "+label("recording.interest",locale)+": "+money(r.interest(),locale)+"; "+label("charges.title",locale)+": "+money(r.charges(),locale);
-            rows.add(List.of(Integer.toString(r.lineNo()),description,money(r.amount(),locale)));
-        }
-        else for(var r:receipt.rows()){
+        if(receipt.group()!=null){
+            var references=new HashMap<UUID,String>();
+            for(var r:receipt.rows())references.put(r.loanId(),receipt.lineReference(r));
+            for(var r:receipt.group().contributions()){
+                String description=(r.sourceLineNo()==null?"":label("group.contribution",locale)+" "+r.sourceLineNo()+"\n")+label("group.payer",locale)+": "+r.payerNumber()+" - "+r.payer()+"\n"+label("group.paidFor",locale)+": "+r.beneficiaryNumber()+" - "+r.beneficiary()+"\n"+label("loan.loanId",locale)+": "+r.loanNumber()+"\n"+r.description()+"\n"+
+                    label("recording.principal",locale)+": "+money(r.principal(),locale)+"; "+label("recording.interest",locale)+": "+money(r.interest(),locale)+"; "+label("charges.title",locale)+": "+money(r.charges(),locale);
+                rows.add(List.of(Integer.toString(r.lineNo()),description,references.getOrDefault(r.loanId(),""),money(r.amount(),locale)));
+            }
+        }else for(var r:receipt.rows()){
+            String reference=receipt.lineReference(r);
             if(r.sharedBenefits().isEmpty()){
                 String description=receipt.displayDescription(r.description(),locale)+"\n"+label("loan.loanId",locale)+": "+r.loanNumber();
-                String reference=receipt.lineReference(r);
-                if(!reference.isBlank())description+="\n"+reference;
-                rows.add(List.of(Integer.toString(rows.size()+1),description,money(r.amount(),locale)));
+                rows.add(List.of(Integer.toString(rows.size()+1),description,reference,money(r.amount(),locale)));
             }else for(var b:r.sharedBenefits()){
                 String description=label("sharedReceipt.title",locale)+"\n"+label("group.paidFor",locale)+": "+b.clientNumber()+" - "+b.clientName()+"\n"+label("loan.loanId",locale)+": "+r.loanNumber()+"\n"+receipt.displayDescription(r.description(),locale)+"\n"+label("recording.principal",locale)+": "+money(b.principal(),locale)+"; "+label("recording.interest",locale)+": "+money(b.interest(),locale)+"; "+label("charges.title",locale)+": "+money(b.charges(),locale);
                 if(b.excludedInterest()!=null&&b.excludedInterest().signum()>0)description+="\n"+label(v.reversesId()==null?"sharedReceipt.excluded":"sharedReceipt.restored",locale)+": "+money(b.excludedInterest(),locale);
-                rows.add(List.of(Integer.toString(rows.size()+1),description,money(b.amount(),locale)));
+                rows.add(List.of(Integer.toString(rows.size()+1),description,reference,money(b.amount(),locale)));
             }
         }
         var principal=receipt.rows().stream().map(r->r.principal()).reduce(BigDecimal.ZERO,BigDecimal::add);
@@ -50,7 +52,7 @@ public class LoanReceiptPdfService {
             List.of(field("voucher.print.number",v.number(),locale),field("voucher.print.receiptDate",date,locale),field("voucher.print.branch",v.branchName(),locale)),
             label("voucher.print.payerDetails",locale),payerFields,
             label("voucher.print.receiptDetails",locale),details,
-            List.of(label("voucher.print.no",locale),label("voucher.print.particulars",locale),label("voucher.amount",locale)+" (TZS)"),new float[]{.06f,.74f,.20f},rows,
+            List.of(label("voucher.print.no",locale),label("voucher.print.particulars",locale),label("voucher.lineReference",locale),label("voucher.amount",locale)+" (TZS)"),new float[]{.06f,.49f,.25f,.20f},rows,
             label("voucher.print.amountWords",locale),VoucherPdfService.amountInWords(v.total(),locale),List.of(field("recording.principal",money(principal,locale),locale),field("recording.interest",money(interest,locale),locale),field("charges.title",money(v.total().subtract(principal).subtract(interest),locale),locale),field("voucher.print.totalAmount",money(v.total(),locale),locale)),
             label("voucher.print.narration",locale),receipt.displayDescription(v.description(),locale)+"\n"+label("voucher.evidence",locale)+": "+v.evidence(),label("voucher.print.postingRecord",locale),
             List.of(field("voucher.postedBy",v.postedByName(),locale),field("voucher.postedAt",v.postedAt().atZoneSameInstant(java.time.ZoneId.of("Africa/Dar_es_Salaam")).format(DateTimeFormatter.ofPattern("dd/MM/uuuu HH:mm:ss z")),locale),field("voucher.status",label("voucher.status."+v.status(),locale),locale)),
