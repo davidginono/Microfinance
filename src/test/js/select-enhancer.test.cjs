@@ -128,15 +128,15 @@ test('multiple native lists remain unchanged unless searchable enhancement is re
     try{assert.equal(d.querySelector('.neo-select'),null);assert.equal(d.querySelector('#native-multiple').dataset.neoEnhanced,undefined);assert.equal(d.querySelector('#opt-out').dataset.neoEnhanced,undefined);}finally{dom.window.close();}
 });
 
-test('an explicit All choice remains selectable after remote activity loading and restores an empty filter',async()=>{
-    const markup=loan.replace('data-category="clients"','data-category="activities" data-choice-url="/reports/financial/sl-gl-reconciliation/activities"')
-        .replace('<option value="">Select an option</option>','<option value="" data-empty-option="true">All activities</option>');
-    const {dom,d}=await setup(markup,async()=>response([{id:'C1',label:'Configured activity One'},{id:'C2',label:'Configured activity Two'}]));
+test('an explicit All choice remains selectable after remote payment account loading and restores an empty filter',async()=>{
+    const markup=loan.replace('data-category="clients"','data-choice-url="/reports/financial/bank-disbursements/accounts"')
+        .replace('<option value="">Select an option</option>','<option value="" data-empty-option="true">All payment accounts</option>');
+    const {dom,d}=await setup(markup,async()=>response([{id:'C1',label:'Bank account One'},{id:'C2',label:'Bank account Two'}]));
     try{
         const select=d.querySelector('select');d.querySelector('.neo-select-button').click();await tick();
-        [...d.querySelectorAll('.neo-select-option')].find(option=>option.textContent.includes('Configured activity Two')).click();
+        [...d.querySelectorAll('.neo-select-option')].find(option=>option.textContent.includes('Bank account Two')).click();
         assert.equal(select.value,'C2');d.querySelector('.neo-select-button').click();
-        [...d.querySelectorAll('.neo-select-option')].find(option=>option.textContent.includes('All activities')).click();
+        [...d.querySelectorAll('.neo-select-option')].find(option=>option.textContent.includes('All payment accounts')).click();
         assert.equal(select.value,'');assert.equal(d.querySelector('.neo-select-button').classList.contains('is-placeholder'),false);
         assert.equal(d.querySelector('[name="purpose"]').value,'Working capital');
     }finally{dom.window.close();}

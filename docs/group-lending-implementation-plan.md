@@ -121,7 +121,6 @@ Java paths in the table are relative to `src/main/java/com/sacco/mvp/`; JSP path
 | `accounting/service/LoanReceiptService.java:57` | One immutable receipt envelope, 1–50 distinct loan rows; delegates to loan-owned posting in one transaction | Reuse atomic envelope pattern; add payer/group/beneficiary links and update database guards |
 | `accounting/batch/service/ReceiptBatchWorkerService.java:25–50` | New transaction per receipt item, frozen-plan recheck; batch can finish PARTIAL | Batch processing is not one atomic group remittance |
 | `accounting/loans/service/LoanProductAccountService.java` | Frozen per-loan principal/interest account routing | Reuse approved product accounts; no GL account per member/group |
-| `accounting/reconciliation/*`; `docs/sl-gl-reconciliation.md` | Focused discrepancy-only SL/GL report; not bank/provider matching | Extend supported group attribution diagnostics, keep channel reconciliation separate |
 | `accounting/approval/*`; `docs/voucher-approval-workspaces.md` | Latest rules govern ordinary branch/type/amount individual or batch vouchers; specialized loan receipts remain separate | Group functionality must retain lending/loan posting safeguards, not assume ordinary voucher approval authorizes them |
 | JSP `accounting/vouchers/form.jsp`, loan views and shared fragments | Existing receipt purpose/client/loan controls, resource tables and finance navigation | Extend existing task flows and shared UI components |
 
@@ -219,7 +218,7 @@ Product accounts remain the GL routing dimension. Groups, cycles, member allocat
 
 New product accounts may remain pending under the institution's account-version approval configuration. Show that prerequisite and keep group funding unavailable until the required account versions are effective; generating account proposals does not approve them or give a group officer account-review authority.
 
-Extend the discrepancy report to detect missing/duplicate loan source links, missing group attribution, component-total mismatches and GL differences. Show attribution discrepancies separately from monetary book differences. Matching SL/GL numbers do not prove that a bank/provider settled the money. Full channel reconciliation, historical openings, interest-accrual recognition and retired accounting workspaces are separate scope; do not recreate them under this plan.
+The standalone SL and GL discrepancy report and its group-attribution diagnostics were retired on 2026-12-04. Keep the existing group allocation and accounting checks in their owning workflows.
 
 ## 8. Accounting UX proposal
 
@@ -267,7 +266,7 @@ Use a focused group/loan collection view with Due date, Overdue amount, Days lat
 
 Keep row-specific errors close to the row; selection-based registers can show concise details in the shared split pane. Unknown ledger opening, missing accounts, revoked consent/mandate, changed balance and unavailable channel evidence are actionable restrictions, not zero amounts.
 
-Prioritize a read-only allocation/SL/GL discrepancy view before expanding channel automation. A matching badge must state the supported comparison rather than claim external reconciliation.
+Agreement between the accounting books does not establish external settlement.
 
 ### E. Shared UX and accessibility contract
 

@@ -56,6 +56,14 @@ class UserClaimTest {
     }
 
     @Test
+    void bankDisbursementReconciliationRequiresAnExplicitViewClaim() {
+        assertThat(UserClaim.defaultClaims(java.util.List.of(Position.values()), true))
+            .doesNotContain(UserClaim.ACCOUNTING_RECONCILIATION_VIEW);
+        assertThat(UserClaim.ACCOUNTING_RECONCILIATION_CREATE.isAvailable()).isFalse();
+        assertThat(UserClaim.ACCOUNTING_RECONCILIATION_APPROVE.isAvailable()).isFalse();
+    }
+
+    @Test
     void voucherWorkflowPermissionsAreExplicitAndUseAccurateActions() {
         assertThat(UserClaim.defaultClaims(java.util.List.of(Position.values()), true))
             .doesNotContain(UserClaim.VOUCHER_WORKSPACE_VIEW, UserClaim.VOUCHER_WORKSPACE_POST,

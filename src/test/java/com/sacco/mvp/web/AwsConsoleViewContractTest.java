@@ -54,9 +54,8 @@ class AwsConsoleViewContractTest {
             String view = read(path);
             if (isStandalonePrintView(path)) {
                 boolean statement = path.getParent().getFileName().toString().equals("statements");
-                boolean reconciliation = path.getParent().getFileName().toString().equals("reconciliation");
                 boolean management = path.getParent().getFileName().toString().equals("management");
-                String prefix = management ? "management" : reconciliation ? "reconciliation" : statement ? "financial-statement" : path.getFileName().toString().equals("statement-print.jsp") ? "client-statement"
+                String prefix = management ? "management" : statement ? "financial-statement" : path.getFileName().toString().equals("statement-print.jsp") ? "client-statement"
                     : path.getParent().getFileName().toString().equals("vouchers") ? "voucher" : "loan";
                 assertThat(view).as(path.toString())
                     .containsIgnoringCase("<!doctype html>")
@@ -358,7 +357,6 @@ class AwsConsoleViewContractTest {
             || path.equals(JSP_ROOT.resolve("accounting/loans/print.jsp"))
             || path.equals(JSP_ROOT.resolve("accounting/loans/statement-print.jsp"))
             || path.equals(JSP_ROOT.resolve("accounting/statements/print.jsp"))
-            || path.equals(JSP_ROOT.resolve("accounting/reconciliation/print.jsp"))
             || path.equals(JSP_ROOT.resolve("accounting/management/print.jsp"));
     }
 

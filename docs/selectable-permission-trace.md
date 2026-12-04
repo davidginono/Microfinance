@@ -131,4 +131,4 @@ Source audit of all 128 selectable claims after retirement. Each row identifies 
 | `FINANCIAL_REPORTS_VIEW` | [ManagementReportService](../src/main/java/com/sacco/mvp/accounting/management/service/ManagementReportService.java#L22) |
 | `FINANCIAL_REPORTS_EXPORT` | [VoucherService](../src/main/java/com/sacco/mvp/accounting/service/VoucherService.java#L32) |
 | `FINANCIAL_REPORTS_INSTITUTION` | [StatementService](../src/main/java/com/sacco/mvp/accounting/statements/service/StatementService.java#L31) |
-| `ACCOUNTING_RECONCILIATION_VIEW` | [ReconciliationService](../src/main/java/com/sacco/mvp/accounting/reconciliation/service/ReconciliationService.java#L22) |
+| `ACCOUNTING_RECONCILIATION_VIEW` | [BankDisbursementService](../src/main/java/com/sacco/mvp/accounting/bankdisbursement/service/BankDisbursementService.java) |

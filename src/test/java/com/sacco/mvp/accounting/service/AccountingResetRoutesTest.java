@@ -24,12 +24,14 @@ class AccountingResetRoutesTest {
             }
         }
         for (var retired : List.of("/finance/policies", "/finance/business", "/finance/periods", "/finance/journals",
-            "/finance/reconciliation", "/finance/closing", "/finance/accounting-release", "/reports/statements", "/reports/financial/portfolio")) {
+            "/finance/reconciliation", "/finance/closing", "/finance/accounting-release", "/reports/statements", "/reports/financial/portfolio",
+            "/reports/financial/sl-gl-reconciliation")) {
             assertThat(routes).noneMatch(path -> path.equals(retired) || path.startsWith(retired + "/"));
         }
         assertThat(routes).contains("/finance/accounts", "/finance/vouchers/{kind}",
             "/finance/loan-records", "/finance/loan-disbursements", "/finance/loan-repayments",
-            "/reports/financial/operations/{reportName}");
+            "/reports/financial/operations/{reportName}", "/reports/financial/statements/ledger",
+            "/reports/financial/bank-disbursements", "/reports/financial/bank-disbursements/pdf", "/reports/financial/bank-disbursements/print");
     }
 
     private static List<String> paths(RequestMapping mapping) {

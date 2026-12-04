@@ -121,7 +121,7 @@ Group evidence: [completion audit](group-lending-completion-audit.md), `grouplen
 
 ### G11 — Legacy balances, independent settlement and excess funds — partial/retired boundaries, P0
 
-**Existing evidence:** `LoanRepaymentLedgerService` and `LoanRecordingService` own supported posting/corrections. `ReconciliationService` provides read-only SL/GL and member-attribution discrepancies. Matching internal books do not prove bank/mobile-money settlement or a physical cash count. Legacy opening/import and reconciliation decision workflows were retired.
+**Existing evidence:** `LoanRepaymentLedgerService` and `LoanRecordingService` own supported posting/corrections. The SL/GL and member-attribution discrepancy report described in this audit was retired on 2026-12-04. Matching internal books do not prove bank/mobile-money settlement or a physical cash count. Legacy opening/import and reconciliation decision workflows were retired.
 
 **Implement after the required new scope decision:** reviewed source openings with provenance and control totals; statement imports or provider events with duplicate controls; matching, cash counts, assigned exceptions and sign-off. Design suspense/unapplied amounts, refund and correction states before accepting unmatched or excess cash. Preserve owning ledger/GL posting and explicit channel evidence.
 
@@ -135,7 +135,7 @@ Group evidence: [completion audit](group-lending-completion-audit.md), `grouplen
 
 **Done when:** accepted statements reconcile to verified complete sources; reports reproduce their dated definitions and never alter financial meaning. Period management, source openings, supplier/business-entry/asset lifecycles and release gates remain retired unless explicitly requested again. Generic vouchers are not supplier invoices or an asset register.
 
-Read [accounting reset](accounting-reset.md), [accounting/report checklist](accounting-report-builder-checklist.md), [statement workspace](financial-statement-workspace.md) and [SL/GL report](sl-gl-reconciliation.md) together. Later narrow restorations do not restore every old capability.
+Read [accounting reset](accounting-reset.md), [accounting/report checklist](accounting-report-builder-checklist.md) and [statement workspace](financial-statement-workspace.md) together. Later narrow restorations do not restore every old capability.
 
 ### G13 — Complete English/Kiswahili journeys — partial, P1
 

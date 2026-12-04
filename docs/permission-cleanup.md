@@ -21,7 +21,7 @@ This supersedes the descriptions of the report builder and report execution runt
 
 ## Active permissions
 
-All 169 enum identifiers remain; 128 are selectable and 41 are retired. The [complete selectable-claim trace](selectable-permission-trace.md) identifies each production consumer, including seven dynamic claim checks. Account version review/configuration, configured voucher draft capture/review/posting, financial/management reports, current financial statements and SL–GL reconciliation remain active. `ACCOUNTING_RECONCILIATION_VIEW` still protects the current reconciliation report; other old reconciliation workflow claims remain unavailable. `VOUCHER_WORKSPACE_CREATE` still protects approval-draft capture from ordinary voucher forms. Account Approve/Reject claims are constructed dynamically and remain explicitly assignable. No new reviewer/configuration permission is granted through role defaults.
+All 169 enum identifiers remain; 128 are selectable and 41 are retired. The [complete selectable-claim trace](selectable-permission-trace.md) identifies each production consumer, including seven dynamic claim checks. Account version review/configuration, configured voucher draft capture/review/posting, financial/management reports and current financial statements remain active. `ACCOUNTING_RECONCILIATION_VIEW` protects Bank Disbursement Reconciliation. Other old reconciliation workflow claims remain unavailable. `VOUCHER_WORKSPACE_CREATE` still protects approval-draft capture from ordinary voucher forms. Account Approve/Reject claims are constructed dynamically and remain explicitly assignable. No new reviewer/configuration permission is granted through role defaults.
 
 ## Verification
 

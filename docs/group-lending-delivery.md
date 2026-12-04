@@ -35,6 +35,8 @@
 
 ## Typed-book and group-attribution diagnostics (27 October 2026)
 
+The following is historical delivery evidence. The SL and GL report and its group-attribution diagnostics were retired on 2026-12-04.
+
 - Added docs/group-lending-completion-audit.md as the current requirement-to-source/evidence map. Historical increment notes below retain their original context; their superseded gaps are not the current backlog. The full three-model objective remains open, including product-required separate guarantees, organization account-view authority, complete cycle statements, coverage-case handling, disclosure gates and final acceptance.
 - The existing SL/GL loan source still joined personal clients directly, excluding null-applicant shared/organization parents. It now uses the typed borrower directory and retains scoped loans even when identity is unavailable, reporting that gap explicitly. All three models use the same independent book comparison; no representative becomes a personal borrower.
 - The existing report's Check filter now includes Group attribution. Separate source/attributed/difference columns diagnose missing, duplicate or mismatched frozen components, confirmed transfers/funding links, member payments/exclusions, earned-interest waivers, approved book write-offs/restorations, group-receipt contributor components and parent receipt links. Missing recorded typed facilities are explicit exceptions. Matching records are omitted; missing amounts and incomplete totals remain unavailable, not zero. These are evidence comparisons, not extra debt/cash or provider settlement.
@@ -139,7 +141,7 @@ Goal: implement and verify all three models in [the implementation plan](group-l
 - [x] Organization borrowing-authority evidence records, named powers, verified payout references and permanent version/revocation history.
 - [ ] Model 3 organization agreements, mandate, funding and servicing.
 - [ ] Model 1 shared facility, conserving allocation components, contribution/coverage attribution and servicing.
-- [ ] Statements, arrears/risk and supported SL/GL/attribution diagnostics without duplicated debt/cash.
+- [ ] Statements and arrears/risk without duplicated debt/cash.
 - [ ] PostgreSQL constraints/races, claims/CSRF, calculation/financial regression, Jasper and responsive browser verification.
 - [ ] Final build/package and local commits with known limitations recorded.
 
