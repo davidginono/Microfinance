@@ -70,6 +70,7 @@ class StaffNavigationRenderingTest {
             for(var role:Position.staffAssignableRoles()){
                 if(role==Position.ADMIN)continue;
                 String body=render(client,base,role,all,"en");
+                assertStaticSections(body);
                 var office=StaffOffice.assigned(Set.of(role)).getFirst();
                 assertThat(body).doesNotContain("href=\"/staff/analytics\"","href=\""+office.getBase()+"/reports\"");
                 String analytics=render(client,base,role,"STAFF_ANALYTICS_VIEW,LOAN_REPAYMENTS_VIEW","en",false,"/staff/analytics");
@@ -95,13 +96,16 @@ class StaffNavigationRenderingTest {
                     assertThat(body).contains("Office activities","href=\""+QUEUE+"\"","href=\""+ARCHIVE+"\"").doesNotContain("href=\""+CLIENT+"\"");
                 }
             }
-            assertThat(render(client,base,Position.ADMIN,all,"en")).doesNotContain("Office activities","href=\""+CLIENT+"\"","href=\""+QUEUE+"\"","href=\""+ARCHIVE+"\"");
+            String admin = render(client,base,Position.ADMIN,all,"en");
+            assertStaticSections(admin);
+            assertThat(admin).doesNotContain("Office activities","href=\""+CLIENT+"\"","href=\""+QUEUE+"\"","href=\""+ARCHIVE+"\"");
             String ledger="/reports/financial/statements/ledger";
             String ledgerLink="href=\""+ledger+"\"";
             assertThat(render(client,base,Position.ACCOUNTANT,"ACCOUNTING_JOURNALS_VIEW","en")).doesNotContain(ledgerLink);
             assertThat(render(client,base,Position.ACCOUNTANT,"FINANCIAL_REPORTS_VIEW","en")).containsOnlyOnce(ledgerLink);
             for(String language:List.of("en","sw")){
                 String reports=render(client,base,Position.ACCOUNTANT,"FINANCIAL_REPORTS_VIEW,ACCOUNTING_JOURNALS_VIEW,LOAN_REPORTS_VIEW",language,false,ledger);
+                assertStaticSections(reports);
                 var links=java.util.regex.Pattern.compile("<a\\b[^>]*?\\shref=\"([^\"]+)\"").matcher(reports).results().map(match->match.group(1)).toList();
                 assertThat(links).containsSequence("/reports/financial/operations/cashbook",ledger,"/reports/financial/operations/loan-portfolio");
                 assertThat(reports).containsPattern(ledgerLink+"[^>]*shell-nav-active[^>]*>\\s*"+(language.equals("en")?"General ledger":"Leja kuu")+"\\s*</a>");
@@ -123,6 +127,15 @@ class StaffNavigationRenderingTest {
             }
         }finally{tomcat.stop();tomcat.destroy();spring.close();}
     }
+    private static void assertStaticSections(String body) {
+        int start = body.indexOf("<nav id=\"shellSidebarNavigation\"");
+        assertThat(start).isNotNegative();
+        String navigation = body.substring(start, body.indexOf("</nav>", start));
+        assertThat(navigation).contains("<h2 class=\"shell-sidebar-nav-heading\"", "<a href=")
+            .doesNotContain("<button", "<details", "aria-expanded", "data-menu-active", "shell-sidebar-chevron");
+        assertThat(body).contains("id=\"desktopSidebarToggle\"");
+    }
+
     private String render(HttpClient client,String base,Position role,String claims,String language) throws Exception {
         return render(client,base,role,claims,language,false);
     }

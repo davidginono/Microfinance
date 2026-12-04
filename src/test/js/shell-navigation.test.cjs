@@ -33,22 +33,24 @@ test('mobile drawer exposes accurate state and removes closed navigation from ke
  assert.equal(sidebar.inert,true);assert.equal(toggle.getAttribute('aria-expanded'),'false');assert.equal(d.activeElement,toggle);assert.equal(d.querySelector('#sidebarOverlay').classList.contains('hidden'),true);dom.window.close();
 });
 
-test('expanded navigation keeps nested menus inline and preserves their state across drawer changes',()=>{
+test('section labels are static and links stay visible when the rail or drawer reopens',()=>{
  for(const width of [360,1366]){
-  const {dom,w,d}=setup(width,'<button id="memberSettingsToggle" aria-controls="memberSettingsPanel" data-menu-active="true">Settings</button><div id="memberSettingsPanel"><a href="/app/settings">Preferences</a></div>');
+  const {dom,d}=setup(width,'<h2 class="shell-sidebar-nav-heading" id="staffSettingsHeading">Settings</h2><div class="shell-sidebar-group" role="group" aria-labelledby="staffSettingsHeading"><a href="/profile">Profile</a></div>');
   try{
-   d.querySelector(width<1024?'#sidebarToggle':'#desktopSidebarToggle').click();
-   const toggle=d.querySelector('#memberSettingsToggle'),panel=d.querySelector('#memberSettingsPanel');
-   assert.equal(toggle.getAttribute('aria-expanded'),'true');assert.equal(panel.classList.contains('hidden'),false);
-   toggle.click();assert.equal(toggle.getAttribute('aria-expanded'),'false');assert.equal(panel.classList.contains('hidden'),true);
-   toggle.click();assert.equal(panel.classList.contains('hidden'),false);
-   d.querySelector(width<1024?'#sidebarToggle':'#desktopSidebarToggle').click();
-   d.querySelector(width<1024?'#sidebarToggle':'#desktopSidebarToggle').click();
-   assert.equal(toggle.getAttribute('aria-expanded'),'true');assert.equal(panel.closest('#appSidebar'),d.querySelector('#appSidebar'));
+   const toggle=d.querySelector(width<1024?'#sidebarToggle':'#desktopSidebarToggle');
+   const heading=d.querySelector('#staffSettingsHeading'),link=d.querySelector('a[href="/profile"]');
+   toggle.click();
+   heading.click();
+   assert.equal(heading.tabIndex,-1);
+   assert.equal(heading.hasAttribute('aria-expanded'),false);
+   assert.equal(link.closest('[hidden],.hidden'),null);
+   toggle.click();
+   toggle.click();
+   assert.equal(link.closest('[hidden],.hidden'),null);
+   assert.equal(toggle.getAttribute('aria-expanded'),'true');
   }finally{dom.window.close();}
  }
 });
-
 
 test('restoring the active link finishes before expansion and does not override subsequent scrolling',async()=>{
  const {dom,w,d}=setup(1366);

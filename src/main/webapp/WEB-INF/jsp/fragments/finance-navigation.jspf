@@ -5,131 +5,97 @@
     <sec:authorize access="@access.has(principal, 'PAYROLL_DEDUCTIONS_VIEW') or (@access.has(principal, 'ACCOUNTING_BUSINESS_VIEW') and @access.has(principal, 'LOAN_RECORDING_VIEW'))">
         <c:set var="receiptBatchActive" value="${fn:startsWith(requestUri, '/finance/batches/receipts')}" />
         <c:set var="payrollActive" value="${fn:startsWith(requestUri, '/finance/payroll')}" />
-        <c:set var="batchProcessingActive" value="${receiptBatchActive or payrollActive}" />
-        <div class="shell-sidebar-group">
-            <button type="button" id="batchProcessingToggle" aria-controls="batchProcessingPanel" aria-expanded="true" data-menu-active="${batchProcessingActive}" class="shell-sidebar-disclosure">
-                <span class="min-w-0 flex-1"><spring:message code="batch.navigation" /></span><svg id="batchProcessingChevron" class="shell-sidebar-chevron" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="m5 7 5 5 5-5H5z" /></svg>
-            </button>
-            <div id="batchProcessingPanel">
-                <sec:authorize access="@access.has(principal, 'PAYROLL_DEDUCTIONS_VIEW')">
-                    <c:forEach items="${['batches','employers','instructions']}" var="payrollNav">
-                        <c:set var="payrollPath" value="/finance/payroll${payrollNav=='batches'?'':payrollNav=='employers'?'/employers':'/instructions'}" />
-                        <c:set var="payrollItemActive" value="${payrollNav=='batches' ? payrollActive and not fn:startsWith(requestUri, '/finance/payroll/employers') and not fn:startsWith(requestUri, '/finance/payroll/instructions') : fn:startsWith(requestUri, payrollPath)}" />
-                        <a href="<c:url value='${payrollPath}' />" class="shell-sidebar-subitem ${payrollItemActive?'shell-nav-active':''}"><spring:message code="payroll.nav.${payrollNav}" /></a>
-                    </c:forEach>
-                </sec:authorize>
-                <sec:authorize access="@access.has(principal, 'ACCOUNTING_BUSINESS_VIEW') and @access.has(principal, 'LOAN_RECORDING_VIEW')">
-                    <a href="<c:url value='/finance/batches/receipts' />" class="shell-sidebar-subitem ${receiptBatchActive?'shell-nav-active':''}"><spring:message code="batch.receipts" /></a>
-                </sec:authorize>
-            </div>
+        <h2 class="shell-sidebar-nav-heading" id="batchProcessingHeading"><spring:message code="batch.navigation" /></h2>
+        <div class="shell-sidebar-group" role="group" aria-labelledby="batchProcessingHeading">
+            <sec:authorize access="@access.has(principal, 'PAYROLL_DEDUCTIONS_VIEW')">
+                <c:forEach items="${['batches','employers','instructions']}" var="payrollNav">
+                    <c:set var="payrollPath" value="/finance/payroll${payrollNav=='batches'?'':payrollNav=='employers'?'/employers':'/instructions'}" />
+                    <c:set var="payrollItemActive" value="${payrollNav=='batches' ? payrollActive and not fn:startsWith(requestUri, '/finance/payroll/employers') and not fn:startsWith(requestUri, '/finance/payroll/instructions') : fn:startsWith(requestUri, payrollPath)}" />
+                    <a href="<c:url value='${payrollPath}' />" class="shell-sidebar-subitem ${payrollItemActive?'shell-nav-active':''}"><spring:message code="payroll.nav.${payrollNav}" /></a>
+                </c:forEach>
+            </sec:authorize>
+            <sec:authorize access="@access.has(principal, 'ACCOUNTING_BUSINESS_VIEW') and @access.has(principal, 'LOAN_RECORDING_VIEW')">
+                <a href="<c:url value='/finance/batches/receipts' />" class="shell-sidebar-subitem ${receiptBatchActive?'shell-nav-active':''}"><spring:message code="batch.receipts" /></a>
+            </sec:authorize>
         </div>
     </sec:authorize>
     <sec:authorize access="@access.has(principal, 'LOAN_RECORDING_VIEW')">
-        <c:set var="loanAccountingActive" value="${(fn:startsWith(requestUri, '/finance/loan-records')) or fn:startsWith(requestUri, '/finance/loan-disbursements') or fn:startsWith(requestUri, '/finance/loan-repayments') or fn:startsWith(requestUri, '/finance/client-ledgers') or fn:startsWith(requestUri, '/finance/loan-postings') or fn:startsWith(requestUri, '/finance/loan-adjustments')}" />
-        <div class="shell-sidebar-group">
-            <button type="button" id="loanAccountingToggle" aria-controls="loanAccountingPanel" aria-expanded="true" data-menu-active="${loanAccountingActive}" class="shell-sidebar-disclosure">
-                <span class="min-w-0 flex-1"><spring:message code="finance.nav.loanAccounting" /></span>
-                <svg id="loanAccountingChevron" class="shell-sidebar-chevron" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="m5 7 5 5 5-5H5z" /></svg>
-            </button>
-            <div id="loanAccountingPanel">
-                <sec:authorize access="@access.has(principal, 'LOAN_RECORDING_VIEW')">
-                    <a href="<c:url value='/finance/loan-records' />" class="shell-sidebar-subitem ${fn:startsWith(requestUri, '/finance/loan-records') ? 'shell-nav-active' : ''}"><spring:message code="recording.register.LOAN" /></a>
-                </sec:authorize>
-                <sec:authorize access="@access.has(principal, 'LOAN_RECORDING_VIEW')">
-                    <a href="<c:url value='/finance/loan-disbursements' />" class="shell-sidebar-subitem ${fn:startsWith(requestUri, '/finance/loan-disbursements') ? 'shell-nav-active' : ''}"><spring:message code="recording.register.DISBURSEMENT" /></a>
-                </sec:authorize>
-                <sec:authorize access="@access.has(principal, 'LOAN_RECORDING_VIEW')">
-                    <a href="<c:url value='/finance/client-ledgers' />" class="shell-sidebar-subitem ${fn:startsWith(requestUri, '/finance/client-ledgers') ? 'shell-nav-active' : ''}"><spring:message code="recording.clientLedgers" /></a>
-                </sec:authorize>
-            </div>
+        <h2 class="shell-sidebar-nav-heading" id="loanAccountingHeading"><spring:message code="finance.nav.loanAccounting" /></h2>
+        <div class="shell-sidebar-group" role="group" aria-labelledby="loanAccountingHeading">
+            <sec:authorize access="@access.has(principal, 'LOAN_RECORDING_VIEW')">
+                <a href="<c:url value='/finance/loan-records' />" class="shell-sidebar-subitem ${fn:startsWith(requestUri, '/finance/loan-records') ? 'shell-nav-active' : ''}"><spring:message code="recording.register.LOAN" /></a>
+            </sec:authorize>
+            <sec:authorize access="@access.has(principal, 'LOAN_RECORDING_VIEW')">
+                <a href="<c:url value='/finance/loan-disbursements' />" class="shell-sidebar-subitem ${fn:startsWith(requestUri, '/finance/loan-disbursements') ? 'shell-nav-active' : ''}"><spring:message code="recording.register.DISBURSEMENT" /></a>
+            </sec:authorize>
+            <sec:authorize access="@access.has(principal, 'LOAN_RECORDING_VIEW')">
+                <a href="<c:url value='/finance/client-ledgers' />" class="shell-sidebar-subitem ${fn:startsWith(requestUri, '/finance/client-ledgers') ? 'shell-nav-active' : ''}"><spring:message code="recording.clientLedgers" /></a>
+            </sec:authorize>
         </div>
     </sec:authorize>
     <sec:authorize access="@access.hasAny(principal, 'ACCOUNTING_BUSINESS_VIEW', 'ACCOUNTING_JOURNALS_VIEW', 'VOUCHER_RULE_VIEW')">
-        <c:set var="financeVouchersActive" value="${fn:startsWith(requestUri, '/finance/vouchers/new') or fn:startsWith(requestUri, '/finance/vouchers/receipts') or fn:startsWith(requestUri, '/finance/vouchers/payments') or fn:startsWith(requestUri, '/finance/vouchers/journals') or fn:startsWith(requestUri, '/finance/approval') or (fn:startsWith(requestUri, '/finance/petty-cash') and requestUri!='/finance/petty-cash/setup')}" />
-        <div class="shell-sidebar-group">
-            <button type="button" id="financeVouchersToggle" aria-controls="financeVouchersPanel" aria-expanded="true" data-menu-active="${financeVouchersActive}" class="shell-sidebar-disclosure">
-                <span class="min-w-0 flex-1"><spring:message code="finance.nav.vouchers" /></span>
-                <svg id="financeVouchersChevron" class="shell-sidebar-chevron" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="m5 7 5 5 5-5H5z" /></svg>
-            </button>
-            <div id="financeVouchersPanel">
-                <sec:authorize access="@access.has(principal, 'VOUCHER_WORKSPACE_VIEW') and @access.hasAny(principal, 'ACCOUNTING_BUSINESS_VIEW', 'ACCOUNTING_JOURNALS_VIEW')"><a href="<c:url value='/finance/approval' />" class="shell-sidebar-subitem ${fn:startsWith(requestUri, '/finance/approval') and not fn:startsWith(requestUri, '/finance/approval/configuration') ? 'shell-nav-active' : ''}"><spring:message code="approval.workspace" /></a></sec:authorize>
-                <sec:authorize access="@access.has(principal, 'VOUCHER_RULE_VIEW')"><a href="<c:url value='/finance/approval/configuration' />" class="shell-sidebar-subitem ${fn:startsWith(requestUri, '/finance/approval/configuration')?'shell-nav-active':''}"><spring:message code="approval.configuration" /></a></sec:authorize>
-                <sec:authorize access="@access.has(principal, 'ACCOUNTING_BUSINESS_VIEW')">
-                    <a href="<c:url value='/finance/vouchers/receipts' />" class="shell-sidebar-subitem ${fn:startsWith(requestUri, '/finance/vouchers/receipts') ? 'shell-nav-active' : ''}"><spring:message code="voucher.register.RECEIPT" /></a>
-                </sec:authorize>
-                <sec:authorize access="@access.has(principal, 'ACCOUNTING_BUSINESS_VIEW')">
-                    <a href="<c:url value='/finance/vouchers/payments' />" class="shell-sidebar-subitem ${fn:startsWith(requestUri, '/finance/vouchers/payments') ? 'shell-nav-active' : ''}"><spring:message code="voucher.register.PAYMENT" /></a>
-                    <c:if test="${pettyCashAvailable}"><a class="shell-sidebar-subitem ${requestUri=='/finance/petty-cash' or requestUri=='/finance/petty-cash/pending'?'shell-nav-active':''}" href="<c:url value='/finance/petty-cash' />"><spring:message code="petty.title" /></a></c:if>
-                </sec:authorize>
-                <sec:authorize access="@access.has(principal, 'ACCOUNTING_JOURNALS_VIEW')">
-                    <a href="<c:url value='/finance/vouchers/journals' />" class="shell-sidebar-subitem ${fn:startsWith(requestUri, '/finance/vouchers/journals') ? 'shell-nav-active' : ''}">
-                        <spring:message code="voucher.register.JOURNAL" />
-                    </a>
-                </sec:authorize>
-            </div>
+        <h2 class="shell-sidebar-nav-heading" id="financeVouchersHeading"><spring:message code="finance.nav.vouchers" /></h2>
+        <div class="shell-sidebar-group" role="group" aria-labelledby="financeVouchersHeading">
+            <sec:authorize access="@access.has(principal, 'VOUCHER_WORKSPACE_VIEW') and @access.hasAny(principal, 'ACCOUNTING_BUSINESS_VIEW', 'ACCOUNTING_JOURNALS_VIEW')"><a href="<c:url value='/finance/approval' />" class="shell-sidebar-subitem ${fn:startsWith(requestUri, '/finance/approval') and not fn:startsWith(requestUri, '/finance/approval/configuration') ? 'shell-nav-active' : ''}"><spring:message code="approval.workspace" /></a></sec:authorize>
+            <sec:authorize access="@access.has(principal, 'VOUCHER_RULE_VIEW')"><a href="<c:url value='/finance/approval/configuration' />" class="shell-sidebar-subitem ${fn:startsWith(requestUri, '/finance/approval/configuration')?'shell-nav-active':''}"><spring:message code="approval.configuration" /></a></sec:authorize>
+            <sec:authorize access="@access.has(principal, 'ACCOUNTING_BUSINESS_VIEW')">
+                <a href="<c:url value='/finance/vouchers/receipts' />" class="shell-sidebar-subitem ${fn:startsWith(requestUri, '/finance/vouchers/receipts') ? 'shell-nav-active' : ''}"><spring:message code="voucher.register.RECEIPT" /></a>
+            </sec:authorize>
+            <sec:authorize access="@access.has(principal, 'ACCOUNTING_BUSINESS_VIEW')">
+                <a href="<c:url value='/finance/vouchers/payments' />" class="shell-sidebar-subitem ${fn:startsWith(requestUri, '/finance/vouchers/payments') ? 'shell-nav-active' : ''}"><spring:message code="voucher.register.PAYMENT" /></a>
+                <c:if test="${pettyCashAvailable}"><a class="shell-sidebar-subitem ${requestUri=='/finance/petty-cash' or requestUri=='/finance/petty-cash/pending'?'shell-nav-active':''}" href="<c:url value='/finance/petty-cash' />"><spring:message code="petty.title" /></a></c:if>
+            </sec:authorize>
+            <sec:authorize access="@access.has(principal, 'ACCOUNTING_JOURNALS_VIEW')">
+                <a href="<c:url value='/finance/vouchers/journals' />" class="shell-sidebar-subitem ${fn:startsWith(requestUri, '/finance/vouchers/journals') ? 'shell-nav-active' : ''}">
+                    <spring:message code="voucher.register.JOURNAL" />
+                </a>
+            </sec:authorize>
         </div>
     </sec:authorize>
     <sec:authorize access="@access.hasAny(principal, 'ACCOUNTING_ACCOUNTS_VIEW', 'ACCOUNTING_ACCOUNT_RULES_VIEW', 'ACCOUNTING_OPENING_BALANCES_VIEW')">
-        <c:set var="accountingSetupActive" value="${fn:startsWith(requestUri, '/finance/accounts') or fn:startsWith(requestUri, '/finance/library') or fn:startsWith(requestUri, '/finance/budgets') or fn:startsWith(requestUri, '/finance/opening-balances') or requestUri=='/finance/petty-cash/setup'}" />
-        <div class="shell-sidebar-group">
-            <button type="button" id="accountingSetupToggle" aria-controls="accountingSetupPanel" aria-expanded="true" data-menu-active="${accountingSetupActive}" class="shell-sidebar-disclosure">
-                <span class="min-w-0 flex-1"><spring:message code="finance.nav.setup" /></span>
-                <svg id="accountingSetupChevron" class="shell-sidebar-chevron" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="m5 7 5 5 5-5H5z" /></svg>
-            </button>
-            <div id="accountingSetupPanel">
-                <sec:authorize access="@access.has(principal, 'ACCOUNTING_OPENING_BALANCES_VIEW')"><a href="<c:url value='/finance/opening-balances' />" class="shell-sidebar-subitem ${fn:startsWith(requestUri,'/finance/opening-balances')?'shell-nav-active':''}"><spring:message code="openings.title" /></a></sec:authorize>
-                <sec:authorize access="@access.has(principal, 'ACCOUNTING_ACCOUNT_RULES_VIEW')"><a href="<c:url value='/finance/accounts/approval-configuration' />" class="shell-sidebar-subitem ${requestUri=='/finance/accounts/approval-configuration'?'shell-nav-active':''}"><spring:message code="coav.configuration" /></a></sec:authorize>
-                <sec:authorize access="@access.has(principal, 'ACCOUNTING_ACCOUNTS_VIEW')"><a href="<c:url value='/finance/budgets' />" class="shell-sidebar-subitem ${fn:startsWith(requestUri,'/finance/budgets')?'shell-nav-active':''}"><spring:message code="management.budgets" /></a><a class="shell-sidebar-subitem ${requestUri=='/finance/petty-cash/setup'?'shell-nav-active':''}" href="<c:url value='/finance/petty-cash/setup' />"><spring:message code="petty.setup" /></a></sec:authorize>
-                <sec:authorize access="@access.has(principal, 'ACCOUNTING_ACCOUNTS_VIEW')">
-                    <a href="<c:url value='/finance/accounts' />" class="shell-sidebar-subitem ${fn:startsWith(requestUri, '/finance/accounts') ? 'shell-nav-active' : ''}">
-                        <spring:message code="finance.nav.accounts" />
-                    </a>
-                    <a href="<c:url value='/finance/accounts/versions' />" class="shell-sidebar-subitem ${fn:startsWith(requestUri, '/finance/accounts/versions')?'shell-nav-active':''}"><spring:message code="coav.title" /></a>
-                </sec:authorize>
-                <sec:authorize access="@access.has(principal, 'ACCOUNTING_ACCOUNTS_VIEW')">
-                    <div class="shell-sidebar-group">
-                        <button type="button" id="transactionsConfigToggle" aria-controls="transactionsConfigPanel" aria-expanded="true" data-menu-active="${fn:startsWith(requestUri, '/finance/library')}" class="shell-sidebar-disclosure">
-                            <span class="shell-sidebar-subitem-label min-w-0 flex-1"><spring:message code="library.navigation" /></span>
-                            <svg id="transactionsConfigChevron" class="shell-sidebar-chevron" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="m5 7 5 5 5-5H5z" /></svg>
-                        </button>
-                        <div id="transactionsConfigPanel">
-                            <a href="<c:url value='/finance/library' />" class="shell-sidebar-subitem ${fn:startsWith(requestUri, '/finance/library') and not fn:startsWith(requestUri, '/finance/library/transactions') and not isTransactions ? 'shell-nav-active' : ''}"><spring:message code="library.activities" /></a>
-                            <a href="<c:url value='/finance/library/transactions' />" class="shell-sidebar-subitem ${fn:startsWith(requestUri, '/finance/library/transactions') or isTransactions ? 'shell-nav-active' : ''}"><spring:message code="library.transactions" /></a>
-                        </div>
-                    </div>
-                </sec:authorize>
-            </div>
+        <h2 class="shell-sidebar-nav-heading" id="accountingSetupHeading"><spring:message code="finance.nav.setup" /></h2>
+        <div class="shell-sidebar-group" role="group" aria-labelledby="accountingSetupHeading">
+            <sec:authorize access="@access.has(principal, 'ACCOUNTING_OPENING_BALANCES_VIEW')"><a href="<c:url value='/finance/opening-balances' />" class="shell-sidebar-subitem ${fn:startsWith(requestUri,'/finance/opening-balances')?'shell-nav-active':''}"><spring:message code="openings.title" /></a></sec:authorize>
+            <sec:authorize access="@access.has(principal, 'ACCOUNTING_ACCOUNT_RULES_VIEW')"><a href="<c:url value='/finance/accounts/approval-configuration' />" class="shell-sidebar-subitem ${requestUri=='/finance/accounts/approval-configuration'?'shell-nav-active':''}"><spring:message code="coav.configuration" /></a></sec:authorize>
+            <sec:authorize access="@access.has(principal, 'ACCOUNTING_ACCOUNTS_VIEW')"><a href="<c:url value='/finance/budgets' />" class="shell-sidebar-subitem ${fn:startsWith(requestUri,'/finance/budgets')?'shell-nav-active':''}"><spring:message code="management.budgets" /></a><a class="shell-sidebar-subitem ${requestUri=='/finance/petty-cash/setup'?'shell-nav-active':''}" href="<c:url value='/finance/petty-cash/setup' />"><spring:message code="petty.setup" /></a></sec:authorize>
+            <sec:authorize access="@access.has(principal, 'ACCOUNTING_ACCOUNTS_VIEW')">
+                <a href="<c:url value='/finance/accounts' />" class="shell-sidebar-subitem ${fn:startsWith(requestUri, '/finance/accounts') ? 'shell-nav-active' : ''}">
+                    <spring:message code="finance.nav.accounts" />
+                </a>
+                <a href="<c:url value='/finance/accounts/versions' />" class="shell-sidebar-subitem ${fn:startsWith(requestUri, '/finance/accounts/versions')?'shell-nav-active':''}"><spring:message code="coav.title" /></a>
+            </sec:authorize>
+            <sec:authorize access="@access.has(principal, 'ACCOUNTING_ACCOUNTS_VIEW')">
+                <h3 class="shell-sidebar-nav-heading" id="transactionsConfigHeading"><spring:message code="library.navigation" /></h3>
+                <div class="shell-sidebar-group" role="group" aria-labelledby="transactionsConfigHeading">
+                    <a href="<c:url value='/finance/library' />" class="shell-sidebar-subitem ${fn:startsWith(requestUri, '/finance/library') and not fn:startsWith(requestUri, '/finance/library/transactions') and not isTransactions ? 'shell-nav-active' : ''}"><spring:message code="library.activities" /></a>
+                    <a href="<c:url value='/finance/library/transactions' />" class="shell-sidebar-subitem ${fn:startsWith(requestUri, '/finance/library/transactions') or isTransactions ? 'shell-nav-active' : ''}"><spring:message code="library.transactions" /></a>
+                </div>
+            </sec:authorize>
         </div>
     </sec:authorize>
     <sec:authorize access="@access.has(principal, 'FINANCIAL_REPORTS_VIEW')">
-        <c:set var="financeReportsActive" value="${fn:startsWith(requestUri, '/reports/financial/')}" />
-        <div class="shell-sidebar-group">
-            <button type="button" id="financeReportsToggle" aria-controls="financeReportsPanel" aria-expanded="true" data-menu-active="${financeReportsActive}" class="shell-sidebar-disclosure">
-                <span class="min-w-0 flex-1"><spring:message code="finance.nav.reports" /></span>
-                <svg id="financeReportsChevron" class="shell-sidebar-chevron" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="m5 7 5 5 5-5H5z" /></svg>
-            </button>
-            <div id="financeReportsPanel">
-                <sec:authorize access="@access.has(principal, 'LOAN_REPORTS_VIEW') and @access.has(principal, 'ACCOUNTING_RECONCILIATION_VIEW')">
-                    <a href="<c:url value='/reports/financial/bank-disbursements' />" class="shell-sidebar-subitem ${fn:startsWith(requestUri, '/reports/financial/bank-disbursements')?'shell-nav-active':''}"><spring:message code="bankRecon.title" /></a>
+        <h2 class="shell-sidebar-nav-heading" id="financeReportsHeading"><spring:message code="finance.nav.reports" /></h2>
+        <div class="shell-sidebar-group" role="group" aria-labelledby="financeReportsHeading">
+            <sec:authorize access="@access.has(principal, 'LOAN_REPORTS_VIEW') and @access.has(principal, 'ACCOUNTING_RECONCILIATION_VIEW')">
+                <a href="<c:url value='/reports/financial/bank-disbursements' />" class="shell-sidebar-subitem ${fn:startsWith(requestUri, '/reports/financial/bank-disbursements')?'shell-nav-active':''}"><spring:message code="bankRecon.title" /></a>
+            </sec:authorize>
+            <c:forEach items="${['DAILY_COLLECTIONS','CASHBOOK','LOAN_PORTFOLIO','PORTFOLIO_RISK','PORTFOLIO_ANALYSIS','MONTHLY_DISBURSEMENT_BY_AGE_GENDER','DISBURSED_LOANS_AUDIT','EXPECTED_REPAYMENTS','LOAN_REPAYMENT_TRANSACTIONS']}" var="reportKind">
+                <c:set var="reportClaim" value="${reportKind=='DAILY_COLLECTIONS'?'ACCOUNTING_BUSINESS_VIEW':reportKind=='CASHBOOK'?'ACCOUNTING_JOURNALS_VIEW':'LOAN_REPORTS_VIEW'}" />
+                <sec:authorize access="@access.has(principal, '${reportClaim}')">
+                    <c:set var="reportSlug" value="${fn:toLowerCase(fn:replace(reportKind,'_','-'))}" /><c:set var="reportPath" value="/reports/financial/operations/${reportSlug}" />
+                    <a href="<c:url value='${reportPath}' />" class="shell-sidebar-subitem ${requestUri==reportPath?'shell-nav-active':''}"><spring:message code="management.nav.${reportKind}" /></a>
                 </sec:authorize>
-                <c:forEach items="${['DAILY_COLLECTIONS','CASHBOOK','LOAN_PORTFOLIO','PORTFOLIO_RISK','PORTFOLIO_ANALYSIS','MONTHLY_DISBURSEMENT_BY_AGE_GENDER','DISBURSED_LOANS_AUDIT','EXPECTED_REPAYMENTS','LOAN_REPAYMENT_TRANSACTIONS']}" var="reportKind">
-                    <c:set var="reportClaim" value="${reportKind=='DAILY_COLLECTIONS'?'ACCOUNTING_BUSINESS_VIEW':reportKind=='CASHBOOK'?'ACCOUNTING_JOURNALS_VIEW':'LOAN_REPORTS_VIEW'}" />
-                    <sec:authorize access="@access.has(principal, '${reportClaim}')">
-                        <c:set var="reportSlug" value="${fn:toLowerCase(fn:replace(reportKind,'_','-'))}" /><c:set var="reportPath" value="/reports/financial/operations/${reportSlug}" />
-                        <a href="<c:url value='${reportPath}' />" class="shell-sidebar-subitem ${requestUri==reportPath?'shell-nav-active':''}"><spring:message code="management.nav.${reportKind}" /></a>
-                    </sec:authorize>
-                    <c:if test="${reportKind=='CASHBOOK'}">
-                        <c:set var="ledgerActive" value="${requestUri=='/reports/financial/statements/ledger' or (fn:startsWith(requestUri,'/reports/financial/statements/') and (fn:contains(requestUri,'/ledger/') or fn:endsWith(requestUri,'/ledger')))}" />
-                        <a data-fs-nav="ledger" href="<c:url value='/reports/financial/statements/ledger' />" class="shell-sidebar-subitem ${ledgerActive?'shell-nav-active':''}"><spring:message code="fs.title.LEDGER" /></a>
-                    </c:if>
-                </c:forEach>
-                <a data-fs-nav="statements" href="<c:url value='/reports/financial/statements' />" class="shell-sidebar-subitem ${requestUri=='/reports/financial/statements' ? 'shell-nav-active' : ''}"><spring:message code="fs.workspace" /></a>
-                <a href="<c:url value='/reports/financial/statements/history' />" class="shell-sidebar-subitem ${fn:contains(requestUri,'/statements/history') ? 'shell-nav-active' : ''}"><spring:message code="fs.history" /></a>
-                <sec:authorize access="@access.has(principal, 'FINANCIAL_REPORTS_CONFIGURE')">
-                    <a href="<c:url value='/reports/financial/statements/layout' />" class="shell-sidebar-subitem ${fn:contains(requestUri,'/statements/layout')?'shell-nav-active':''}"><spring:message code="fs.layout.title" /></a>
-                    <a href="<c:url value='/reports/financial/statements/movements' />" class="shell-sidebar-subitem ${fn:contains(requestUri,'/statements/movements')?'shell-nav-active':''}"><spring:message code="fs.movements" /></a>
-                </sec:authorize>
-            </div>
+                <c:if test="${reportKind=='CASHBOOK'}">
+                    <c:set var="ledgerActive" value="${requestUri=='/reports/financial/statements/ledger' or (fn:startsWith(requestUri,'/reports/financial/statements/') and (fn:contains(requestUri,'/ledger/') or fn:endsWith(requestUri,'/ledger')))}" />
+                    <a data-fs-nav="ledger" href="<c:url value='/reports/financial/statements/ledger' />" class="shell-sidebar-subitem ${ledgerActive?'shell-nav-active':''}"><spring:message code="fs.title.LEDGER" /></a>
+                </c:if>
+            </c:forEach>
+            <a data-fs-nav="statements" href="<c:url value='/reports/financial/statements' />" class="shell-sidebar-subitem ${requestUri=='/reports/financial/statements' ? 'shell-nav-active' : ''}"><spring:message code="fs.workspace" /></a>
+            <a href="<c:url value='/reports/financial/statements/history' />" class="shell-sidebar-subitem ${fn:contains(requestUri,'/statements/history') ? 'shell-nav-active' : ''}"><spring:message code="fs.history" /></a>
+            <sec:authorize access="@access.has(principal, 'FINANCIAL_REPORTS_CONFIGURE')">
+                <a href="<c:url value='/reports/financial/statements/layout' />" class="shell-sidebar-subitem ${fn:contains(requestUri,'/statements/layout')?'shell-nav-active':''}"><spring:message code="fs.layout.title" /></a>
+                <a href="<c:url value='/reports/financial/statements/movements' />" class="shell-sidebar-subitem ${fn:contains(requestUri,'/statements/movements')?'shell-nav-active':''}"><spring:message code="fs.movements" /></a>
+            </sec:authorize>
         </div>
     </sec:authorize>
 </c:if>

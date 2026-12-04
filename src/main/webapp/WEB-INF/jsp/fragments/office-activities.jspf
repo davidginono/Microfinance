@@ -1,5 +1,5 @@
 <sec:authorize access="@access.hasAny(principal,'CLIENT_ONBOARDING_VIEW','GROUP_LENDING_VIEW','DISBURSEMENT_QUEUE_VIEW','DISBURSEMENT_QUEUE_DISBURSE')">
-    <div class="shell-sidebar-nav-heading"><span><spring:message code="office.activities" /></span></div>
+    <h2 class="shell-sidebar-nav-heading"><spring:message code="office.activities" /></h2>
     <div class="shell-sidebar-group space-y-1">
         <sec:authorize access="@access.has(principal,'CLIENT_ONBOARDING_VIEW')">
             <a href="<c:url value='/finance/clients/onboarding' />" class="shell-sidebar-subitem block px-3 py-2 text-sm font-semibold ${fn:startsWith(requestUri,'/finance/clients/onboarding')?'shell-nav-active':''}" <c:if test="${fn:startsWith(requestUri,'/finance/clients/onboarding')}">aria-current="page"</c:if>><spring:message code="kyc.title" /></a>

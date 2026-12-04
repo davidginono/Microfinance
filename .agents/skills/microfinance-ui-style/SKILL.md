@@ -40,7 +40,7 @@ The current interface is a compact operational ERP, not a lending marketing site
 
 - Use the shared navy top bar and the light neutral sidebar on the `--sacco-canvas` background. In `sidebar.jspf`, keep one outer rule, an 18px bold localized workspace name, an inset divider below the title and a left chevron to collapse. Use the shared reveal button in the collapsed rail.
 - Keep the 276px expanded desktop width and 28px collapsed rail in `shell.css`. Let the shell calculate workspace offsets. Preserve the initial collapsed state, expansion during in-page navigation and mobile drawer behavior.
-- Align section headings and links to the 24px inset. Use bold 16px group headings, dark 14px text links on 30px rows and a bold `--selection-blue` current link with `aria-current="page"`. Keep the active background clear. Let long labels wrap, retain visible keyboard focus and use the existing 40px mobile targets. Keep disclosure indicators on expandable groups only.
+- Align section headings and links to the 24px inset. Use bold 16px group headings, dark 14px text links on 30px rows and a bold `--selection-blue` current link with `aria-current="page"`. Keep the active background clear. Let long labels wrap, retain visible keyboard focus and use the existing 40px mobile targets. Render every section title as a static heading with the shared `shell-sidebar-nav-heading` class, including nested finance sections. Keep all authorized links visible at the same 24px inset. Only the whole sidebar can collapse. Omit section buttons, chevrons, expandable panels and saved group visibility.
 
 ## Messages and notifications
 
@@ -160,7 +160,7 @@ Same-origin workspace links, Create/Record/detail toolbar actions and GET report
 - Check representative widths of 360px, 768px, 1366px, and 1920px, plus long institution/client names and both languages.
 - Only a table's scroll viewport may overflow horizontally. Page content, menus, dialogs, and toolbars must fit without clipped labels or overlapping actions.
 - Preserve the mobile sidebar, profile/notification dropdowns, visible focus, label associations, and touch-friendly controls. Keep the key loan context near the action at every width.
-- Check the expanded and collapsed sidebar, wrapped section titles, single and multiple notices, severity counts, keyboard expansion and dismissal down to zero. Verify that shared page transitions preserve navigation and keep the Flashbar above the content.
+- Check that every authorized section stays visible when reopening the desktop rail or mobile drawer. Check wrapped section titles, single and multiple notices, severity counts, keyboard expansion and dismissal down to zero. Verify that shared page transitions preserve navigation and keep the Flashbar above the content.
 - Inspect section spacing and field widths as well as page overflow: check panel-to-panel gaps, legend-to-field padding and row-tool separation, including long labels and dynamically added rows.
 - Capture rendered screenshots and exercise affected interactions when browser access is available. If the application cannot be run, report that visual verification is pending rather than claiming it passed.
 - JSP changes need runtime rendering checks; Java compilation alone does not prove JSP correctness. Keep any temporary screenshots or diagnostic helpers out of production commits.

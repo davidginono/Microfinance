@@ -44,34 +44,22 @@
                     <c:if test="${isPlatformAdminIdentity}">
                         <c:set var="platformSaccosActive" value="${requestUri eq '/admin/saccos' or (fn:startsWith(requestUri, '/admin/saccos/') and requestUri ne '/admin/saccos/registry' and not fn:startsWith(requestUri, '/admin/saccos/minor-admins'))}" />
                         <c:set var="platformSettingsActive" value="${fn:startsWith(requestUri, '/admin/platform-settings')}" />
-                        <c:set var="saccoRegistryActive" value="${requestUri eq '/admin/saccos/registry' or requestUri eq '/admin/saccos/new' or fn:startsWith(requestUri, '/admin/saccos/minor-admins')}" />
-                        <div class="shell-sidebar-nav-heading"><span><spring:message code="dashboard.widget.overview" /></span></div>
+                        <h2 class="shell-sidebar-nav-heading"><spring:message code="dashboard.widget.overview" /></h2>
                         <a href="/admin/dashboard" class="shell-sidebar-subitem ${requestUri eq '/admin/dashboard' ? 'shell-nav-active' : ''}">
                             <spring:message code="menu.dashboard" text="Dashboard" />
                         </a>
-                        <div class="shell-sidebar-nav-heading"><span><spring:message code="menu.administration" /></span></div>
+                        <h2 class="shell-sidebar-nav-heading"><spring:message code="menu.administration" /></h2>
                         <a href="/admin/saccos" class="shell-sidebar-subitem ${platformSaccosActive ? 'shell-nav-active' : ''}">
                             <spring:message code="menu.admin.saccos" text="Institutions" />
                         </a>
-                        <div class="shell-sidebar-group">
-                            <button type="button"
-                                    id="adminSaccoToggle"
-                                    class="shell-sidebar-disclosure"
-                                    aria-expanded="true" data-menu-active="${saccoRegistryActive}"
-                                    aria-controls="adminSaccoPanel">
-                                <span class="min-w-0 flex-1"><spring:message code="menu.admin.saccoRegistration" text="Institution Registry" /></span>
-                                <svg id="adminSaccoChevron" xmlns="http://www.w3.org/2000/svg" class="shell-sidebar-chevron" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-                                    <path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.512a.75.75 0 01-1.08 0L5.21 8.27a.75.75 0 01.02-1.06z" clip-rule="evenodd"/>
-                                </svg>
-                            </button>
-                            <div id="adminSaccoPanel">
-                                <a href="/admin/saccos/registry" class="shell-sidebar-subitem ${requestUri eq '/admin/saccos/registry' or requestUri eq '/admin/saccos/new' ? 'shell-nav-active' : ''}">
-                                    <spring:message code="admin.saccoRegistry.registration" text="Registration" />
-                                </a>
-                                <a href="/admin/saccos/minor-admins" class="shell-sidebar-subitem ${fn:startsWith(requestUri, '/admin/saccos/minor-admins') ? 'shell-nav-active' : ''}">
-                                    <spring:message code="admin.minorAdmins.title" text="Institution Admins Registration" />
-                                </a>
-                            </div>
+                        <h2 class="shell-sidebar-nav-heading" id="adminSaccoHeading"><spring:message code="menu.admin.saccoRegistration" text="Institution Registry" /></h2>
+                        <div class="shell-sidebar-group" role="group" aria-labelledby="adminSaccoHeading">
+                            <a href="/admin/saccos/registry" class="shell-sidebar-subitem ${requestUri eq '/admin/saccos/registry' or requestUri eq '/admin/saccos/new' ? 'shell-nav-active' : ''}">
+                                <spring:message code="admin.saccoRegistry.registration" text="Registration" />
+                            </a>
+                            <a href="/admin/saccos/minor-admins" class="shell-sidebar-subitem ${fn:startsWith(requestUri, '/admin/saccos/minor-admins') ? 'shell-nav-active' : ''}">
+                                <spring:message code="admin.minorAdmins.title" text="Institution Admins Registration" />
+                            </a>
                         </div>
                         <a href="/admin/outbox" class="shell-sidebar-subitem ${requestUri eq '/admin/outbox' ? 'shell-nav-active' : ''}">
                             Outbox Monitor
@@ -104,99 +92,52 @@
             <c:if test="${staffWorkspace}">
                 <sec:authorize access="@access.hasAny(principal, 'WORKSPACE_SETTINGS_VIEW', 'LOAN_PRODUCTS_VIEW', 'APPROVAL_FLOW_VIEW')" var="settingsAdminScope" />
                 <c:if test="${settingsAdminScope and not isPlatformAdminIdentity}">
-                        <c:set var="adminSettingsActive" value="${fn:startsWith(requestUri, '/admin/settings-controls') or requestUri eq '/admin/loan-products'}" />
-                        <div class="shell-sidebar-group">
-                            <button type="button"
-                                    id="adminSettingsToggle"
-                                    class="shell-sidebar-disclosure"
-                                    aria-expanded="true" data-menu-active="${adminSettingsActive ? 'true' : 'false'}"
-                                    aria-controls="adminSettingsPanel">
-                                <span class="min-w-0 flex-1"><spring:message code="menu.admin.settingsControls" text="Settings & Controls" /></span>
-                                <svg id="adminSettingsChevron" xmlns="http://www.w3.org/2000/svg" class="shell-sidebar-chevron" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-                                    <path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.512a.75.75 0 01-1.08 0L5.21 8.27a.75.75 0 01.02-1.06z" clip-rule="evenodd"/>
-                                </svg>
-                            </button>
-                            <div id="adminSettingsPanel">
-                                <sec:authorize access="@access.hasAny(principal,'LOAN_PRODUCTS_VIEW','APPROVAL_FLOW_VIEW')">
-                                <a href="/admin/settings-controls?section=loan" class="shell-sidebar-subitem ${((requestUri eq '/admin/settings-controls' and (empty param.section or param.section eq 'loan') and param.custom ne 'true') or requestUri eq '/admin/loan-products' or (fn:startsWith(requestUri, '/admin/settings-controls/loan-products/'))) ? 'shell-nav-active' : ''}"><spring:message code="menu.admin.settings.loanProducts" /></a>
-                                <sec:authorize access="@access.has(principal,'APPROVAL_FLOW_VIEW')">
-                                <a href="/admin/settings-controls?section=loan&amp;custom=true" class="shell-sidebar-subitem ${(requestUri eq '/admin/settings-controls' and param.custom eq 'true') ? 'shell-nav-active' : ''}"><spring:message code="menu.admin.settings.customisedLoan" /></a>
-                                </sec:authorize>
-                                </sec:authorize>
-                                <sec:authorize access="@access.has(principal,'WORKSPACE_SETTINGS_VIEW')">
-                                <a href="/admin/settings-controls?section=guarantor" class="shell-sidebar-subitem ${requestUri eq '/admin/settings-controls' and param.section eq 'guarantor' ? 'shell-nav-active' : ''}"><spring:message code="menu.admin.settings.applicantGuarantor" text="Applicant & Guarantor Settings" /></a>
-                                <a href="/admin/settings-controls?section=otp" class="shell-sidebar-subitem ${requestUri eq '/admin/settings-controls' and param.section eq 'otp' ? 'shell-nav-active' : ''}"><spring:message code="admin.settings.otp.title" text="OTP Delivery" /></a>
-                                </sec:authorize>
-                            </div>
+                        <h2 class="shell-sidebar-nav-heading" id="adminSettingsHeading"><spring:message code="menu.admin.settingsControls" text="Settings & Controls" /></h2>
+                        <div class="shell-sidebar-group" role="group" aria-labelledby="adminSettingsHeading">
+                            <sec:authorize access="@access.hasAny(principal,'LOAN_PRODUCTS_VIEW','APPROVAL_FLOW_VIEW')">
+                            <a href="/admin/settings-controls?section=loan" class="shell-sidebar-subitem ${((requestUri eq '/admin/settings-controls' and (empty param.section or param.section eq 'loan') and param.custom ne 'true') or requestUri eq '/admin/loan-products' or (fn:startsWith(requestUri, '/admin/settings-controls/loan-products/'))) ? 'shell-nav-active' : ''}"><spring:message code="menu.admin.settings.loanProducts" /></a>
+                            <sec:authorize access="@access.has(principal,'APPROVAL_FLOW_VIEW')">
+                            <a href="/admin/settings-controls?section=loan&amp;custom=true" class="shell-sidebar-subitem ${(requestUri eq '/admin/settings-controls' and param.custom eq 'true') ? 'shell-nav-active' : ''}"><spring:message code="menu.admin.settings.customisedLoan" /></a>
+                            </sec:authorize>
+                            </sec:authorize>
+                            <sec:authorize access="@access.has(principal,'WORKSPACE_SETTINGS_VIEW')">
+                            <a href="/admin/settings-controls?section=guarantor" class="shell-sidebar-subitem ${requestUri eq '/admin/settings-controls' and param.section eq 'guarantor' ? 'shell-nav-active' : ''}"><spring:message code="menu.admin.settings.applicantGuarantor" text="Applicant & Guarantor Settings" /></a>
+                            <a href="/admin/settings-controls?section=otp" class="shell-sidebar-subitem ${requestUri eq '/admin/settings-controls' and param.section eq 'otp' ? 'shell-nav-active' : ''}"><spring:message code="admin.settings.otp.title" text="OTP Delivery" /></a>
+                            </sec:authorize>
                         </div>
                 </c:if>
-                        <c:set var="staffSettingsActive" value="${requestUri eq '/account/security' or requestUri eq '/profile'}" />
-                        <div class="shell-sidebar-group">
-                            <button type="button"
-                                    id="staffSettingsToggle"
-                                    class="shell-sidebar-disclosure"
-                                    aria-expanded="true" data-menu-active="${staffSettingsActive ? 'true' : 'false'}"
-                                    aria-controls="staffSettingsPanel">
-                                <span class="min-w-0 flex-1"><spring:message code="menu.settings" /></span>
-                                <svg id="staffSettingsChevron" xmlns="http://www.w3.org/2000/svg" class="shell-sidebar-chevron" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-                                    <path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.512a.75.75 0 01-1.08 0L5.21 8.27a.75.75 0 01.02-1.06z" clip-rule="evenodd"/>
-                                </svg>
-                            </button>
-                            <div id="staffSettingsPanel">
-                                <a href="/account/security"
-                                   class="shell-sidebar-subitem ${requestUri eq '/account/security' ? 'shell-nav-active' : ''}"
-                                   <c:if test="${requestUri eq '/account/security'}">aria-current="page"</c:if>>
-                                    <span class="shell-sidebar-subitem-label"><spring:message code="menu.otpSecurity" /></span>
-                                </a>
-                                <a href="/profile"
-                                   class="shell-sidebar-subitem ${requestUri eq '/profile' ? 'shell-nav-active' : ''}"
-                                   <c:if test="${requestUri eq '/profile'}">aria-current="page"</c:if>>
-                                    <span class="shell-sidebar-subitem-label"><spring:message code="menu.profile" text="Profile" /></span>
-                                </a>
-                            </div>
+                        <h2 class="shell-sidebar-nav-heading" id="staffSettingsHeading"><spring:message code="menu.settings" /></h2>
+                        <div class="shell-sidebar-group" role="group" aria-labelledby="staffSettingsHeading">
+                            <a href="/account/security"
+                               class="shell-sidebar-subitem ${requestUri eq '/account/security' ? 'shell-nav-active' : ''}"
+                               <c:if test="${requestUri eq '/account/security'}">aria-current="page"</c:if>>
+                                <span class="shell-sidebar-subitem-label"><spring:message code="menu.otpSecurity" /></span>
+                            </a>
+                            <a href="/profile"
+                               class="shell-sidebar-subitem ${requestUri eq '/profile' ? 'shell-nav-active' : ''}"
+                               <c:if test="${requestUri eq '/profile'}">aria-current="page"</c:if>>
+                                <span class="shell-sidebar-subitem-label"><spring:message code="menu.profile" text="Profile" /></span>
+                            </a>
                         </div>
             </c:if>
 
             <c:if test="${staffWorkspace}">
                 <sec:authorize access="@access.isAdminScope(principal)">
-                        <c:set var="adminSupportActive" value="${fn:startsWith(requestUri, '/admin/support')}" />
-                        <div class="shell-sidebar-group">
-                            <button type="button"
-                                    id="adminSupportToggle"
-                                    class="shell-sidebar-disclosure"
-                                    aria-expanded="true" data-menu-active="${adminSupportActive}"
-                                    aria-controls="adminSupportPanel">
-                                <span class="min-w-0 flex-1"><spring:message code="menu.admin.support" text="Support" /></span>
-                                <svg id="adminSupportChevron" xmlns="http://www.w3.org/2000/svg" class="shell-sidebar-chevron" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-                                    <path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.512a.75.75 0 01-1.08 0L5.21 8.27a.75.75 0 01.02-1.06z" clip-rule="evenodd"/>
-                                </svg>
-                            </button>
-                            <div id="adminSupportPanel">
-                                <sec:authorize access="@authz.workspaceAdminOnly(principal) and @access.has(principal, 'SUPPORT_VIEW')">
-                                <a href="/admin/support" class="shell-sidebar-subitem ${requestUri eq '/admin/support' ? 'shell-nav-active' : ''}"><spring:message code="support.newMessage" text="New Message" /></a>
-                                <a href="/admin/support/archive" class="shell-sidebar-subitem ${requestUri eq '/admin/support/archive' ? 'shell-nav-active' : ''}"><spring:message code="support.sentArchive" text="Sent Archive" /></a>
-                                <a href="/admin/support/replies" class="shell-sidebar-subitem ${requestUri eq '/admin/support/replies' ? 'shell-nav-active' : ''}"><spring:message code="support.replies" text="Replies" /></a>
-                                </sec:authorize>
-                                <%@ include file="platform-support-contact-sidebar.jspf" %>
-                            </div>
+                        <h2 class="shell-sidebar-nav-heading" id="adminSupportHeading"><spring:message code="menu.admin.support" text="Support" /></h2>
+                        <div class="shell-sidebar-group" role="group" aria-labelledby="adminSupportHeading">
+                            <sec:authorize access="@authz.workspaceAdminOnly(principal) and @access.has(principal, 'SUPPORT_VIEW')">
+                            <a href="/admin/support" class="shell-sidebar-subitem ${requestUri eq '/admin/support' ? 'shell-nav-active' : ''}"><spring:message code="support.newMessage" text="New Message" /></a>
+                            <a href="/admin/support/archive" class="shell-sidebar-subitem ${requestUri eq '/admin/support/archive' ? 'shell-nav-active' : ''}"><spring:message code="support.sentArchive" text="Sent Archive" /></a>
+                            <a href="/admin/support/replies" class="shell-sidebar-subitem ${requestUri eq '/admin/support/replies' ? 'shell-nav-active' : ''}"><spring:message code="support.replies" text="Replies" /></a>
+                            </sec:authorize>
+                            <%@ include file="platform-support-contact-sidebar.jspf" %>
                         </div>
                 </sec:authorize>
                 <sec:authorize access="!@access.isAdminScope(principal)">
                 <c:if test="${not empty platformSupportContact}">
-                    <div class="shell-sidebar-group">
-                        <button type="button"
-                                id="staffSupportToggle"
-                                class="shell-sidebar-disclosure"
-                                aria-expanded="true" data-menu-active="false"
-                                aria-controls="staffSupportPanel">
-                            <span class="min-w-0 flex-1"><spring:message code="menu.support" text="Support" /></span>
-                            <svg id="staffSupportChevron" xmlns="http://www.w3.org/2000/svg" class="shell-sidebar-chevron" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-                                <path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.512a.75.75 0 01-1.08 0L5.21 8.27a.75.75 0 01.02-1.06z" clip-rule="evenodd"/>
-                            </svg>
-                        </button>
-                        <div id="staffSupportPanel">
-                            <%@ include file="platform-support-contact-sidebar.jspf" %>
-                        </div>
+                    <h2 class="shell-sidebar-nav-heading" id="staffSupportHeading"><spring:message code="menu.support" text="Support" /></h2>
+                    <div class="shell-sidebar-group" role="group" aria-labelledby="staffSupportHeading">
+                        <%@ include file="platform-support-contact-sidebar.jspf" %>
                     </div>
                 </c:if>
                 </sec:authorize>

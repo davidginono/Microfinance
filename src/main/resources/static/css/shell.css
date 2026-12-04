@@ -762,16 +762,6 @@ button:active {
     box-shadow: none !important;
     backdrop-filter: none !important;
 }
-#memberArchivePanel > a,
-#adminSaccoPanel > a {
-    border-radius: 0.25rem;
-}
-#memberArchivePanel > a:hover,
-#memberArchivePanel > a:focus-visible,
-#adminSaccoPanel > a:hover,
-#adminSaccoPanel > a:focus-visible {
-    background: rgba(255, 255, 255, 0.72);
-}
 .shell-main {
     width: 100%;
     padding-left: 1rem;
@@ -3256,26 +3246,6 @@ body.aws-console {
     border-color: #aab7b8 !important;
 }
 
-.shell-sidebar-nav-heading,
-.shell-sidebar-scroll > .px-3.pb-1.pt-3 {
-    display: flex;
-    min-height: 28px;
-    align-items: center;
-    justify-content: space-between;
-    font-weight: 700;
-    line-height: 16px;
-}
-
-.shell-sidebar-nav-heading:first-child {
-    margin-top: 0 !important;
-}
-
-.shell-sidebar-scroll > .px-3.pb-1.pt-3 p {
-    color: inherit !important;
-    font-size: inherit !important;
-    letter-spacing: .02em !important;
-}
-
 .shell-powered-by {
     border-top: 1px solid var(--aws-line) !important;
 }
@@ -3346,10 +3316,6 @@ body.aws-console {
         min-width: var(--shell-topbar-control-height) !important;
     }
 
-    .shell-sidebar-nav-heading {
-        padding-right: 14px !important;
-        padding-left: 14px !important;
-    }
 }
 
 @media (max-width: 900px) {
@@ -4911,12 +4877,12 @@ body.aws-console:has(.app-modal-overlay:is(.is-open,[aria-hidden="false"]):not([
     scrollbar-color: #8b8b8b var(--sacco-canvas);
 }
 
-.aws-console .shell-sidebar-scroll :is(a, button):not([hidden], .hidden) {
+.aws-console .shell-sidebar-scroll a:not([hidden], .hidden) {
     display: flex;
     align-items: center;
 }
 
-.aws-console .shell-sidebar-scroll :is(a, button) {
+.aws-console .shell-sidebar-scroll a {
     box-sizing: border-box;
     width: 100% !important;
     min-width: 0 !important;
@@ -4937,55 +4903,23 @@ body.aws-console:has(.app-modal-overlay:is(.is-open,[aria-hidden="false"]):not([
     transform: none !important;
 }
 
-.aws-console .shell-sidebar-scroll :is(a, button):hover {
+.aws-console .shell-sidebar-scroll a:hover {
     background: #f2f3f3 !important;
     color: var(--selection-blue) !important;
 }
 
-.aws-console .shell-sidebar-scroll :is(a, button):focus-visible,
+.aws-console .shell-sidebar-scroll a:focus-visible,
 .aws-console .desktop-sidebar-toggle:focus-visible,
 .aws-console .app-global-brand:focus-visible {
     outline: 2px solid var(--selection-blue) !important;
     outline-offset: -2px !important;
 }
 
-.aws-console .shell-sidebar-scroll :is(a, button) > span {
+.aws-console .shell-sidebar-scroll a > span {
     width: auto !important;
     min-width: 0 !important;
     height: auto !important;
     color: inherit !important;
-}
-
-.aws-console .shell-sidebar-scroll button[aria-controls] {
-    position: relative;
-    font-size: 16px !important;
-    line-height: 22px !important;
-    justify-content: flex-start;
-    font-weight: 700 !important;
-}
-
-.aws-console .shell-sidebar-disclosure > .shell-sidebar-chevron {
-    position: absolute;
-    top: 50%;
-    left: 6px;
-    width: 14px;
-    height: 14px;
-    color: inherit;
-    transform: translateY(-50%) rotate(-90deg);
-}
-
-.aws-console .shell-sidebar-disclosure[aria-expanded="true"] > .shell-sidebar-chevron {
-    transform: translateY(-50%);
-}
-
-.aws-console .shell-sidebar-group > div {
-    max-width: 100%;
-    margin: 0 !important;
-    padding: 0 0 0 12px !important;
-    border: 0 !important;
-    border-radius: 0 !important;
-    background: transparent !important;
-    box-shadow: none !important;
 }
 
 .aws-console .shell-sidebar-scroll:not(:has([data-workspace-nav-pending])) :is(.shell-nav-active, [aria-current="page"]),
@@ -4994,8 +4928,12 @@ body.aws-console:has(.app-modal-overlay:is(.is-open,[aria-hidden="false"]):not([
     font-weight: 700 !important;
 }
 
-.aws-console .shell-sidebar-nav-heading,
-.aws-console .shell-sidebar-scroll > .px-3.pb-1.pt-3 {
+.aws-console .shell-sidebar-nav-heading {
+    display: flex;
+    align-items: center;
+    min-height: 28px;
+    font-weight: 700;
+    overflow-wrap: anywhere;
     margin: 7px 0 2px !important;
     padding: 0 24px !important;
     color: #16191f !important;
@@ -5004,6 +4942,8 @@ body.aws-console:has(.app-modal-overlay:is(.is-open,[aria-hidden="false"]):not([
     letter-spacing: normal !important;
     text-transform: none;
 }
+
+.aws-console .shell-sidebar-nav-heading:first-child { margin-top: 0 !important; }
 
 .aws-console :is(.aws-sidebar-footer, .shell-powered-by, .shell-support-contact) {
     border-color: #eaeded !important;
@@ -5030,7 +4970,7 @@ body.aws-console:has(.app-modal-overlay:is(.is-open,[aria-hidden="false"]):not([
 @media (max-width: 1023px) {
     .app-institution-brand { display: none; }
     .aws-console .app-global-brand { flex: 0 0 128px; padding: 0; }
-    .aws-console .shell-sidebar-scroll :is(a, button) { min-height: 40px !important; padding-top: 10px !important; padding-bottom: 10px !important; }
+    .aws-console .shell-sidebar-scroll a { min-height: 40px !important; padding-top: 10px !important; padding-bottom: 10px !important; }
 }
 
 @media (max-width: 420px) {
