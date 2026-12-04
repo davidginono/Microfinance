@@ -295,12 +295,6 @@ dialog::backdrop {
         overflow: hidden;
     }
 
-    .admin-user-section-header {
-        border-bottom: 1px solid var(--aws-line);
-        background: #f7f8f8;
-        padding: 10px 12px;
-    }
-
     .admin-section-kicker {
         margin: 0;
         color: #354150;
@@ -633,9 +627,6 @@ dialog::backdrop {
         display: flex;
         min-height: 34px;
         align-items: center;
-        border-bottom: 1px solid var(--aws-line, #d5dbdb);
-        background: #f7f8f8;
-        padding: 7px 10px;
     }
     .aws-settings-group-header h3 {
         margin: 0;
@@ -876,11 +867,7 @@ dialog::backdrop {
         background: #ffffff;
         overflow: visible;
     }
-    .product-builder-section-header {
-        padding: 0.95rem 1rem 0.85rem;
-        border-bottom: 1px solid #e2e8f0;
-        background: #f8fafc;
-    }
+
     .product-builder-section-body {
         padding: 1rem;
     }
@@ -1106,10 +1093,7 @@ dialog::backdrop {
         box-shadow: none;
         overflow: visible;
     }
-    .staff-analytics-command-panel > .app-table-titlebar {
-        min-height: 39px;
-        background: #f7f8f8;
-    }
+
     .staff-analytics-filter,
     .staff-view-switch {
         display: flex;
@@ -1365,12 +1349,11 @@ dialog::backdrop {
         stroke-width: 2;
     }
     .staff-metric-title {
-        color: #414d5c;
-        font-size: 12px;
+        color: var(--aws-ink);
+        font-size: 14px;
         font-weight: 700;
-        line-height: 16px;
-        overflow-wrap: normal;
-        text-transform: uppercase;
+        line-height: 20px;
+        overflow-wrap: anywhere;
     }
     .staff-metric-value {
         margin-top: 2px;
@@ -1567,12 +1550,9 @@ dialog::backdrop {
         font-size: 12px;
     }
     .staff-financial-table th {
-        background: #eaeded;
-        color: #414d5c;
-        font-size: 11px;
+        background: #fff;
+        color: #54514c;
         font-weight: 700;
-        letter-spacing: 0;
-        text-transform: uppercase;
     }
     .staff-financial-table tr:last-child td {
         border-bottom: 0;
@@ -4120,15 +4100,12 @@ html.session-timeout-active,
         background: #ffffff;
     }
     .loan-staff-review-template[data-staff-review-page="true"] .loan-staff-review-section-title {
-        min-height: 36px;
         margin: 0;
-        border-bottom: 1px solid #d5dbdb;
-        background: #f7f8f8;
-        padding: 8px 10px;
-        color: #16191f;
-        font-size: 14px;
+        padding: 12px var(--card-inset) 0;
+        color: var(--aws-ink);
+        font-size: var(--card-title-size);
         font-weight: 700;
-        line-height: 20px;
+        line-height: var(--card-title-height);
     }
     .loan-staff-review-template[data-staff-review-page="true"] .loan-staff-kpi-grid {
         display: grid;
@@ -4652,10 +4629,10 @@ html.session-timeout-active,
 .product-config-card {
     min-width: 0;
     overflow: hidden;
-    border: 1px solid #d5dbdb;
+    border: 1px solid var(--card-line);
     border-radius: 2px;
     background: #ffffff;
-    box-shadow: 0 1px 1px rgba(0, 28, 36, 0.12);
+    box-shadow: none;
 }
 
 .product-config-card-header {
@@ -4810,10 +4787,10 @@ html.session-timeout-active,
     grid-template-columns: minmax(0, 1fr);
     min-width: 0;
     overflow: hidden;
-    border: 1px solid #d5dbdb;
+    border: 1px solid var(--card-line);
     border-radius: 2px;
     background: #ffffff;
-    box-shadow: 0 1px 1px rgba(0, 28, 36, 0.12);
+    box-shadow: none;
 }
 
 .product-config-workspace-summary {
@@ -4951,9 +4928,6 @@ html.session-timeout-active,
 }
 
 .product-config-workspace .product-builder-section {
-    border-color: #d5dbdb;
-    border-radius: 2px;
-    box-shadow: 0 1px 1px rgba(0, 28, 36, 0.08);
     overflow: visible;
 }
 

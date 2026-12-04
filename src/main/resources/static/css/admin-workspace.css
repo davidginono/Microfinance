@@ -1,9 +1,8 @@
 /* Institution administration uses the shared console resource and form surfaces. */
-.aws-console:has([data-admin-workspace]) {--admin-surface:#fff;--admin-border:#d5dbdb;}
+.aws-console:has([data-admin-workspace]) {--admin-surface:#fff;--admin-border:var(--card-line);}
 .aws-console:has([data-admin-workspace]) :is(.admin-user-edit-shell,.admin-focused-form,.product-config-workspace,.product-config-workspace-main) {min-width:0;max-width:100%;}
-.aws-console:has([data-admin-workspace]) :is(.erp-panel,.product-builder-section,.aws-settings-group,.product-config-workspace-summary) {border:1px solid var(--admin-border);border-radius:0!important;background:#fff;box-shadow:0 1px 1px #879596;overflow:visible;}
-.aws-console:has([data-admin-workspace]) :is(.admin-user-section-header,.aws-settings-header,.aws-settings-group-header,.product-builder-section-header) {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;background:#fafafa;border-bottom:1px solid #eaeded;padding:16px 20px;margin:0;}
-.aws-console:has([data-admin-workspace]) :is(.admin-user-section-header,.aws-settings-header,.aws-settings-group-header,.product-builder-section-header) :is(h2,h3) {font-size:16px;line-height:24px;font-weight:700;letter-spacing:normal;text-transform:none;margin:0;}
+.aws-console:has([data-admin-workspace]) :is(.erp-panel,.product-builder-section,.aws-settings-group,.product-config-workspace-summary) {border:1px solid var(--admin-border);border-radius:2px;background:#fff;box-shadow:none;overflow:visible;}
+.aws-console:has([data-admin-workspace]) :is(.admin-user-section-header,.aws-settings-header,.aws-settings-group-header,.product-builder-section-header) {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;margin:0;}
 .aws-console:has([data-admin-workspace]) :is(.admin-user-section-header,.aws-settings-header,.product-builder-section-header)>p,
 .aws-console:has([data-admin-workspace]) .product-builder-section-header .erp-widget-title {display:none;}
 .aws-console:has([data-admin-workspace]) :is(.admin-user-section-header,.product-builder-section-header) p:not(.erp-widget-title) {flex-basis:100%;font-size:14px;line-height:20px;margin:0;color:#545b64;}
@@ -37,7 +36,7 @@
 .aws-console:has([data-admin-workspace]) .product-config-workspace {display:block;gap:0;}
 .aws-console:has([data-admin-workspace]) .product-config-workspace-nav {position:static!important;width:auto;max-width:none;border:0!important;background:transparent!important;padding:0!important;box-shadow:none!important;}
 .aws-console:has([data-admin-workspace]) .product-config-workspace-summary {padding:0 0 20px;margin-bottom:24px;}
-.aws-console:has([data-admin-workspace]) .product-config-workspace-summary>h2 {padding:16px 20px;margin:0 0 20px;background:#fafafa;border-bottom:1px solid #eaeded;font-size:16px;line-height:24px;}
+.aws-console:has([data-admin-workspace]) .product-config-workspace-summary>h2 {padding:12px var(--card-inset) 0;margin:0 0 16px;font-size:var(--card-title-size);line-height:var(--card-title-height);}
 .aws-console:has([data-admin-workspace]) .product-config-workspace-summary>.erp-widget-title {display:none;}
 .aws-console:has([data-admin-workspace]) .product-config-workspace-summary .erp-detail-facts {padding:0 20px;}
 .aws-console:has([data-admin-workspace]) .product-config-workspace-meta {margin:16px 20px 0;padding:0;border:0;}
@@ -56,8 +55,8 @@
 .aws-console:has([data-admin-workspace]) .admin-page-heading {min-width:0;flex:1 1 280px;}
 .aws-console:has([data-admin-workspace]) .erp-page-header .product-config-page-actions {margin:0;flex:0 1 auto;}
 .aws-console:has([data-admin-workspace]) .product-config-step-nav {background:transparent;}
-.aws-console:has([data-admin-workspace]) .erp-panel>.border-b {padding:16px 20px;background:#fafafa;}
-.aws-console:has([data-admin-workspace]) .erp-panel>.border-b>h2 {font-size:16px;line-height:24px;}
+.aws-console:has([data-admin-workspace]) .erp-panel>.border-b {padding:12px var(--card-inset) 0;border-bottom:0;}
+.aws-console:has([data-admin-workspace]) .erp-panel>.border-b>h2 {font-size:var(--card-title-size);line-height:var(--card-title-height);}
 .aws-console:has([data-admin-workspace]) .aws-settings-group {margin-bottom:20px;}
 .aws-console:has([data-admin-workspace]) .aws-settings-footer {display:flex;justify-content:flex-end;gap:8px;padding-top:16px;}
 .aws-console:has([data-admin-workspace]) :is(.aws-settings-save-action,.aws-settings-footer .app-btn) {width:auto;flex:none;}

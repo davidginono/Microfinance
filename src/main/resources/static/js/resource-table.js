@@ -246,7 +246,7 @@
         if (!filters || !filters.querySelector('input:not([type="hidden"]),select,textarea')) {
             filters ||= node('div');
             filters.classList.add('resource-table-search');
-            const label = node('label'); label.append(node('span', 'sr-only', l.searchPage));
+            const label = node('label'); label.append(node('span', '', l.searchPage));
             search = node('input', 'aws-control'); search.type = 'search'; search.placeholder = l.searchPage;
             label.append(search); filters.append(label);
             if (filters.tagName === 'FORM') filters.addEventListener('submit', event => event.preventDefault());

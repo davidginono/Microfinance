@@ -8,29 +8,37 @@
 .aws-console .staff-recent-disbursements-table :is(.staff-recent-disbursements-number,.staff-recent-disbursements-date) { white-space:nowrap; font-variant-numeric:tabular-nums; }
 .aws-console .staff-recent-disbursements-status { display:inline-block; padding:2px 6px; border:1px solid #eaeded; background:#f2f3f3; color:#414d5c; font-size:12px; line-height:18px; }
 .aws-console .staff-recent-disbursements-table td[colspan] { text-align:center!important; padding:24px 16px!important; color:#545b64; white-space:normal; }
-.aws-console .erp-panel,
-.aws-console .erp-form-wrap:not(.aws-filter-toolbar):not(.erp-filter-form),
-.aws-console .loan-flow-panel,
-.aws-console .erp-resource-section,
-.aws-console .accounting-section,
-.aws-console .erp-detail-card {
-    min-width:0;max-width:100%;border:1px solid #d5dbdb;border-radius:var(--sacco-container-radius,0px)!important;
-    background:#fff;box-shadow:0 1px 1px #879596;
+.aws-console :is(.erp-panel,.erp-form-wrap,.loan-flow-panel,.erp-resource-section,.accounting-section,.erp-detail-card) {
+    min-width:0;
+    max-width:100%;
 }
-.aws-console .erp-panel-header,
-.aws-console .loan-flow-panel-heading {
-    background:#fafafa!important;border-bottom:1px solid #eaeded!important;padding:16px 20px!important;
+.aws-console :is(.loan-flow-panel,.erp-resource-section,.accounting-section,.erp-detail-card,.accounting-create-card,.aws-settings-group,.platform-settings-section) {
+    border:1px solid var(--card-line);
+    border-radius:2px;
+    background:#fff;
+    box-shadow:none;
 }
-.aws-console :is(.erp-panel-title,.loan-flow-panel-heading h2) {
-    font-size:16px!important;line-height:24px;letter-spacing:normal!important;text-transform:none!important;
+.aws-console :is(.erp-panel-header,.app-table-titlebar,.loan-flow-panel-heading,.product-builder-section-header,.admin-user-section-header,.aws-settings-group-header,.aws-settings-header) {
+    background:#fff!important;
+    border-bottom:0!important;
+    padding:12px var(--card-inset) 0!important;
+    min-width:0;
+}
+.aws-console :is(.erp-panel-header,.app-table-titlebar,.loan-flow-panel-heading,.product-builder-section-header,.admin-user-section-header,.aws-settings-group-header,.aws-settings-header) :is(h2,h3,.erp-panel-title) {
+    margin:0;
+    color:var(--aws-ink);
+    font-size:var(--card-title-size)!important;
+    line-height:var(--card-title-height);
+    font-weight:700;
+    letter-spacing:normal!important;
+    text-transform:none!important;
+    overflow-wrap:anywhere;
 }
 .aws-console .erp-form-wrap:not(.aws-filter-toolbar):not(.erp-filter-form) {
-    width:100%;max-width:960px;padding:20px;
+    width:100%;max-width:960px;padding:var(--card-inset);
 }
 .aws-console .loan-application-create-page {background:transparent!important;border:0!important;box-shadow:none!important;padding:0!important;}
-.aws-console .loan-flow-panel-body {padding:20px;}
-/* Form bodies share readable padding; dashboard and table canvases keep their own density. */
-.aws-console :is(form.erp-panel-body,form .erp-panel-body:not(.resource-table-surface-body),.erp-panel-body:has(> form),.profile-page-body) {padding:20px!important;}
+.aws-console .loan-flow-panel-body {padding:var(--card-inset);}
 .aws-console form:has(> .erp-panel) {display:grid;gap:20px;min-width:0;}
 .aws-console .erp-form-row-tools {display:flex;align-items:center;flex-wrap:wrap;gap:8px;}
 .aws-console .app-btn.erp-form-row-action {display:inline-flex;align-items:center;justify-content:center;flex:0 0 36px;width:36px;min-width:36px;max-width:36px;height:36px;min-height:36px;padding:0!important;}
@@ -42,8 +50,8 @@
 .aws-console .product-required-attachment-row > label:nth-child(2) {flex:0 1 8rem;}
 
 .aws-console .erp-resource-heading {
-    margin:0;padding:16px 20px;background:#fafafa;border-bottom:1px solid #eaeded;
-    font-size:16px;line-height:24px;font-weight:700;
+    margin:0;padding:12px var(--card-inset) 0;color:var(--aws-ink);
+    font-size:var(--card-title-size);line-height:var(--card-title-height);font-weight:700;
 }
 .aws-console .loan-staff-review-template[data-staff-review-page] .loan-staff-review-overview {padding:20px;}
 .aws-console .loan-view-hero-summary > .erp-panel-body {padding:20px!important;background:#fff!important;}
@@ -54,17 +62,15 @@
 /* Forms and record facts belong on white sections, never directly on the workspace canvas.
    accounting-section is the existing finance alias; new workspaces use erp-resource-section. */
 .aws-console :is(.erp-resource-section,.accounting-section,.erp-detail-card) {
-    --resource-section-padding:20px;
-    padding:var(--resource-section-padding);overflow-wrap:anywhere;
+    padding:12px var(--card-inset) var(--card-inset);overflow-wrap:anywhere;
 }
 .aws-console :is(.erp-resource-section,.accounting-section,.erp-detail-card) > :is(h2,summary) {
-    margin:calc(-1 * var(--resource-section-padding)) calc(-1 * var(--resource-section-padding)) var(--resource-section-padding);
-    padding:16px var(--resource-section-padding);border-bottom:1px solid #eaeded;
-    background:#fafafa;color:#16191f;font-size:16px;line-height:24px;font-weight:700;
+    margin:0 0 16px;
+    color:var(--aws-ink);font-size:var(--card-title-size);line-height:var(--card-title-height);font-weight:700;
 }
 .aws-console details:is(.erp-resource-section,.accounting-section,.erp-detail-card) > summary {cursor:pointer;}
 .aws-console details:is(.erp-resource-section,.accounting-section,.erp-detail-card):not([open]) > summary {
-    margin-bottom:calc(-1 * var(--resource-section-padding));border-bottom:0;
+    margin-bottom:calc(12px - var(--card-inset));
 }
 .aws-console :is(.erp-resource-section,.accounting-section,.erp-detail-card) > p {margin:12px 0;}
 .aws-console :is(.erp-resource-section,.accounting-section,.erp-detail-card) > :last-child:not(summary) {margin-bottom:0;}
@@ -77,8 +83,8 @@
 .aws-console .erp-detail-facts dd {margin:0;font-size:14px;line-height:20px;font-weight:400;overflow-wrap:anywhere;white-space:pre-wrap;font-variant-numeric:tabular-nums;}
 .aws-console :is(.erp-form-wrap,.erp-panel-body,.loan-flow-panel-body) label {font-size:14px;line-height:20px;letter-spacing:normal;text-transform:none;}
 .aws-console .erp-table {font-family:"Amazon Ember",Helvetica,Arial,sans-serif;font-size:14px!important;line-height:20px;}
-.aws-console .erp-table th {background:#fafafa!important;color:#545b64!important;font-size:13px!important;line-height:18px!important;text-transform:none;letter-spacing:normal;position:sticky;}
-.aws-console .erp-table th:not(:last-child)::after {content:"";position:absolute;right:0;top:25%;height:50%;border-right:1px solid #eaeded;pointer-events:none;}
+.aws-console .erp-table thead th {letter-spacing:normal;}
+.aws-console .erp-table thead th:not(:last-child)::after {content:"";position:absolute;right:0;top:50%;height:20px;transform:translateY(-50%);border-right:1px solid var(--card-line);pointer-events:none;}
 .aws-console :is(.erp-form-wrap,.erp-panel-body,.loan-flow-panel-body) :is(label,fieldset,.neo-select) {min-width:0;max-width:100%;}
 .aws-console :is(.erp-form-wrap,.erp-panel-body,.loan-flow-panel-body) :is(input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=file]),select,textarea,.neo-select-button) {
     border-color:#aab7b8;border-radius:2px!important;box-shadow:none;
@@ -99,13 +105,13 @@
 .aws-console [data-resource-table] .resource-table-actions .btn-launch {order:10;}
 .aws-console :is([data-resource-table],.aws-filter-toolbar,.erp-table-toolbar,[data-table-toolbar-for],[data-table-filter-for],.resource-table-preferences) .app-btn:not(.btn-launch):not([role=menuitem]):not([aria-haspopup=menu]):not(:disabled):not([aria-disabled=true]) {background:#fff!important;border-color:#545b64!important;color:#545b64!important;}
 .aws-console :is([data-resource-table],.aws-filter-toolbar,.erp-table-toolbar,[data-table-toolbar-for],[data-table-filter-for],.resource-table-preferences) .app-btn:not(.btn-launch):not([role=menuitem]):not([aria-haspopup=menu]):is(:hover,:focus-visible) {background:#f2f3f3!important;}
-.aws-console [data-resource-table] .erp-table :is(.text-xs,.text-sm) {font-size:12px!important;line-height:16px!important;}
+.aws-console [data-resource-table] .erp-table :is(.text-xs,.text-sm) {font-size:inherit!important;line-height:inherit!important;}
 .aws-console .admin-users-register .erp-table :is(td,th) {vertical-align:middle;}
 .aws-console .admin-users-register .erp-table td .inline-flex {padding:2px 6px;}
 .aws-console [data-product-modal] .app-modal-panel {display:flex;flex-direction:column;}
 .aws-console [data-product-modal] .app-modal-scroll {flex:1 1 auto;min-height:0;overscroll-behavior:contain;}
 .aws-console [data-product-modal] .app-modal-actions {position:sticky;bottom:0;z-index:7;margin-bottom:0;padding:12px 0;background:#fff;border-top:1px solid #d5dbdb;}
-.aws-console .erp-panel.resource-table-surface {background:transparent;border:0;box-shadow:none;}
+.aws-console .erp-panel.resource-table-surface {background:transparent!important;border:0!important;box-shadow:none!important;}
 .aws-console .resource-table-surface-body {padding:0!important;}
 @media(min-width:1024px) {
     .aws-console main .aws-filter-toolbar {display:flex;flex-flow:row nowrap;align-items:flex-end;min-width:0;gap:8px;}
@@ -114,15 +120,8 @@
     .aws-console main .aws-filter-toolbar .app-btn {white-space:nowrap;flex:none;}
 }
 @media(max-width:767px) {
-    .aws-console :is(form.erp-panel-body,form .erp-panel-body:not(.resource-table-surface-body),.erp-panel-body:has(> form),.profile-page-body) {padding:16px!important;}
-
-    .aws-console .erp-form-wrap:not(.aws-filter-toolbar):not(.erp-filter-form),
-    .aws-console .loan-flow-panel-body {padding:16px;}
-    .aws-console .erp-panel-header,.aws-console .loan-flow-panel-heading {padding:12px 16px!important;}
-    .aws-console .erp-resource-heading {padding:12px 16px;}
     .aws-console .loan-staff-review-template[data-staff-review-page] .loan-staff-review-overview {padding:16px;}
     .aws-console .loan-view-hero-summary > .erp-panel-body {padding:16px!important;}
-    .aws-console :is(.erp-resource-section,.accounting-section,.erp-detail-card) {--resource-section-padding:16px;}
     .aws-console .resource-table-tools > .resource-table-filters > :is(label,[class*=field]) {flex:1 1 100%;}
 }
 @media(min-width:641px) and (max-width:1100px) {

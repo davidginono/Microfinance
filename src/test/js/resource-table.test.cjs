@@ -27,6 +27,8 @@ test('title counters follow visible rows and preserve an authoritative server to
     const {dom,window:w,document:d}=await setup(markup);
     try {
         const count=d.querySelector('.app-table-count'),search=d.querySelector('.resource-table-search input');
+        assert.equal(search.labels[0].textContent,'Search this page');
+        assert.equal(search.labels[0].querySelector('.sr-only'),null);
         assert.equal(count.textContent,'(2)');search.value='V002';search.dispatchEvent(new w.Event('input'));assert.equal(count.textContent,'(1)');
         search.value='missing';search.dispatchEvent(new w.Event('input'));assert.equal(count.textContent,'(0)');
         search.value='';search.dispatchEvent(new w.Event('input'));assert.equal(count.textContent,'(2)');

@@ -802,7 +802,7 @@ button:active {
 }
 @media (min-width: 2560px) {
     :root {
-        --shell-sidebar-width: 236px;
+        --shell-sidebar-width: var(--sacco-sidebar-width);
     }
 }
 
@@ -870,7 +870,12 @@ button:active {
 :root {
     --sacco-topbar: #232f3e;
     --sacco-sidebar: #ffffff;
-    --sacco-canvas: #F2F3F3;
+    --sacco-canvas: #f9f9fa;
+    --card-line: #e3e4e6;
+    --card-inset: clamp(14px, 2.5vw, 20px);
+    --card-title-size: 20px;
+    --card-title-height: 26px;
+    --selection-blue: #315eff;
     --sacco-panel: #ffffff;
     --sacco-panel-muted: #f7f8f8;
     --sacco-line: #d5dbdb;
@@ -883,13 +888,13 @@ button:active {
     --sacco-shadow: 0 1px 1px rgba(0, 28, 36, 0.12);
     --sacco-topbar-height: 44px;
     --sacco-control-height: 32px;
-    --sacco-sidebar-width: 236px;
+    --sacco-sidebar-width: 276px;
     --sacco-sidebar-collapsed-width: 48px;
     --aws-ink: #16191f;
     --aws-topbar: #232f3e;
     --aws-muted: #5f6b7a;
     --aws-panel: #ffffff;
-    --aws-bg: #F2F3F3;
+    --aws-bg: var(--sacco-canvas);
     --aws-line: #d5dbdb;
     --aws-line-dark: #879596;
     --aws-blue: #0972d3;
@@ -1187,15 +1192,6 @@ body.aws-console {
     overflow: visible;
 }
 
-.erp-panel-header,
-.app-table-titlebar {
-    min-height: 39px;
-    border-bottom: 1px solid var(--aws-line) !important;
-    border-radius: 0 !important;
-    background: #f7f8f8 !important;
-    padding: 7px 10px !important;
-}
-
 .app-table-titlebar {
     display: flex;
     align-items: center;
@@ -1288,10 +1284,9 @@ body.aws-console {
 
 .aws-console .erp-table-wrap > .erp-filter-row {
     margin: 0 !important;
-    border-bottom: 1px solid var(--aws-line);
-    border-radius: 0 !important;
-    background: #f7f8f8 !important;
-    padding: 5px 10px !important;
+    border-bottom: 0;
+    background: #fff !important;
+    padding: 8px var(--card-inset) !important;
 }
 
 .app-icon-button {
@@ -1312,13 +1307,14 @@ body.aws-console {
 .erp-widget-heading {
     color: var(--aws-ink) !important;
     font-family: inherit !important;
-    font-size: 16px !important;
+    font-size: var(--card-title-size) !important;
+    line-height: var(--card-title-height);
     font-weight: 700 !important;
     letter-spacing: 0 !important;
 }
 
 .erp-panel-body {
-    padding: 10px !important;
+    padding: var(--card-inset) !important;
 }
 
 .erp-widget-title,
@@ -1342,12 +1338,11 @@ body.aws-console {
 .erp-stat-red {
     min-height: 86px;
     overflow: hidden;
-    border: 1px solid var(--aws-line) !important;
-    border-left: 3px solid var(--aws-orange) !important;
+    border: 1px solid var(--card-line) !important;
     border-radius: 2px !important;
-    background: #ffffff !important;
+    background: #fff !important;
     color: var(--aws-ink) !important;
-    box-shadow: var(--panel-shadow) !important;
+    box-shadow: none !important;
 }
 
 .erp-stat-card:hover,
@@ -1355,7 +1350,6 @@ body.aws-console {
 .erp-stat-card-interactive:hover,
 .erp-stat-card-interactive:focus-visible {
     border-color: var(--aws-line-dark) !important;
-    border-left-color: var(--aws-orange) !important;
     background: #f7f8f8 !important;
     box-shadow: none !important;
     transform: none !important;
@@ -1656,24 +1650,24 @@ body.aws-console {
 }
 
 .erp-table thead {
-    background: #eaeded !important;
+    background: #fff !important;
 }
 
 .erp-table th {
     position: sticky;
     top: 0;
     z-index: 2;
-    height: 29px;
+    height: 38px;
     border-color: var(--aws-line) !important;
-    background: #eaeded !important;
-    color: #414d5c !important;
-    padding: 5px 8px !important;
-    font-size: 11px !important;
+    background: #fff !important;
+    color: #54514c !important;
+    padding: 8px 12px !important;
+    font-size: 14px !important;
     font-weight: 700 !important;
-    line-height: 18px !important;
+    line-height: 20px !important;
     text-align: left !important;
     text-transform: none !important;
-    vertical-align: top;
+    vertical-align: middle;
     overflow-wrap: anywhere;
 }
 
@@ -1681,9 +1675,9 @@ body.aws-console {
     min-height: 29px;
     border-color: #eaeded !important;
     background: #ffffff;
-    padding: 5px 8px !important;
-    font-size: 12px !important;
-    line-height: 18px !important;
+    padding: 8px 12px !important;
+    font-size: 14px !important;
+    line-height: 20px !important;
     overflow-wrap: anywhere;
 }
 
@@ -1895,7 +1889,7 @@ body.aws-console table.erp-table :is(th, td).text-center {
 .workflow-preview-shell,
 .workflow-subsection,
 .product-builder-section {
-    border: 1px solid var(--aws-line) !important;
+    border: 1px solid var(--card-line) !important;
     border-radius: 2px !important;
     background: #ffffff !important;
     box-shadow: none !important;
@@ -1905,13 +1899,6 @@ body.aws-console table.erp-table :is(th, td).text-center {
 .product-builder-section,
 .product-builder-section-body {
     overflow: visible;
-}
-
-.loan-metric-card,
-.staff-metric-card,
-.staff-summary-item,
-.loan-staff-kpi-card {
-    border-left: 3px solid var(--aws-orange) !important;
 }
 
 .loan-metric-icon,
@@ -2052,7 +2039,6 @@ body.aws-console table.erp-table :is(th, td).text-center {
     border-radius: 2px !important;
 }
 
-.product-builder-section-header,
 .guarantor-financial-modal-header,
 .session-timeout-header {
     min-height: 39px;
@@ -2194,13 +2180,19 @@ body.aws-console,
     flex: 0 0 1px;
 }
 
-/* Consistent EC2 container geometry across pages and overlays. */
+/* Workspace cards stay flat. Dialogs retain elevation. */
 .erp-panel,
 .erp-form-wrap,
 .erp-toolbar,
 .erp-table-wrap,
 .erp-section,
-.erp-section-muted,
+.erp-section-muted {
+    border: 1px solid var(--card-line) !important;
+    border-radius: 2px !important;
+    background: #fff !important;
+    box-shadow: none !important;
+}
+
 .app-modal-panel,
 [role="dialog"],
 .session-timeout-panel,
@@ -2488,13 +2480,6 @@ body.aws-console {
 .aws-settings-panel--compact {
     width: min(100%, 36rem);
     max-width: 36rem;
-}
-
-.aws-settings-header {
-    min-height: 39px;
-    border-bottom: 1px solid var(--aws-line);
-    background: #f7f8f8;
-    padding: 8px 10px;
 }
 
 .aws-settings-title {
@@ -3273,13 +3258,11 @@ body.aws-console {
     min-height: 28px;
     align-items: center;
     justify-content: space-between;
-    border-top: 1px solid rgba(182, 195, 200, .2);
     font-weight: 700;
     line-height: 16px;
 }
 
 .shell-sidebar-nav-heading:first-child {
-    border-top: 0;
     margin-top: 0 !important;
 }
 
@@ -3764,10 +3747,10 @@ body.aws-console {
 /* The finder reference reserves a slim rail and a single reveal control. */
 @media (min-width: 1024px) {
     :root { --shell-sidebar-collapsed-width: 28px; }
-    .shell-main, .shell-sidebar-collapsed .shell-main { --shell-workspace-inset:12px;padding-left:var(--shell-workspace-inset)!important;padding-right:var(--shell-workspace-inset)!important; }
+    .shell-main, .shell-sidebar-collapsed .shell-main { --shell-workspace-inset:clamp(16px, 2vw, 24px);padding-left:var(--shell-workspace-inset)!important;padding-right:var(--shell-workspace-inset)!important; }
     .shell-sidebar-collapsed .shell-sidebar { background:#fafafa!important;border-color:#d5dbdb!important; }
     .shell-sidebar-collapsed .shell-sidebar-panel { border:0!important;background:#fafafa!important; }
-    html.shell-sidebar-collapsed .shell-sidebar-toggle-row { justify-content:center!important;padding:0!important;min-height:48px!important;background:#fafafa!important; }
+    html.shell-sidebar-collapsed .shell-sidebar-toggle-row { justify-content:center!important;margin:0!important;padding:0!important;min-height:48px!important;background:#fafafa!important; }
     html.shell-sidebar-collapsed .shell-sidebar .desktop-sidebar-toggle { width:28px!important;height:32px!important;min-width:0!important;border:0!important;border-radius:0!important;background:transparent!important;box-shadow:none!important;color:#545b64!important; }
     html.shell-sidebar-collapsed .desktop-sidebar-toggle svg { width:16px!important;height:16px!important;flex:none; }
     .shell-sidebar-collapsed .desktop-sidebar-toggle:is(:hover,:focus-visible) { background:#eaeded;transform:none; }
@@ -4870,36 +4853,36 @@ body.aws-console:has(.app-modal-overlay:is(.is-open,[aria-hidden="false"]):not([
 
 .aws-console .shell-sidebar,
 .aws-console .shell-sidebar-panel {
-    border-color: #d5dbdb !important;
-    background: #ffffff !important;
+    border-color: var(--card-line) !important;
+    background: var(--sacco-canvas) !important;
     box-shadow: none !important;
 }
 
 .aws-console .shell-sidebar-toggle-row {
-    min-height: 48px !important;
+    min-height: 64px !important;
     height: auto;
-    margin: 0 !important;
+    margin: 0 16px 0 24px !important;
     border: 0 !important;
-    border-bottom: 1px solid #eaeded !important;
+    border-bottom: 1px solid var(--card-line) !important;
     border-radius: 0;
-    background: #ffffff !important;
+    background: var(--sacco-canvas) !important;
     box-shadow: none;
     backdrop-filter: none;
 }
 
 .aws-console .shell-sidebar-toggle-label {
-    padding-left: 24px !important;
+    padding: 14px 0 !important;
     color: #16191f !important;
-    font-size: 16px !important;
+    font-size: 18px !important;
     line-height: 22px !important;
     letter-spacing: normal !important;
     text-transform: none;
 }
 
 .aws-console .desktop-sidebar-toggle {
-    width: 40px !important;
-    min-width: 40px !important;
-    height: 40px !important;
+    width: 32px !important;
+    min-width: 32px !important;
+    height: 32px !important;
     border: 0 !important;
     border-radius: 0 !important;
     background: transparent !important;
@@ -4909,8 +4892,9 @@ body.aws-console:has(.app-modal-overlay:is(.is-open,[aria-hidden="false"]):not([
 }
 
 .aws-console .desktop-sidebar-toggle svg {
-    width: 16px !important;
-    height: 16px !important;
+    flex: none;
+    width: 20px !important;
+    height: 20px !important;
 }
 
 .aws-console .desktop-sidebar-toggle:is(:hover, :focus-visible) {
@@ -4919,9 +4903,14 @@ body.aws-console:has(.app-modal-overlay:is(.is-open,[aria-hidden="false"]):not([
 }
 
 .aws-console .shell-sidebar-scroll {
-    padding: 12px 0 !important;
-    background: #ffffff !important;
-    scrollbar-color: #aab7b8 #ffffff;
+    padding: 16px 0 !important;
+    background: var(--sacco-canvas) !important;
+    scrollbar-color: #8b8b8b var(--sacco-canvas);
+}
+
+.aws-console .shell-sidebar-scroll :is(a, button):not([hidden], .hidden) {
+    display: flex;
+    align-items: center;
 }
 
 .aws-console .shell-sidebar-scroll :is(a, button) {
@@ -4935,7 +4924,7 @@ body.aws-console:has(.app-modal-overlay:is(.is-open,[aria-hidden="false"]):not([
     border-radius: 0 !important;
     background: transparent !important;
     padding: 5px 24px !important;
-    color: #545b64 !important;
+    color: #272522 !important;
     font-size: 14px !important;
     font-weight: 400 !important;
     line-height: 20px !important;
@@ -4947,13 +4936,13 @@ body.aws-console:has(.app-modal-overlay:is(.is-open,[aria-hidden="false"]):not([
 
 .aws-console .shell-sidebar-scroll :is(a, button):hover {
     background: #f2f3f3 !important;
-    color: #0073bb !important;
+    color: var(--selection-blue) !important;
 }
 
 .aws-console .shell-sidebar-scroll :is(a, button):focus-visible,
 .aws-console .desktop-sidebar-toggle:focus-visible,
 .aws-console .app-global-brand:focus-visible {
-    outline: 2px solid #0073bb !important;
+    outline: 2px solid var(--selection-blue) !important;
     outline-offset: -2px !important;
 }
 
@@ -5002,24 +4991,24 @@ body.aws-console:has(.app-modal-overlay:is(.is-open,[aria-hidden="false"]):not([
 
 .aws-console .shell-sidebar-scroll:not(:has([data-workspace-nav-pending])) :is(.shell-nav-active, [aria-current="page"]),
 .aws-console .shell-sidebar-scroll [data-workspace-nav-pending] {
-    color: #0073bb !important;
+    color: var(--selection-blue) !important;
     font-weight: 700 !important;
 }
 
 .aws-console .shell-sidebar-nav-heading,
 .aws-console .shell-sidebar-scroll > .px-3.pb-1.pt-3 {
-    margin: 12px 0 4px !important;
-    border-color: #eaeded;
-    padding: 12px 24px 0 !important;
+    margin: 7px 0 2px !important;
+    padding: 0 24px !important;
     color: #16191f !important;
-    font-size: 14px !important;
+    font-size: 16px !important;
+    line-height: 22px;
     letter-spacing: normal !important;
     text-transform: none;
 }
 
 .aws-console :is(.aws-sidebar-footer, .shell-powered-by, .shell-support-contact) {
     border-color: #eaeded !important;
-    background: #ffffff !important;
+    background: var(--sacco-canvas) !important;
     color: #545b64 !important;
 }
 
@@ -5029,14 +5018,14 @@ body.aws-console:has(.app-modal-overlay:is(.is-open,[aria-hidden="false"]):not([
 }
 
 .aws-console .shell-support-contact__name { color: #16191f !important; }
-.aws-console .shell-sidebar-scroll .shell-support-contact__link { color: #0073bb !important; }
+.aws-console .shell-sidebar-scroll .shell-support-contact__link { color: var(--selection-blue) !important; }
 .aws-console .shell-powered-by-wordmark { color: #545b64 !important; }
-.aws-console .aws-sidebar-footer .shell-powered-by { background: #ffffff !important; }
+.aws-console .aws-sidebar-footer .shell-powered-by { background: var(--sacco-canvas) !important; }
 .aws-console .aws-sidebar-footer > div:first-child,
 .aws-console .shell-powered-by-label { color: #545b64 !important; }
 
 @media (min-width: 1024px) {
-    .aws-console .shell-sidebar-group { margin-top: 8px !important; }
+    .aws-console .shell-sidebar-group { margin-top: 0 !important; }
 }
 
 @media (max-width: 1023px) {
