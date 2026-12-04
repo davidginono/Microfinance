@@ -6,20 +6,24 @@ const {JSDOM} = require('jsdom');
 const script = name => fs.readFileSync(`src/main/resources/static/js/${name}.js`, 'utf8');
 const settle = () => new Promise(resolve => setImmediate(resolve));
 
-test('Next keeps a rejected guarantor row in view and a correction allows recording', async () => {
+function recordingForm() {
     const steps = ['loan', 'guarantors', 'collateral', 'attachments'];
-    const dom = new JSDOM(`<form><input type="hidden" name="_csrf" value="test-token"><input type="hidden" name="applicationId">
+    return new JSDOM(`<form><input type="hidden" name="_csrf" value="test-token"><input type="hidden" name="applicationId">
         <div data-recording-evidence data-root="/evidence" data-validate-url="/validate-step">
-        <nav data-recording-steps>${steps.map(step => `<button type="button" data-recording-step-button aria-controls="recording-panel-${step}"></button>`).join('')}</nav>
+        <nav data-recording-steps><ol>${steps.map(step => `<li><button type="button" data-recording-step-button aria-controls="recording-panel-${step}"></button></li>`).join('')}</ol></nav>
         ${steps.map(step => `<section data-validation-step id="recording-panel-${step}"><h2 data-recording-step-heading tabindex="-1">${step}</h2>
-        ${step === 'loan' ? '<select name="loanFor"><option>GROUP</option></select><select name="loanMode"><option>CONFIGURED</option></select><select name="productId"><option value=""></option></select>' : ''}
+        ${step === 'loan' ? '<select name="loanFor"><option>GROUP</option></select><select name="groupApplication.loanType"><option value=""></option><option>MEMBER</option></select><select name="loanMode"><option>CONFIGURED</option></select><select name="productId"><option value=""></option></select>' : ''}
         ${step === 'guarantors' ? `<div data-repeat-list="guarantors"><div data-repeat-row><label>Client number<input data-field="clientNumber" value="C123"></label><label>Guarantee limit<input data-field="guaranteeBudget" value="100"></label></div></div>` : ''}
         ${step === 'collateral' ? '<input name="collateral">' : ''}
         <p data-recording-step-error tabindex="-1" hidden></p></section>`).join('')}
         <p data-evidence-error hidden></p><div data-evidence-fields></div><p data-evidence-requirements></p><input type="file" name="attachments">
         <button type="button" data-recording-previous>Previous</button><button type="button" data-recording-next>Next</button>
-        <button type="submit" name="action" value="save" data-recording-submit>Submit application</button><button type="submit" name="action" value="draft" formnovalidate>Save draft</button></div></form>`,
+        <button type="submit" name="action" value="send" data-recording-submit>Send application</button><button type="submit" name="action" value="draft" formnovalidate>Save draft</button></div></form>`,
         {runScripts:'outside-only', url:'http://localhost/loan-records/new'});
+}
+
+test('Next keeps a rejected guarantor row in view and a correction allows recording', async () => {
+    const dom = recordingForm();
     const {window} = dom;
     const {document} = window;
     try {
@@ -70,7 +74,37 @@ test('Next keeps a rejected guarantor row in view and a correction allows record
         });
         form.querySelector('[data-recording-submit]').click();
         await settle();
-        assert.deepEqual(commands, [['save', '']]);
+        assert.deepEqual(commands, [['send', '']]);
         assert.deepEqual(calls, ['loan','guarantors','guarantors','collateral','attachments']);
     } finally {await settle(); dom.window.close();}
+});
+
+test('switching to a member group loan validates only the loan step before sending once', async () => {
+    const dom = recordingForm();
+    const {window} = dom;
+    const form = window.document.querySelector('form');
+    const type = form.elements.namedItem('groupApplication.loanType');
+    const submit = form.querySelector('[data-recording-submit]');
+    const calls = [], commands = [];
+    try {
+        window.DataTransfer = class {constructor() {this.files = form.elements.attachments.files;}};
+        window.WorkspaceNavigation = {onReady: initialise => initialise()};
+        window.fetch = async (url, {body}) => { calls.push(body.get('step')); return {status:204}; };
+        window.eval(script('loan-recording-evidence'));
+        assert.equal(submit.hidden, true);
+        type.value = 'MEMBER';
+        type.dispatchEvent(new window.Event('change', {bubbles:true}));
+        assert.equal(form.querySelector('[data-recording-next]').hidden, true);
+        assert.equal(submit.hidden, false);
+        assert.equal(form.querySelectorAll('nav li:not([hidden])').length, 1);
+        form.addEventListener('submit', event => {
+            if (!event.defaultPrevented) commands.push(event.submitter.value);
+            event.preventDefault();
+        });
+        submit.click();
+        assert.deepEqual(commands, []);
+        await settle();
+        assert.deepEqual(calls, ['loan']);
+        assert.deepEqual(commands, ['send']);
+    } finally {dom.window.close();}
 });

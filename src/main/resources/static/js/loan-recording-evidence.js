@@ -148,6 +148,7 @@
         form.addEventListener('submit', event => {
             if (event.submitter !== submit || passedSubmit) return;
             event.preventDefault();
+            const last = lastStep();
             if (active === last) void go(last, true);
             else move(1);
         });

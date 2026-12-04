@@ -298,12 +298,12 @@ test('the recording wizard validates each step and preserves fields and uploads'
   const source = require('node:fs').readFileSync('src/main/resources/static/js/loan-recording-evidence.js','utf8');
   const dom = new JSDOM(`<form><input type="hidden" name="_csrf" value="test-token"><select name="clientId"></select><input name="loanMode" value="CUSTOM"><input name="productId">
     <div data-recording-evidence data-validate-url="/finance/loan-recording/validate-step">
-      <nav data-recording-steps hidden>
-        <button type="button" data-recording-step-button aria-controls="recording-panel-loan">Loan details</button>
-        <button type="button" data-recording-step-button aria-controls="recording-panel-guarantors">Guarantors</button>
-        <button type="button" data-recording-step-button aria-controls="recording-panel-collateral">Collateral</button>
-        <button type="button" data-recording-step-button aria-controls="recording-panel-attachments">Attachments</button>
-      </nav>
+      <nav data-recording-steps hidden><ol>
+        <li><button type="button" data-recording-step-button aria-controls="recording-panel-loan">Loan details</button></li>
+        <li><button type="button" data-recording-step-button aria-controls="recording-panel-guarantors">Guarantors</button></li>
+        <li><button type="button" data-recording-step-button aria-controls="recording-panel-collateral">Collateral</button></li>
+        <li><button type="button" data-recording-step-button aria-controls="recording-panel-attachments">Attachments</button></li>
+      </ol></nav>
       <section id="recording-panel-loan" data-validation-step><h2 tabindex="-1" data-recording-step-heading>Loan details</h2><input name="purpose" required><div data-evidence-fields></div>${recordingStepError}</section>
       <section id="recording-panel-guarantors" data-validation-step><h2 tabindex="-1" data-recording-step-heading>Guarantors</h2>${recordingStepError}</section>
       <section id="recording-panel-collateral" data-validation-step><h2 tabindex="-1" data-recording-step-heading>Collateral</h2><div data-repeat-list="collateral"></div><button type="button" data-add-row="collateral">Add</button>${recordingStepError}</section>
@@ -443,7 +443,7 @@ test('typed guarantor names label photos and survive item reindexing', () => {
   const source = require('node:fs').readFileSync('src/main/resources/static/js/loan-recording-evidence.js','utf8');
   const row = '<div data-repeat-row><div><label>Name</label><input data-field="fullName" required></div><div class="recording-row-photos"><label class="attachment-dropzone"><input type="file" data-row-photos><span class="attachment-dropzone-help">Photo required</span></label></div><div class="recording-item-actions"><button type="button" data-remove-row>Remove</button></div><div data-row-photo-list></div></div>';
   const dom = new JSDOM(`<form><select name="clientId"></select><input name="loanMode" value="CUSTOM"><input name="productId">
-    <div data-recording-evidence><nav data-recording-steps><button type="button" data-recording-step-button aria-controls="recording-panel-guarantors">Guarantors</button></nav>
+    <div data-recording-evidence><nav data-recording-steps><ol><li><button type="button" data-recording-step-button aria-controls="recording-panel-guarantors">Guarantors</button></li></ol></nav>
       <section id="recording-panel-guarantors" data-validation-step><h2 data-recording-step-heading>Guarantors</h2><div data-repeat-list="guarantors"></div><button type="button" data-add-row="guarantors">Add</button>${recordingStepError}</section>
       <template data-row-template="guarantors">${row}</template><input type="file" name="attachments"><div data-evidence-documents></div>
       <template data-evidence-document-template><div><span data-evidence-filename></span><label><input data-document-field="documentNames" required></label><label><select data-document-field="documentTypes"><option>GUARANTOR_PHOTO</option></select></label><label><select data-document-field="requiredAttachmentIds"><option value=""></option></select></label><button type="button" data-remove-upload data-remove-label="Remove"></button></div></template>
