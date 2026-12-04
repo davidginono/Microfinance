@@ -7,6 +7,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Set;
 import java.util.Properties;
 import java.util.regex.Pattern;
@@ -16,6 +17,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class AwsConsoleViewContractTest {
     private static final Path JSP_ROOT = Path.of("src/main/webapp/WEB-INF/jsp");
+    // These MVC responses are inserted into an existing page by their client-side marker.
+    private static final Map<Path,String> FRAGMENT_MARKERS = Map.of(
+        JSP_ROOT.resolve("accounting/account-rows.jsp"), "data-coa-row",
+        JSP_ROOT.resolve("accounting/statements/preview-fragment.jsp"), "data-fs-report-section",
+        JSP_ROOT.resolve("staff/loan-review-confirmation.jsp"), "data-review-confirmation-content",
+        JSP_ROOT.resolve("staff/loan-review-preview.jsp"), "data-split-content");
+    private static final Pattern JSP_INCLUDE = Pattern.compile("<%@\\s*include\\s+file=[\"']([^\"']+)[\"']\\s*%>");
 
     @Test
     void repaymentPagesHaveLiteralMessagesInBothLanguages() throws Exception {
@@ -49,9 +57,19 @@ class AwsConsoleViewContractTest {
     void everyRouteUsesTheAwsConsoleAuthOrStandalonePrintShell() throws Exception {
         List<Path> routes = routeViews();
 
-        assertThat(routes).isNotEmpty();
+        assertThat(routes).containsAll(FRAGMENT_MARKERS.keySet());
         assertThat(routes).allSatisfy(path -> {
             String view = read(path);
+            String marker = FRAGMENT_MARKERS.get(path);
+            if (marker != null) {
+                StringBuilder markup = new StringBuilder();
+                collectFragmentMarkup(path, new HashSet<>(), markup);
+                assertThat(markup.toString()).as("Partial response for %s", path)
+                    .containsPattern("<[a-zA-Z][^<>]*?\\s" + marker + "(?=[\\s=>])")
+                    .doesNotContainPattern("(?i)<!doctype\\s+html\\b|</?(?:html|head|body)\\b")
+                    .doesNotContain("fragments/header.jspf", "fragments/sidebar.jspf", "fragments/footer.jspf");
+                return;
+            }
             if (isStandalonePrintView(path)) {
                 boolean statement = path.getParent().getFileName().toString().equals("statements");
                 boolean management = path.getParent().getFileName().toString().equals("management");
@@ -309,11 +327,17 @@ class AwsConsoleViewContractTest {
         try (Stream<Path> paths = Files.walk(JSP_ROOT)) {
             return paths
                 .filter(path -> path.toString().endsWith(".jsp"))
-                // This MVC view is a scoped table-row response, not a complete document.
-                .filter(path -> !path.equals(JSP_ROOT.resolve("accounting/account-rows.jsp")))
                 .sorted()
                 .toList();
         }
+    }
+
+    private static void collectFragmentMarkup(Path path, Set<Path> visited, StringBuilder markup) {
+        if (!visited.add(path.normalize())) return;
+        String view = read(path);
+        markup.append(view).append('\n');
+        var includes = JSP_INCLUDE.matcher(view);
+        while (includes.find()) collectFragmentMarkup(path.getParent().resolve(includes.group(1)), visited, markup);
     }
 
     private static boolean hasWorkspaceHeader(Path path,Set<Path> visited) {
@@ -323,7 +347,7 @@ class AwsConsoleViewContractTest {
         String view=read(path);
         if(view.contains("data-aws-page-header") || Pattern.compile("<h1\\b").matcher(view).find()
             || Pattern.compile("(?s)data-resource-table=[\"'][^\"']+[\"'].*?<h2\\b").matcher(view).find())return true;
-        var includes=Pattern.compile("<%@\\s*include\\s+file=[\"']([^\"']+)[\"']\\s*%>").matcher(view);
+        var includes=JSP_INCLUDE.matcher(view);
         while(includes.find())if(hasWorkspaceHeader(path.getParent().resolve(includes.group(1)),visited))return true;
         return false;
     }
@@ -337,7 +361,7 @@ class AwsConsoleViewContractTest {
         if (view.contains("fragments/header.jspf")) {
             return true;
         }
-        var includes = Pattern.compile("<%@\\s*include\\s+file=[\"']([^\"']+)[\"']\\s*%>").matcher(view);
+        var includes = JSP_INCLUDE.matcher(view);
         while (includes.find()) {
             if (usesConsoleShell(path.getParent().resolve(includes.group(1)), visited)) {
                 return true;
