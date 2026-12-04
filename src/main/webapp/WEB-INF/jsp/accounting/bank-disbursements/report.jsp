@@ -9,24 +9,77 @@
 <%@ include file="../../fragments/sidebar.jspf" %>
 <c:url var="bankBase" value="/reports/financial/bank-disbursements" />
 <link rel="stylesheet" href="<c:url value='/css/accounting-ledger.css' />" />
-<link rel="stylesheet" href="<c:url value='/css/financial-statements.css' />" />
-<div class="accounting-workspace">
-<div class="erp-page-header erp-detail-header" data-aws-page-header><h1 class="erp-page-title"><spring:message code="bankRecon.title" /></h1>
-<div class="accounting-actions" data-aws-action-pin="true"><sec:authorize access="@access.has(principal,'FINANCIAL_REPORTS_EXPORT')"><c:forEach items="${['print','pdf']}" var="format"><a class="app-btn btn-neutral" data-print-action="${format=='print'}" href="<c:out value='${bankBase}/${format}${query}' />"><report:reportExport format="${format}" /></a></c:forEach></sec:authorize></div></div>
-<form class="resource-table-filters" method="get" action="${bankBase}" data-table-filter-for="bank-transfers" data-aws-filter-toolbar>
-<label><spring:message code="report.startDate" /><input class="aws-control" type="date" name="from" value="${filter.from}" required /></label>
-<label><spring:message code="report.endDate" /><input class="aws-control" type="date" name="through" value="${filter.through}" required /></label>
-<label><spring:message code="bankRecon.reference" /><input class="aws-control" name="search" maxlength="100" value="<c:out value="${filter.search}" />" /></label>
-<button class="app-btn btn-neutral" type="submit"><spring:message code="management.run" /></button></form>
-<section class="erp-table-wrap" data-resource-table="bank-transfers"><div class="app-table-titlebar"><h2><spring:message code="bankRecon.transfers" /></h2></div>
-<div class="erp-table-scroll"><table class="erp-table" data-table-sort-mode="none" data-table-sort-reason="financial-statement">
-<thead><tr><th scope="col"><spring:message code="bankRecon.date" /></th><th scope="col"><spring:message code="bankRecon.account" /></th><th scope="col"><spring:message code="bankRecon.batch" /></th><th scope="col"><spring:message code="bankRecon.reference" /></th><th scope="col"><spring:message code="bankRecon.count" /></th><th scope="col"><spring:message code="bankRecon.totalTzs" /></th><th scope="col"><spring:message code="bankRecon.status" /></th><th scope="col"><spring:message code="bankRecon.details" /></th></tr></thead><tbody>
-<c:forEach items="${results.rows}" var="t"><tr><td><c:out value="${t.date}" /></td><td><c:out value="${t.account}" /></td><td><c:out value="${t.batchReference()}" /></td><td><c:out value="${t.historical() or empty t.reference ? '—' : t.reference}" /></td>
-<td><c:out value="${t.count}" /></td><td><fmt:formatNumber value="${t.total}" minFractionDigits="2" maxFractionDigits="2" /></td><td><spring:message code="bankRecon.${t.status()}" /></td>
-<td><a class="fs-details-button" href="<c:out value='${bankBase}/${t.id}${query}' />"><spring:message code="fs.details" /><span class="sr-only"> <c:out value="${t.batchReference()}" /></span></a></td></tr></c:forEach>
-<c:if test="${empty results.rows}"><tr><td colspan="8"><spring:message code="bankRecon.empty" /></td></tr></c:if></tbody></table></div>
-<div data-table-pagination data-page="${filter.page}" data-table-for="bank-transfers"><c:if test="${filter.page>0}"><a data-page-direction="previous" href="<c:out value='${bankBase}${previous}' />"><spring:message code="common.previous" /></a></c:if>
-<c:if test="${results.hasNext}"><a data-page-direction="next" href="<c:out value='${bankBase}${next}' />"><spring:message code="common.next" /></a></c:if></div></section>
-<p class="reconciliation-cutoff"><spring:message code="bankRecon.cutoff" /> <c:out value="${appTime:display(filter.cutoff)}" /></p>
+<link rel="stylesheet" href="<c:url value='/css/management-reports.css' />" />
+<div class="accounting-workspace management-workspace">
+  <div class="erp-page-header erp-detail-header" data-aws-page-header>
+    <h1 class="erp-page-title"><spring:message code="bankRecon.title" /></h1>
+    <c:if test="${not empty results}">
+      <div class="report-page-actions" data-aws-action-pin="true">
+        <a class="app-btn btn-neutral" href="<c:out value='${bankBase}${parametersQuery}' />"><spring:message code="management.editParameters" /></a>
+        <sec:authorize access="@access.has(principal,'FINANCIAL_REPORTS_EXPORT')">
+          <c:forEach items="${['print','pdf']}" var="format">
+            <a class="app-btn btn-neutral" data-print-action="${format=='print'}" href="<c:out value='${bankBase}/${format}${query}' />"><report:reportExport format="${format}" /></a>
+          </c:forEach>
+        </sec:authorize>
+      </div>
+    </c:if>
+  </div>
+  <c:choose><c:when test="${empty results}">
+    <form class="management-report-form" method="get" action="${bankBase}">
+      <input type="hidden" name="run" value="true" />
+      <section class="erp-panel management-parameters">
+        <div class="erp-panel-header"><h2 class="erp-panel-title"><spring:message code="management.parameters" /></h2></div>
+        <c:if test="${not empty formError}"><p class="coa-error" role="alert" tabindex="-1"><spring:message code="${formError}" /></p></c:if>
+        <div class="management-filter-grid">
+          <label><spring:message code="report.startDate" /><input class="aws-control" type="date" name="from" value="<c:out value='${empty formError ? filter.from : param.from}' />" max="${today}" required /></label>
+          <label><spring:message code="report.endDate" /><input class="aws-control" type="date" name="through" value="<c:out value='${empty formError ? filter.through : param.through}' />" max="${today}" required /></label>
+          <label data-loan-choice data-lazy-choice data-choice-url="${bankBase}/accounts">
+            <spring:message code="bankRecon.account" />
+            <select class="aws-control" name="accountId" data-choice-select data-searchable="true">
+              <option value="" data-empty-option="true"><spring:message code="bankRecon.allAccounts" /></option>
+              <c:if test="${not empty account}"><option value="${account.id}" selected><c:out value="${account.label}" /></option></c:if>
+            </select>
+            <%@ include file="../loans/choice-search.jspf" %>
+          </label>
+          <label><spring:message code="bankRecon.searchReference" /><input class="aws-control" type="search" name="search" maxlength="100" value="<c:out value='${empty formError ? filter.search : param.search}' />" /></label>
+        </div>
+      </section>
+      <div class="accounting-actions accounting-form-actions report-form-actions"><button class="app-btn btn-launch" type="submit"><spring:message code="management.run" /></button></div>
+    </form>
+    <script src="<c:url value='/js/loan-recording.js' />" defer></script>
+  </c:when><c:otherwise>
+    <section class="erp-table-wrap management-preview">
+      <div class="app-table-titlebar"><h2 id="bank-preview-title"><spring:message code="management.preview" /> <span class="app-table-count">(${results.totals.batches})</span></h2></div>
+      <div class="management-canvas management-canvas--reference" role="region" aria-labelledby="bank-preview-title" tabindex="0">
+        <article class="reference-document bank-disbursement-document">
+          <header><h2><spring:message code="bankRecon.title" /></h2>
+            <p><c:out value="${scopeLabel}" /> · TZS</p>
+            <p><spring:message code="management.period" /> · ${appTime:date(filter.from)} — ${appTime:date(filter.through)}</p>
+            <p class="reference-stamp"><spring:message code="bankRecon.cutoff" /> · ${appTime:display(filter.cutoff)}</p>
+          </header>
+          <p><spring:message code="bankRecon.account" /> · <c:choose><c:when test="${empty account}"><spring:message code="bankRecon.allAccounts" /></c:when><c:otherwise><c:out value="${account.label}" /></c:otherwise></c:choose></p>
+          <c:if test="${not empty filter.search}"><p><spring:message code="bankRecon.searchReference" /> · <c:out value="${filter.search}" /></p></c:if>
+          <p class="reference-basis"><spring:message code="bankRecon.basis" /></p>
+          <table class="reference-table" data-table-sort-mode="none" data-table-sort-reason="document">
+            <thead><tr><c:forEach items="${['date','account','batch','reference','count','totalTzs','status']}" var="column"><th scope="col"><spring:message code="bankRecon.${column}" /></th></c:forEach></tr></thead>
+            <tbody><c:forEach items="${results.rows}" var="batch"><tr>
+              <td>${appTime:date(batch.date)}</td><td><c:out value="${batch.account}" /></td>
+              <td><a class="resource-table-id-link console-resource-link" href="<c:out value='${bankBase}/${batch.id}${query}' />"><c:out value="${batch.batchReference()}" /></a></td>
+              <td><c:out value="${batch.historical() or empty batch.reference ? '—' : batch.reference}" /></td>
+              <td>${batch.count}</td><td class="reference-money"><fmt:formatNumber value="${batch.total}" minFractionDigits="2" maxFractionDigits="2" /></td>
+              <td><spring:message code="bankRecon.${batch.status()}" /></td>
+            </tr></c:forEach>
+            <c:if test="${empty results.rows}"><tr><td colspan="7"><spring:message code="bankRecon.empty" /></td></tr></c:if></tbody>
+            <tfoot><tr><th scope="row" colspan="4"><spring:message code="bankRecon.reportTotal" /></th><td>${results.totals.vouchers}</td><td class="reference-money"><fmt:formatNumber value="${results.totals.payout}" minFractionDigits="2" maxFractionDigits="2" /></td><td></td></tr></tfoot>
+          </table>
+        </article>
+      </div>
+      <div class="management-pager accounting-actions">
+        <span><spring:message code="management.page" arguments="${filter.page+1}" /></span>
+        <c:if test="${filter.page>0}"><a class="app-btn btn-neutral" href="<c:out value='${bankBase}${previous}' />"><spring:message code="common.previous" /></a></c:if>
+        <c:if test="${results.hasNext}"><a class="app-btn btn-neutral" href="<c:out value='${bankBase}${next}' />"><spring:message code="common.next" /></a></c:if>
+      </div>
+    </section>
+  </c:otherwise></c:choose>
 </div>
 <%@ include file="../../fragments/footer.jspf" %>

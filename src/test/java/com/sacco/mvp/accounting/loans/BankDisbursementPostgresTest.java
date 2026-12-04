@@ -59,8 +59,17 @@ class BankDisbursementPostgresTest {
         assertThat(report.total()).isEqualByComparingTo("1940");
         var numbers=List.of(pv(first),pv(second));
         assertThat(service.details(f.actor,report,START,0).rows()).extracting(Voucher::number).containsExactlyInAnyOrderElementsOf(numbers);
-        var filter=service.filter(DAY,DAY,"mb-4",clock.now(),0);
-        assertThat(service.report(f.actor,filter).rows()).hasSize(1);
+        var filter=service.filter(DAY,DAY,"mb-4",clock.now(),0,f.cash);
+        var result=service.report(f.actor,filter);
+        assertThat(result.rows()).hasSize(1);
+        assertThat(result.totals().payout()).isEqualByComparingTo("1940.00");
+        assertThat(result.totals().batches()).isOne();
+        assertThat(result.totals().vouchers()).isEqualTo(2);
+        assertThat(service.report(f.actor,service.filter(DAY,DAY,"BD-"+key,START,1,null)).totals()).isEqualTo(result.totals());
+        assertThat(service.report(f.actor,service.filter(DAY,DAY,"",START,0,UUID.randomUUID())).totals().batches()).isZero();
+        assertThat(service.accounts(f.actor,"nmb",0)).extracting(Account::id).contains(f.cash);
+        assertThat(service.accounts(f.operator("B2"),"nmb",0)).isEmpty();
+        assertThatThrownBy(()->service.selectedAccount(f.operator("B2"),f.cash)).hasMessage("bankRecon.parameters");
         assertThat(service.report(f.operator("B2"),filter).rows()).isEmpty();
         var adjustment=f.adjustments().request(f.actor,f.adjustment(first,"DISBURSEMENT_REVERSAL"));
         when(clock.now()).thenReturn(START.plusMinutes(3));
@@ -68,9 +77,43 @@ class BankDisbursementPostgresTest {
         assertThat(service.transfer(f.actor,key,clock.now()).status()).isEqualTo("review");
         assertThat(service.transfer(f.actor,key,START).status()).isEqualTo("posted");
         var pdf=new BankDisbursementPdf(service,new ReportExportLimiter(1),messages(),f.context.getBean(AuditService.class));
+        for(var locale:List.of(Locale.ENGLISH,Locale.forLanguageTag("sw"))){
+            try(var document=org.apache.pdfbox.Loader.loadPDF(pdf.build(f.actor,filter,null,locale))){
+                assertThat(new org.apache.pdfbox.text.PDFTextStripper().getText(document)).contains("NMB-48","1,940.00",
+                    messages().getMessage("bankRecon.reportTotal",null,locale));
+            }
+        }
         try(var document=org.apache.pdfbox.Loader.loadPDF(pdf.build(f.actor,filter,key,Locale.ENGLISH))){
             assertThat(new org.apache.pdfbox.text.PDFTextStripper().getText(document)).contains(numbers.get(0),numbers.get(1),"1,940.00");
         }
+    }
+    @Test void historicalDebitDifferenceUsesTheOriginalVoucherAndApplicableRevision(){
+        f.chargePolicy("DEDUCT");
+        var loan=readyCharged();
+        var funding=f.chargedFunding(loan);
+        funding.setFirstPaymentDate(DAY.plusMonths(1));
+        var posting=f.service.disburse(f.actor,funding);
+        var id=UUID.randomUUID();var later=START.plusMinutes(2);
+        f.jdbc.update("""
+            insert into bank_disbursement_transfer(id,revision,sacco_id,station_id,account_id,reference,bank_date,debit,evidence,actor_id,recorded_at,superseded_at)
+            values (?,1,?,'B1',?,'Slip-14',?,null,'Statement 14',?,?,?)
+            """,id,f.actor.getSaccoId(),f.cash,DAY,f.actor.getMemberId(),START,later);
+        f.jdbc.update("""
+            insert into bank_disbursement_transfer(id,revision,sacco_id,station_id,account_id,reference,bank_date,debit,evidence,actor_id,recorded_at)
+            values (?,2,?,'B1',?,'Slip-14',?,980.00,'Statement 14',?,?)
+            """,id,f.actor.getSaccoId(),f.cash,DAY,f.actor.getMemberId(),later);
+        for(int revision:List.of(1,2))f.jdbc.update("""
+            insert into bank_disbursement_link(transfer_id,revision,sacco_id,station_id,posting_id,superseded_at)
+            values(?,?,?,'B1',?,?)
+            """,id,revision,f.actor.getSaccoId(),posting.id(),revision==1?later:null);
+        when(clock.now()).thenReturn(later);
+        var original=service.transfer(f.actor,id,START);
+        assertThat(original.difference()).isNull();
+        var revised=service.report(f.actor,service.filter(DAY,DAY,"slip-14",later,0,f.cash));
+        assertThat(revised.rows()).hasSize(1);
+        assertThat(revised.rows().getFirst().difference()).isEqualByComparingTo("10.00");
+        assertThat(revised.rows().getFirst().status()).isEqualTo("differenceFound");
+        assertThat(revised.totals().payout()).isEqualByComparingTo("970.00");
     }
     static org.springframework.context.MessageSource messages(){
         var m=new org.springframework.context.support.ResourceBundleMessageSource();m.setBasename("messages");m.setDefaultEncoding("UTF-8");return m;

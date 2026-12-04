@@ -12,6 +12,13 @@ import org.springframework.stereotype.Repository;
 @Repository @RequiredArgsConstructor
 public class BankDisbursementRepository {
     private final NamedParameterJdbcTemplate db;
+    public String scopeLabel(AppUserPrincipal a){
+        return db.queryForObject("""
+            select i.sacco_name||' — '||coalesce(nullif(s.address_location,''),s.station_id)
+            from registered_saccos i join sacco_stations s on s.sacco_id=i.sacco_id
+            where s.sacco_id=:org and s.station_id=:branch
+            """,scope(a),String.class);
+    }
     private static MapSqlParameterSource scope(AppUserPrincipal a){
         return new MapSqlParameterSource("org",a.getSaccoId()).addValue("branch",a.getStationId());
     }
@@ -39,7 +46,7 @@ public class BankDisbursementRepository {
         """+REVERSAL+"""
             ),false) reversed from links l join bank_disbursement_pv v
             on (v.posting_id,v.sacco_id,v.station_id)=(l.posting_id,l.sacco_id,l.station_id)
-            where l.transfer_id=t.id and l.revision=t.revision) x
+            where (l.transfer_id,l.revision,l.sacco_id,l.station_id)=(t.id,t.revision,t.sacco_id,t.station_id)) x
         order by t.bank_date desc,t.id
         """;
     private static Summary summary(ResultSet r,int n)throws SQLException{
@@ -47,12 +54,36 @@ public class BankDisbursementRepository {
             r.getString("reference"),r.getObject("bank_date",LocalDate.class),r.getBigDecimal("debit"),r.getString("evidence"),
             r.getInt("n"),r.getBigDecimal("total"),r.getBoolean("reversed"));
     }
+    private static final String FILTERED="select t.* from ("+SOURCES+") t where "+SCOPE+"""
+        and t.bank_date between :from and :through and (cast(:account as uuid) is null or t.account_id=:account)
+        and (strpos(lower(t.reference),lower(:q))>0 or (t.revision=0 and strpos('bd-'||t.id::text,lower(:q))>0))
+        """;
+    private static MapSqlParameterSource parameters(AppUserPrincipal a,Filter f){
+        return scope(a).addValue("cutoff",f.cutoff()).addValue("from",f.from()).addValue("through",f.through())
+            .addValue("account",f.accountId()).addValue("q",f.search());
+    }
     public List<Summary> summaries(AppUserPrincipal actor,Filter f,int limit,int offset){
-        return db.query("with links as ("+LINKS+"), selected as (select t.* from ("+SOURCES+") t where "+SCOPE+"""
-            and t.bank_date between :from and :through and (strpos(lower(t.reference),lower(:q))>0 or strpos('bd-'||t.id::text,lower(:q))>0)
-            order by t.bank_date desc,t.id limit :limit offset :offset)
-            """+SUMMARY,scope(actor).addValue("cutoff",f.cutoff()).addValue("from",f.from()).addValue("through",f.through())
-            .addValue("q",f.search()).addValue("limit",limit).addValue("offset",offset),BankDisbursementRepository::summary);
+        return db.query("with links as ("+LINKS+"), selected as ("+FILTERED+" order by t.bank_date desc,t.id limit :limit offset :offset) "+SUMMARY,
+            parameters(actor,f).addValue("limit",limit).addValue("offset",offset),BankDisbursementRepository::summary);
+    }
+    public Totals totals(AppUserPrincipal actor,Filter f){
+        return db.queryForObject("with links as ("+LINKS+"), selected as ("+FILTERED+") "+"""
+            select count(*) batches,coalesce(sum(x.n),0) vouchers,coalesce(sum(x.payout),0) payout from selected t
+            cross join lateral (select count(*) n,sum(v.amount) payout from links l join bank_disbursement_pv v
+              on (v.posting_id,v.sacco_id,v.station_id)=(l.posting_id,l.sacco_id,l.station_id)
+              where (l.transfer_id,l.revision,l.sacco_id,l.station_id)=(t.id,t.revision,t.sacco_id,t.station_id)) x
+            """,parameters(actor,f),(r,n)->new Totals(r.getLong("batches"),r.getLong("vouchers"),r.getBigDecimal("payout")));
+    }
+    public List<Account> accounts(AppUserPrincipal actor,String search,int page,UUID selected){
+        return db.query("""
+            select a.id,a.code||' — '||a.name label from gl_account a
+            where a.sacco_id=:org and (cast(:id as uuid) is null or a.id=:id)
+              and strpos(lower(a.code||' '||a.name),lower(:q))>0
+              and (exists(select 1 from loan_disbursement_batch b where b.sacco_id=:org and b.station_id=:branch and b.account_id=a.id)
+                or exists(select 1 from bank_disbursement_transfer h where h.sacco_id=:org and h.station_id=:branch and h.account_id=a.id))
+            order by a.code,a.id limit 26 offset :offset
+            """,scope(actor).addValue("id",selected).addValue("q",search).addValue("offset",page*25),
+            (r,n)->new Account(r.getObject("id",UUID.class),r.getString("label")));
     }
     public Optional<Summary> summary(AppUserPrincipal a,UUID id,OffsetDateTime cutoff){
         return db.query("with links as ("+LINKS+"), selected as (select t.* from ("+SOURCES+") t where "+SCOPE+" and t.id=:id) "+SUMMARY,

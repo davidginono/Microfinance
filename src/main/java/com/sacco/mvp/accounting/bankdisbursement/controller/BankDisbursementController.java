@@ -12,6 +12,7 @@ import org.springframework.http.*;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
+import org.springframework.validation.BindingResult;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.util.UriComponentsBuilder;
 
@@ -24,20 +25,47 @@ public class BankDisbursementController {
     @ModelAttribute void headers(HttpServletResponse response){response.setHeader("Cache-Control","no-store");}
     public record Criteria(@DateTimeFormat(iso=DateTimeFormat.ISO.DATE) LocalDate from,
         @DateTimeFormat(iso=DateTimeFormat.ISO.DATE) LocalDate through,String search,
-        @DateTimeFormat(iso=DateTimeFormat.ISO.DATE_TIME) OffsetDateTime cutoff,Integer page){}
-    private Filter filter(Criteria c){return service.filter(c.from(),c.through(),Objects.toString(c.search(),""),c.cutoff(),c.page()==null?0:c.page());}
+        @DateTimeFormat(iso=DateTimeFormat.ISO.DATE_TIME) OffsetDateTime cutoff,Integer page,UUID accountId){}
+    private Filter filter(Criteria c){return service.filter(c.from(),c.through(),Objects.toString(c.search(),""),c.cutoff(),c.page()==null?0:c.page(),c.accountId());}
     static String query(Filter f,int page){
-        return UriComponentsBuilder.newInstance().queryParam("from","{a}").queryParam("through","{b}").queryParam("search","{q}")
+        return criteriaUrl(f).queryParam("run",true)
             .queryParam("cutoff","{c}").queryParam("page",page).encode().buildAndExpand(f.from(),f.through(),f.search(),f.cutoff()).toUriString();
     }
+    private static UriComponentsBuilder criteriaUrl(Filter f){
+        return UriComponentsBuilder.newInstance().queryParam("from","{a}").queryParam("through","{b}").queryParam("search","{q}")
+            .queryParamIfPresent("accountId",Optional.ofNullable(f.accountId()));
+    }
     private void context(Model m,Filter f){m.addAttribute("filter",f);m.addAttribute("query",query(f,f.page()));}
-    @GetMapping public String report(@AuthenticationPrincipal AppUserPrincipal a,Criteria criteria,Model m){
-        var f=filter(criteria);context(m,f);m.addAttribute("results",service.report(a,f));
-        m.addAttribute("previous",query(f,Math.max(0,f.page()-1)));m.addAttribute("next",query(f,f.page()+1));return VIEWS+"report";
+    @GetMapping public String report(@AuthenticationPrincipal AppUserPrincipal a,@ModelAttribute Criteria criteria,BindingResult binding,
+            @RequestParam(defaultValue="false") boolean run,Model m,HttpServletResponse response){
+        service.authorize(a);
+        m.addAttribute("today",service.today());
+        try {
+            if(criteria!=null && criteria.accountId()!=null)m.addAttribute("account",service.selectedAccount(a,criteria.accountId()));
+            if(binding.hasErrors())throw new IllegalArgumentException("bankRecon.parameters");
+            var f=filter(criteria);
+            context(m,f);
+            if(run){
+                m.addAttribute("results",service.report(a,f));
+                m.addAttribute("scopeLabel",service.scopeLabel(a));
+                m.addAttribute("parametersQuery",criteriaUrl(f).encode().buildAndExpand(f.from(),f.through(),f.search()).toUriString());
+                m.addAttribute("previous",query(f,Math.max(0,f.page()-1)));m.addAttribute("next",query(f,f.page()+1));
+            }
+        } catch(IllegalArgumentException invalid) {
+            if(!binding.hasErrors() && !"bankRecon.parameters".equals(invalid.getMessage()))throw invalid;
+            response.setStatus(HttpStatus.BAD_REQUEST.value());
+            m.addAttribute("formError","bankRecon.parameters");
+        }
+        return VIEWS+"report";
+    }
+    @GetMapping("/accounts") @ResponseBody public List<Account> accounts(@AuthenticationPrincipal AppUserPrincipal a,
+            @RequestParam(defaultValue="") String search,@RequestParam(defaultValue="0") int page){
+        return service.accounts(a,search,page);
     }
     @GetMapping("/{id}") public String details(@AuthenticationPrincipal AppUserPrincipal a,@PathVariable UUID id,Criteria criteria,
             @RequestParam(defaultValue="0") int detailPage,Model m){
         var f=filter(criteria);context(m,f);var t=service.transfer(a,id,f.cutoff());
+        m.addAttribute("scopeLabel",service.scopeLabel(a));
         m.addAttribute("transfer",t);m.addAttribute("results",service.details(a,t,f.cutoff(),detailPage));m.addAttribute("detailPage",detailPage);return VIEWS+"details";
     }
     @GetMapping({"/pdf","/print","/{id}/pdf","/{id}/print"}) @ResponseBody

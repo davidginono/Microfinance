@@ -37,13 +37,38 @@ class BankDisbursementMvcTest {
     }
     @Test void detailsRetainsSummaryPageSearchAndRecordedCutoff()throws Exception{
         var day=LocalDate.of(2026,12,1);var cutoff=day.atTime(12,0).atOffset(ZoneOffset.ofHours(3));
-        var f=new Filter(day,day,"NMB & Co",cutoff,3);
-        when(service.filter(day,day,f.search(),cutoff,3)).thenReturn(f);
+        var f=new Filter(day,day,"NMB & Co",cutoff,3,id);
+        when(service.filter(day,day,f.search(),cutoff,3,id)).thenReturn(f);
         var r=mvc.perform(get(BASE+"/"+id).with(user(actor)).param("from",day.toString()).param("through",day.toString())
-            .param("page","3").param("search",f.search()).param("cutoff",cutoff.toString()))
+            .param("page","3").param("accountId",id.toString()).param("search",f.search()).param("cutoff",cutoff.toString()))
             .andExpect(status().isOk()).andExpect(view().name("accounting/bank-disbursements/details")).andReturn();
-        assertThat(r.getModelAndView().getModel().get("query").toString()).contains("page=3","NMB%20%26%20Co","%2B03");
+        assertThat(r.getModelAndView().getModel().get("query").toString()).contains("run=true","page=3","accountId="+id,"NMB%20%26%20Co","%2B03");
         verify(service).transfer(actor,id,cutoff);
+    }
+    @Test void openingParametersDoesNotReadResults()throws Exception{
+        var day=LocalDate.of(2026,12,1);
+        when(service.filter(null,null,"",null,0,null)).thenReturn(new Filter(day,day,"",day.atStartOfDay().atOffset(ZoneOffset.UTC),0,null));
+        mvc.perform(get(BASE).with(user(actor))).andExpect(status().isOk()).andExpect(model().attributeExists("filter"))
+            .andExpect(model().attributeDoesNotExist("results","parametersQuery"));
+        verify(service).authorize(actor);
+        verify(service,never()).report(any(),any());
+    }
+    @Test void generateKeepsCutoffForOutputsAndDropsItWhenEditingParameters()throws Exception{
+        var day=LocalDate.of(2026,12,1);
+        var filter=new Filter(day,day,"A&B",day.atStartOfDay().atOffset(ZoneOffset.UTC),0,id);
+        when(service.filter(null,null,"A&B",null,0,id)).thenReturn(filter);
+        when(service.selectedAccount(actor,id)).thenReturn(new Account(id,"NMB"));
+        when(service.report(actor,filter)).thenReturn(new Report(List.of(),false,Totals.of(List.of())));
+        var model=mvc.perform(get(BASE).with(user(actor)).param("run","true").param("accountId",id.toString()).param("search","A&B"))
+            .andExpect(status().isOk()).andExpect(model().attributeExists("results","account","parametersQuery")).andReturn().getModelAndView().getModel();
+        assertThat(model.get("query").toString()).contains("run=true","page=0","cutoff=");
+        assertThat(model.get("parametersQuery").toString()).contains("accountId="+id,"search=A%26B").doesNotContain("run=","cutoff=","page=");
+    }
+    @Test void invalidDatesReturnToParametersWithoutGenerating()throws Exception{
+        mvc.perform(get(BASE).with(user(actor)).param("run","true").param("from","not-a-date"))
+            .andExpect(status().isBadRequest()).andExpect(view().name("accounting/bank-disbursements/report"))
+            .andExpect(model().attribute("formError","bankRecon.parameters")).andExpect(model().attributeDoesNotExist("results"));
+        verify(service,never()).report(any(),any());
     }
     @Test void retiredTransferEditorHasNoRoutes()throws Exception{
         mvc.perform(post(BASE+"/save").with(user(actor)).with(csrf())).andExpect(status().is4xxClientError());

@@ -1,8 +1,8 @@
 # Bank Disbursement Reconciliation
 
-Open **Financial Reports → Bank Disbursement Reconciliation**. Each new row represents one posted queue batch and its Cash and cash equivalents account. Search by batch or external payment reference. Use the report to compare the total with the bank slip, statement, or other external record.
+Open **Financial Reports → Bank Disbursement Reconciliation**. Choose the payment date range, optionally select a payment account or enter part of a batch or payment reference, then select **Generate report**. The date range starts at the first of the current month by default. **Edit parameters** keeps the filters for a new run. Paging, drill-down, PDF and print keep the generated report’s recorded cutoff.
 
-The total comes from the credits less debits to the selected account in the original funding journals. **Details** shows the linked payment vouchers, loans, clients and net amounts. The return link preserves the filters, page and recorded cutoff. A later reversal flags the batch and leaves its original payout visible.
+Each new row represents one posted queue batch and its cash or cash-equivalent account. Its original payout is the credits less debits to that account in the funding journals. The report total covers every matching batch across all pages. Select a batch reference to see its payment vouchers, loans, clients and amounts. Compare these with the statement or payment slip. A posted batch alone does not establish a bank match. A subsequent reversal flags the batch while preserving its original payout. Historical transfers with a recorded bank debit also show the difference from the original payout.
 
 Earlier V198 transfers and their linked vouchers remain available as historical evidence. The queue supplies new records automatically. The report is read-only. Use the existing financial report, loan report and reconciliation claims to view it, and the existing financial export claim for PDF and print. Voucher links require their existing permissions.
 

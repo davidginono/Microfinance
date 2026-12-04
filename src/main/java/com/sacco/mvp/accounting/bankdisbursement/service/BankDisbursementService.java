@@ -25,18 +25,33 @@ public class BankDisbursementService {
     }
     public void authorizeExport(AppUserPrincipal a){authorize(a);guard.requireActor(a,"FINANCIAL_REPORTS_EXPORT");}
     private static void check(boolean ok,String key){if(!ok)throw new IllegalArgumentException("bankRecon."+key);}
-    public Filter filter(LocalDate from,LocalDate through,String search,OffsetDateTime cutoff,int page){
+    public LocalDate today(){return clock.today();}
+    @Transactional(readOnly=true) public String scopeLabel(AppUserPrincipal a){authorize(a);return repository.scopeLabel(a);}
+    public Filter filter(LocalDate from,LocalDate through,String search,OffsetDateTime cutoff,int page,UUID accountId){
         if(through==null)through=clock.today();
         if(from==null)from=through.withDayOfMonth(1);
         if(cutoff==null)cutoff=clock.now();
         check(from.getYear()>=1900 && !through.isAfter(clock.today()) && !through.isBefore(from) && !through.isAfter(from.plusDays(366))
             && !cutoff.isAfter(clock.now()) && search!=null && search.length()<=100 && page>=0 && page<=10000,"parameters");
-        return new Filter(from,through,search.strip(),cutoff,page);
+        return new Filter(from,through,search.strip(),cutoff,page,accountId);
     }
     private static <T> Page<T> page(List<T> rows){return new Page<>(rows.stream().limit(25).toList(),rows.size()>25);}
-    @Transactional(readOnly=true,timeout=20)
-    public Page<Summary> report(AppUserPrincipal a,Filter f){
-        authorize(a);return page(repository.summaries(a,f,26,f.page()*25));
+    @Transactional(readOnly=true,timeout=20,isolation=Isolation.REPEATABLE_READ)
+    public Report report(AppUserPrincipal a,Filter f){
+        authorize(a);
+        var page=page(repository.summaries(a,f,26,f.page()*25));
+        return new Report(page.rows(),page.hasNext(),repository.totals(a,f));
+    }
+    @Transactional(readOnly=true,timeout=10)
+    public List<Account> accounts(AppUserPrincipal a,String search,int page){
+        authorize(a);
+        check(search!=null && search.length()<=100 && page>=0 && page<=10000,"parameters");
+        return repository.accounts(a,search.strip(),page,null);
+    }
+    @Transactional(readOnly=true)
+    public Account selectedAccount(AppUserPrincipal a,UUID id){
+        authorize(a);check(id!=null,"parameters");
+        return repository.accounts(a,"",0,id).stream().findFirst().orElseThrow(()->new IllegalArgumentException("bankRecon.parameters"));
     }
     @Transactional(readOnly=true,timeout=30)
     public List<Summary> export(AppUserPrincipal a,Filter f){

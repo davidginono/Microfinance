@@ -27,22 +27,36 @@ public class BankDisbursementPdf {
         return limiter.run(()->{
             var rows=id==null?reports.export(a,f):List.of(reports.transfer(a,id,f.cutoff()));
             var money=NumberFormat.getNumberInstance(locale);money.setMinimumFractionDigits(2);money.setMaximumFractionDigits(2);
-            var context=new ArrayList<>(List.of(a.getSaccoId()+" / "+a.getStationId()+" | TZS",f.from()+" — "+f.through(),
-                label("cutoff",locale)+" "+ApplicationTimestamps.display(f.cutoff())));
-            if(!f.search().isBlank())context.add(label("reference",locale)+" "+f.search());
+            var context=new ArrayList<String>();
+            context.add(reports.scopeLabel(a)+" | TZS");
+            if(id==null){
+                context.add(ApplicationTimestamps.date(f.from())+" — "+ApplicationTimestamps.date(f.through()));
+                context.add(label("account",locale)+" · "+(f.accountId()==null?label("allAccounts",locale):reports.selectedAccount(a,f.accountId()).label()));
+                if(!f.search().isBlank())context.add(label("searchReference",locale)+" · "+f.search());
+            }
+            context.add(label("cutoff",locale)+" "+ApplicationTimestamps.display(f.cutoff()));
             try(var doc=new PDDocument();var out=new ByteArrayOutputStream();var font=new ClassPathResource("report-fonts/NotoSans-Regular.ttf").getInputStream()){
                 try(var sheet=new AccountingPdfDocument(doc,PDType0Font.load(doc,font),true,label("title",locale),context)){
-                    sheet.columns(List.of("date","account","batch","reference","count","total","status").stream().map(k->label(k,locale)).toList(),
+                    sheet.text(label("basis",locale));
+                    sheet.columns(List.of("date","account","batch","reference","count","totalTzs","status").stream().map(k->label(k,locale)).toList(),
                         new float[]{.10f,.18f,.24f,.14f,.08f,.13f,.13f},new boolean[]{false,false,false,false,true,true,false});
-                    for(var r:rows)sheet.row(List.of(r.date().toString(),r.account(),r.batchReference(),r.historical()?"—":r.reference(),
+                    for(var r:rows)sheet.row(List.of(ApplicationTimestamps.date(r.date()),r.account(),r.batchReference(),r.historical()||r.reference().isBlank()?"—":r.reference(),
                         Integer.toString(r.count()),amount(r.total(),money),label(r.status(),locale)),false);
                     if(rows.isEmpty())sheet.text(label("empty",locale));
+                    if(id==null){
+                        var totals=Totals.of(rows);
+                        sheet.row(List.of(label("reportTotal",locale),"","", "",Long.toString(totals.vouchers()),amount(totals.payout(),money),""),true);
+                    }
                     if(id!=null){
                         var r=rows.getFirst();sheet.endTable();
-                        if(r.historical())sheet.text(label("evidence",locale)+" "+r.evidence());
+                        if(r.historical()){
+                            sheet.text(label("evidence",locale)+" · "+r.evidence());
+                            sheet.text(label("debitTzs",locale)+" · "+amount(r.debit(),money));
+                            sheet.text(label("difference",locale)+" · "+amount(r.difference(),money));
+                        }
                         sheet.columns(List.of("voucher","date","loan","client","amount","reversal").stream().map(k->label(k,locale)).toList(),
                             new float[]{.2f,.14f,.16f,.21f,.15f,.14f},new boolean[]{false,false,false,false,true,false});
-                        for(var v:reports.exportDetails(a,r,f.cutoff()))sheet.row(List.of(v.number(),v.date().toString(),v.loan(),Objects.toString(v.client(),"—"),
+                        for(var v:reports.exportDetails(a,r,f.cutoff()))sheet.row(List.of(v.number(),ApplicationTimestamps.date(v.date()),v.loan(),Objects.toString(v.client(),"—"),
                             amount(v.amount(),money),v.reversed()?label("reversed",locale):"—"),false);
                     }
                 }
