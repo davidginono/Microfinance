@@ -78,10 +78,10 @@ class BankDisbursementMvcTest {
     }
     @Test void jasperCanReadTheBatchReferenceAndPostingState(){
         var t=new Summary(id,0,id,"NMB","NMB-48",LocalDate.of(2026,12,1),null,null,
-            1,new java.math.BigDecimal("97.00"),false);
+            1,new java.math.BigDecimal("97.00"),false,"PV-2026-00000001");
         var el=new jakarta.el.ELProcessor();el.defineBean("transfer",t);
         assertThat((String)el.eval("transfer.status()")).isEqualTo("posted");
-        assertThat((String)el.eval("transfer.batchReference()")).isEqualTo("BD-"+id);
+        assertThat((String)el.eval("transfer.batchReference()")).isEqualTo("BD-2026-00000001");
     }
     @Configuration @EnableWebMvc static class Config {
         @Bean("access") @Primary AccessControlService access(){return new AccessControlService();}

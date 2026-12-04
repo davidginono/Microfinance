@@ -70,7 +70,9 @@
                 <td><c:out value="${app.product}" default="—" /></td>
                 <td><fmt:formatNumber value="${app.amount}" minFractionDigits="2" maxFractionDigits="2" /></td>
                 <td><c:choose><c:when test="${not empty fund}"><fmt:formatNumber value="${fund.deductions}" minFractionDigits="2" maxFractionDigits="2" />
-                    <c:forEach items="${fn:split(fund.deductedFees,',')}" var="deducted"><div><spring:message code="charges.kind.${deducted}" /></div></c:forEach>
+                    <c:if test="${not empty fund.deductedFees}">
+                        <c:forEach items="${fn:split(fund.deductedFees,',')}" var="deducted"><div><spring:message code="charges.kind.${deducted}" /></div></c:forEach>
+                    </c:if>
                     </c:when><c:otherwise>—</c:otherwise></c:choose></td>
                 <td><c:choose><c:when test="${not empty fund}"><fmt:formatNumber value="${fund.payout}" minFractionDigits="2" maxFractionDigits="2" /></c:when><c:otherwise>—</c:otherwise></c:choose></td>
                 <td>
@@ -144,5 +146,5 @@
 </div>
 <link rel="stylesheet" href="<c:url value='/css/disbursement-batch.css' />" />
 <script src="<c:url value='/js/loan-recording.js' />" defer></script>
-<script src="<c:url value='/js/disbursement-batch.js' />" defer></script>
+<script src="<c:url value='/js/disbursement-batch.js?v=20261204-refresh' />" defer></script>
 <%@ include file="../fragments/footer.jspf" %>

@@ -47,6 +47,7 @@
             state.button.setAttribute('aria-expanded', 'false');
             state.menu.classList.remove('is-open');
             state.menu.hidden = true;
+            state.menu.parentElement?.removeEventListener('close', state.onDialogClose);
             state.select.dispatchEvent(new CustomEvent('neo-select:close'));
         }
 
@@ -280,6 +281,11 @@
                 return;
             }
             closeAllEnhancedSelects(state);
+            // Keep the menu in the native dialog's top layer, outside the form.
+            const dialog = state.select.closest('dialog[open]');
+            const menuHost = dialog || document.body;
+            if (state.menu.parentElement !== menuHost) menuHost.append(state.menu);
+            dialog?.addEventListener('close', state.onDialogClose);
             state.wrapper.classList.add('neo-select--open');
             state.button.setAttribute('aria-expanded', 'true');
             state.menu.classList.add('is-open');
@@ -351,6 +357,7 @@
                 buttonText: button.querySelector('.neo-select-button-text'),
                 menu: menu, list: list, selections: selections, loading: false
             };
+            state.onDialogClose = () => closeEnhancedSelect(state);
             enhancedStates.set(select, state);
             menu.addEventListener('keydown', event => {
                 if (event.key === 'Tab') {closeEnhancedSelect(state);button.focus();}

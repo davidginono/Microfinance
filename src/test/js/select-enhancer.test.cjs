@@ -23,6 +23,31 @@ const loan = `<form method="post"><div data-loan-choice data-category="clients">
 const response = choices => ({ok:true,redirected:false,json:async()=>choices});
 const labels = d => [...d.querySelectorAll('.neo-select-option')].map(item=>item.firstChild.textContent);
 
+test('an enhanced select in a modal opens inside the dialog and closes with it', async () => {
+    const {dom, w, d} = await setup(`<dialog>${local}</dialog>`);
+    try {
+        const dialog = d.querySelector('dialog');
+        const button = dialog.querySelector('.neo-select-button');
+        const menu = d.querySelector('.neo-select-menu');
+        dialog.open = true;
+        button.click();
+        assert.equal(menu.parentElement, dialog);
+        assert.equal(d.activeElement, menu.querySelector('input[type=search]'));
+        assert.equal(menu.closest('form'), null);
+        menu.querySelector('[data-option-index="2"]').click();
+        assert.equal(dialog.querySelector('select').value, 'C2');
+        assert.equal(d.activeElement, button);
+
+        button.click();
+        dialog.open = false;
+        dialog.dispatchEvent(new w.Event('close'));
+        assert.equal(menu.hidden, true);
+        assert.equal(button.getAttribute('aria-expanded'), 'false');
+    } finally {
+        dom.window.close();
+    }
+});
+
 test('searching to a single option reserves a full row below the fixed search, irrespective of old popup height',async()=>{
     const {dom,w,d}=await setup(local);const menu=d.querySelector('.neo-select-menu');
     Object.defineProperty(menu,'scrollHeight',{value:54});d.querySelector('.neo-select-button').getBoundingClientRect=()=>({top:100,bottom:132,left:30,width:400});

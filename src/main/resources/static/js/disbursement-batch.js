@@ -76,7 +76,7 @@
         if (opener?.isConnected && !opener.disabled) opener.focus();
         if (posted) {
           reset();
-          queue.querySelector('[data-table-refresh],.resource-table-refresh')?.click();
+          queue.dispatchEvent(new Event('resource-table:refresh', {bubbles: true, cancelable: true}));
         }
       });
       queue.addEventListener('change', event => {

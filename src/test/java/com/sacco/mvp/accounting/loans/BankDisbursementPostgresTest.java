@@ -58,6 +58,7 @@ class BankDisbursementPostgresTest {
         assertThat(report.count()).isEqualTo(2);
         assertThat(report.total()).isEqualByComparingTo("1940");
         var numbers=List.of(pv(first),pv(second));
+        assertThat(report.batchReference()).isEqualTo("BD-"+Collections.min(numbers).substring(3));
         assertThat(service.details(f.actor,report,START,0).rows()).extracting(Voucher::number).containsExactlyInAnyOrderElementsOf(numbers);
         var filter=service.filter(DAY,DAY,"mb-4",clock.now(),0,f.cash);
         var result=service.report(f.actor,filter);
@@ -66,6 +67,8 @@ class BankDisbursementPostgresTest {
         assertThat(result.totals().batches()).isOne();
         assertThat(result.totals().vouchers()).isEqualTo(2);
         assertThat(service.report(f.actor,service.filter(DAY,DAY,"BD-"+key,START,1,null)).totals()).isEqualTo(result.totals());
+        assertThat(service.report(f.actor,service.filter(DAY,DAY,report.batchReference(),START,0,f.cash)).rows())
+            .extracting(Summary::id).containsExactly(key);
         assertThat(service.report(f.actor,service.filter(DAY,DAY,"",START,0,UUID.randomUUID())).totals().batches()).isZero();
         assertThat(service.accounts(f.actor,"nmb",0)).extracting(Account::id).contains(f.cash);
         assertThat(service.accounts(f.operator("B2"),"nmb",0)).isEmpty();

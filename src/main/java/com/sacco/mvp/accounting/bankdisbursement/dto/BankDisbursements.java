@@ -1,5 +1,6 @@
 package com.sacco.mvp.accounting.bankdisbursement.dto;
 
+import com.sacco.mvp.accounting.loans.dto.LoanRecordingDtos.FundingBatch;
 import java.math.BigDecimal;
 import java.time.*;
 import java.util.*;
@@ -16,9 +17,9 @@ public final class BankDisbursements {
     }
     public record Report(List<Summary> rows,boolean hasNext,Totals totals) {}
     public record Summary(UUID id, int revision, UUID accountId, String account, String reference, LocalDate date,
-            BigDecimal debit, String evidence, int count, BigDecimal total, boolean reversed) {
+            BigDecimal debit, String evidence, int count, BigDecimal total, boolean reversed, String firstVoucherNumber) {
         public boolean historical(){return revision>0;}
-        public String batchReference(){return historical()?reference:"BD-"+id;}
+        public String batchReference(){return historical()?reference:FundingBatch.reference(id,firstVoucherNumber);}
         public BigDecimal difference(){return debit==null?null:debit.subtract(total);}
         public String status(){
             if(reversed)return "review";

@@ -47,7 +47,9 @@ public class DisbursementBatchController {
             if(!files.isEmpty())proof.put(id,files);
         }
         UUID batch=service.confirmFunding(actor,key,selected,account,reference,fingerprint,proof);
-        return Map.of("reference","BD-"+batch,"vouchers",service.batchVouchers(actor,batch));
+        var vouchers=service.batchVouchers(actor,batch);
+        var firstVoucher=vouchers.isEmpty()?null:vouchers.getFirst().number();
+        return Map.of("reference",FundingBatch.reference(batch,firstVoucher),"vouchers",vouchers);
     }
 
     @PostMapping("/fees")

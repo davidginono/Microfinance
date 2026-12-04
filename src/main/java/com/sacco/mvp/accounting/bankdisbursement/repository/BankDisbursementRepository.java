@@ -40,9 +40,9 @@ public class BankDisbursementRepository {
         select batch_id,0,posting_id,sacco_id,station_id from loan_disbursement_batch_voucher
         """;
     private static final String SUMMARY="""
-        select t.*,a.code||' — '||a.name account,x.n,x.total,x.reversed from selected t
+        select t.*,a.code||' — '||a.name account,x.n,x.total,x.reversed,x.first_voucher from selected t
         join gl_account a on a.id=t.account_id and a.sacco_id=t.sacco_id
-        cross join lateral (select count(*) n,coalesce(sum(v.amount),0) total,coalesce(bool_or(
+        cross join lateral (select count(*) n,coalesce(sum(v.amount),0) total,min(v.number) first_voucher,coalesce(bool_or(
         """+REVERSAL+"""
             ),false) reversed from links l join bank_disbursement_pv v
             on (v.posting_id,v.sacco_id,v.station_id)=(l.posting_id,l.sacco_id,l.station_id)
@@ -52,11 +52,16 @@ public class BankDisbursementRepository {
     private static Summary summary(ResultSet r,int n)throws SQLException{
         return new Summary(r.getObject("id",UUID.class),r.getInt("revision"),r.getObject("account_id",UUID.class),r.getString("account"),
             r.getString("reference"),r.getObject("bank_date",LocalDate.class),r.getBigDecimal("debit"),r.getString("evidence"),
-            r.getInt("n"),r.getBigDecimal("total"),r.getBoolean("reversed"));
+            r.getInt("n"),r.getBigDecimal("total"),r.getBoolean("reversed"),r.getString("first_voucher"));
     }
     private static final String FILTERED="select t.* from ("+SOURCES+") t where "+SCOPE+"""
         and t.bank_date between :from and :through and (cast(:account as uuid) is null or t.account_id=:account)
-        and (strpos(lower(t.reference),lower(:q))>0 or (t.revision=0 and strpos('bd-'||t.id::text,lower(:q))>0))
+        and (strpos(lower(t.reference),lower(:q))>0 or (t.revision=0 and (
+            strpos('bd-'||t.id::text,lower(:q))>0 or
+            strpos((select 'bd-'||substring(min(v.number) from 4) from links l join bank_disbursement_pv v
+                on (v.posting_id,v.sacco_id,v.station_id)=(l.posting_id,l.sacco_id,l.station_id)
+                where (l.transfer_id,l.revision,l.sacco_id,l.station_id)=(t.id,t.revision,t.sacco_id,t.station_id)),lower(:q))>0
+        )))
         """;
     private static MapSqlParameterSource parameters(AppUserPrincipal a,Filter f){
         return scope(a).addValue("cutoff",f.cutoff()).addValue("from",f.from()).addValue("through",f.through())

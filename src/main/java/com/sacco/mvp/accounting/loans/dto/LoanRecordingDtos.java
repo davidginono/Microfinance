@@ -19,7 +19,11 @@ public final class LoanRecordingDtos {
                                  @JsonFormat(shape=JsonFormat.Shape.STRING) BigDecimal principal,
                                  @JsonFormat(shape=JsonFormat.Shape.STRING) BigDecimal deductions,
                                  @JsonFormat(shape=JsonFormat.Shape.STRING) BigDecimal payout, String fingerprint) {}
-    public record FundingBatch(UUID id, UUID actor, String payloadHash) {}
+    public record FundingBatch(UUID id, UUID actor, String payloadHash) {
+        public static String reference(UUID id, String firstVoucherNumber) {
+            return "BD-" + (firstVoucherNumber == null ? id.toString() : firstVoucherNumber.substring(3));
+        }
+    }
     public record MemberGroupApplication(UUID id,UUID groupId,int groupVersion,String groupName,UUID recorder,
                                          String payloadHash,BigDecimal principal,UUID batchId) {}
     public record MemberGroupLoan(UUID loanId,UUID clientId,String clientNumber,String client,

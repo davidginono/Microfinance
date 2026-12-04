@@ -35,6 +35,10 @@ function fixture() {
   const w = dom.window, requests = [];
   const find = key => w.document.querySelector('[data-' + key + ']');
   find('batch-dialog').showModal = function () { this.setAttribute('open', ''); };
+  find('batch-dialog').close = function () {
+    this.removeAttribute('open');
+    this.dispatchEvent(new w.Event('close'));
+  };
   w.WorkspaceNavigation = { onReady: init => init() };
   w.fetch = (url, options) => new Promise(resolve => requests.push({url, body:options.body, resolve}));
   w.eval(script);
@@ -55,6 +59,8 @@ const quote = {accountName:'NMB',date:'2026-12-03',principal:'9999999999999999.9
 
 test('one account applies to the selected visible ready loans and confirmation keeps the same request',async()=>{
   const f=fixture();
+  let refreshes=0;
+  f.find('funding-queue').addEventListener('resource-table:refresh',()=>refreshes++);
   f.find('batch-all').click();
   assert.equal(f.find('batch-open').disabled,false);
   f.find('batch-open').click();
@@ -68,6 +74,9 @@ test('one account applies to the selected visible ready loans and confirmation k
   assert.equal(f.requests[1].body.get('fingerprint'),'current');
   await f.respond(1,{reference:'BD-1',vouchers:[{journal:'pv-1',number:'PV-1',loan:'L1',amount:'19.99'}]});
   assert.equal(f.find('voucher-list').querySelector('a').getAttribute('href'),'/finance/vouchers/payments/pv-1');
+  assert.equal(refreshes,0);
+  f.find('funding-close').click();
+  assert.equal(refreshes,1);
   f.dom.window.close();
 });
 

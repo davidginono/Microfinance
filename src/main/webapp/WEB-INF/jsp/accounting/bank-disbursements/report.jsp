@@ -61,16 +61,18 @@
           <c:if test="${not empty filter.search}"><p><spring:message code="bankRecon.searchReference" /> · <c:out value="${filter.search}" /></p></c:if>
           <p class="reference-basis"><spring:message code="bankRecon.basis" /></p>
           <table class="reference-table" data-table-sort-mode="none" data-table-sort-reason="document">
-            <thead><tr><c:forEach items="${['date','account','batch','reference','count','totalTzs','status']}" var="column"><th scope="col"><spring:message code="bankRecon.${column}" /></th></c:forEach></tr></thead>
+            <thead><tr><c:forEach items="${['date','account','batch','reference','count','totalTzs','status','details']}" var="column"><th scope="col"><spring:message code="bankRecon.${column}" /></th></c:forEach></tr></thead>
             <tbody><c:forEach items="${results.rows}" var="batch"><tr>
+              <c:set var="detailsUrl" value="${bankBase}/${batch.id}${query}" />
               <td>${appTime:date(batch.date)}</td><td><c:out value="${batch.account}" /></td>
-              <td><a class="resource-table-id-link console-resource-link" href="<c:out value='${bankBase}/${batch.id}${query}' />"><c:out value="${batch.batchReference()}" /></a></td>
+              <td><a class="resource-table-id-link console-resource-link" href="<c:out value='${detailsUrl}' />"><c:out value="${batch.batchReference()}" /></a></td>
               <td><c:out value="${batch.historical() or empty batch.reference ? '—' : batch.reference}" /></td>
               <td>${batch.count}</td><td class="reference-money"><fmt:formatNumber value="${batch.total}" minFractionDigits="2" maxFractionDigits="2" /></td>
               <td><spring:message code="bankRecon.${batch.status()}" /></td>
+              <td><a class="console-resource-link" href="<c:out value='${detailsUrl}' />" aria-label="<spring:message code='bankRecon.details' /> · <c:out value='${batch.batchReference()}' />"><spring:message code="bankRecon.details" /></a></td>
             </tr></c:forEach>
-            <c:if test="${empty results.rows}"><tr><td colspan="7"><spring:message code="bankRecon.empty" /></td></tr></c:if></tbody>
-            <tfoot><tr><th scope="row" colspan="4"><spring:message code="bankRecon.reportTotal" /></th><td>${results.totals.vouchers}</td><td class="reference-money"><fmt:formatNumber value="${results.totals.payout}" minFractionDigits="2" maxFractionDigits="2" /></td><td></td></tr></tfoot>
+            <c:if test="${empty results.rows}"><tr><td colspan="8"><spring:message code="bankRecon.empty" /></td></tr></c:if></tbody>
+            <tfoot><tr><th scope="row" colspan="4"><spring:message code="bankRecon.reportTotal" /></th><td>${results.totals.vouchers}</td><td class="reference-money"><fmt:formatNumber value="${results.totals.payout}" minFractionDigits="2" maxFractionDigits="2" /></td><td colspan="2"></td></tr></tfoot>
           </table>
         </article>
       </div>
