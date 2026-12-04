@@ -48,9 +48,8 @@
     </form>
     <script src="<c:url value='/js/loan-recording.js' />" defer></script>
   </c:when><c:otherwise>
-    <section class="erp-table-wrap management-preview">
-      <div class="app-table-titlebar"><h2 id="bank-preview-title"><spring:message code="management.preview" /> <span class="app-table-count">(${results.totals.batches})</span></h2></div>
-      <div class="management-canvas management-canvas--reference" role="region" aria-labelledby="bank-preview-title" tabindex="0">
+    <section class="erp-table-wrap management-preview" data-aws-no-titlebar="true">
+      <div class="management-canvas management-canvas--reference" role="region" aria-label="<spring:message code='bankRecon.title' />" tabindex="0">
         <article class="reference-document bank-disbursement-document">
           <header><h2><spring:message code="bankRecon.title" /></h2>
             <p><c:out value="${scopeLabel}" /> · TZS</p>

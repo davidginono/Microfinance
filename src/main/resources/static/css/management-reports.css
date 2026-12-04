@@ -38,7 +38,7 @@
 .reference-table th:nth-child(3){width:10%}.reference-LOAN_PORTFOLIO .reference-table th:nth-child(3){width:13%}.reference-PORTFOLIO_ANALYSIS .reference-table th:nth-child(2){width:13%}
 .management-print{margin:0;background:#fff}.reference-print-controls{padding:12px}.reference-print-controls button{padding:6px 14px;cursor:pointer}
 [data-budget-register] tr[data-budget-id]{cursor:pointer}[data-budget-register] tr.is-selected{background:#e5f2fc}[data-budget-register] input[type=checkbox]{width:18px;height:18px}
-@media(max-width:767px){.management-filter-grid{grid-template-columns:minmax(0,1fr)}.management-parameters{padding:.75rem}.management-parameters>.erp-panel-header{margin:-.75rem -.75rem .75rem}.management-pager{flex-wrap:wrap}.management-preview .app-table-titlebar{flex-wrap:wrap}}
+@media(max-width:767px){.management-filter-grid{grid-template-columns:minmax(0,1fr)}.management-parameters{padding:.75rem}.management-parameters>.erp-panel-header{margin:-.75rem -.75rem .75rem}.management-pager{flex-wrap:wrap}}
 @page{size:A3 landscape;margin:12mm}
 @media print {
   .reference-print-controls {display:none;}

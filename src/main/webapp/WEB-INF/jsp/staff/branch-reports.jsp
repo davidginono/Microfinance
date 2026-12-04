@@ -23,8 +23,8 @@
         </form>
     </div></section>
     <c:if test="${not empty report}">
-        <section class="erp-table-wrap management-preview">
-            <div class="management-canvas ${report.isReferenceLayout() ? 'management-canvas--reference' : ''}" role="region" aria-label="<spring:message code='management.preview' />" tabindex="0">
+        <section class="erp-table-wrap management-preview" data-aws-no-titlebar="true">
+            <div class="management-canvas ${report.isReferenceLayout() ? 'management-canvas--reference' : ''}" role="region" aria-label="<spring:message code='management.title.${report.kind}' />" tabindex="0">
                 <%@ include file="../accounting/management/document.jspf" %>
             </div>
         <nav class="accounting-actions management-pager" aria-label="<spring:message code='branches.pages' />">

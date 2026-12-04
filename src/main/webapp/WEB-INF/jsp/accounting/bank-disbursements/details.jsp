@@ -19,9 +19,8 @@
       </c:forEach></div>
     </sec:authorize>
   </div>
-  <section class="erp-table-wrap management-preview">
-    <div class="app-table-titlebar"><h2 id="bank-detail-preview"><spring:message code="management.preview" /> <span class="app-table-count">(${transfer.count})</span></h2></div>
-    <div class="management-canvas management-canvas--reference" role="region" aria-labelledby="bank-detail-preview" tabindex="0">
+  <section class="erp-table-wrap management-preview" data-aws-no-titlebar="true">
+    <div class="management-canvas management-canvas--reference" role="region" aria-label="<spring:message code='bankRecon.vouchers' />" tabindex="0">
       <article class="reference-document bank-disbursement-document">
         <header><h2><spring:message code="bankRecon.title" /></h2>
           <p><c:out value="${scopeLabel}" /> · TZS</p>

@@ -95,10 +95,9 @@
 <c:otherwise>
 <div data-report-preview>
 <c:if test="${!kind.isMonthlyDisbursement()}"><%@ include file="../report-preview-search.jspf" %></c:if>
-<section class="erp-table-wrap management-preview" data-report-preview-results data-ui-loading-region data-report-cutoff="<c:out value='${filter.cutoff}' />" data-report-from="<c:out value='${filter.from}' />" data-report-through="<c:out value='${filter.through}' />">
+<section class="erp-table-wrap management-preview" data-aws-no-titlebar="true" data-report-preview-results data-ui-loading-region data-report-cutoff="<c:out value='${filter.cutoff}' />" data-report-from="<c:out value='${filter.from}' />" data-report-through="<c:out value='${filter.through}' />">
   <c:if test="${searchEmpty}"><p role="status"><spring:message code="report.noMatches" /></p></c:if>
-  <div class="app-table-titlebar"><h2 id="management-preview-title"><spring:message code="management.preview" /> <span class="app-table-count">(<c:out value="${report.count}" />)</span></h2></div>
-  <div class="management-canvas ${report.isReferenceLayout()?'management-canvas--reference':''}" role="region" aria-labelledby="management-preview-title" tabindex="0">
+  <div class="management-canvas ${report.isReferenceLayout()?'management-canvas--reference':''}" role="region" aria-label="<spring:message code='management.title.${report.kind}' />" tabindex="0">
     <%@ include file="document.jspf" %>
   </div>
   <div class="management-pager accounting-actions">
