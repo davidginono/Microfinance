@@ -29,13 +29,17 @@ class AwsConsoleViewContractTest {
     @Test
     void repaymentPagesHaveLiteralMessagesInBothLanguages() throws Exception {
         Pattern message = Pattern.compile("<spring:message\\s+code=[\"']([^\"'$]+)[\"']");
+        List<Path> pages = routeViews().stream()
+            .filter(path -> path.getParent().equals(JSP_ROOT.resolve("repayments"))).toList();
+        assertThat(pages).extracting(path -> path.getFileName().toString())
+            .contains("loan.jsp", "receipt.jsp", "full-payoff.jsp", "interest-waivers.jsp", "interest-terms.jsp");
         for (String language : List.of("en", "sw")) {
             Properties bundle = new Properties();
             try (var reader = Files.newBufferedReader(Path.of("src/main/resources/messages_" + language + ".properties"))) {
                 bundle.load(reader);
             }
-            for (String page : List.of("index", "loan", "receipt")) {
-                var matches = message.matcher(read(JSP_ROOT.resolve("repayments/" + page + ".jsp")));
+            for (Path page : pages) {
+                var matches = message.matcher(read(page));
                 while (matches.find()) {
                     assertThat(bundle).as(language + " repayment " + page).containsKey(matches.group(1));
                 }
@@ -153,7 +157,8 @@ class AwsConsoleViewContractTest {
                     assertThat(view)
                         .as(path.toString())
                         .doesNotContain("<style")
-                        .doesNotContain("style=")
+                        // Match an HTML attribute without treating document.style comparisons as CSS.
+                        .doesNotContainPattern("(?i)\\sstyle\\s*=(?!=)")
                         .doesNotContainPattern("(?i)>\\s*info\\s*<")
                         .doesNotContain("data-auto-submit")
                         .doesNotContain("onchange=")
@@ -183,8 +188,18 @@ class AwsConsoleViewContractTest {
                 if (!getForms.group().matches("(?is).*\\bmethod\\s*=\\s*[\"']get[\"'].*")) {
                     continue;
                 }
-                // Spreadsheet templates are immutable downloads, not table filters.
-                if(path.equals(JSP_ROOT.resolve("accounting/batches/spreadsheet.jsp")) && getForms.group().contains("/template")) continue;
+                // Both spreadsheet actions download workbooks with their own parameter layouts.
+                if (path.equals(JSP_ROOT.resolve("accounting/batches/spreadsheet.jsp"))) {
+                    String form = getForms.group();
+                    if (form.contains("action=\"${spreadsheetUrl}/expected.xlsx\"")) {
+                        assertThat(form).contains("batch-expected-form", "data-expected-period");
+                        continue;
+                    }
+                    if (form.contains("action=\"${spreadsheetUrl}/template.xlsx\"")) {
+                        assertThat(form).contains("batch-template-form");
+                        continue;
+                    }
+                }
                 // These GET forms download immutable documents; they are not search/filter forms.
                 if (isStatementDocumentPreview(path) && getForms.group().contains("/export")) continue;
                 if (getForms.group().contains("data-table-export-for=")
@@ -244,6 +259,13 @@ class AwsConsoleViewContractTest {
                             .doesNotContain("erp-page-subtitle");
                     }
                     if (!view.contains("<table") || view.contains("data-chart-source")) {
+                        return;
+                    }
+                    if (path.equals(JSP_ROOT.resolve("accounting/statements/preview-report.jspf"))) {
+                        // The full preview and in-place updates share this fixed-order statement document.
+                        assertThat(view).as(path.toString())
+                            .contains("class=\"fs-paper-scroll\"", "data-fs-paper", "class=\"fs-table\"",
+                                "data-table-sort-mode=\"none\"", "data-table-sort-reason=\"financial-statement\"");
                         return;
                     }
                     assertThat(view)

@@ -8,9 +8,7 @@
 #interest-waivers .waiver-fields,#interest-waivers .waiver-field{display:grid;gap:16px;min-width:0}
 #interest-waivers .waiver-field{gap:5px}
 #interest-waivers .waiver-fields:not(.waiver-work){max-inline-size:46rem}
-#interest-waivers .waiver-date-form{display:grid;grid-template-columns:minmax(0,16rem) max-content;align-items:end;gap:8px}
-#interest-waivers :is(.waiver-date-form label,.waiver-field){min-width:0}
-#interest-waivers :is(.waiver-date-form,.waiver-field) .aws-control{width:100%;min-width:0}
+#interest-waivers .waiver-field .aws-control{width:100%;min-width:0}
 #interest-waivers .waiver-date{max-inline-size:16rem}
 #interest-waivers [data-resource-table=waiver-schedule] td:has(.waiver-amount){min-inline-size:10rem}
 #interest-waivers .waiver-actions{justify-content:flex-end;padding:0}

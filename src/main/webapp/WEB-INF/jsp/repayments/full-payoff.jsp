@@ -17,7 +17,7 @@
     <c:if test="${empty payoffPosting or not empty payoffPosting.reversedBy}">
     <section class="erp-resource-section erp-form-wrap">
         <h2><spring:message code="voucher.date" /></h2>
-        <form method="get" class="waiver-date-form">
+        <form method="get" class="aws-filter-toolbar" data-aws-filter-toolbar data-aws-filter-pin="true">
             <label><span class="sr-only"><spring:message code="voucher.date" /></span>
                 <input class="aws-control" name="date" type="date" value="${payoffDate}" max="${payoffLatest}" required />
             </label>
@@ -46,7 +46,7 @@
             <c:if test="${payoff.monthly and not payoffDate.isAfter(payoffToday)}">
                 <c:url value="${payoffLoanUrl}/full-payoff" var="postPayoffUrl" />
                 <c:if test="${payoff.total gt 0 or payoff.refundDue gt 0}">
-                    <form method="get" action="${postPayoffUrl}" class="waiver-date-form">
+                    <form method="get" action="${postPayoffUrl}" class="aws-filter-toolbar" data-aws-filter-toolbar data-aws-filter-pin="true">
                         <input type="hidden" name="date" value="${payoffDate}" />
                         <label><spring:message code="voucher.chooseAccount" />
                             <input class="aws-control" name="${payoff.total gt 0?'moneySearch':'payableSearch'}" type="search" maxlength="100" />

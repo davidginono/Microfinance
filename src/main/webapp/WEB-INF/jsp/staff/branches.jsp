@@ -11,7 +11,7 @@
         <section class="erp-resource-section">
             <h2><spring:message code="branches.branch" /></h2>
             <div class="erp-panel-body space-y-4">
-                <form method="get" action="<c:url value='/staff/branches' />" class="flex flex-wrap items-end gap-2">
+                <form method="get" action="<c:url value='/staff/branches' />" class="aws-filter-toolbar" data-aws-filter-toolbar data-aws-filter-pin="true">
                     <label class="min-w-0">
                         <span class="sr-only"><spring:message code="branches.branch" /></span>
                         <select name="branch" class="aws-control">

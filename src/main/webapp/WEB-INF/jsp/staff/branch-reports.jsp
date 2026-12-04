@@ -11,7 +11,7 @@
 <div class="accounting-workspace">
     <div class="erp-page-header"><h1 class="erp-page-title"><spring:message code="branches.section.reports" /></h1></div>
     <section class="erp-resource-section" aria-label="<spring:message code='common.filter' />"><div class="erp-panel-body">
-        <form method="get" action="<c:url value='/staff/branches/reports' />" class="aws-filter-toolbar">
+        <form method="get" action="<c:url value='/staff/branches/reports' />" class="aws-filter-toolbar" data-aws-filter-toolbar data-aws-filter-pin="true">
             <input type="hidden" name="branch" value="<c:out value='${branch.id}' />" />
             <label><spring:message code="office.report" /><select class="aws-control" name="kind" required>
                 <option value=""><spring:message code="branches.chooseReport" /></option>

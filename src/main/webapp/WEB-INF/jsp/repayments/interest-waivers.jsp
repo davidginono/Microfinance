@@ -22,7 +22,7 @@
     <c:if test="${mayWaive and waiverSchedule.active}">
         <section class="erp-resource-section erp-form-wrap">
             <h2><spring:message code="voucher.date" /></h2>
-            <form method="get" action="${waiverAction}" class="waiver-date-form">
+            <form method="get" action="${waiverAction}" class="aws-filter-toolbar" data-aws-filter-toolbar data-aws-filter-pin="true">
                 <label><span class="sr-only"><spring:message code="voucher.date" /></span>
                     <input class="aws-control" name="date" type="date" value="${waiverForm.effectiveDate}" min="${waiverSchedule.disbursedOn}" max="${waiverToday}" required />
                 </label>

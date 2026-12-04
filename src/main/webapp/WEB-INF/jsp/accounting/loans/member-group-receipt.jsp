@@ -6,7 +6,7 @@
 <c:if test="${not empty groupError}"><div class="console-message" data-message-type="error" role="alert"><spring:message code="${groupError}" text="Check the receipt."/></div></c:if>
 <c:choose><c:when test="${empty choices}">
     <section class="erp-resource-section"><h2><spring:message code="simpleGroup.group"/></h2><div class="erp-panel-body">
-        <form action="${receiptUrl}" method="get" class="loan-form-grid">
+        <form action="${receiptUrl}" method="get" class="aws-filter-toolbar" data-aws-filter-toolbar data-aws-filter-pin="true">
             <label><spring:message code="common.search"/><input class="aws-control" name="search" maxlength="100" value="<c:out value='${search}'/>"/></label>
             <div><button class="app-btn btn-neutral"><spring:message code="common.search"/></button></div>
         </form>
@@ -60,7 +60,7 @@
             </dl></section>
         </c:otherwise></c:choose>
         <section class="erp-table-wrap"><h2><spring:message code="memberGroup.memberLoans"/></h2><div class="erp-table-scroll">
-            <table class="erp-table"><thead><tr><th scope="col"><spring:message code="simpleGroup.loanId"/></th><th scope="col"><spring:message code="recording.client"/></th><th scope="col"><spring:message code="voucher.amount"/> (TZS)</th>
+            <table class="erp-table" data-table-sort-mode="none" data-table-sort-reason="editor"><thead><tr><th scope="col"><spring:message code="simpleGroup.loanId"/></th><th scope="col"><spring:message code="recording.client"/></th><th scope="col"><spring:message code="voucher.amount"/> (TZS)</th>
                 <c:if test="${not empty receiptPreview}"><th scope="col"><spring:message code="recording.principal"/></th><th scope="col"><spring:message code="recording.interest"/></th><th scope="col"><spring:message code="memberGroup.fees"/></th></c:if>
             </tr></thead><tbody>
                 <c:choose><c:when test="${empty receiptPreview}"><c:forEach items="${choices.loans}" var="loan" varStatus="row"><tr>

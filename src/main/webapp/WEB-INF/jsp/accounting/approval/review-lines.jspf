@@ -7,7 +7,7 @@
     </div>
     <div class="erp-table-wrap" data-aws-no-titlebar="true">
         <div class="erp-table-scroll" role="region" aria-labelledby="approval-review-lines-heading" tabindex="0">
-            <table class="erp-table approval-review-postings" data-table-sort-mode="none" aria-labelledby="approval-review-lines-heading">
+            <table class="erp-table approval-review-postings" data-table-sort-mode="none" data-table-sort-reason="document" aria-labelledby="approval-review-lines-heading">
                 <thead>
                     <tr>
                         <th scope="col">#</th>

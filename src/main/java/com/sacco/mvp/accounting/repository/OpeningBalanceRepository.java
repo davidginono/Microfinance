@@ -2,6 +2,7 @@ package com.sacco.mvp.accounting.repository;
 
 import com.sacco.mvp.accounting.dto.OpeningBalanceDtos.*;
 import com.sacco.mvp.security.AppUserPrincipal;
+import com.sacco.mvp.support.ResourceTableSort;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
@@ -14,6 +15,8 @@ import java.util.*;
 @Repository
 @RequiredArgsConstructor
 public class OpeningBalanceRepository {
+    private static final Map<String,String> REGISTER_COLUMNS = Map.of(
+        "date","opening_date","description","reference","status","state");
     private static final String PROPOSAL_FIELDS =
         "id,opening_date,reference,maker,reviewer,state,reason,replaces,journal_id,submitted_at,approval_required,"
             + "evidence_hash is not null as has_evidence";
@@ -39,10 +42,10 @@ public class OpeningBalanceRepository {
     }
 
     public List<Proposal> list(AppUserPrincipal a,int offset) {
-        return jdbc.query("select "+PROPOSAL_FIELDS+"""
-             from branch_opening_request where sacco_id=? and station_id=?
-            order by submitted_at desc,id limit 26 offset ?
-            """,this::proposal,a.getSaccoId(),a.getStationId(),offset);
+        String order=ResourceTableSort.order("opening-balances",REGISTER_COLUMNS,"id","submitted_at desc,id");
+        return jdbc.query("select "+PROPOSAL_FIELDS+
+            " from branch_opening_request where sacco_id=? and station_id=? order by "+order+" limit 26 offset ?",
+            this::proposal,a.getSaccoId(),a.getStationId(),offset);
     }
 
     public boolean pending(AppUserPrincipal a) {
