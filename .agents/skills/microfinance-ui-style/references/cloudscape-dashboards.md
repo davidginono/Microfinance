@@ -1,6 +1,6 @@
 # Configurable dashboards and data visuals
 
-The user's 2026-10-20 Console Home screenshot defines the dashboard layout: a compact header, gray canvas, white rectangular widgets, shaded widget headings, drag grips, overflow menus, resize handles and page-level Reset to default layout / Add widgets controls. The user's 2026-10-21 instruction requires the shared AWS navy top navigation bar (`#232f3e`) and white sidebar across every workspace, including dashboards; do not override the shell colors in dashboard styles.
+Keep the compact Console Home layout, drag grips, overflow menus, resize handles and page-level Reset to default layout and Add widgets controls. Use the [shared sidebar](../SKILL.md#sidebar-and-workspace) and navy top bar. Apply the [shared card styles](../SKILL.md#surfaces-and-typography) to widgets and both faces of a dashboard infolet. Keep titles on the white surface and preserve drag feedback, keyboard focus and resize handles.
 
 Authoritative design references:
 
