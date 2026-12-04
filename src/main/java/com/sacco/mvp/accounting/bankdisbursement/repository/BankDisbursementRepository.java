@@ -28,11 +28,11 @@ public class BankDisbursementRepository {
         """;
     private static final String SCOPE=" t.sacco_id=:org and t.station_id=:branch and t.recorded_at<=:cutoff and (t.superseded_at is null or t.superseded_at>:cutoff) ";
     private static final String SOURCES="""
-        select id,revision,sacco_id,station_id,account_id,reference,bank_date,debit,evidence,recorded_at,superseded_at
+        select id,revision,sacco_id,station_id,account_id,reference,bank_date,recorded_at,superseded_at
           from bank_disbursement_transfer
         union all
         select id,0,sacco_id,station_id,account_id,coalesce(external_reference,''),effective_date,
-          null::numeric,null::varchar,recorded_at,null::timestamptz from loan_disbursement_batch
+          recorded_at,null::timestamptz from loan_disbursement_batch
         """;
     private static final String LINKS="""
         select transfer_id,revision,posting_id,sacco_id,station_id from bank_disbursement_link
@@ -46,12 +46,12 @@ public class BankDisbursementRepository {
         """+REVERSAL+"""
             ),false) reversed from links l join bank_disbursement_pv v
             on (v.posting_id,v.sacco_id,v.station_id)=(l.posting_id,l.sacco_id,l.station_id)
-            where (l.transfer_id,l.revision,l.sacco_id,l.station_id)=(t.id,t.revision,t.sacco_id,t.station_id)) x
+            where v.money_account_id=t.account_id and (l.transfer_id,l.revision,l.sacco_id,l.station_id)=(t.id,t.revision,t.sacco_id,t.station_id)) x
         order by t.bank_date desc,t.id
         """;
     private static Summary summary(ResultSet r,int n)throws SQLException{
         return new Summary(r.getObject("id",UUID.class),r.getInt("revision"),r.getObject("account_id",UUID.class),r.getString("account"),
-            r.getString("reference"),r.getObject("bank_date",LocalDate.class),r.getBigDecimal("debit"),r.getString("evidence"),
+            r.getString("reference"),r.getObject("bank_date",LocalDate.class),
             r.getInt("n"),r.getBigDecimal("total"),r.getBoolean("reversed"),r.getString("first_voucher"));
     }
     private static final String FILTERED="select t.* from ("+SOURCES+") t where "+SCOPE+"""
@@ -60,7 +60,7 @@ public class BankDisbursementRepository {
             strpos('bd-'||t.id::text,lower(:q))>0 or
             strpos((select 'bd-'||substring(min(v.number) from 4) from links l join bank_disbursement_pv v
                 on (v.posting_id,v.sacco_id,v.station_id)=(l.posting_id,l.sacco_id,l.station_id)
-                where (l.transfer_id,l.revision,l.sacco_id,l.station_id)=(t.id,t.revision,t.sacco_id,t.station_id)),lower(:q))>0
+                where v.money_account_id=t.account_id and (l.transfer_id,l.revision,l.sacco_id,l.station_id)=(t.id,t.revision,t.sacco_id,t.station_id)),lower(:q))>0
         )))
         """;
     private static MapSqlParameterSource parameters(AppUserPrincipal a,Filter f){
@@ -76,7 +76,7 @@ public class BankDisbursementRepository {
             select count(*) batches,coalesce(sum(x.n),0) vouchers,coalesce(sum(x.payout),0) payout from selected t
             cross join lateral (select count(*) n,sum(v.amount) payout from links l join bank_disbursement_pv v
               on (v.posting_id,v.sacco_id,v.station_id)=(l.posting_id,l.sacco_id,l.station_id)
-              where (l.transfer_id,l.revision,l.sacco_id,l.station_id)=(t.id,t.revision,t.sacco_id,t.station_id)) x
+              where v.money_account_id=t.account_id and (l.transfer_id,l.revision,l.sacco_id,l.station_id)=(t.id,t.revision,t.sacco_id,t.station_id)) x
             """,parameters(actor,f),(r,n)->new Totals(r.getLong("batches"),r.getLong("vouchers"),r.getBigDecimal("payout")));
     }
     public List<Account> accounts(AppUserPrincipal actor,String search,int page,UUID selected){
@@ -102,9 +102,9 @@ public class BankDisbursementRepository {
         return db.query("with links as ("+LINKS+") select v.*,"+REVERSAL+"""
             as reversed from links l join bank_disbursement_pv v
             on (v.posting_id,v.sacco_id,v.station_id)=(l.posting_id,l.sacco_id,l.station_id)
-            where l.transfer_id=:id and l.revision=:revision and l.sacco_id=:org and l.station_id=:branch
-            order by v.effective_date,v.number limit :limit offset :offset
-            """,scope(a).addValue("id",t.id()).addValue("revision",t.revision()).addValue("cutoff",cutoff)
+            where v.money_account_id=:moneyAccount and l.transfer_id=:id and l.revision=:revision and l.sacco_id=:org and l.station_id=:branch
+            order by v.effective_date,v.number,v.posting_id limit :limit offset :offset
+            """,scope(a).addValue("moneyAccount",t.accountId()).addValue("id",t.id()).addValue("revision",t.revision()).addValue("cutoff",cutoff)
             .addValue("limit",limit).addValue("offset",offset),BankDisbursementRepository::voucher);
     }
 }

@@ -1,0 +1,45 @@
+<div data-bank-preview data-fs-report-section data-url="<c:out value='${previewBase}${previewQuery}' />"
+     data-batch="${transfer.id}" data-export-base="${previewBase}" data-query="<c:out value='${query}' />">
+  <c:if test="${not empty transfer}">
+    <nav class="erp-page-path">
+      <a data-bank-link data-no-page-preloader="true" href="<c:out value='${bankBase}${query}' />"><spring:message code="bankRecon.back" /></a>
+    </nav>
+  </c:if>
+  <section class="erp-table-wrap management-preview" data-aws-no-titlebar="true">
+    <div class="management-canvas management-canvas--reference">
+      <article class="reference-document bank-disbursement-document">
+        <header>
+          <h2><spring:message code="${empty transfer ? 'bankRecon.title' : 'bankRecon.vouchers'}" /></h2>
+          <p><c:out value="${scopeLabel}" /> &middot; TZS</p>
+          <c:choose>
+            <c:when test="${empty transfer}">
+              <p><spring:message code="management.period" /> &middot; ${appTime:date(filter.from)} &mdash; ${appTime:date(filter.through)}</p>
+              <p><spring:message code="bankRecon.account" /> &middot; <c:choose><c:when test="${empty account}"><spring:message code="bankRecon.allAccounts" /></c:when><c:otherwise><c:out value="${account.label}" /></c:otherwise></c:choose></p>
+              <c:if test="${not empty filter.search}"><p><spring:message code="bankRecon.searchReference" /> &middot; <c:out value="${filter.search}" /></p></c:if>
+            </c:when>
+            <c:otherwise>
+              <p><spring:message code="bankRecon.reference" /> &middot; <strong><c:out value="${transfer.paymentReference()}" /></strong></p>
+              <p><spring:message code="bankRecon.date" /> &middot; ${appTime:date(transfer.date)}</p>
+              <p><spring:message code="bankRecon.account" /> &middot; <c:out value="${transfer.account}" /></p>
+              <p><c:choose><c:when test="${transfer.historical()}"><spring:message code="bankRecon.historical" /></c:when>
+                <c:otherwise><spring:message code="bankRecon.batch" /> &middot; <c:out value="${transfer.batchReference()}" /></c:otherwise></c:choose>
+                <c:if test="${transfer.reversed}"> &middot; <strong><spring:message code="bankRecon.review" /></strong></c:if>
+              </p>
+            </c:otherwise>
+          </c:choose>
+          <p class="reference-stamp"><spring:message code="bankRecon.cutoff" /> &middot; ${appTime:display(filter.cutoff)}</p>
+        </header>
+        <p class="reference-basis"><spring:message code="bankRecon.basis" /></p>
+        <c:choose>
+          <c:when test="${empty transfer}"><%@ include file="summary.jspf" %></c:when>
+          <c:otherwise><%@ include file="vouchers.jspf" %></c:otherwise>
+        </c:choose>
+      </article>
+    </div>
+    <div class="management-pager accounting-actions">
+      <span><spring:message code="management.page" arguments="${previewPage+1}" /></span>
+      <c:if test="${previewPage>0}"><a class="app-btn btn-neutral" data-bank-link data-no-page-preloader="true" href="<c:out value='${previewBase}${previous}' />"><spring:message code="common.previous" /></a></c:if>
+      <c:if test="${results.hasNext}"><a class="app-btn btn-neutral" data-bank-link data-no-page-preloader="true" href="<c:out value='${previewBase}${next}' />"><spring:message code="common.next" /></a></c:if>
+    </div>
+  </section>
+</div>

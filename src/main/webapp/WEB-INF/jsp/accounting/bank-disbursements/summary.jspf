@@ -1,0 +1,41 @@
+<div class="erp-table-scroll" role="region" tabindex="0" aria-label="<spring:message code='bankRecon.title' />">
+  <table class="reference-table" data-table-sort-mode="none" data-table-sort-reason="document">
+    <thead><tr>
+      <c:forEach items="${['date','account','reference','batch','count','totalTzs']}" var="column">
+        <th scope="col"><spring:message code="bankRecon.${column}" /></th>
+      </c:forEach>
+      <th scope="col" class="fs-details"><spring:message code="fs.details" /></th>
+    </tr></thead>
+    <tbody>
+      <c:forEach items="${results.rows}" var="batch">
+        <c:set var="detailsUrl" value="${bankBase}/${batch.id}${query}" />
+        <tr>
+          <td>${appTime:date(batch.date)}</td>
+          <td><c:out value="${batch.account}" /></td>
+          <td><c:out value="${batch.paymentReference()}" /></td>
+          <td>
+            <c:choose>
+              <c:when test="${batch.historical()}"><spring:message code="bankRecon.historical" /></c:when>
+              <c:otherwise><a class="resource-table-id-link console-resource-link" data-bank-link data-no-page-preloader="true"
+                  href="<c:out value='${detailsUrl}' />"><c:out value="${batch.batchReference()}" /></a></c:otherwise>
+            </c:choose>
+            <c:if test="${batch.reversed}"><br /><strong><spring:message code="bankRecon.review" /></strong></c:if>
+          </td>
+          <td>${batch.count}</td>
+          <td class="reference-money"><report:reportMoney value="${batch.total}" /></td>
+          <td class="fs-details">
+            <a class="fs-details-button" data-fs-drilldown data-bank-link data-bank-id="${batch.id}" data-no-page-preloader="true"
+               href="<c:out value='${detailsUrl}' />"><spring:message code="fs.details" /><span class="sr-only"> <c:out value="${batch.batchReference()}" /></span></a>
+          </td>
+        </tr>
+      </c:forEach>
+      <c:if test="${empty results.rows}"><tr><td colspan="7"><spring:message code="bankRecon.empty" /></td></tr></c:if>
+    </tbody>
+    <tfoot><tr>
+      <th scope="row" colspan="4"><spring:message code="bankRecon.reportTotal" /></th>
+      <td>${results.totals.vouchers}</td>
+      <td class="reference-money"><report:reportMoney value="${results.totals.payout}" /></td>
+      <td class="fs-details"></td>
+    </tr></tfoot>
+  </table>
+</div>

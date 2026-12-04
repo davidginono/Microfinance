@@ -41,9 +41,21 @@ class BankDisbursementMvcTest {
         when(service.filter(day,day,f.search(),cutoff,3,id)).thenReturn(f);
         var r=mvc.perform(get(BASE+"/"+id).with(user(actor)).param("from",day.toString()).param("through",day.toString())
             .param("page","3").param("accountId",id.toString()).param("search",f.search()).param("cutoff",cutoff.toString()))
-            .andExpect(status().isOk()).andExpect(view().name("accounting/bank-disbursements/details")).andReturn();
+            .andExpect(status().isOk()).andExpect(view().name("accounting/bank-disbursements/report")).andReturn();
         assertThat(r.getModelAndView().getModel().get("query").toString()).contains("run=true","page=3","accountId="+id,"NMB%20%26%20Co","%2B03");
         verify(service).transfer(actor,id,cutoff);
+    }
+    @Test void previewRequestsReturnOnlyTheRequestedReportSection()throws Exception{
+        var day=LocalDate.of(2026,12,1);
+        var filter=new Filter(day,day,"",day.atStartOfDay().atOffset(ZoneOffset.UTC),0,null);
+        when(service.filter(null,null,"",null,0,null)).thenReturn(filter);
+        mvc.perform(get(BASE).with(user(actor)).param("run","true").header("X-Statement-Fragment","report"))
+            .andExpect(status().isOk()).andExpect(view().name("accounting/bank-disbursements/preview-fragment"))
+            .andExpect(model().attributeExists("query","previous","next"));
+        mvc.perform(get(BASE+"/"+id).with(user(actor)).param("detailPage","1").header("X-Statement-Fragment","report"))
+            .andExpect(status().isOk()).andExpect(view().name("accounting/bank-disbursements/preview-fragment"))
+            .andExpect(model().attribute("detailPage",1));
+        verify(service).transfer(actor,id,filter.cutoff());
     }
     @Test void openingParametersDoesNotReadResults()throws Exception{
         var day=LocalDate.of(2026,12,1);
@@ -76,11 +88,12 @@ class BankDisbursementMvcTest {
         mvc.perform(get(BASE+"/vouchers").with(user(actor))).andExpect(status().is4xxClientError());
         verifyNoInteractions(service);
     }
-    @Test void jasperCanReadTheBatchReferenceAndPostingState(){
-        var t=new Summary(id,0,id,"NMB","NMB-48",LocalDate.of(2026,12,1),null,null,
+    @Test void jasperCanReadBothReferences(){
+        var t=new Summary(id,0,id,"NMB","NMB-48",LocalDate.of(2026,12,1),
             1,new java.math.BigDecimal("97.00"),false,"PV-2026-00000001");
+        assertThat(new Summary(id,0,id,"Cash","",t.date(),1,t.total(),false,t.firstVoucherNumber()).paymentReference()).isEqualTo("—");
         var el=new jakarta.el.ELProcessor();el.defineBean("transfer",t);
-        assertThat((String)el.eval("transfer.status()")).isEqualTo("posted");
+        assertThat((String)el.eval("transfer.paymentReference()")).isEqualTo("NMB-48");
         assertThat((String)el.eval("transfer.batchReference()")).isEqualTo("BD-2026-00000001");
     }
     @Configuration @EnableWebMvc static class Config {

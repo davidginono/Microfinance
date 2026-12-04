@@ -21,6 +21,7 @@ class AwsConsoleViewContractTest {
     private static final Map<Path,String> FRAGMENT_MARKERS = Map.of(
         JSP_ROOT.resolve("accounting/account-rows.jsp"), "data-coa-row",
         JSP_ROOT.resolve("accounting/statements/preview-fragment.jsp"), "data-fs-report-section",
+        JSP_ROOT.resolve("accounting/bank-disbursements/preview-fragment.jsp"), "data-bank-preview",
         JSP_ROOT.resolve("staff/loan-review-confirmation.jsp"), "data-review-confirmation-content",
         JSP_ROOT.resolve("staff/loan-review-preview.jsp"), "data-split-content");
     private static final Pattern JSP_INCLUDE = Pattern.compile("<%@\\s*include\\s+file=[\"']([^\"']+)[\"']\\s*%>");
@@ -189,7 +190,9 @@ class AwsConsoleViewContractTest {
                 if (getForms.group().contains("data-table-export-for=")
                     && getForms.group().contains("/documents/reports/")) continue;
                 // Report parameters are a focused creation form, not controls for a registry table.
-                if(path.equals(JSP_ROOT.resolve("accounting/management/report.jsp")) && getForms.group().contains("management-report-form")){
+                if((path.equals(JSP_ROOT.resolve("accounting/management/report.jsp"))
+                    || path.equals(JSP_ROOT.resolve("accounting/bank-disbursements/report.jsp")))
+                    && getForms.group().contains("management-report-form")){
                     assertThat(view).contains("management-parameters","management-filter-grid");continue;
                 }
                 // Selection-dependent GET commands open version proposals; they are not filter toolbars.

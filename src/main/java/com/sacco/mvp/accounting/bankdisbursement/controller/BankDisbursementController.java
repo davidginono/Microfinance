@@ -22,7 +22,15 @@ public class BankDisbursementController {
     private static final String VIEWS="accounting/bank-disbursements/";
     private final BankDisbursementService service;
     private final BankDisbursementPdf documents;
-    @ModelAttribute void headers(HttpServletResponse response){response.setHeader("Cache-Control","no-store");}
+    @ModelAttribute void headers(HttpServletResponse response){
+        response.setHeader("Cache-Control","no-store");
+        response.addHeader("Vary","X-Statement-Fragment");
+    }
+    private String preview(Model model, Filter filter, String fragment) {
+        model.addAttribute("parametersQuery",criteriaUrl(filter).encode()
+            .buildAndExpand(filter.from(),filter.through(),filter.search()).toUriString());
+        return VIEWS+("report".equals(fragment)?"preview-fragment":"report");
+    }
     public record Criteria(@DateTimeFormat(iso=DateTimeFormat.ISO.DATE) LocalDate from,
         @DateTimeFormat(iso=DateTimeFormat.ISO.DATE) LocalDate through,String search,
         @DateTimeFormat(iso=DateTimeFormat.ISO.DATE_TIME) OffsetDateTime cutoff,Integer page,UUID accountId){}
@@ -37,7 +45,8 @@ public class BankDisbursementController {
     }
     private void context(Model m,Filter f){m.addAttribute("filter",f);m.addAttribute("query",query(f,f.page()));}
     @GetMapping public String report(@AuthenticationPrincipal AppUserPrincipal a,@ModelAttribute Criteria criteria,BindingResult binding,
-            @RequestParam(defaultValue="false") boolean run,Model m,HttpServletResponse response){
+            @RequestParam(defaultValue="false") boolean run,
+            @RequestHeader(name="X-Statement-Fragment",required=false) String fragment,Model m,HttpServletResponse response){
         service.authorize(a);
         m.addAttribute("today",service.today());
         try {
@@ -48,8 +57,8 @@ public class BankDisbursementController {
             if(run){
                 m.addAttribute("results",service.report(a,f));
                 m.addAttribute("scopeLabel",service.scopeLabel(a));
-                m.addAttribute("parametersQuery",criteriaUrl(f).encode().buildAndExpand(f.from(),f.through(),f.search()).toUriString());
                 m.addAttribute("previous",query(f,Math.max(0,f.page()-1)));m.addAttribute("next",query(f,f.page()+1));
+                return preview(m,f,fragment);
             }
         } catch(IllegalArgumentException invalid) {
             if(!binding.hasErrors() && !"bankRecon.parameters".equals(invalid.getMessage()))throw invalid;
@@ -63,10 +72,14 @@ public class BankDisbursementController {
         return service.accounts(a,search,page);
     }
     @GetMapping("/{id}") public String details(@AuthenticationPrincipal AppUserPrincipal a,@PathVariable UUID id,Criteria criteria,
-            @RequestParam(defaultValue="0") int detailPage,Model m){
+            @RequestParam(defaultValue="0") int detailPage,
+            @RequestHeader(name="X-Statement-Fragment",required=false) String fragment,Model m){
         var f=filter(criteria);context(m,f);var t=service.transfer(a,id,f.cutoff());
         m.addAttribute("scopeLabel",service.scopeLabel(a));
-        m.addAttribute("transfer",t);m.addAttribute("results",service.details(a,t,f.cutoff(),detailPage));m.addAttribute("detailPage",detailPage);return VIEWS+"details";
+        m.addAttribute("transfer",t);
+        m.addAttribute("results",service.details(a,t,f.cutoff(),detailPage));
+        m.addAttribute("detailPage",detailPage);
+        return preview(m,f,fragment);
     }
     @GetMapping({"/pdf","/print","/{id}/pdf","/{id}/print"}) @ResponseBody
     public ResponseEntity<byte[]> document(@AuthenticationPrincipal AppUserPrincipal a,@PathVariable(required=false) UUID id,

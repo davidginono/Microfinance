@@ -1,0 +1,33 @@
+<%@ page pageEncoding="UTF-8" %>
+<sec:authorize access="@access.has(principal,'ACCOUNTING_BUSINESS_VIEW') and @access.has(principal,'LOAN_RECORDING_VIEW')" var="canReadPv" />
+<div class="erp-table-scroll" role="region" tabindex="0" aria-label="<spring:message code='bankRecon.vouchers' />">
+  <table class="reference-table" data-table-sort-mode="none" data-table-sort-reason="document">
+    <thead><tr>
+      <c:forEach items="${['voucher','loan','client','amountTzs']}" var="column">
+        <th scope="col"><spring:message code="bankRecon.${column}" /></th>
+      </c:forEach>
+    </tr></thead>
+    <tbody>
+      <c:forEach items="${results.rows}" var="v">
+        <tr>
+          <td>
+            <c:choose>
+              <c:when test="${canReadPv}"><a class="resource-table-id-link console-resource-link"
+                  href="<c:url value='/finance/vouchers/payments/${v.journalId}' />"><c:out value="${v.number}" /></a></c:when>
+              <c:otherwise><c:out value="${v.number}" /></c:otherwise>
+            </c:choose>
+            <c:if test="${v.reversed}"><br /><strong><spring:message code="bankRecon.reversed" /></strong></c:if>
+          </td>
+          <td><c:out value="${v.loan}" /></td>
+          <td><c:out value="${v.client}" default="—" /></td>
+          <td class="reference-money"><report:reportMoney value="${v.amount}" /></td>
+        </tr>
+      </c:forEach>
+      <c:if test="${empty results.rows}"><tr><td colspan="4"><spring:message code="bankRecon.noVouchers" /></td></tr></c:if>
+    </tbody>
+    <tfoot><tr>
+      <th scope="row" colspan="3"><spring:message code="bankRecon.batchTotal" /> &middot; <spring:message code="bankRecon.count" /> ${transfer.count}</th>
+      <td class="reference-money"><report:reportMoney value="${transfer.total}" /></td>
+    </tr></tfoot>
+  </table>
+</div>

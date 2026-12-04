@@ -1,8 +1,12 @@
 # Bank Disbursement Reconciliation
 
-Open **Financial Reports → Bank Disbursement Reconciliation**. Choose the payment date range, optionally select a payment account or enter part of a batch or payment reference, then select **Generate report**. The date range starts at the first of the current month by default. **Edit parameters** keeps the filters for a new run. Paging, drill-down, PDF and print keep the generated report’s recorded cutoff.
+Open **Financial Reports → Bank Disbursement Reconciliation**. Choose the disbursement date range, optionally select a payment account or enter part of a batch or payment reference, then select **Generate report**. The date range starts at the first of the current month by default. **Edit parameters** keeps the filters for a new run. Paging, drill-down, PDF and print keep the generated report’s recorded cutoff.
 
-Each new row represents one posted queue batch and its cash or cash-equivalent account. Its original payout is the credits less debits to that account in the funding journals. The report total covers every matching batch across all pages. The batch reference uses the number of its first payment voucher with the `BD-` prefix. Search also accepts the earlier UUID-based reference. Select **Details** to see the batch's vouchers, loans, clients and amounts. Compare these with the statement or payment slip. A posted batch alone does not establish a bank match. A subsequent reversal flags the batch while preserving its original payout. Historical transfers with a recorded bank debit also show the difference from the original payout.
+Each new row represents one posted queue batch and its cash or cash-equivalent account. Its original payout is the credits less debits to that account in the funding journals. The report total covers every matching batch across all pages. The batch reference uses the number of its first payment voucher with the `BD-` prefix. Search also accepts the earlier UUID-based reference.
+
+Select **Details** to see only the payment vouchers linked to that batch and account, with each Loan ID, client and amount paid. The batch total covers all voucher pages. **Back to summary** restores the filters, page and recorded cutoff. PDF and print follow the open view. Reversals flag the affected batch and voucher without changing the original payout.
+
+Compare the GL total with the bank statement manually. The report does not collect statement amounts, calculate differences or declare a match.
 
 Earlier V198 transfers and their linked vouchers remain available as historical evidence. The queue supplies new records automatically. The report is read-only. Use the existing financial report, loan report and reconciliation claims to view it, and the existing financial export claim for PDF and print. Voucher links require their existing permissions.
 

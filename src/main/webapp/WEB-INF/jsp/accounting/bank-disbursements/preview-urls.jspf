@@ -1,0 +1,11 @@
+<c:url var="bankBase" value="/reports/financial/bank-disbursements" />
+<c:set var="previewBase" value="${bankBase}" />
+<c:set var="previewPage" value="${filter.page}" />
+<c:set var="previewQuery" value="${query}" />
+<c:if test="${not empty transfer}">
+  <c:set var="previewBase" value="${bankBase}/${transfer.id}" />
+  <c:set var="previewPage" value="${detailPage}" />
+  <c:set var="previewQuery" value="${query}&detailPage=${detailPage}" />
+  <c:set var="previous" value="${query}&detailPage=${detailPage-1}" />
+  <c:set var="next" value="${query}&detailPage=${detailPage+1}" />
+</c:if>

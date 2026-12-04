@@ -8,6 +8,20 @@ import static org.assertj.core.api.Assertions.assertThat;
 class WebRequestClassifierTest {
 
     @Test
+    void onlyGeneratedBankReportsAndTheirDetailsCanSkipTheShell() {
+        var base="/reports/financial/bank-disbursements";
+        var request=new MockHttpServletRequest("GET",base);
+        request.addHeader("X-Statement-Fragment","report");
+        assertThat(WebRequestClassifier.isStatementReportFragment(request)).isFalse();
+        request.setParameter("run","true");
+        assertThat(WebRequestClassifier.isStatementReportFragment(request)).isTrue();
+        request.setRequestURI(base+"/"+java.util.UUID.randomUUID());
+        assertThat(WebRequestClassifier.isStatementReportFragment(request)).isTrue();
+        request.setRequestURI(request.getRequestURI()+"/pdf");
+        assertThat(WebRequestClassifier.isStatementReportFragment(request)).isFalse();
+    }
+
+    @Test
     void recognizesJsonAcceptHeader() {
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.addHeader("Accept", "application/json");

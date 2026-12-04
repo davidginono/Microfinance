@@ -25,12 +25,14 @@
 .monthly-disbursement-table col:nth-child(n+6) {width:12.5%;}
 .reference-table th {font-family:'Times New Roman',Times,serif; font-size:12px; font-weight:bold; text-align:left; vertical-align:top; padding:8px 10px; overflow-wrap:break-word;}
 .reference-table td {padding:4px 10px; vertical-align:top; overflow-wrap:anywhere;}
-.bank-disbursement-document{min-width:48rem}
+.bank-disbursement-document{min-width:0;overflow-wrap:anywhere}
+.bank-disbursement-document .erp-table-scroll{max-height:none;scrollbar-gutter:auto}
+.bank-disbursement-document .reference-table{min-width:44rem}
+.bank-disbursement-document .reference-table:has(.fs-details){min-width:55rem}
+@media(max-width:640px){.bank-disbursement-document{padding:12px}.bank-disbursement-document .reference-stamp{text-align:left}}
 .bank-disbursement-document .reference-table th:nth-child(3){width:auto}
 .bank-disbursement-document .reference-table thead,.bank-disbursement-document .reference-table tfoot{border-block:1px solid #89929a}
 .bank-disbursement-document .reference-table tfoot{font-weight:700}
-.bank-disbursement-document dl{margin-block:0 1rem}
-.bank-disbursement-document dd{margin:0;font-weight:700;overflow-wrap:anywhere}
 .reference-table .reference-money {font-variant-numeric:tabular-nums; white-space:nowrap; text-align:left;}
 .reference-table .reference-client-number {min-inline-size:9rem;}
 .reference-group th{padding-top:25px;padding-bottom:12px}.reference-total td{font-weight:700;padding-top:9px;padding-bottom:16px}.reference-total .reference-money{text-decoration:underline;text-underline-offset:3px}

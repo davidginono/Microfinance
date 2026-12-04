@@ -17,15 +17,10 @@ public final class BankDisbursements {
     }
     public record Report(List<Summary> rows,boolean hasNext,Totals totals) {}
     public record Summary(UUID id, int revision, UUID accountId, String account, String reference, LocalDate date,
-            BigDecimal debit, String evidence, int count, BigDecimal total, boolean reversed, String firstVoucherNumber) {
+            int count, BigDecimal total, boolean reversed, String firstVoucherNumber) {
         public boolean historical(){return revision>0;}
         public String batchReference(){return historical()?reference:FundingBatch.reference(id,firstVoucherNumber);}
-        public BigDecimal difference(){return debit==null?null:debit.subtract(total);}
-        public String status(){
-            if(reversed)return "review";
-            if(debit!=null && difference().signum()!=0)return "differenceFound";
-            return historical()?"historical":"posted";
-        }
+        public String paymentReference(){return reference==null || reference.isBlank()?"—":reference;}
     }
     public record Voucher(UUID postingId, UUID journalId, String number, LocalDate date, String loan, String client,
             @com.fasterxml.jackson.annotation.JsonFormat(shape=com.fasterxml.jackson.annotation.JsonFormat.Shape.STRING) BigDecimal amount, boolean reversed) {}
