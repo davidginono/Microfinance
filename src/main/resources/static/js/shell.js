@@ -612,31 +612,24 @@
         });
     };
     enhancePageBreadcrumbs();
-    const promotePageHeadersToShell = function () {
-        document.querySelectorAll('.erp-page-header[data-aws-page-header]').forEach(function (header) {
-            const contentFrame = header.closest('.shell-content-frame');
-            const shellMain = contentFrame?.parentElement;
-            if (!shellMain?.classList.contains('shell-main')) {
-                return;
-            }
-            // Templates, notices and resource wrappers may separate an authored path from its header.
-            const path = [...contentFrame.querySelectorAll('.erp-page-path')].filter(function (candidate) {
-                return candidate.closest('section,form,dialog,[role="dialog"]') === header.closest('section,form,dialog,[role="dialog"]')
-                    && (candidate.compareDocumentPosition(header) & Node.DOCUMENT_POSITION_FOLLOWING);
-            }).at(-1);
-            if (path) {
-                shellMain.insertBefore(path, contentFrame);
-            }
-            contentFrame.querySelectorAll('[data-workspace-flashbar]').forEach(function (flashbar) {
-                if (!flashbar.closest('section,form,dialog,[role="dialog"]')) {
-                    shellMain.insertBefore(flashbar, contentFrame);
-                }
+    // Registers can have a breadcrumb without a separate page header.
+    const main = document.querySelector('.shell-main');
+    const contentFrame = main?.querySelector(':scope > .shell-content-frame');
+    const isWorkspaceLevel = element => !element.closest('section,form,dialog,[role="dialog"]');
+    if (contentFrame) {
+        const paths = [...contentFrame.querySelectorAll('.erp-page-path')].filter(isWorkspaceLevel);
+        // staff-office.js merges the return link into the page's own breadcrumb when present.
+        const path = paths.find(candidate => !candidate.hasAttribute('data-office-return')) || paths[0];
+        const header = [...contentFrame.querySelectorAll('.erp-page-header[data-aws-page-header]')].find(isWorkspaceLevel);
+        if (path) contentFrame.before(path);
+        if (path || header) {
+            contentFrame.querySelectorAll('[data-workspace-flashbar]').forEach(flashbar => {
+                if (isWorkspaceLevel(flashbar)) contentFrame.before(flashbar);
             });
-            shellMain.insertBefore(header, contentFrame);
-        });
-    };
-    promotePageHeadersToShell();
-    const workspaceBreadcrumb = document.querySelector('.shell-main > .erp-page-path');
+        }
+        if (header) contentFrame.before(header);
+    }
+    const workspaceBreadcrumb = main?.querySelector(':scope > .erp-page-path');
     if (workspaceBreadcrumb) {
         const breadcrumbSize = new ResizeObserver(function () {
             workspaceBreadcrumb.parentElement.style.setProperty('--shell-breadcrumb-height', Math.ceil(workspaceBreadcrumb.getBoundingClientRect().height) + 'px');
@@ -706,7 +699,13 @@
     const resolveToastState = function (options) {
         const modal = resolveToastModal(options);
         if(options?.placement==='workspace' || (!modal && options?.placement!=='page' && options?.forcePage!==true)){
-            const container=document.querySelector('[data-workspace-flashbar]');
+            let container = document.querySelector('[data-workspace-flashbar]');
+            if (!container && workspaceBreadcrumb) {
+                container = document.createElement('div');
+                container.className = 'workspace-flashbar';
+                container.dataset.workspaceFlashbar = '';
+                workspaceBreadcrumb.after(container);
+            }
             if(container){
                 if(!container.toastState)container.toastState={container,queue:[],visible:[]};
                 return container.toastState;

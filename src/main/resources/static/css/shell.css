@@ -4742,7 +4742,7 @@ body.aws-console:has(.app-modal-overlay:is(.is-open,[aria-hidden="false"]):not([
 }
 .app-navigation-search-results a:hover, .app-navigation-search-results a:focus {background: #414d5c; color: #fff;}
 .workspace-navigation-feedback {display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:8px 12px;background:#f2f8fc;color:#414d5c;font-size:14px;line-height:20px;}
-.workspace-navigation-feedback[role=alert] {border:1px solid #d13212;background:#fff3f1;}
+.workspace-navigation-feedback[role=alert] {margin-bottom:8px;border:1px solid #d13212;background:#fff3f1;}
 
 /* Classic AWS navigation: navy identity bar and a white, text-led service tree. */
 

@@ -30,3 +30,41 @@ test('authored breadcrumbs stay above promoted detail titles across templates, n
         assert.equal(d.querySelectorAll('#path').length,1);
     }finally{dom.window.close();}
 });
+
+for (const [name, markup] of [
+    ['register with a breadcrumb-only header', '<div class="erp-page-header" data-aws-page-header><p class="erp-breadcrumb">Admin Tools / Users</p></div>'],
+    ['staff queue with no header', '<nav class="erp-page-path">Dashboard / Loan review queue</nav>'],
+    ['page with a wrapped breadcrumb and ordinary title', '<div class="accounting-workspace"><nav class="erp-page-path">Branches / Assign</nav><div class="erp-page-header"><h1>Assign</h1></div></div>']
+]) test(name+' places server and dynamic notices directly below the breadcrumb',()=>{
+    const dom=new JSDOM('<div id="appToastContainer"></div><main class="shell-main"><div class="shell-content-frame">'+
+        '<div data-workspace-flashbar><div data-app-toast>Saved</div></div>'+markup+
+        '<section id="register"><h2>Records</h2></section></div></main>',{runScripts:'outside-only',pretendToBeVisual:true});
+    try {
+        const w=dom.window,d=w.document;
+        w.ResizeObserver=class{observe(){}};w.matchMedia=()=>({matches:false,addEventListener(){}});
+        w.eval(source);
+        const path=d.querySelector('.erp-page-path'),bar=d.querySelector('[data-workspace-flashbar]');
+        assert.equal(d.querySelector('main').firstElementChild,path);
+        assert.equal(path.nextElementSibling,bar);
+        assert.equal(bar.nextElementSibling,d.querySelector('.shell-content-frame'));
+        assert.equal(w.showToast('info','More information').element.parentElement,bar);
+        assert.equal(bar.querySelectorAll('[data-app-toast]').length,2);
+    } finally {dom.window.close();}
+});
+
+test('a page without an alerts include creates its first Flashbar under the page breadcrumb',()=>{
+    const dom=new JSDOM('<div id="appToastContainer"></div><main class="shell-main"><div class="shell-content-frame">'+
+        '<nav data-office-return class="erp-page-path">Back to queue</nav><nav id="path" class="erp-page-path">Loan details</nav>'+
+        '<form><input></form></div></main>',{runScripts:'outside-only',pretendToBeVisual:true});
+    try {
+        const w=dom.window,d=w.document;
+        w.ResizeObserver=class{observe(){}};w.matchMedia=()=>({matches:false,addEventListener(){}});
+        w.eval(source);
+        const error=w.showToast('error','Try again').element;
+        const bar=d.querySelector('#path + [data-workspace-flashbar]');
+        assert.equal(error.parentElement,bar);
+        assert.equal(w.showToast('success','Saved').element.parentElement,bar);
+        assert.equal(d.querySelectorAll('[data-workspace-flashbar]').length,1);
+        assert.equal(d.querySelector('#appToastContainer').childElementCount,0);
+    } finally {dom.window.close();}
+});

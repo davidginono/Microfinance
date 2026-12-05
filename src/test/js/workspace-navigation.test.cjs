@@ -512,6 +512,25 @@ test('selecting the current workspace cancels a pending switch and keeps entered
  }finally{dom.window.close();}
 });
 
+test('in-place register loads and navigation errors keep the breadcrumb first',async()=>{
+ const {dom,w,d,pages,failures}=await setup();
+ try {
+  w.ResizeObserver=class{observe(){}};
+  pages.set('/admin/users',html('Users').replace('<main class="shell-main">','<main class="shell-main"><div class="shell-content-frame"><div data-workspace-flashbar><div data-toast-message="Saved" data-toast-type="success"></div></div><div class="erp-page-header" data-aws-page-header><p class="erp-breadcrumb">Admin Tools / Users</p></div>').replace('</main>','</div></main>'));
+  await w.WorkspaceNavigation.visit('/admin/users');
+  const main=d.querySelector('main'),path=main.querySelector('.erp-page-path'),bar=main.querySelector('[data-workspace-flashbar]');
+  assert.equal(main.firstElementChild,path);
+  assert.equal(path.nextElementSibling,bar);
+  assert.equal(bar.querySelector('[data-toast-text]').textContent,'Saved');
+  await w.WorkspaceNavigation.visit('/admin/unavailable');
+  assert.equal(main.firstElementChild,path);
+  assert.equal(path.nextElementSibling,d.querySelector('#workspace-navigation-feedback'));
+  d.querySelector('.workspace-navigation-dismiss').click();
+  assert.equal(path.nextElementSibling,bar);
+  assert.deepEqual(failures,[]);
+ } finally {dom.window.close();}
+});
+
 test('a first visit uses the normal workspace spinner and restores inputs on failure or cancellation',async()=>{
  const {dom,w,d,requests}=await setup({holdNavigation:true});try{
   const main=d.querySelector('main'),header=d.querySelector('#shellTopNav'),input=d.querySelector('input');input.value='Keep my entry';

@@ -158,7 +158,9 @@
             };
             actions.append(retry,dismiss);box.append(label,actions);
         }
-        main.prepend(box);
+        const breadcrumb = failed && main.querySelector(':scope > .erp-page-path');
+        if (breadcrumb) breadcrumb.after(box);
+        else main.prepend(box);
     };
     const allowed=(url,resume)=>document.dispatchEvent(new CustomEvent('workspace:before-navigate',{cancelable:true,detail:{url,resume}}));
     function formError(form,message){

@@ -10,7 +10,7 @@ const messages = new Map(readFileSync('src/main/resources/messages_sw.properties
         return [line.slice(0, separator), line.slice(separator + 1)];
     }));
 const summaryTemplate = header.match(/<template id="workspace-flashbar-summary">[\s\S]*?<\/template>/)[0]
-    .replace(/<spring:message code="([^"]+)"\s*\/>/g, (_, code) => messages.get(code));
+    .replace(/<spring:message code="([^"]+)"(?:\s+text="[^"]*")?\s*\/>/g, (_, code) => messages.get(code));
 const liveRegion = header.match(/<div id="workspace-flashbar-live"[^>]*><\/div>/)[0];
 function setup(){
  const dom=new JSDOM(`<body class="aws-console" data-dismiss-notification="Funga">${summaryTemplate}${liveRegion}<div id="appToastContainer"></div><main class="shell-main"><div data-workspace-flashbar></div><h1>Users</h1></main><div id="modal" class="app-modal-overlay" aria-hidden="false"><section class="app-modal-panel"><header class="app-modal-header">Edit</header><form><input value="keep"><button id="save">Save</button></form></section></div></body>`,{url:'http://localhost/admin/users',runScripts:'outside-only',pretendToBeVisual:true});
