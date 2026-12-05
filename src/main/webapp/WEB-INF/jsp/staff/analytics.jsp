@@ -153,8 +153,8 @@
 
 <section class="staff-analytics-layout">
     <section class="erp-panel staff-portfolio-panel">
-            <div class="erp-panel-header" data-resource-header-source>
-                <h2 class="erp-panel-title" data-table-heading-for="staff-analytics-1">
+            <div class="erp-panel-header">
+                <h2 class="erp-panel-title">
                     <c:choose>
                         <c:when test="${viewAs eq 'member'}"><spring:message code="staff.analytics.staffPortfolioSummary" text="Staff Portfolio Summary" /></c:when>
                         <c:when test="${stationWideStaffView}"><spring:message code="staff.analytics.stationPortfolioSummary" text="Branch Portfolio Summary" /></c:when>
@@ -212,39 +212,6 @@
                             <p class="staff-metric-value is-financial">${totalLoanAmountUnpaidLabel}</p>
                         </div>
                     </div>
-                    <c:if test="${empty loanType}">
-                        <div class="erp-table-wrap staff-financial-table-wrap" data-aws-table-region data-loading-label="Loading results..." aria-label="Loan product financial breakdown" data-resource-table="staff-analytics-1">
-                            <div class="erp-table-scroll" data-view-position-key="staff-analytics-financial-breakdown">
-                            <table class="erp-table staff-financial-table" data-table-sort-mode="local">
-                                <thead>
-                                    <tr>
-                                        <th><spring:message code="reports.loanProductName" text="Loan Product" /></th>
-                                        <th><spring:message code="staff.analytics.totalInterestPaid" text="Total Interest Paid" /></th>
-                                        <th><spring:message code="staff.analytics.totalInterestUnpaid" text="Total Interest Unpaid Yet" /></th>
-                                        <th><spring:message code="staff.analytics.totalLoanAmountPaid" text="Total Loan Amount Paid" /></th>
-                                        <th><spring:message code="staff.analytics.totalLoanAmountUnpaid" text="Total Loan Amount Unpaid Yet" /></th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    <c:forEach items="${productFinancialRows}" var="row">
-                                        <tr>
-                                            <td class="staff-financial-product">${row.loanProduct}</td>
-                                            <td>${row.totalInterestPaidLabel}</td>
-                                            <td>${row.totalInterestUnpaidLabel}</td>
-                                            <td>${row.totalLoanAmountPaidLabel}</td>
-                                            <td>${row.totalLoanAmountUnpaidLabel}</td>
-                                        </tr>
-                                    </c:forEach>
-                                    <c:if test="${empty productFinancialRows}">
-                                        <tr>
-                                            <td colspan="5" class="staff-table-empty"><spring:message code="staff.analytics.financialBreakdownEmpty" text="No financial breakdown is available for the selected filters." /></td>
-                                        </tr>
-                                    </c:if>
-                                </tbody>
-                            </table>
-                            </div>
-                        </div>
-                    </c:if>
                 </c:if>
                 <div class="staff-risk-row">
                     <div class="staff-risk-summary">
@@ -258,6 +225,41 @@
                 </div>
             </div>
         </section>
+
+    <c:if test="${stationWideStaffView and empty loanType}">
+        <div class="erp-table-wrap" data-aws-table-region data-loading-label="Loading results..." aria-labelledby="staff-product-totals" data-resource-table="staff-analytics-1">
+            <div class="app-table-titlebar"><h2 id="staff-product-totals"><spring:message code="staff.analytics.productTotals" /></h2></div>
+            <div class="erp-table-scroll" data-view-position-key="staff-analytics-financial-breakdown">
+                <table class="erp-table staff-financial-table" data-table-sort-mode="local">
+                    <thead>
+                        <tr>
+                            <th><spring:message code="reports.loanProductName" text="Loan Product" /></th>
+                            <th><spring:message code="staff.analytics.totalInterestPaid" text="Total Interest Paid" /></th>
+                            <th><spring:message code="staff.analytics.totalInterestUnpaid" text="Total Interest Unpaid Yet" /></th>
+                            <th><spring:message code="staff.analytics.totalLoanAmountPaid" text="Total Loan Amount Paid" /></th>
+                            <th><spring:message code="staff.analytics.totalLoanAmountUnpaid" text="Total Loan Amount Unpaid Yet" /></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <c:forEach items="${productFinancialRows}" var="row">
+                            <tr>
+                                <td class="staff-financial-product">${row.loanProduct}</td>
+                                <td>${row.totalInterestPaidLabel}</td>
+                                <td>${row.totalInterestUnpaidLabel}</td>
+                                <td>${row.totalLoanAmountPaidLabel}</td>
+                                <td>${row.totalLoanAmountUnpaidLabel}</td>
+                            </tr>
+                        </c:forEach>
+                        <c:if test="${empty productFinancialRows}">
+                            <tr>
+                                <td colspan="5" class="staff-table-empty"><spring:message code="staff.analytics.financialBreakdownEmpty" text="No financial breakdown is available for the selected filters." /></td>
+                            </tr>
+                        </c:if>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </c:if>
 
     <section class="erp-panel staff-trend-panel">
         <div class="erp-panel-header staff-trend-header">

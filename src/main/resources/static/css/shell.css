@@ -1134,9 +1134,9 @@ body.aws-console {
     margin: 0 !important;
     color: var(--aws-ink) !important;
     font-family: var(--sacco-font-family, "Amazon Ember", Helvetica, Arial, sans-serif) !important;
-    font-size: 22px !important;
+    font-size: 24px !important;
     font-weight: 700 !important;
-    line-height: 1.25 !important;
+    line-height: 30px !important;
     letter-spacing: 0 !important;
 }
 
@@ -1358,7 +1358,7 @@ body.aws-console {
 }
 
 .app-btn,
-.aws-console button:not(.neo-select-button),
+.aws-console button:not(.neo-select-button,.workspace-flashbar-toggle),
 .app-icon-button {
     min-height: 32px;
     border-radius: 2px !important;
@@ -1372,7 +1372,7 @@ body.aws-console {
 }
 
 .app-btn:hover,
-.aws-console button:not(.neo-select-button):hover,
+.aws-console button:not(.neo-select-button,.workspace-flashbar-toggle):hover,
 .app-icon-button:hover {
     box-shadow: none !important;
     transform: none !important;
@@ -1822,7 +1822,7 @@ body.aws-console table.erp-table :is(th, td).text-center {
     box-sizing: border-box;
     pointer-events: auto;
 }
-.app-toast-close-icon { display: block; width: 14px; height: 14px; }
+.app-toast-close-icon { display: block; width: 16px; height: 16px; }
 
 .app-badge,
 .aws-console [class*="rounded-full"] {
@@ -1849,8 +1849,6 @@ body.aws-console table.erp-table :is(th, td).text-center {
 .loan-repayment-card,
 .loan-staff-kpi-card,
 .staff-metric-card,
-.staff-financial-breakdown-card,
-.staff-summary-item,
 .applicant-info-card,
 .loan-applicant-photo-card,
 .member-dashboard-summary-fact,
@@ -1898,8 +1896,6 @@ body.aws-console table.erp-table :is(th, td).text-center {
 .loan-hero-facts-grid,
 .loan-financial-section-grid,
 .loan-repayment-meta-grid,
-.staff-summary-grid,
-.staff-financial-breakdown-grid,
 .workflow-support-grid,
 .workflow-start-grid,
 .product-builder-grid,
@@ -2323,11 +2319,6 @@ body.aws-console {
     .shell-main {
         --shell-workspace-inset: 8px;
         padding: var(--shell-workspace-inset) !important;
-    }
-
-    .erp-page-title,
-    .erp-page-header h1 {
-        font-size: 18px !important;
     }
 
     .erp-table-toolbar,
@@ -3961,12 +3952,6 @@ body.aws-console:has(.app-modal-overlay:is(.is-open,[aria-hidden="false"]):not([
     padding: 0 !important;
 }
 
-.erp-page-header[data-aws-page-header] .erp-page-title,
-.erp-page-header[data-aws-page-header] h1 {
-    font-size: 24px !important;
-    line-height: 30px !important;
-}
-
 .erp-page-header[data-aws-page-header] > .erp-page-title {
     order: 1;
     flex: 1 0 100%;
@@ -3992,8 +3977,8 @@ body.aws-console:has(.app-modal-overlay:is(.is-open,[aria-hidden="false"]):not([
         padding: 0 !important;
     }
 
-    .erp-page-header[data-aws-page-header] .erp-page-title,
-    .erp-page-header[data-aws-page-header] h1 {
+    .erp-page-title,
+    .erp-page-header h1 {
         font-size: 22px !important;
         line-height: 28px !important;
     }

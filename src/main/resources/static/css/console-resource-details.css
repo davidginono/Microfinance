@@ -114,39 +114,63 @@
 /* Persistent command results stay in the workspace and use the shared toast lifecycle. */
 [data-workspace-flashbar]:empty {display:none;}
 [data-workspace-flashbar] {display:grid;gap:8px;min-width:0;margin-bottom:16px;scroll-margin-top:calc(var(--shell-nav-height,56px) + 56px);}
+.aws-console [data-workspace-flashbar] > .console-message[data-message-type="info"] {
+    --message-color:var(--selection-blue,#315eff);
+    --message-background:#e9effc;
+}
+.aws-console [data-workspace-flashbar] > .console-message[data-app-toast] {
+    min-height:44px;
+    padding:10px 48px 12px 40px!important;
+    line-height:20px!important;
+}
+.aws-console [data-workspace-flashbar] > .console-message[data-app-toast] > p {line-height:20px;}
+.aws-console [data-workspace-flashbar] > .console-message > .console-message-icon {
+    left:16px;top:12px;width:16px;height:16px;
+}
+.aws-console [data-workspace-flashbar] > .console-message[data-app-toast] .app-toast-close {
+    top:6px;right:10px;color:#272522;
+}
+.aws-console [data-workspace-flashbar] > .console-message[data-app-toast]:focus-visible {
+    outline:2px solid var(--message-color);
+    outline-offset:-2px;
+}
 .workspace-flashbar-summary {
     position:relative;
     display:grid;
     justify-items:center;
     min-width:0;
 }
-.workspace-flashbar-summary:has(> [aria-expanded="false"]) {padding-top:4px;}
+/* Overlap only the bottom padding of the last notice. Keep the toggle in flow
+   so long labels and narrow screens push the page heading down. */
+.workspace-flashbar-summary:has(> [aria-expanded="false"]) {margin-top:-19px;}
 .workspace-flashbar-summary:has(> [aria-expanded="false"])::before,
 .workspace-flashbar-summary[data-flashbar-depth="3"]:has(> [aria-expanded="false"])::after {
     content:"";
     position:absolute;
-    inset:-8px 8px auto;
-    height:5px;
-    border:1px solid #c6cdd5;
-    border-top:0;
-    border-radius:var(--sacco-container-radius,0px);
-    background:#edf1f5;
+    inset:11px 10px auto;
+    height:8px;
+    border-left:2px solid var(--selection-blue,#315eff);
+    background:#e9effc;
+    box-shadow:0 2px 4px rgb(0 0 0 / 16%);
     pointer-events:none;
 }
-.workspace-flashbar-summary[data-flashbar-depth="3"]:has(> [aria-expanded="false"])::after {inset:-3px 16px auto;}
+.workspace-flashbar-summary[data-flashbar-depth="3"]:has(> [aria-expanded="false"])::after {inset:19px 20px auto;}
 .workspace-flashbar-toggle,
 .workspace-flashbar-counts,
 .workspace-flashbar-counts > span {display:flex;align-items:center;gap:4px;}
 .workspace-flashbar-toggle {
+    position:relative;
+    z-index:1;
     flex-wrap:wrap;
     justify-content:center;
-    gap:4px 10px;
+    gap:4px 16px;
     max-width:100%;
-    min-height:32px;
-    padding:4px 10px;
-    border:1px solid #879596;
-    border-radius:var(--sacco-radius,2px);
-    background:#fff;
+    min-height:30px;
+    padding:4px 12px;
+    border:1px solid #a8a6a1;
+    border-radius:4px;
+    background:#fafafa;
+    box-shadow:0 3px 10px rgb(0 0 0 / 16%);
     color:#16191f;
     font-size:14px;
     line-height:20px;
@@ -154,8 +178,12 @@
 }
 .workspace-flashbar-toggle:hover {background:#f2f3f3;}
 .workspace-flashbar-toggle:focus-visible {outline:2px solid #0972d3;outline-offset:2px;}
-.workspace-flashbar-label {font-weight:600;}
-.workspace-flashbar-counts {gap:8px;font-variant-numeric:tabular-nums;}
+.workspace-flashbar-label {font-weight:700;}
+.workspace-flashbar-counts {gap:12px;font-variant-numeric:tabular-nums;}
+@media(max-width:420px) {
+    .workspace-flashbar-toggle {column-gap:8px;padding-inline:8px;}
+    .workspace-flashbar-counts {gap:6px;}
+}
 .workspace-flashbar-chevron {display:flex;}
 .workspace-flashbar-chevron .console-icon {transform:rotate(90deg);}
 .workspace-flashbar-toggle[aria-expanded="true"] .workspace-flashbar-chevron .console-icon {transform:rotate(-90deg);}

@@ -11,6 +11,19 @@ async function setup(html) {
     if(w.document.readyState!=='complete')await new Promise(resolve=>w.addEventListener('load',resolve,{once:true}));
     return {dom,w,d:w.document};
 }
+test('registers with a primary heading keep one title, an inline count and a named scroll area',async()=>{
+    const {dom,w,d}=await setup('<section data-resource-table="branches"><div class="app-table-titlebar"><h1 class="erp-panel-title" id="branches">Branches</h1></div>'+rows+'</section>'
+        +'<section data-resource-table="openings"><div class="app-table-titlebar"><h1>Openings</h1><span class="app-table-count">(42)</span></div>'+rows+'</section>');
+    try {
+        w.ResourceTable.init();
+        const branches=d.querySelector('[data-resource-table="branches"]');
+        assert.equal(branches.querySelectorAll('h1,h2,h3').length,1);
+        assert.equal(branches.querySelector('#branches .app-table-count').textContent,'(1)');
+        assert.match(branches.querySelector('.erp-table-scroll').getAttribute('aria-label'),/^Branches/);
+        assert.equal(d.querySelector('[data-resource-table="openings"] h1 .app-table-count').textContent,'(42)');
+        assert.equal(d.querySelectorAll('.app-table-count').length,2);
+    }finally{dom.window.close();}
+});
 test('referenced page titles appear only inside the generated table header and retain their accessible ID',async()=>{
     const {dom,w,d}=await setup('<nav class="erp-page-path">Admin / Notifications</nav><div class="erp-page-header"><div><h1 id="notifications-title" class="erp-page-title">Notifications</h1></div></div><section data-resource-table="notifications" data-table-title-id="notifications-title" aria-labelledby="notifications-title">'+rows+'</section>');
     try {

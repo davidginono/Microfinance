@@ -24,7 +24,7 @@
     padding:12px var(--card-inset) 0!important;
     min-width:0;
 }
-.aws-console :is(.erp-panel-header,.app-table-titlebar,.loan-flow-panel-heading,.product-builder-section-header,.admin-user-section-header,.aws-settings-group-header,.aws-settings-header) :is(h2,h3,.erp-panel-title) {
+.aws-console :is(.erp-panel-header,.app-table-titlebar,.loan-flow-panel-heading,.product-builder-section-header,.admin-user-section-header,.aws-settings-group-header,.aws-settings-header) :is(h1,h2,h3,.erp-panel-title) {
     margin:0;
     color:var(--aws-ink);
     font-size:var(--card-title-size)!important;

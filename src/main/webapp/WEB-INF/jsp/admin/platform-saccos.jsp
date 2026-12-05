@@ -9,14 +9,10 @@
     <h1 class="erp-page-title"><spring:message code="admin.saccos.title" text="Institutions" /></h1>
 </div>
 
-<section class="erp-panel">
-    <div class="erp-panel-header">
-        <h2 class="erp-panel-title"><spring:message code="admin.saccos.portfolio" text="Institution Portfolio" /></h2>
-    </div>
-    <div class="erp-panel-body space-y-4">
-        <c:set var="portfolioSummaries" value="${platformDashboard.saccos}" />
-        <%@ include file="../fragments/platform-sacco-portfolio.jspf" %>
-    </div>
+<section aria-labelledby="institution-portfolio">
+    <h2 id="institution-portfolio" class="sr-only"><spring:message code="admin.saccos.portfolio" text="Institution Portfolio" /></h2>
+    <c:set var="portfolioSummaries" value="${platformDashboard.saccos}" />
+    <%@ include file="../fragments/platform-sacco-portfolio.jspf" %>
 </section>
 
 <%@ include file="../fragments/footer.jspf" %>

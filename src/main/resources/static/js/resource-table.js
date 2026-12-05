@@ -16,7 +16,7 @@
     function removeRepeatedPageTitle(region, titlebar) {
         const separateContext = '[data-dashboard-widget],[data-dashboard-board],form,dialog,[role="dialog"]';
         if (region.closest(separateContext)) return;
-        const heading = titlebar.querySelector('h2,h3'); if (!heading) return;
+        const heading = titlebar.querySelector('h1,h2,h3'); if (!heading) return;
         const titleText = element => {
             const copy = element.cloneNode(true);
             copy.querySelectorAll('.app-table-count,[aria-hidden="true"]').forEach(child => child.remove());
@@ -57,7 +57,7 @@
     function initSummaryCount(region) {
         if(summaryCounts.has(region) || region.hasAttribute('data-resource-table'))return;
         const table=region.querySelector('table:not([data-chart-source])');
-        const heading=region.querySelector(':scope > .app-table-titlebar h2,:scope > .app-table-titlebar h3,:scope > .erp-panel-header h2,:scope > .erp-panel-header h3');
+        const heading=region.querySelector(':scope > :is(.app-table-titlebar,.erp-panel-header) :is(h1,h2,h3)');
         if(!table?.tHead?.rows[0] || !heading || table.closest('[data-resource-table],[data-dashboard-chart]'))return;
         if(region.hasAttribute('data-dashboard-widget') && table.closest('.erp-table-wrap'))return;
         removeRepeatedPageTitle(region, heading.parentElement);
@@ -213,16 +213,17 @@
         let titlebar = region.querySelector(':scope > .app-table-titlebar');
         if (!titlebar) {
             titlebar = node('div', 'app-table-titlebar');
-            const heading = region.querySelector(':scope > h2, :scope > h3') || [...document.querySelectorAll('[data-table-heading-for]')].find(candidate => candidate.dataset.tableHeadingFor === region.dataset.resourceTable);
+            const heading = region.querySelector(':scope > :is(h1,h2,h3)') || [...document.querySelectorAll('[data-table-heading-for]')].find(candidate => candidate.dataset.tableHeadingFor === region.dataset.resourceTable);
             const title = region.getAttribute('aria-label') || document.getElementById(region.dataset.tableTitleId)?.textContent;
             titlebar.append(heading || node('h2', '', table.caption?.textContent || title || l.records)); region.prepend(titlebar);
         }
-        const duplicateHeading = region.querySelector(':scope > h2, :scope > h3');
-        if (duplicateHeading && duplicateHeading.textContent.trim() === titlebar.querySelector('h2,h3')?.textContent.trim()) duplicateHeading.remove();
+        const tableHeading = titlebar.querySelector('h1,h2,h3');
+        const duplicateHeading = region.querySelector(':scope > :is(h1,h2,h3)');
+        if (duplicateHeading && duplicateHeading.textContent.trim() === tableHeading?.textContent.trim()) duplicateHeading.remove();
         removeRepeatedPageTitle(region, titlebar);
-        const syncCount = source => syncRowCount(titlebar.querySelector('h2,h3'),table,l,source);
+        const syncCount = source => syncRowCount(tableHeading,table,l,source);
         scroller.tabIndex = 0; scroller.setAttribute('role', 'region');
-        scroller.setAttribute('aria-label', titlebar.querySelector('h2,h3')?.textContent.trim() || l.records);
+        scroller.setAttribute('aria-label', tableHeading?.textContent.trim() || l.records);
         let actions = titlebar.querySelector('.accounting-actions, .app-table-toolbar');
         if (!actions) { actions = node('div', 'app-table-toolbar'); titlebar.append(actions); }
         actions.classList.add('resource-table-actions');
@@ -523,7 +524,7 @@
                         if(source)label.textContent=source.textContent;
                     });
                     window.refreshEnhancedSelects?.(filters);
-                    const heading=titlebar.querySelector('h2,h3'), sourceHeading=fresh.querySelector('.app-table-titlebar h2,.app-table-titlebar h3');
+                    const heading=tableHeading, sourceHeading=fresh.querySelector('.app-table-titlebar :is(h1,h2,h3)');
                     if (heading && sourceHeading) {heading.replaceChildren(...[...sourceHeading.childNodes].map(child=>document.importNode(child,true)));scroller.setAttribute('aria-label',heading.textContent.trim());}
                     const states=[...page.querySelectorAll('[data-table-query-state-for]')].filter(item=>item.dataset.tableQueryStateFor===region.dataset.resourceTable);
                     document.querySelectorAll('[data-table-query-state-for]').forEach(state=>{

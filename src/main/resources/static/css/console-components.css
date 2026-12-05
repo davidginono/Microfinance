@@ -1421,7 +1421,7 @@ dialog::backdrop {
         display: grid;
         grid-template-columns: minmax(0, 1fr);
         align-items: stretch;
-        gap: 10px;
+        gap: 16px;
     }
     .staff-portfolio-body {
         display: grid;
@@ -1436,9 +1436,6 @@ dialog::backdrop {
     .staff-summary-grid {
         display: grid;
         grid-template-columns: repeat(1, minmax(0, 1fr));
-        border: 1px solid var(--aws-line);
-        border-radius: 2px;
-        overflow: hidden;
     }
     .staff-summary-item {
         min-height: 72px;
@@ -1468,9 +1465,8 @@ dialog::backdrop {
         display: grid;
         grid-template-columns: minmax(0, 1fr);
         gap: 10px;
-        border: 1px solid var(--aws-line);
-        border-radius: 2px;
-        padding: 10px;
+        border-top: 1px solid var(--card-line);
+        padding-top: 12px;
     }
     .staff-risk-summary {
         display: flex;
@@ -1503,9 +1499,6 @@ dialog::backdrop {
         grid-template-columns: auto minmax(0, 1fr);
         align-items: start;
         gap: 8px;
-        border: 1px solid var(--card-line);
-        border-radius: 2px;
-        background: #fff;
         padding: 10px;
         min-height: 88px;
     }
@@ -1525,15 +1518,7 @@ dialog::backdrop {
         min-height: 88px;
         flex-direction: column;
         justify-content: center;
-        border: 1px solid var(--aws-line);
-        border-radius: 2px;
-        background: #fff;
         padding: 10px;
-    }
-    .staff-financial-table-wrap {
-        overflow: visible;
-        border-color: var(--aws-line);
-        border-radius: 2px;
     }
     .staff-financial-table {
         min-width: 48rem;
@@ -1678,6 +1663,9 @@ dialog::backdrop {
         .staff-financial-breakdown-grid {
             grid-template-columns: repeat(2, minmax(0, 1fr));
         }
+        .staff-financial-breakdown-grid > :nth-child(odd) {
+            border-right: 1px solid var(--card-line);
+        }
         .staff-summary-item {
             border-right: 1px solid var(--aws-line);
         }
@@ -1718,26 +1706,6 @@ dialog::backdrop {
             padding-bottom: 0;
             border-right: 1px solid var(--aws-line);
             border-bottom: 0;
-        }
-    }
-    @media (min-width: 1280px) {
-        .staff-analytics-layout {
-            grid-template-columns: repeat(12, minmax(0, 1fr));
-        }
-        .staff-portfolio-panel {
-            grid-column: 1 / -1;
-            grid-row: 1;
-        }
-        .staff-trend-panel {
-            grid-column: 1 / -1;
-            grid-row: 2;
-        }
-        .staff-product-panel {
-            grid-column: 1 / -1;
-            grid-row: 3;
-        }
-        .staff-financial-breakdown-grid {
-            grid-template-columns: repeat(2, minmax(0, 1fr));
         }
         .staff-metric-card {
             min-height: 6.5rem;
@@ -4107,14 +4075,6 @@ html.session-timeout-active,
     .loan-staff-review-template[data-staff-review-page="true"] .loan-staff-kpi-card .loan-stat-label,
     .loan-staff-review-template[data-staff-review-page="true"] .loan-staff-kpi-card .loan-stat-value {
         grid-column: 2;
-    }
-    .loan-staff-review-template[data-staff-review-page="true"] .loan-staff-review-progress {
-        border-top: 1px solid #d5dbdb;
-        padding: var(--card-inset);
-        background: #ffffff;
-    }
-    .loan-staff-review-template[data-staff-review-page="true"] .loan-staff-review-progress .loan-simple-progress {
-        margin: 0;
     }
     @media (max-width: 1023px) {
         .loan-staff-review-template[data-staff-review-page="true"] .loan-staff-kpi-grid {

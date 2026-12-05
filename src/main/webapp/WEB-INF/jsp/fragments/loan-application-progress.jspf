@@ -2,7 +2,7 @@
 <%@ taglib prefix="spring" uri="http://www.springframework.org/tags" %>
 
 <section class="erp-panel loan-simple-progress" aria-labelledby="loanApplicationProgressTitle">
-    <h3 class="erp-resource-heading" id="loanApplicationProgressTitle"><spring:message code="loan.progress" text="Progress" /></h3>
+    <h2 class="erp-resource-heading" id="loanApplicationProgressTitle"><spring:message code="loan.progress" text="Progress" /></h2>
     <div class="loan-simple-progress-list">
         <c:forEach items="${loanProgressItems}" var="item">
             <div class="loan-simple-progress-item is-${item.state}" ${item.current?'aria-current="step"':''}>
