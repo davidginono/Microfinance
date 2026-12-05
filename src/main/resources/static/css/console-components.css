@@ -3986,26 +3986,6 @@ html.session-timeout-active,
         align-items: stretch;
         gap: 10px;
     }
-    .loan-staff-review-template[data-staff-review-page="true"] .loan-stat-label {
-        display: block;
-        margin: 0;
-        color: var(--aws-ink);
-        font-size: 14px;
-        font-weight: 700;
-        line-height: 20px;
-        overflow-wrap: anywhere;
-    }
-    .loan-staff-review-template[data-staff-review-page="true"] .loan-stat-value {
-        display: block;
-        min-width: 0;
-        margin: 2px 0 0;
-        color: #16191f;
-        font-size: 13px;
-        font-weight: 700;
-        letter-spacing: 0;
-        line-height: 18px;
-        overflow-wrap: break-word;
-    }
     .loan-staff-review-template[data-staff-review-page="true"] .loan-status-badge {
         border-radius: 2px !important;
         padding: 2px 7px !important;
@@ -4038,48 +4018,8 @@ html.session-timeout-active,
         font-weight: 700;
         line-height: var(--card-title-height);
     }
-    .loan-staff-review-template[data-staff-review-page="true"] .loan-staff-kpi-grid {
-        display: grid;
-        grid-template-columns: repeat(4, minmax(0, 1fr));
-        gap: 8px;
-        margin: 0;
+    .loan-staff-review-template .loan-staff-review-financials > .erp-detail-facts {
         padding: 12px var(--card-inset) var(--card-inset);
-    }
-    .loan-staff-review-template[data-staff-review-page="true"] .loan-staff-kpi-card {
-        display: grid;
-        grid-template-columns: 34px minmax(0, 1fr);
-        grid-template-rows: auto auto;
-        align-items: center;
-        column-gap: 9px;
-        min-width: 0;
-        min-height: 72px;
-        margin: 0;
-        padding: 8px 10px;
-    }
-    .loan-staff-review-template[data-staff-review-page="true"] .loan-staff-kpi-icon {
-        display: inline-flex;
-        grid-row: 1 / span 2;
-        width: 34px;
-        height: 34px;
-        align-items: center;
-        justify-content: center;
-        border: 1px solid #d5dbdb !important;
-        border-radius: 2px !important;
-        background: #f2f3f3 !important;
-        color: #0972d3 !important;
-    }
-    .loan-staff-review-template[data-staff-review-page="true"] .loan-staff-kpi-icon svg {
-        width: 18px;
-        height: 18px;
-    }
-    .loan-staff-review-template[data-staff-review-page="true"] .loan-staff-kpi-card .loan-stat-label,
-    .loan-staff-review-template[data-staff-review-page="true"] .loan-staff-kpi-card .loan-stat-value {
-        grid-column: 2;
-    }
-    @media (max-width: 1023px) {
-        .loan-staff-review-template[data-staff-review-page="true"] .loan-staff-kpi-grid {
-            grid-template-columns: repeat(2, minmax(0, 1fr));
-        }
     }
     @media (max-width: 640px) {
         .loan-staff-review-template[data-staff-review-page="true"] .loan-hero-with-photo {
@@ -4087,9 +4027,6 @@ html.session-timeout-active,
         }
         .loan-staff-review-template[data-staff-review-page="true"] .loan-applicant-photo-card {
             justify-content: flex-start;
-        }
-        .loan-staff-review-template[data-staff-review-page="true"] .loan-staff-kpi-grid {
-            grid-template-columns: minmax(0, 1fr);
         }
     }
     .loan-simple-progress {
@@ -4189,9 +4126,6 @@ html.session-timeout-active,
         text-transform: uppercase;
     }
     @media (max-width: 640px) {
-        .loan-staff-kpi-grid {
-            grid-template-columns: 1fr;
-        }
         .loan-simple-progress-content {
             padding-right: 0;
         }
@@ -4243,21 +4177,6 @@ html.session-timeout-active,
             height: 7rem;
             width: 7rem;
         }
-    }
-    .loan-stat-label {
-        font-size: 0.8rem;
-        font-weight: 700;
-        letter-spacing: 0.16em;
-        text-transform: uppercase;
-        color: #64748b;
-    }
-    .loan-stat-value {
-        margin-top: 0.8rem;
-        font-family: inherit;
-        font-size: 1.05rem;
-        font-weight: 600;
-        line-height: 1.25;
-        color: #0f172a;
     }
     .applicant-info-card {
         border: 1px solid #d7e1ea;

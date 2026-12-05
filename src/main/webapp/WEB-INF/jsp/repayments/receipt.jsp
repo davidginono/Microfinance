@@ -7,7 +7,9 @@
 <article class="repayment-workspace repayment-receipt">
     <div class="erp-page-header" data-aws-page-header><h1 class="erp-page-title"><spring:message code="${receipt.channel eq 'INTERNAL' ? 'recording.document.'.concat(receipt.kind) : 'repayment.receipt'}" /></h1><p class="repayment-reference"><c:out value="${receipt.reference}" /></p></div>
     <c:if test="${not empty receipt.reversedBy}"><div class="repayment-error" role="status"><spring:message code="repayment.reversed" /> <a href="<c:url value='/repayments/loans/${receipt.loanApplicationId}/receipts/${receipt.reversedBy}' />"><spring:message code="repayment.correction" /></a></div></c:if>
-    <dl class="repayment-facts">
+    <section class="erp-resource-section">
+    <h2><spring:message code="resource.details.summary" /></h2>
+    <dl class="erp-detail-facts">
         <div><dt><spring:message code="loan.loanId" /></dt><dd><c:out value="${receipt.loanId}" /></dd></div>
         <div><dt><spring:message code="repayment.paymentDate" /></dt><dd><c:out value="${appTime:display(receipt.paymentDate)}" /></dd></div>
         <div><dt><spring:message code="common.status" /></dt><dd><c:choose><c:when test="${not empty receipt.reversedBy}"><spring:message code="repayment.reversed" /></c:when><c:otherwise><spring:message code="repayment.kind.${receipt.kind}" /></c:otherwise></c:choose></dd></div>
@@ -19,6 +21,7 @@
         <div><dt><spring:message code="repayment.postedAt" /></dt><dd><c:out value="${appTime:format(receipt.postedAt)}" /></dd></div>
         <c:if test="${not empty receipt.reason}"><div><dt><spring:message code="repayment.reason" /></dt><dd><c:out value="${receipt.reason}" /></dd></div></c:if>
     </dl>
+    </section>
     <div class="repayment-pagination repayment-no-print">
         <a class="app-btn btn-neutral" href="<c:url value='/repayments/loans/${receipt.loanApplicationId}' />"><spring:message code="repayment.loanRecord" /></a>
         <a class="app-btn btn-neutral" href="<c:url value='/repayments/loans/${receipt.loanApplicationId}/receipts/${receipt.id}/pdf' />"><spring:message code="voucher.pdf" /></a>

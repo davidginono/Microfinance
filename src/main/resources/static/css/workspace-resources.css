@@ -90,9 +90,9 @@
 .aws-console .erp-detail-facts dt {margin:0 0 6px;font-size:13px;line-height:20px;color:#545b64;}
 .aws-console .erp-detail-facts dd {margin:0;font-size:14px;line-height:20px;font-weight:400;overflow-wrap:anywhere;white-space:pre-wrap;font-variant-numeric:tabular-nums;}
 @media (min-width: 768px) {
-    .aws-console .institution-portfolio-card .erp-detail-facts {grid-template-columns:repeat(2,minmax(0,1fr));}
-    .aws-console .institution-portfolio-card .erp-detail-facts > div:nth-child(odd) {padding:0 12px 0 0;border-left:0;}
-    .aws-console .institution-portfolio-card .erp-detail-facts > div:nth-child(even) {padding:0 0 0 12px;border-left:1px solid var(--card-line);}
+    .aws-console .erp-detail-facts--two-columns {grid-template-columns:repeat(2,minmax(0,1fr));}
+    .aws-console .erp-detail-facts--two-columns > div:nth-child(odd) {padding:0 12px 0 0;border-left:0;}
+    .aws-console .erp-detail-facts--two-columns > div:nth-child(even) {padding:0 0 0 12px;border-left:1px solid var(--card-line);}
 }
 .aws-console :is(.erp-form-wrap,.erp-panel-body,.loan-flow-panel-body) label {font-size:14px;line-height:20px;letter-spacing:normal;text-transform:none;}
 .aws-console .erp-table {font-family:"Amazon Ember",Helvetica,Arial,sans-serif;font-size:14px!important;line-height:20px;}

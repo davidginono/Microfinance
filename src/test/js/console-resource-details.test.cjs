@@ -184,3 +184,12 @@ test('unavailable remembered tabs fall back safely and real errors reveal their 
   w.sessionStorage.setItem('workspace-detail-tab:v1:/details','history');delete scope.dataset.detailsReady;scope.innerHTML=sections.replace('value="draft"','value="bad" aria-invalid="true"');w.eval(source);await settle();assert.equal(d.querySelector('#schedule').hidden,false);
  }finally{dom.window.close();}
 });
+
+test('support incident text cannot insert markup into headings, evidence or reply controls', () => {
+    const view = readFileSync('src/main/webapp/WEB-INF/jsp/admin/incident-detail.jsp', 'utf8');
+    for (const field of ['category', 'subject', 'message', 'source', 'detailsJson', 'resolutionNote']) {
+        const uses = view.split('$' + '{incident.' + field + '}').slice(0, -1);
+        assert.ok(uses.length > 0, field);
+        for (const before of uses) assert.match(before, /<c:out value=["']$/, field);
+    }
+});

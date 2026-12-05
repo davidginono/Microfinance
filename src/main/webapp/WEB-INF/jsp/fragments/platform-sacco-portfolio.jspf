@@ -12,7 +12,7 @@
     <c:otherwise>
         <section class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
             <c:forEach items="${portfolioSummaries}" var="summary">
-                <article class="erp-panel institution-portfolio-card">
+                <article class="erp-panel">
                     <div class="erp-panel-header platform-sacco-card-header flex items-start justify-between gap-3">
                         <div class="platform-sacco-card-title flex min-w-0 items-center gap-3">
                             <c:choose>
@@ -41,7 +41,7 @@
                         <span class="inline-flex rounded-full border px-3 py-1 text-xs font-semibold ${summary.accessBadgeClass}"><span data-resource-status="${summary.accessStatus}"><c:out value="${summary.accessStatusLabel}" /></span>
                         </span>
 
-                        <dl class="erp-detail-facts">
+                        <dl class="erp-detail-facts erp-detail-facts--two-columns">
                             <div>
                                 <dt><spring:message code="admin.institutionDetails.clients" /></dt>
                                 <dd>${summary.totalMembers}</dd>
