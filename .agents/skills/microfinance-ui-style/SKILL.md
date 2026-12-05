@@ -44,7 +44,13 @@ The current interface is a compact operational ERP, not a lending marketing site
 
 ## Messages and notifications
 
-Use Cloudscape [Feedback mechanisms](https://cloudscape.design/patterns/general/user-feedback/) to select the component before styling it:
+Every authenticated JSP workspace must render **sticky breadcrumb → workspace notifications → page title or register** below the top bar. This includes staff and platform dashboards, forms, detail and error pages, and registers without a standalone page header. Keep this order in the DOM and on screen for every severity.
+
+- Keep one workspace breadcrumb at `.shell-main > .erp-page-path`. Preserve authored paths and office return links. When there is no path, let `shell.js` derive the current label from the localized page or table title, excluding counts and controls. Use only an authorized dashboard ancestor and avoid self-links. Supply an explicit localized path on pages without a usable title.
+- Route server results from `alerts.jspf` and dynamic `showToast` results into one `data-workspace-flashbar` in normal flow below the breadcrumb. The shell creates it on demand when the fragment is absent. Avoid floating page toasts, fixed offsets and prepending notices to `.shell-main`. Keep navigation failures below the current path and above any existing stack.
+- Fade workspace notices in place on entry and dismissal. Keep the first notice below the full height of a wrapped breadcrumb throughout the animation. Reuse the shared `--toast-motion` rule in `console-components.css`.
+
+Use Cloudscape [Feedback mechanisms](https://cloudscape.design/patterns/general/user-feedback/) to choose the component for each purpose.
 
 | Purpose | Component and placement | Existing implementation |
 | --- | --- | --- |
@@ -65,7 +71,7 @@ Do not stack routine information banners below a page heading or use success not
 
 - Use the shared Cloudscape [Alert](https://cloudscape.design/components/alert/) presentation for actionable contextual information, warnings and failures: one complete thin severity-colored border, a calm tinted surface, square corners, a leading Cloudscape status icon and readable 14px text. Routine help and stored states use the plain hint/status patterns above. Never use a short colored ribbon or a thick border on only one side of a message. Reuse `console-message` and `data-message-type="info|success|warning|error"`, rendered by `console-resource-details.js` and styled in `console-resource-details.css`; compatibility notices use the same component.
 - Preserve the original message, native actions, form values, CSRF, permission restrictions and error recovery. Required financial disclosures and warnings stay visible. Keep field-specific validation beside the input; do not turn every inline field error into a notification. Errors use `role="alert"`; informational and success updates use `role="status"`. A status icon must not be the only description of the result.
-- Use one `data-workspace-flashbar` immediately below the workspace breadcrumb and above the title or register for server-rendered `data-app-toast` messages and workspace `showToast` results. The shared code in `shell.js` and `console-resource-details.js` groups them using the localized summary template in `header.jspf`. Leave a single notice fully visible. With two or more, show the first notice over a shallow stack and center the Notifications toggle with error, warning, success and information counts below it.
+- Use `shell.js` and `console-resource-details.js` to group notices using the localized summary template in `header.jspf`. Leave a single notice fully visible. With two or more, show the first notice over a shallow stack and center the Notifications toggle with error, warning, success and information counts below it.
 - Preserve the toggle’s `aria-expanded` state, keyboard access, live announcements for new hidden messages and individual dismissal. Update counts and restore focus as messages leave the queue. Remove the toggle when only one remains and hide the empty region. Keep modal feedback, required contextual warnings and field errors outside the stack.
 
 ## Surfaces And Typography
@@ -160,7 +166,8 @@ Same-origin workspace links, Create/Record/detail toolbar actions and GET report
 - Check representative widths of 360px, 768px, 1366px, and 1920px, plus long institution/client names and both languages.
 - Only a table's scroll viewport may overflow horizontally. Page content, menus, dialogs, and toolbars must fit without clipped labels or overlapping actions.
 - Preserve the mobile sidebar, profile/notification dropdowns, visible focus, label associations, and touch-friendly controls. Keep the key loan context near the action at every width.
-- Check that every authorized section stays visible when reopening the desktop rail or mobile drawer. Check wrapped section titles, single and multiple notices, severity counts, keyboard expansion and dismissal down to zero. Verify that first loads, workspace transitions and navigation failures keep the breadcrumb first, followed by workspace notices and the page title or register. Include registers without a separate page header.
+- Check that every authorized section stays visible when reopening the desktop rail or mobile drawer. Check wrapped section titles, single and multiple notices, severity counts, keyboard expansion and dismissal down to zero.
+- Verify [notification placement](#messages-and-notifications) on desktop and mobile, including a wrapped breadcrumb, a register with only a table title and a page without `alerts.jspf`. Test server and dynamic notices on initial load, redirects, in-place navigation, history restoration and failed navigation. At the top of the workspace, check that the first visible notice starts at or below the breadcrumb’s bottom edge, including during entry, expansion and dismissal. Check the rendered layout as well as DOM order.
 - Inspect section spacing and field widths as well as page overflow: check panel-to-panel gaps, legend-to-field padding and row-tool separation, including long labels and dynamically added rows.
 - Capture rendered screenshots and exercise affected interactions when browser access is available. If the application cannot be run, report that visual verification is pending rather than claiming it passed.
 - JSP changes need runtime rendering checks; Java compilation alone does not prove JSP correctness. Keep any temporary screenshots or diagnostic helpers out of production commits.
