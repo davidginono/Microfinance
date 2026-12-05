@@ -68,3 +68,27 @@ test('a page without an alerts include creates its first Flashbar under the page
         assert.equal(d.querySelector('#appToastContainer').childElementCount,0);
     } finally {dom.window.close();}
 });
+
+for (const [route, heading, label, hasParent] of [
+    ['/staff/dashboard', '<h1 class="erp-page-title">Dashibodi</h1>', 'Dashibodi', false],
+    ['/staff/notifications', '<h2 data-workspace-title>Taarifa <span class="app-table-count">(3)</span></h2>', 'Taarifa', true],
+    ['/finance/clients/onboarding', '<section class="erp-table-wrap"><h2>Wateja</h2></section>', 'Wateja', true]
+]) test('workspace without a declared path keeps its notice below the localized title breadcrumb on '+route,()=>{
+    const dom=new JSDOM('<template id="console-resource-labels" data-breadcrumb="Njia ya ukurasa"></template>'+
+        '<nav class="shell-sidebar-scroll"><a href="/staff/dashboard">Dashibodi</a></nav>'+
+        '<div id="appToastContainer"></div><main class="shell-main"><div class="shell-content-frame">'+
+        heading+'</div></main>',{runScripts:'outside-only',pretendToBeVisual:true,url:'http://localhost'+route});
+    try {
+        const w=dom.window,d=w.document;
+        w.ResizeObserver=class{observe(){}};w.matchMedia=()=>({matches:false,addEventListener(){}});
+        w.eval(source);
+        const notice=w.showToast('info','Taarifa').element;
+        const path=d.querySelector('main > .erp-page-path');
+        assert.equal(path.getAttribute('aria-label'),'Njia ya ukurasa');
+        assert.equal(path.querySelector('[aria-current="page"]').textContent,label);
+        assert.equal(path.querySelector('a')?.getAttribute('href'),hasParent?'/staff/dashboard':undefined);
+        assert.equal(path.nextElementSibling,notice.parentElement);
+        assert.equal(notice.parentElement.nextElementSibling,d.querySelector('.shell-content-frame'));
+        assert.equal(d.getElementById('appToastContainer').childElementCount,0);
+    } finally {dom.window.close();}
+});

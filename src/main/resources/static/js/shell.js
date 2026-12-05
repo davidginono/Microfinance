@@ -566,6 +566,30 @@
             syncConsoleFiltersFromUrl();
         });
     };
+    const createPagePath = function (segments, explicitRootHref) {
+        const path = document.createElement('nav');
+        path.className = 'erp-page-path';
+        path.setAttribute('aria-label', document.getElementById('console-resource-labels')?.dataset.breadcrumb || 'Breadcrumb');
+        segments.forEach(function (segment, index) {
+            if (index > 0) {
+                const separator = document.createElement('span');
+                separator.className = 'erp-page-path__separator';
+                separator.setAttribute('aria-hidden', 'true');
+                separator.textContent = '>';
+                path.appendChild(separator);
+            }
+            const href = index === 0 && explicitRootHref
+                ? explicitRootHref
+                : resolveBreadcrumbHref(segment, index, segments);
+            const item = document.createElement(href ? 'a' : 'span');
+            item.className = href ? 'erp-page-path__item erp-page-path__link' : 'erp-page-path__item';
+            item.textContent = segment;
+            if (href) item.href = href;
+            if (index === segments.length - 1) item.setAttribute('aria-current', 'page');
+            path.appendChild(item);
+        });
+        return path;
+    };
     const enhancePageBreadcrumbs = function () {
         document.querySelectorAll('.erp-page-header[data-aws-page-header]').forEach(function (header) {
             const breadcrumb = header.querySelector('.erp-breadcrumb');
@@ -580,32 +604,7 @@
                 breadcrumb.remove();
                 return;
             }
-            const path = document.createElement('nav');
-            path.className = 'erp-page-path';
-            path.setAttribute('aria-label', 'Breadcrumb');
-            const explicitRootHref = breadcrumb.getAttribute('data-breadcrumb-root-href');
-            segments.forEach(function (segment, index) {
-                if (index > 0) {
-                    const separator = document.createElement('span');
-                    separator.className = 'erp-page-path__separator';
-                    separator.setAttribute('aria-hidden', 'true');
-                    separator.textContent = '>';
-                    path.appendChild(separator);
-                }
-                const href = index === 0 && explicitRootHref
-                    ? explicitRootHref
-                    : resolveBreadcrumbHref(segment, index, segments);
-                const item = document.createElement(href ? 'a' : 'span');
-                item.className = href ? 'erp-page-path__item erp-page-path__link' : 'erp-page-path__item';
-                item.textContent = segment;
-                if (href) {
-                    item.href = href;
-                }
-                if (index === segments.length - 1) {
-                    item.setAttribute('aria-current', 'page');
-                }
-                path.appendChild(item);
-            });
+            const path = createPagePath(segments, breadcrumb.dataset.breadcrumbRootHref);
             header.parentElement?.insertBefore(path, header);
             breadcrumb.remove();
             if (!header.children.length && !header.textContent.trim()) header.remove();
@@ -616,10 +615,22 @@
     const main = document.querySelector('.shell-main');
     const contentFrame = main?.querySelector(':scope > .shell-content-frame');
     const isWorkspaceLevel = element => !element.closest('section,form,dialog,[role="dialog"]');
+    const pathFromTitle = function (frame) {
+        const title = frame.querySelector('h1, [data-workspace-title], .erp-page-title')
+            || frame.querySelector('.erp-table-wrap h2, .erp-resource-section h2');
+        if (!title) return null;
+        const label = title.cloneNode(true);
+        label.querySelectorAll('.app-table-count, button, [aria-hidden="true"], .sr-only').forEach(node => node.remove());
+        const current = label.textContent.trim();
+        if (!current) return null;
+        const home = document.querySelector('.shell-sidebar-scroll a[href$="/staff/dashboard"], .shell-sidebar-scroll a[href$="/admin/dashboard"]');
+        if (!home || home.pathname === window.location.pathname) return createPagePath([current]);
+        return createPagePath([home.textContent.trim(), current], home.getAttribute('href'));
+    };
     if (contentFrame) {
         const paths = [...contentFrame.querySelectorAll('.erp-page-path')].filter(isWorkspaceLevel);
         // staff-office.js merges the return link into the page's own breadcrumb when present.
-        const path = paths.find(candidate => !candidate.hasAttribute('data-office-return')) || paths[0];
+        const path = paths.find(candidate => !candidate.hasAttribute('data-office-return')) || paths[0] || pathFromTitle(contentFrame);
         const header = [...contentFrame.querySelectorAll('.erp-page-header[data-aws-page-header]')].find(isWorkspaceLevel);
         if (path) contentFrame.before(path);
         if (path || header) {

@@ -2203,13 +2203,17 @@ dialog::backdrop {
             0% { transform: translateY(4px) scale(0.82); opacity: 0; }
             100% { transform: translateY(0) scale(1); opacity: 1; }
         }
+        /* Inline notices fade in place so they never slide over the sticky breadcrumb. */
+        [data-workspace-flashbar] {
+            --toast-motion: none;
+        }
         @keyframes toast-in {
-            0% { opacity: 0; transform: translateY(-14px) scale(0.96); }
+            0% { opacity: 0; transform: var(--toast-motion, translateY(-14px) scale(0.96)); }
             100% { opacity: 1; transform: translateY(0) scale(1); }
         }
         @keyframes toast-out {
             0% { opacity: 1; transform: translateY(0) scale(1); }
-            100% { opacity: 0; transform: translateY(-10px) scale(0.96); }
+            100% { opacity: 0; transform: var(--toast-motion, translateY(-10px) scale(0.96)); }
         }
         .auth-form-card {
             border: 0;
@@ -2273,14 +2277,6 @@ dialog::backdrop {
 @keyframes otp-pop {
             0% { transform: translateY(4px) scale(0.82); opacity: 0; }
             100% { transform: translateY(0) scale(1); opacity: 1; }
-        }
-        @keyframes toast-in {
-            0% { opacity: 0; transform: translateY(-14px) scale(0.96); }
-            100% { opacity: 1; transform: translateY(0) scale(1); }
-        }
-        @keyframes toast-out {
-            0% { opacity: 1; transform: translateY(0) scale(1); }
-            100% { opacity: 0; transform: translateY(-10px) scale(0.96); }
         }
         @keyframes auth-submit-spin {
             to { transform: rotate(360deg); }
