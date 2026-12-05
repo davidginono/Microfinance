@@ -12,6 +12,20 @@ const messages = new Map(readFileSync('src/main/resources/messages_sw.properties
 const summaryTemplate = header.match(/<template id="workspace-flashbar-summary">[\s\S]*?<\/template>/)[0]
     .replace(/<spring:message code="([^"]+)"(?:\s+text="[^"]*")?\s*\/>/g, (_, code) => messages.get(code));
 const liveRegion = header.match(/<div id="workspace-flashbar-live"[^>]*><\/div>/)[0];
+
+test('notification lists render message fields and details as text inside the row', () => {
+    for (const area of ['staff', 'admin', 'disbursement']) {
+        const jsp = readFileSync('src/main/webapp/WEB-INF/jsp/' + area + '/notifications.jsp', 'utf8');
+        const fields = ['n.subject', 'n.message', 'n.source', 'n.typeLabel', 'n.createdAtLabel'];
+        if (area !== 'disbursement') fields.push('detail');
+        for (const field of fields) {
+            const value = '$' + '{' + field + '}';
+            assert.ok(jsp.includes('<c:out value="' + value + '" />'), area + ' must escape ' + field);
+            assert.ok(!jsp.includes('>' + value + '<'), area + ' has raw ' + field);
+        }
+    }
+});
+
 function setup(){
  const dom=new JSDOM(`<body class="aws-console" data-dismiss-notification="Funga">${summaryTemplate}${liveRegion}<div id="appToastContainer"></div><main class="shell-main"><div data-workspace-flashbar></div><h1>Users</h1></main><div id="modal" class="app-modal-overlay" aria-hidden="false"><section class="app-modal-panel"><header class="app-modal-header">Edit</header><form><input value="keep"><button id="save">Save</button></form></section></div></body>`,{url:'http://localhost/admin/users',runScripts:'outside-only',pretendToBeVisual:true});
  const w=dom.window,d=w.document,ready=[];

@@ -37,15 +37,15 @@
                         <c:if test="${not n.unread}">
                             <span class="w-16 shrink-0" aria-hidden="true"></span>
                         </c:if>
-                        <span class="min-w-0">${n.subject}</span>
+                        <span class="min-w-0"><c:out value="${n.subject}" /></span>
                     </a>
                 </td>
                 <td class="px-3 py-3 align-top">
-                    <div class="max-w-[38rem] leading-relaxed text-slate-800">${n.message}</div>
+                    <div class="notification-message"><c:out value="${n.message}" /></div>
                 </td>
-                <td class="px-3 py-3 align-top">${n.source}</td>
-                <td class="px-3 py-3 align-top">${n.typeLabel}</td>
-                <td class="min-w-[11rem] whitespace-nowrap px-3 py-3 align-top">${n.createdAtLabel}</td>
+                <td class="px-3 py-3 align-top"><c:out value="${n.source}" /></td>
+                <td class="px-3 py-3 align-top"><c:out value="${n.typeLabel}" /></td>
+                <td class="min-w-[11rem] whitespace-nowrap px-3 py-3 align-top"><c:out value="${n.createdAtLabel}" /></td>
             </tr>
         </c:forEach>
         <c:if test="${empty notifications}">

@@ -377,9 +377,6 @@ button:active {
 .erp-page-title {
     margin-top: 0.25rem;
 }
-.erp-panel-title {
-    text-transform: uppercase;
-}
 .admin-filter-form input,
 .admin-filter-form select,
 .admin-filter-form .neo-select-button,
@@ -1273,7 +1270,7 @@ body.aws-console {
     letter-spacing: 0 !important;
 }
 
-.erp-panel-body {
+.erp-panel-body:not(:is(.erp-resource-section,.accounting-section,.erp-detail-card) > *) {
     padding: var(--card-inset) !important;
 }
 

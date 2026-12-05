@@ -11,11 +11,11 @@
 <c:url value="/finance/library/activities/${activity.id}/edit" var="activityEditUrl" />
 <form:form method="post" modelAttribute="codeForm" action="${activityEditUrl}" cssClass="accounting-create-form">
     <div class="accounting-error-summary" role="alert" tabindex="-1"><form:errors path="*" cssClass="coa-error" element="p" /></div>
-    <fieldset class="accounting-form-section"><legend><spring:message code="library.activityDetails" /></legend><div class="accounting-grid">
+    <section class="erp-resource-section" aria-labelledby="activity-details-title"><h2 id="activity-details-title"><spring:message code="library.activityDetails" /></h2><div class="accounting-grid">
         <div><span class="block"><spring:message code="library.code" /></span><strong><c:out value="${activity.code}" /></strong></div>
         <label><spring:message code="library.name" /><form:input path="name" cssClass="aws-control" maxlength="160" required="required" /><form:errors path="name" cssClass="coa-error" /></label>
         <label class="coa-wide"><spring:message code="coa.description" /><form:textarea path="description" cssClass="aws-control" maxlength="500" rows="3" /><form:errors path="description" cssClass="coa-error" /></label>
-    </div></fieldset>
+    </div></section>
     <div class="accounting-actions"><a class="app-btn btn-neutral" href="<c:url value='/finance/library' />"><spring:message code="common.cancel" /></a><button class="app-btn btn-launch"><spring:message code="common.save" /></button></div>
 </form:form>
 <%@ include file="accounting-form-support.jspf" %>

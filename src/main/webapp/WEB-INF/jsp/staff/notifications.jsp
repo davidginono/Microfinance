@@ -36,22 +36,22 @@
                         <c:if test="${not n.unread}">
                             <span class="w-16 shrink-0" aria-hidden="true"></span>
                         </c:if>
-                        <span class="min-w-0">${n.subject}</span>
+                        <span class="min-w-0"><c:out value="${n.subject}" /></span>
                     </a>
                 </td>
                 <td class="px-3 py-3 align-top">
-                    <div class="max-w-[38rem] leading-relaxed text-slate-800">${n.message}</div>
+                    <div class="notification-message"><c:out value="${n.message}" /></div>
                     <c:if test="${not empty n.detailItems}">
-                        <ul class="mt-2 space-y-1 text-sm text-slate-500">
+                        <ul class="notification-details mt-2 space-y-1 text-sm text-slate-500">
                             <c:forEach items="${n.detailItems}" var="detail">
-                                <li>${detail}</li>
+                                <li><c:out value="${detail}" /></li>
                             </c:forEach>
                         </ul>
                     </c:if>
                 </td>
-                <td class="px-3 py-3 align-top">${n.source}</td>
-                <td class="px-3 py-3 align-top">${n.typeLabel}</td>
-                <td class="min-w-[11rem] whitespace-nowrap px-3 py-3 align-top">${n.createdAtLabel}</td>
+                <td class="px-3 py-3 align-top"><c:out value="${n.source}" /></td>
+                <td class="px-3 py-3 align-top"><c:out value="${n.typeLabel}" /></td>
+                <td class="min-w-[11rem] whitespace-nowrap px-3 py-3 align-top"><c:out value="${n.createdAtLabel}" /></td>
             </tr>
         </c:forEach>
         <c:if test="${empty notifications}">
