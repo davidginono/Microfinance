@@ -16,11 +16,11 @@
         <tbody>
         <c:forEach items="${entries}" var="entry">
             <tr>
-                <td class="px-3 py-2">${entry.displayAction}</td>
-                <td class="px-3 py-2">${entry.displayEntityType}</td>
-                <td class="px-3 py-2">${entry.shortEntityReference}</td>
-                <td class="px-3 py-2">${entry.actorReferenceLabel}</td>
-                <td class="px-3 py-2 whitespace-nowrap">${entry.createdAtLabel}</td>
+                <td class="px-3 py-2"><c:out value="${entry.displayAction}" /></td>
+                <td class="px-3 py-2"><c:out value="${entry.displayEntityType}" /></td>
+                <td class="px-3 py-2"><c:out value="${entry.shortEntityReference}" /></td>
+                <td class="px-3 py-2"><c:out value="${entry.actorReferenceLabel}" /></td>
+                <td class="px-3 py-2 whitespace-nowrap"><c:out value="${entry.createdAtLabel}" /></td>
             </tr>
         </c:forEach>
         <c:if test="${empty entries}">

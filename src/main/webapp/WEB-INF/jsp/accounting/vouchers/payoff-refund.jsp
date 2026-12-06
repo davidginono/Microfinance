@@ -11,16 +11,16 @@
     <a href="${paymentUrl}"><spring:message code="voucher.register.PAYMENT" /></a><span aria-hidden="true">›</span>
     <span aria-current="page"><spring:message code="prepayment.payoffRefundRecord" /></span>
 </nav>
-<div class="accounting-workspace accounting-servicing-workspace" data-resource-form-page>
+<div class="accounting-workspace accounting-servicing-workspace accounting-create-workspace" data-resource-form-page>
     <div class="erp-page-header" data-aws-page-header><h1 class="erp-page-title"><spring:message code="prepayment.payoffRefundRecord" /></h1></div>
-    <form:form modelAttribute="voucherForm" method="post" action="${paymentUrl}">
+    <form:form modelAttribute="voucherForm" method="post" action="${paymentUrl}" cssClass="accounting-form">
         <form:hidden path="requestKey" /><form:hidden path="payoffRefundId" /><form:hidden path="party" />
         <form:hidden path="rows[0].amount" /><form:hidden path="rows[0].debitAccountId" /><form:hidden path="rows[0].description" />
         <section class="erp-resource-section erp-form-wrap">
             <h2><spring:message code="prepayment.payoffRefund" /></h2>
-            <div class="waiver-fields">
+            <div class="accounting-grid">
                 <form:errors path="*" element="p" cssClass="field-error-text" />
-                <dl class="erp-detail-facts">
+                <dl class="erp-detail-facts erp-detail-facts--two-columns coa-wide">
                     <div><dt><spring:message code="voucher.paidTo" /></dt><dd><c:out value="${voucherForm.party}" /></dd></div>
                     <div><dt><spring:message code="voucher.amount" /> (TZS)</dt><dd><fmt:formatNumber value="${voucherForm.rows[0].amount}" minFractionDigits="2" maxFractionDigits="2" /></dd></div>
                 </dl>
@@ -31,10 +31,10 @@
                         <c:forEach items="${moneyAccounts}" var="account"><form:option value="${account.id}"><c:out value="${account.code} · ${account.name}" /></form:option></c:forEach>
                     </form:select>
                 </label>
-                <label><spring:message code="voucher.evidence" /><form:input path="evidence" cssClass="aws-control" maxlength="500" required="required" /></label>
+                <label class="coa-wide"><spring:message code="voucher.evidence" /><form:input path="evidence" cssClass="aws-control" maxlength="500" required="required" /></label>
             </div>
         </section>
-        <div class="accounting-actions waiver-actions"><a class="app-btn btn-neutral" href="${paymentUrl}"><spring:message code="common.cancel" /></a><button class="app-btn btn-launch" type="submit"><spring:message code="prepayment.payoffRefundPost" /></button></div>
+        <div class="accounting-actions accounting-form-actions"><a class="app-btn btn-neutral" href="${paymentUrl}"><spring:message code="common.cancel" /></a><button class="app-btn btn-launch" type="submit"><spring:message code="prepayment.payoffRefundPost" /></button></div>
     </form:form>
 </div>
 <%@ include file="../../fragments/footer.jspf" %>

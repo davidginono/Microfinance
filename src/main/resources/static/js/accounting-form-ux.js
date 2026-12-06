@@ -17,7 +17,7 @@
         return JSON.stringify([...fields.filter(([name]) => !unordered.has(name)), ...fields.filter(([name]) => unordered.has(name)).sort(([an,av],[bn,bv]) => an.localeCompare(bn) || av.localeCompare(bv))]);
     };
     const states = forms.map(form => ({form, initial:values(form), edited:false,
-        restoredErrors:Boolean(form.querySelector('.accounting-error-summary .coa-error, .loan-error-summary, [data-workspace-form-error]')) || form.dataset.unsavedFinancialForm === 'true'}));
+        restoredErrors:Boolean(form.querySelector('.coa-error:not(:empty), .loan-error-summary, [data-workspace-form-error]')) || form.dataset.unsavedFinancialForm === 'true'}));
     const dirty = except => states.some(state => state !== except && (state.restoredErrors || values(state.form) !== state.initial));
     const initialize = (complete = false) => {
         if (initialized) return;
@@ -135,5 +135,5 @@
         forms.forEach(form => form.querySelectorAll('[data-account-version-command]').forEach(input => input.remove()));
     });
     const failed = states.find(state => state.restoredErrors && !state.form.closest('.library-modal'));
-    failed?.form.querySelector('.accounting-error-summary, .loan-error-summary')?.focus();
+    failed?.form.querySelector('.accounting-error-summary:not(:empty), .loan-error-summary')?.focus();
 })();

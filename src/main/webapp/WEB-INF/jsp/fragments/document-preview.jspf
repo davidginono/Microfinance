@@ -1,0 +1,17 @@
+<%@ page pageEncoding="UTF-8" %>
+<div class="approval-evidence-tools">
+    <button type="button" class="erp-icon-btn" data-evidence-zoom="-10" aria-label="<spring:message code='approval.zoomOut' />">−</button>
+    <output data-evidence-zoom-value>100%</output>
+    <button type="button" class="erp-icon-btn" data-evidence-zoom="10" aria-label="<spring:message code='approval.zoomIn' />">+</button>
+    <a class="app-btn btn-neutral" data-evidence-open <c:if test="${not empty previewInlineHref}">href="${fn:escapeXml(previewInlineHref)}"</c:if> target="_blank" rel="noopener"><spring:message code="approval.openDocument" /></a>
+</div>
+<div class="approval-evidence-pagination" data-evidence-pagination hidden>
+    <button type="button" class="app-btn btn-neutral" data-evidence-page="-1"><spring:message code="common.previous" /></button>
+    <output data-evidence-page-value></output>
+    <button type="button" class="app-btn btn-neutral" data-evidence-page="1"><spring:message code="common.next" /></button>
+</div>
+<p role="status" class="approval-evidence-status" data-evidence-status data-error="<spring:message code='approval.documentPreviewError' />" data-loading="<spring:message code='approval.documentLoading' />"></p>
+<div class="approval-evidence-view" data-evidence-view role="region" aria-label="<spring:message code='approval.supportingDocument' />" tabindex="0">
+    <canvas data-evidence-canvas role="img" aria-label="<spring:message code='approval.supportingDocument' />" hidden></canvas>
+    <img data-evidence-image alt="<spring:message code='approval.supportingDocument' />" hidden />
+</div>

@@ -11,17 +11,17 @@
     <div class="erp-page-header" data-aws-page-header><h1 class="erp-page-title"><spring:message code="${templateTitle}" /></h1></div>
 <div class="accounting-workspace accounting-create-workspace">
     <dl class="accounting-context accounting-form"><div><dt><spring:message code="library.transaction" /></dt><dd><c:out value="${transaction.code}" /> · <c:out value="${pageContext.response.locale.language=='sw' and not empty transaction.nameSw?transaction.nameSw:transaction.name}" /></dd></div><div><dt><spring:message code="library.sourceEvent" /></dt><dd><spring:message code="library.event.${transaction.sourceEvent}" /></dd></div></dl>
-    <section class="accounting-form accounting-create-card"><h2><spring:message code="library.involvedAccounts" /></h2>
-        <c:url value="/finance/library/transactions/${transaction.id}/template" var="saveUrl" />
-        <form:form method="post" modelAttribute="templateForm" action="${saveUrl}" id="library-template-form" cssClass="accounting-create-form">
+    <c:url value="/finance/library/transactions/${transaction.id}/template" var="saveUrl" />
+    <form:form method="post" modelAttribute="templateForm" action="${saveUrl}" id="library-template-form" cssClass="accounting-form accounting-create-form">
+        <section class="erp-resource-section"><h2><spring:message code="library.involvedAccounts" /></h2>
             <form:hidden path="requestKey" /><form:hidden path="expectedRequestKey" />
-            <div class="accounting-error-summary" role="alert" tabindex="-1"><form:errors path="*" cssClass="coa-error" element="p" /></div>
             <c:url value="/finance/library/lookup/accounts" var="accountLookupUrl" />
             <c:set var="ruleForms" value="${templateForm.rules}" /><c:set var="rulePrefix" value="" />
             <%@ include file="library-rule-fields.jspf" %>
+        </section>
+        <div class="accounting-error-summary" role="alert" tabindex="-1"><form:errors path="*" cssClass="coa-error" element="p" /></div>
             <div class="accounting-actions accounting-form-actions"><a class="app-btn btn-neutral" href="<c:url value='/finance/library/transactions/${transaction.id}' />"><spring:message code="common.cancel" /></a><button class="app-btn btn-launch" ${not transaction.active?'disabled':''}><spring:message code="library.saveTemplate" /></button></div>
-        </form:form>
-    </section>
+    </form:form>
 </div>
 <script src="<c:url value='/js/voucher-selects.js' />" defer></script>
 <script src="<c:url value='/js/accounting-library.js' />" defer></script>

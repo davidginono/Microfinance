@@ -10,19 +10,19 @@
     <div class="erp-page-header" data-aws-page-header><h1 class="erp-page-title"><spring:message code="${empty activity?'library.newActivity':'library.newTransaction'}" /></h1></div>
 <div class="accounting-workspace accounting-create-workspace">
     <c:if test="${not empty activity}"><p class="coa-location"><spring:message code="library.activity" />: <strong><c:out value="${activity.code}" /> · <c:out value="${pageContext.response.locale.language=='sw' and not empty activity.nameSw?activity.nameSw:activity.name}" /></strong></p></c:if>
-    <section class="accounting-form accounting-create-card"><h2><spring:message code="${empty activity?'library.activityDetails':'library.transactionDetails'}" /></h2>
-        <c:url value="${empty activity?'/finance/library/activities':'/finance/library/activities/'}${empty activity?'':activity.id}${empty activity?'':'/transactions'}" var="saveUrl" />
-        <form:form method="post" modelAttribute="codeForm" action="${saveUrl}" cssClass="accounting-create-form">
+    <c:url value="${empty activity?'/finance/library/activities':'/finance/library/activities/'}${empty activity?'':activity.id}${empty activity?'':'/transactions'}" var="saveUrl" />
+    <form:form method="post" modelAttribute="codeForm" action="${saveUrl}" cssClass="accounting-form accounting-create-form">
+        <section class="erp-resource-section"><h2><spring:message code="${empty activity?'library.activityDetails':'library.transactionDetails'}" /></h2>
             <form:hidden path="requestKey" />
-                        <div class="accounting-error-summary" role="alert" tabindex="-1"><form:errors path="*" cssClass="coa-error" element="p" /></div>
             <div class="accounting-grid">
                 <label><spring:message code="library.name" /><form:input path="name" cssClass="aws-control" maxlength="160" required="required" /><form:errors path="name" cssClass="coa-error" /></label>
 
             </div>
             <details class="accounting-additional" ${not empty codeForm.description?'open':''}><summary><spring:message code="coa.additionalSettings" /></summary><label class="coa-wide"><spring:message code="coa.description" /><form:textarea path="description" cssClass="aws-control" maxlength="500" rows="2" /><form:errors path="description" cssClass="coa-error" /></label></details>
+        </section>
+        <div class="accounting-error-summary" role="alert" tabindex="-1"><form:errors path="" cssClass="coa-error" element="p" /><form:errors path="code" cssClass="coa-error" /><form:errors path="nameSw" cssClass="coa-error" /><form:errors path="sourceEvent" cssClass="coa-error" /></div>
             <div class="accounting-actions accounting-form-actions"><c:url value="${empty activity?'/finance/library':'/finance/library/activities/'}${empty activity?'':activity.id}" var="cancelUrl" /><a class="app-btn btn-neutral" href="<c:out value='${cancelUrl}' />"><spring:message code="common.cancel" /></a><button class="app-btn btn-launch" data-aws-action-pin="true" ${not empty activity and not activity.active?'disabled':''}><spring:message code="${empty activity?'library.createActivity':'library.createTransaction'}" /></button></div>
-        </form:form>
-    </section>
+    </form:form>
 </div>
 <%@ include file="accounting-form-support.jspf" %>
 <%@ include file="../fragments/footer.jspf" %>

@@ -13,14 +13,14 @@
     <c:if test="${not empty parentError}"><p class="coa-error" role="alert"><spring:message code="${parentError}" /></p></c:if>
     <details class="coa-parent-picker" ${empty selectedParent?'open':''}>
         <summary><spring:message code="coa.chooseParent" /></summary>
-        <section data-resource-table="accounting-account-form-1" class="erp-table-wrap" data-aws-table-region>
+        <section data-resource-table="accounting-account-form-1" aria-label="<spring:message code='coa.parentGroup' />" class="erp-table-wrap" data-aws-table-region>
             <form method="get" action="<c:url value='${formBase}/new' />" class="erp-table-toolbar coa-filters">
                 <label class="erp-table-toolbar__search"><spring:message code="coa.searchGroups" /><input class="aws-control" name="parentSearch" value="<c:out value='${parentSearch}' />" maxlength="100" /></label>
                 <button class="app-btn btn-neutral"><spring:message code="coa.filter" /></button>
             </form>
             <div class="erp-table-scroll erp-table-scroll-sm" data-view-position-key="coa-parent-picker"><table data-table-sort-mode="none" data-table-sort-reason="picker" class="erp-table">
-                <thead><tr><th><spring:message code="accounting.code" /></th><th><spring:message code="accounting.name" /></th><th><spring:message code="common.actions" /></th></tr></thead>
-                <tbody><c:forEach items="${parents.rows}" var="p"><tr><td><c:out value="${p.code}" /></td><td><c:out value="${pageContext.response.locale.language=='sw' and not empty p.nameSw?p.nameSw:p.name}" /></td><td><c:url value="${formBase}/new" var="selectParent"><c:param name="parentId" value="${p.id}" /></c:url><a class="app-btn btn-neutral" href="<c:out value='${selectParent}' />"><spring:message code="coa.select" /></a></td></tr></c:forEach><c:if test="${empty parents.rows}"><tr><td colspan="3"><spring:message code="${groupMode?'coa.noGroupParents':'coa.noAccountParents'}" /></td></tr></c:if></tbody>
+                <thead><tr><th><spring:message code="accounting.code" /></th><th><spring:message code="accounting.name" /></th></tr></thead>
+                <tbody><c:forEach items="${parents.rows}" var="p"><c:url value="${formBase}/new" var="selectParent"><c:param name="parentId" value="${p.id}" /></c:url><tr><td><a class="resource-table-id-link" href="<c:out value='${selectParent}' />"><span class="sr-only"><spring:message code="coa.select" /> </span><c:out value="${p.code}" /></a></td><td><c:out value="${pageContext.response.locale.language=='sw' and not empty p.nameSw?p.nameSw:p.name}" /></td></tr></c:forEach><c:if test="${empty parents.rows}"><tr><td colspan="2"><spring:message code="${groupMode?'coa.noGroupParents':'coa.noAccountParents'}" /></td></tr></c:if></tbody>
             </table></div>
             <div data-table-pagination data-page="${parents.page}" data-table-for="accounting-account-form-1" class="erp-table-footer accounting-actions">
                 <c:if test="${parents.page>0}"><c:url value="${formBase}/new" var="previous"><c:param name="parentPage" value="${parents.page-1}" /><c:param name="parentSearch" value="${parentSearch}" /></c:url><a data-page-direction="previous" class="app-btn btn-neutral" href="<c:out value='${previous}' />"><spring:message code="common.previous" /></a></c:if>
@@ -29,14 +29,13 @@
             </div>
         </section>
     </details>
-    <section class="accounting-form accounting-create-card">
-        <h2><spring:message code="${groupMode?'coa.groupDetails':'coa.accountDetails'}" /></h2>
-        <c:if test="${not empty selectedParent}"><dl class="accounting-context"><div><dt><spring:message code="coa.parentGroup" /></dt><dd><c:out value="${selectedParent.code}" /> · <c:out value="${pageContext.response.locale.language=='sw' and not empty selectedParent.nameSw?selectedParent.nameSw:selectedParent.name}" /></dd></div><div><dt><spring:message code="accounting.type" /></dt><dd><spring:message code="accounting.option.${selectedParent.type}" /></dd></div></dl></c:if>
-        <c:url value="${formBase}" var="saveUrl" />
-        <form:form method="post" action="${saveUrl}" modelAttribute="accountForm" cssClass="accounting-create-form" data-account-version-form="true">
+    <c:url value="${formBase}" var="saveUrl" />
+    <form:form method="post" action="${saveUrl}" modelAttribute="accountForm" cssClass="accounting-form accounting-create-form" data-account-version-form="true">
+        <section class="erp-resource-section">
+            <h2><spring:message code="${groupMode?'coa.groupDetails':'coa.accountDetails'}" /></h2>
+            <c:if test="${not empty selectedParent}"><dl class="accounting-context"><div><dt><spring:message code="coa.parentGroup" /></dt><dd><c:out value="${selectedParent.code}" /> · <c:out value="${pageContext.response.locale.language=='sw' and not empty selectedParent.nameSw?selectedParent.nameSw:selectedParent.name}" /></dd></div><div><dt><spring:message code="accounting.type" /></dt><dd><spring:message code="accounting.option.${selectedParent.type}" /></dd></div></dl></c:if>
             <form:hidden path="parentId" />
             <form:hidden path="requestKey" />
-            <div class="accounting-error-summary" role="alert" tabindex="-1"><form:errors path="*" cssClass="coa-error" element="p" /></div>
             <form:errors path="parentId" cssClass="coa-error" element="p" />
             <div class="accounting-grid">
                 <label><spring:message code="accounting.code" /><form:input path="code" cssClass="aws-control" maxlength="6" pattern="[1-5][0-9]{5}" required="required" /><small><spring:message code="coa.codeHelp" /></small><form:errors path="code" cssClass="coa-error" /></label>
@@ -53,9 +52,10 @@
             <%@ include file="account-reporting.jspf" %>
             <label><spring:message code="coav.reason" /><form:textarea path="reason" cssClass="aws-control" maxlength="500" rows="2" required="required" /></label>
             <p><spring:message code="coav.saveHelp" /></p>
+        </section>
+        <div class="accounting-error-summary" role="alert" tabindex="-1"><form:errors path="*" cssClass="coa-error" element="p" /></div>
             <c:url value="/finance/accounts" var="cancelChart"><c:param name="parentId" value="${selectedParent.id}" /></c:url><div class="accounting-actions accounting-form-actions"><a class="app-btn btn-neutral" href="<c:out value='${cancelChart}' />"><spring:message code="common.cancel" /></a><button class="app-btn btn-neutral" name="command" value="DRAFT" formnovalidate><spring:message code="coav.saveDraft" /></button><button class="app-btn btn-launch" name="command" value="SAVE" data-aws-action-pin="true"><spring:message code="coav.saveVersion" /></button></div>
-        </form:form>
-    </section>
+    </form:form>
 </div>
 <%@ include file="accounting-form-support.jspf" %>
 <%@ include file="../fragments/footer.jspf" %>

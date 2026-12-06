@@ -1,7 +1,7 @@
 // Local, client-side preview. The existing document endpoint retains its claim and scope checks.
 const select = document.querySelector('[data-evidence-select]');
-if (select) {
-    const pane = select.closest('.approval-evidence-pane');
+const pane = select?.closest('.approval-evidence-pane') ?? document.querySelector('[data-attachment-preview]');
+if (pane) {
     const view = pane.querySelector('[data-evidence-view]');
     const canvas = pane.querySelector('[data-evidence-canvas]');
     const image = pane.querySelector('[data-evidence-image]');
@@ -62,10 +62,10 @@ if (select) {
         blobUrl = null;
         canvas.hidden = image.hidden = pagination.hidden = true;
         image.removeAttribute('src');
-        link.href = select.value;
+        if (select) link.href = select.value;
         status.textContent = status.dataset.loading;
         try {
-            const response = await fetch(select.value, {signal: controller.signal, redirect: 'error'});
+            const response = await fetch(link.href, {signal: controller.signal, redirect: 'error'});
             if (!response.ok) throw Error();
             const type = response.headers.get('Content-Type')?.split(';')[0];
             if (!['application/pdf', 'image/png', 'image/jpeg'].includes(type)) throw Error();
@@ -93,7 +93,7 @@ if (select) {
             if (version === generation && error.name !== 'AbortError') status.textContent = status.dataset.error;
         }
     };
-    select.addEventListener('change', () => { zoom = 100; page = 1; show(); });
+    select?.addEventListener('change', () => { zoom = 100; page = 1; show(); });
     pane.querySelectorAll('[data-evidence-zoom]').forEach(button => button.addEventListener('click', () => {
         zoom = Math.max(30, Math.min(200, zoom + Number(button.dataset.evidenceZoom))); render();
     }));
@@ -104,11 +104,21 @@ if (select) {
     let timer;
     const resize = new ResizeObserver(() => { clearTimeout(timer); timer = setTimeout(render, 150); });
     resize.observe(view);
-    window.addEventListener('pagehide', () => {
+    const dispose = () => {
         generation++; controller?.abort(); renderTask?.cancel(); loading?.destroy();
         clearTimeout(timer); resize.disconnect();
         if (blobUrl) URL.revokeObjectURL(blobUrl);
-    });
-    window.addEventListener('pageshow', event => { if (event.persisted) { resize.observe(view); show(); } });
+    };
+    const resume = event => { if (event.persisted) { resize.observe(view); show(); } };
+    const detached = () => {
+        if (pane.isConnected) return;
+        dispose();
+        document.removeEventListener('workspace:navigated', detached);
+        window.removeEventListener('pagehide', dispose);
+        window.removeEventListener('pageshow', resume);
+    };
+    document.addEventListener('workspace:navigated', detached);
+    window.addEventListener('pagehide', dispose);
+    window.addEventListener('pageshow', resume);
     show();
 }

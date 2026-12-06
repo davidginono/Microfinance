@@ -169,3 +169,15 @@ test('a rejected loan application still requires confirmation before discarding 
   assert.equal(d.body.style.overflow, '');
   dom.window.close();
 });
+
+test('a restored field error protects edits without a duplicate alert or focus on an empty summary', async () => {
+  const {dom,d,navigate} = fixture('<form class="accounting-create-form"><label>Name<input name="name" value="Draft"><span class="coa-error" id="name.errors">Check the name</span></label><div class="accounting-error-summary" tabindex="-1"></div></form>');
+  try {
+    await new Promise(resolve => setTimeout(resolve, 0));
+    assert.notEqual(d.activeElement, d.querySelector('.accounting-error-summary'));
+    assert.equal(navigate(), false);
+    assert.equal(d.querySelector('#accounting-discard-modal').hidden, false);
+  } finally {
+    dom.window.close();
+  }
+});
