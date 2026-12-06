@@ -1,0 +1,33 @@
+# Image 1 visual checks
+
+Use the AWS Billing and Cost Management **Payments due** screenshot as the visual reference for authenticated Microfinance workspaces. These checks describe the reference without requiring the original chat attachment. Compare the rendered screen after fonts, feature styles and workspace controls are ready.
+
+## Compare the layout
+
+At approximately 1280 CSS pixels wide, open the sidebar and compare the following edges at normal zoom. The measurements describe desktop proportions. Use shared tokens and responsive layout instead of fixed page coordinates.
+
+| Area | What to look for |
+| --- | --- |
+| [Navigation](../SKILL.md#sidebar-and-workspace) | The open rail occupies about 276px. The title, static group labels and links start about 24px from its left edge. Active text is bold blue on the same light surface. Only the whole rail has a collapse control. |
+| [Workspace feedback](../SKILL.md#messages-and-notifications) | The sticky breadcrumb comes first even when cropped out of a reference. The first notice and the card share their outer edges, about 24px inside the desktop workspace. A single notice has no summary. Multiple notices show shallow layers and a centered count toggle at the lower edge. The toggle must clear the text, actions and following content. |
+| [Cards](../SKILL.md#surfaces-and-typography) | A single light 1px outline with 2px corners surrounds a white surface. The heading starts 12px down and 20px in on desktop. Check bold 20px type on a 26px line, aligned with the content. Check each nested section for doubled borders, padding or shadows. |
+| [Tables](../../microfinance-table-standard/SKILL.md#tables-inside-cards) | The register title and muted count sit opposite compact commands. The labeled search and pager occupy the next row. Compare their left edges with the inner viewport. Look for short header dividers, thin row rules and a continuous blue selection outline on pale blue. Only the rows and their aligned headings move sideways. |
+| Forms and details | Keep the distinct task heading above the cards. Check the last card and unframed form actions below the fold. Related facts share one surface. On tabbed pages check the active blue underline, wrapping, keyboard focus and validation reveal. |
+
+Check computed styles and bounding boxes if a screen differs. Inspect the owning CSS, JSP include and any script that moves or regenerates nodes. Remove the conflicting rule or wrapper at its source. Avoid adding a second theme or per-page copies of shell controls.
+
+## Live verification
+
+1. Map each changed JSP to its route, role and state. For a shared change include affected page types such as a register without a separate heading, form, detail, dashboard and recovery page. Check the running build serves the changed markup and assets. For an unreachable local URL, confirm the server, port and current build, then retry in a fresh tab.
+2. Use an authorized signed-in session or normal sign-in with scoped test accounts and populated synthetic records in an isolated environment. Preserve claims, branch scope and CSRF. Avoid changing real records to create a screenshot. Confirm the expected record and controls are visible. A login redirect, denial, empty picker or spinner cannot establish populated coverage.
+3. Inspect desktop and mobile renders, including below the fold. Follow the [responsive checks](../SKILL.md#responsive-and-accessible-checks). Include long English and Kiswahili text. Compare the document and `.shell-main` scroll widths with their client widths. Scroll wide data locally and verify the first and last values remain reachable.
+4. Revisit the changed state through a fresh load and in-place navigation. Check Back, refresh, validation or retry where applicable. For shell changes exercise zero, one and multiple notices, expand and dismiss them, and reopen the sidebar. With the workspace at the top, the first visible notice must start at or below the bottom of the wrapped breadcrumb. Check again during animation and after navigation.
+5. After each fix, repeat the original steps with the same role, state and width and confirm the defect is gone. Record the JSP or route, role, data state, viewport and result. Distinguish live routes, test-only previews and unverified pages. Report blockers explicitly. Keep private screenshots, test credentials, diagnostic routes and temporary fixture files out of commits.
+
+## Regression tests
+
+Run the relevant suites from the repository root with the project’s Node dependencies installed. For a change spanning the shell, forms and tables, run the full group below. Add a focused behavior test for a recurring defect where practical. Browser review is still needed for JSP rendering, spacing, clipping and color.
+
+```sh
+node --test --test-concurrency=1 src/test/js/shell-navigation.test.cjs src/test/js/shell-breadcrumbs.test.cjs src/test/js/notification-display.test.cjs src/test/js/workspace-navigation.test.cjs src/test/js/console-resource-details.test.cjs src/test/js/resource-table-title.test.cjs src/test/js/resource-table.test.cjs src/test/js/accounting-form-ux.test.cjs
+```

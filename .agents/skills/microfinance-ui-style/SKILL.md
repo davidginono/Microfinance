@@ -1,9 +1,13 @@
 ---
 name: microfinance-ui-style
-description: Build, restyle, or review Microfinance JSP cards, sidebar navigation, workspace notifications, dashboards, charts, forms, controls, and modals using the shared ERP shell and CSS.
+description: Build or review Microfinance JSPs and shared UI changes against the AWS Billing and Payments reference (Image 1). Covers the shell, cards, sidebar, notifications, dashboards, forms, previews, controls and modals.
 ---
 
 # Microfinance UI Style
+
+## Image 1 baseline
+
+Use the [Billing and Payments visual checks](references/billing-payments.md) for every new or changed authenticated JSP, including shared fragments, generated markup, error states and in-place replacements. Image 1 governs card edges and headings, expanded navigation, stacked notices and in-card tables. Use the older workflow and dashboard references for behavior and content layout. Retain the Microfinance top bar, action colors, accessible controls, localization and authorization.
 
 ## Permanent resource-management patterns
 
@@ -40,7 +44,8 @@ The current interface is a compact operational ERP, not a lending marketing site
 
 - Use the shared navy top bar and the light neutral sidebar on the `--sacco-canvas` background. In `sidebar.jspf`, keep one outer rule, an 18px bold localized workspace name, an inset divider below the title and a left chevron to collapse. Use the shared reveal button in the collapsed rail.
 - Keep the 276px expanded desktop width and 28px collapsed rail in `shell.css`. Let the shell calculate workspace offsets. Preserve the initial collapsed state, expansion during in-page navigation and mobile drawer behavior.
-- Align section headings and links to the 24px inset. Use bold 16px group headings, dark 14px text links on 30px rows and a bold `--selection-blue` current link with `aria-current="page"`. Keep the active background clear. Let long labels wrap, retain visible keyboard focus and use the existing 40px mobile targets. Render every section title as a static heading with the shared `shell-sidebar-nav-heading` class, including nested finance sections. Keep all authorized links visible at the same 24px inset. Only the whole sidebar can collapse. Omit section buttons, chevrons, expandable panels and saved group visibility.
+- Use plain `h2.shell-sidebar-nav-heading` and nested `h3.shell-sidebar-nav-heading` in `sidebar.jspf` and `finance-navigation.jspf`. Section labels have no click handler, tab stop, disclosure role or `aria-expanded`. The chevron beside the workspace name controls the entire rail.
+- Align all headings and links to the 24px inset. Use bold 16px group headings, dark 14px text links on 30px rows and a bold `--selection-blue` current link with `aria-current="page"`. Keep the active background clear. Let long labels wrap, retain visible keyboard focus and use the existing 40px mobile targets. Keep every authorized link visible while the sidebar is open. Never save a collapsed state for a group.
 
 ## Messages and notifications
 
@@ -77,10 +82,11 @@ Do not stack routine information banners below a page heading or use success not
 ## Surfaces And Typography
 
 - Use informal, very simple English ("baby English") and equally simple Kiswahili for page titles, headings, buttons and field labels. Use one workspace title (inside the table header for registers) and only necessary section headings. Follow the [governance copy guidance](../microfinance-ui-governance/SKILL.md#localization-and-privacy) for tone and required wording. Omit optional helper copy, subtitles and repetition. Keep essential facts and labels for icons that would be unclear on their own. Essential errors and financial notices use at least 14px text, readable contrast and natural mobile wrapping. Keep simple forms and compact actions; do not shrink explanations into small-print footers.
-- Use the December 2026 Billing and Payments reference for staff workspace surfaces. Keep the bundled Amazon Ember typeface and the shared `--sacco-canvas` (#f9f9fa). Use the actual Microfinance labels, data, permissions and controls.
+- Use bundled Amazon Ember on the shared `--sacco-canvas` (#f9f9fa) across staff and platform workspaces.
 - Use one flat white card per section across forms, details, dashboard widgets, configuration panels and tables. Reuse the 1px `--card-line` (#e3e4e6) border and 2px corners. Keep the heading and body on a continuous white surface without a shaded title strip, bottom rule, colored side accent or resting shadow. Preserve distinct dialog elevation, focus, selection and severity styling.
 - Align the title and content to `--card-inset` (14–20px responsive). Use a 12px top inset for titled sections and bold sentence-case `--card-title-size` / `--card-title-height` (20px / 26px) for primary card headings. Keep compact metric labels subordinate. Let headings wrap and keep header actions compact.
 - Keep form fields and record facts inside their named sections. Leave breadcrumbs, distinct page titles and bottom form actions outside. Avoid a second frame around the workspace or individual facts. Preserve the separate layout of financial report previews, print and PDF output.
+- Use `.erp-page-header[data-aws-page-header]` with a localized `h1.erp-page-title` for a standalone task, including error and confirmation pages. A single recovery message needs no enclosing title card. For forms, keep the footer unframed, with no extra top rule. For record summaries, put related values in one `dl.erp-detail-facts` and reserve dashboard widgets for dashboards.
 - Fix conflicting component or page styles at their source. Check the rendered cascade in `shell.css`, `workspace-resources.css` and the owning feature stylesheet before adding CSS.
 - Use semantic status colors with readable labels or icons; color alone must not communicate approval, delinquency, or reversal.
 - Institution logos and names belong in the shared shell. Do not add SACCO/cooperative branding or decorative stock imagery to operational loan screens.
@@ -92,7 +98,7 @@ Do not stack routine information banners below a page heading or use success not
 
 ## Controls And Forms
 
-- Share `client-profile-documents.js` and the profile document tokens between Complete My Profile and provisional-client creation. Follow Cloudscape [File upload](https://cloudscape.design/components/file-upload/) and [File token group](https://cloudscape.design/components/file-token-group/): a keyboard-accessible file chooser, optional drag and drop, thumbnail and file metadata, individual removal, and validation next to the picker. Staff selection stays in the live multipart creation form until Create client. Existing clients continue to use their authorized upload and consent workflow. Display private downloads and previews only where the existing permissions allow them.
+- Use `client-profile-documents.js` and the profile document tokens in the staff client creation form. Follow Cloudscape [File upload](https://cloudscape.design/components/file-upload/) and [File token group](https://cloudscape.design/components/file-token-group/) with a keyboard-accessible file chooser, optional drag and drop, thumbnail and file metadata, individual removal, and validation next to the picker. Staff selection stays in the live multipart creation form until Create client. Preserve the authorized upload and consent workflow for existing records. Display private downloads and previews only where the existing permissions allow them.
 
 - For form validation changes, read the [Cloudscape validation implementation](references/form-validation.md). Match the supplied classic console reference: red control border, a small outlined triangle and plain red error text immediately below the control, then any essential constraint text. Reuse shared `form-validation.css` / `form-validation.js`; validate on blur and while correcting errors, keep pristine forms quiet, and focus the first error after a failed submission. Preserve native constraints, draft bypasses and server validation.
 
@@ -143,6 +149,8 @@ Use `fragments/select-enhancer.jspf`, `select-enhancer.js` and `select-enhancer.
 
 ## Read-only resource preview
 
+For protected PDF previews reuse `fragments/document-preview.jspf` and `voucher-evidence.mjs` as in `documents/attachment-view.jsp` and `accounting/approval/editor.jsp`. Keep the scoped document URL, local renderer, zoom, paging, accessible status and authorized Open/Download controls. Avoid embedding a blocked iframe or relaxing security headers. Verify rendered content, error recovery and cleanup when switching documents or leaving the workspace.
+
 Reuse the [table skill split-view contract](../microfinance-table-standard/SKILL.md#aws-reference-and-split-details) for switching between records without losing the register. Use `data-resource-split` on a table that already has single-record selection. Keep full details available and financial commands in the existing toolbar. Avoid instructional paragraphs in headers, filters, preferences and preview panes; retain field labels, errors and required financial disclosures.
 
 ## Shared Modal Contract
@@ -164,13 +172,12 @@ Same-origin workspace links, Create/Record/detail toolbar actions and GET report
 ## Responsive And Accessible Checks
 
 - Check representative widths of 360px, 768px, 1366px, and 1920px, plus long institution/client names and both languages.
-- Only a table's scroll viewport may overflow horizontally. Page content, menus, dialogs, and toolbars must fit without clipped labels or overlapping actions.
+- Contain horizontal scrolling inside the table viewport, wide report sheet or zoomed document viewer. The document, workspace, tabs, menus, dialogs and toolbars must fit without clipped labels or overlapping actions. Check positioned screen-reader labels as well as visible children before changing overflow rules.
 - Preserve the mobile sidebar, profile/notification dropdowns, visible focus, label associations, and touch-friendly controls. Keep the key loan context near the action at every width.
 - Check that every authorized section stays visible when reopening the desktop rail or mobile drawer. Check wrapped section titles, single and multiple notices, severity counts, keyboard expansion and dismissal down to zero.
 - Verify [notification placement](#messages-and-notifications) on desktop and mobile, including a wrapped breadcrumb, a register with only a table title and a page without `alerts.jspf`. Test server and dynamic notices on initial load, redirects, in-place navigation, history restoration and failed navigation. At the top of the workspace, check that the first visible notice starts at or below the breadcrumb’s bottom edge, including during entry, expansion and dismissal. Check the rendered layout as well as DOM order.
 - Inspect section spacing and field widths as well as page overflow: check panel-to-panel gaps, legend-to-field padding and row-tool separation, including long labels and dynamically added rows.
-- Capture rendered screenshots and exercise affected interactions when browser access is available. If the application cannot be run, report that visual verification is pending rather than claiming it passed.
-- JSP changes need runtime rendering checks; Java compilation alone does not prove JSP correctness. Keep any temporary screenshots or diagnostic helpers out of production commits.
+- Follow the [live verification procedure](references/billing-payments.md#live-verification) and recheck the affected states after fixes. Report limits on coverage.
 - For creation flows, also check invalid submissions, value preservation, optional-section errors, dirty Cancel/navigation, Escape and Tab behavior, repeated row add/remove, clean modal reopen, success/X return, and breadcrumb position after scrolling. Keep JSP fragments containing localized text or punctuation explicitly UTF-8.
 
 ## Resource details reference (2026-10-20)
@@ -179,10 +186,10 @@ Same-origin workspace links, Create/Record/detail toolbar actions and GET report
 - Use the supplied classic AWS reference across workspaces: sentence-case 14px breadcrumbs with blue ancestors, gray current item and the official 16px angle-right icon. Preserve sticky position under the measured shared top bar.
 - Read-only facts use gray labels, dark values, the official Cloudscape copy icon before copyable values, and blue resource links. Only links opening a separate tab/window receive the official external icon; retain authorized destinations. Supporting-document filenames use the same blue link treatment. Use locally bundled Amazon Ember throughout the application.
 - Resource statuses in tables, full details and split panes use the shared console status indicator: no pill/badge fill, a readable label and the official Cloudscape status icon. Success uses the reference green circled tick; errors use red circled X, warnings amber triangle, pending gray clock, stopped gray minus, and progress gray ellipsis. Map the real server state, never infer financial success from missing data.
-- Detail pages with multiple sections keep their summary and prerequisite/error notices visible above the shared horizontal tab bar. Use the reference blue selected label, dark underline and short vertical dividers.
+- Detail pages with multiple sections keep their summary and contextual prerequisites above the shared horizontal tab bar. Match Image 1 with a blue selected label and underline, short vertical dividers and a thin neutral baseline. Keep workspace notices above the page title.
 - Tab bars must never scroll at any viewport width. Group related sections into a few meaningful tabs before styling; do not make every section or repeated review its own tab. Stack related named sections within a panel using `data-detail-panel` on its outer group. Use short localized labels, wrapping flex rows and wrapping label text on mobile, with `min-width:0` and `max-width:100%`. Do not use `overflow:auto/scroll`, scrollbar hiding, clipped tabs, scroll arrows, carousels or overflow menus to accommodate excessive tabs. Verify all tabs remain visible and keyboard reachable at 360/768/1366/1920px in English and Kiswahili, including validation reveal, saved-tab restoration and print of all grouped sections.
 - **Every UI tab switch must avoid a document reload.** Use in-page panels for loaded content, or bounded authenticated fetches for data-dependent tabs. Retain native nodes, unsaved values, selection/paging context and existing permissions/CSRF; never clone a financial form. Failed tab requests show a local error and retry without location.assign/location.reload. Support keyboard arrows/Home/End, tab/tabpanel roles, ARIA selection, focus and non-scrolling mobile wrapping. Open the affected panel for validation errors and keep all sections available to print.
 
 ## Detail identity and breadcrumb placement
 
-Use stable task/resource titles on detail pages and section headings. Keep client numbers, client IDs, loan IDs and combined ID/name labels in labeled detail fields only, including client statements, loan postings, repayment ledgers and review pages. Breadcrumb current labels match the task title; place the breadcrumb above the page title even when templates, notices or wrappers separate them in the JSP. Repayment allocation is a built-in interest-first rule, not a configurable Repayment settings workspace; retain historical allocation evidence and existing product-account routing.
+Follow the [title and identity rules](../microfinance-ui-governance/SKILL.md#detail-identity-and-breadcrumb-placement). Keep the [workspace order](#messages-and-notifications) when scripts promote a heading or unwrap a panel.

@@ -5,9 +5,20 @@ description: Create, edit, or review Microfinance JSP tables inside cards, inclu
 
 # Microfinance Table Standard
 
+## Tables inside cards
+
+Match the [Image 1 baseline](../microfinance-ui-style/SKILL.md#image-1-baseline) on every screen table, including nested, paged, dynamically generated and read-only rows. Use the [shared header and row styling](#aws-reference-and-split-details) in each case. Choose behavior by task before adding controls.
+
+| Task | Layout and behavior |
+| --- | --- |
+| Register or review queue | Use one resource card with a title and count, compact commands, tools row and scrolling data viewport. Follow the component contract below. |
+| Related table in a form or detail view | Give a distinct collection one title and frame. When the surrounding section already owns the title and border, share its surface and inset. Keep a distinct page title. |
+| Voucher lines, allocations or read-only breakdown | Keep headings white, align totals with their columns and use thin neutral rules. Avoid colored title bands, boxed cells, heavy total borders and invented selection, sort, filter or paging controls. Keep exported stationery separate. |
+| Picker or inline editor | Preserve the lookup or editing task. For a parent picker, follow `accounting/account-form.jsp` and link the code to its scoped choice with a localized accessible verb. Keep editable inputs, row order and draft handling intact. |
+
 ## Permanent accounting register reference
 
-Apply Cloudscape [table view](https://cloudscape.design/patterns/resource-management/view/table-view/) with [create](https://cloudscape.design/patterns/resource-management/create/) and [details](https://cloudscape.design/patterns/resource-management/details/) navigation. Receipt, payment and journal registers are separate full-width scoped resources. Use single-row checkbox selection, keyboard access, a live selected-record announcement, disabled View/PDF/Print until selection, and an always-independent Create action. Never add a row Actions column. Clear selection on filters, sorting, pagination and restored navigation; provide explicit empty/no-match states and pagination even on one page. Outputs are PDF/print, never CSV/Excel. Creation supports multiple transactions and direct accountant posting, not approval queues.
+Apply Cloudscape [table view](https://cloudscape.design/patterns/resource-management/view/table-view/) with [create](https://cloudscape.design/patterns/resource-management/create/) and [details](https://cloudscape.design/patterns/resource-management/details/) navigation. Receipt, payment and journal registers are separate full-width scoped resources. Use single-row checkbox selection, keyboard access, a live selected-record announcement, disabled View/PDF/Print until selection, and an independent authorized Create action. Never add a row Actions column. Clear selection on filters, sorting, pagination and restored navigation. Provide explicit empty/no-match states and pagination even on one page. Voucher outputs remain PDF/print only. Preserve configured approvals, direct posting where enabled and explicit claims.
 
 ## Reusable console table component
 
@@ -34,7 +45,7 @@ Use `resource-table.js`, `resource-table.css` and the localized `fragments/resou
 - For a legacy resource table with a final command column, mark its header `data-table-actions-header`. The component replaces that column with leading selection and moves the selected row's actual links/forms into the toolbar, retaining CSRF, targets, values and permission conditions. Unselected commands are disabled. Use this adapter for native commands; custom delegated handlers that depend on row ancestry require an explicit page controller. Do not apply it to an inline editor or account picker where cell controls are the task itself.
 - Do not add selectors to financial summary tables that have no record commands. Do not apply interactive tools to PDF/print stationery. Keep helper explanations out of the toolbar; labels, empty/error states and required financial context remain.
 
-The rollout includes accounting registers/configuration, loan recording/client ledgers, reconciliation, and the member, admin, manager, board, chairperson, disbursement, loan officer, staff analytics, support and repayment resource views. Opt each resource in explicitly; shared assets alone do not opt a table in. Dashboard summaries and inline editing/picker controls retain their own task behavior.
+Opt each active staff or platform resource in explicitly. Loading shared assets alone does not initialize a resource table.
 
 - Keep whole-report filters above report KPI cards in their original Report controls section; do not bind those filters to a lower breakdown table. Bind external GET filters, headings and independent actions with `data-table-filter-for`, `data-table-heading-for` and `data-table-toolbar-for` using the resource key. Move original POST forms as complete envelopes, never only their buttons or hidden CSRF fields. A `data-table-title-id` can reuse a page title when no section heading exists. Keep PDF/download forms independent of query filters.
 - Mark every actual record-command header `data-table-actions-header`, including resources with separate Details and lifecycle columns. The adapter consolidates them into single-row selection and one Actions menu for all selected-record commands, preserves original controls/listeners and displays selected-row restriction notes. Hydrated replacement rows acquire the same contract; removing a selected row clears its commands. Row-dependent custom handlers must capture or explicitly bind their record context before commands move.
@@ -55,7 +66,7 @@ Follow the [observed finder workflow](../microfinance-ui-style/references/aws-in
 - Opt read-only selection workflows into `resource-split-view.js` with `data-resource-split`. Current examples: COA, Activity/Transaction registers and vouchers. The user's 2026-10-29 instruction requires the pane to start closed at every viewport width, on workspace loads and when returning from browser history. Only Show details opens it; row selection, saved position/size, refresh and viewport changes never open it automatically. Retain bottom by default, optional side placement, close/reopen and a pointer/keyboard resize separator, following [Cloudscape split view](https://cloudscape.design/patterns/resource-management/view/split-view/). The configured split size includes the header and divider; resizing exchanges space with the table without shifting the toolbar. An already open panel updates its facts when selection changes.
 - Render only the selected authorized row's facts. Never infer extra financial detail or query whole portfolios for the preview. Keep all selected-record commands in the table-header Actions menu and out of the split pane, including its header. Existing View/details navigation remains authoritative. Selection reset clears the preview. Store only position/size, never record data. Use tabs only for actual distinct content; the basic preview uses a heading rather than a decorative single tab.
 - Identifying and editable columns stay visible and keep their positions. Reordering must preserve original cell identity, form values, event listeners, selection-controller assumptions and dynamically inserted rows. Combined/summary cells retain their structure.
-- Check preferences Cancel/Confirm, ordering by keyboard and drag, dynamic rows, sticky offsets after resizing, striped/compact/wrap combinations, page-size query limits, split close/reopen/reset, and mobile overflow. Browser validation must use the user's existing signed-in session.
+- Check preferences Cancel/Confirm, ordering by keyboard and drag, dynamic rows, sticky offsets after resizing, striped/compact/wrap combinations, page-size query limits, split close/reopen/reset, and mobile overflow.
 
 ## Shared Structure
 
@@ -115,6 +126,8 @@ Use the existing JSP table contract rather than introducing a React/Cloudscape a
 - Keep exports and receipts subject to the same authorization as the list. Large reports should be batchable rather than unbounded synchronous downloads.
 
 ## Verification
+
+Use the [live verification procedure](../microfinance-ui-style/references/billing-payments.md#live-verification). Check the relevant table type after enhancement, row replacement and history restoration. Inspect the first and last columns at both scroll extremes, including real totals, sticky intersections and the entire selected-row outline. Confirm that title, filters, commands and pager stay put and appear only once. In a picker, choose a populated row by keyboard and confirm that dependent fields update without submitting the enclosing form.
 
 Check a register with no standalone page title on desktop and mobile. Show a single notice and an expanded stack, then filter or refresh the table. Confirm the breadcrumb remains above the notices, the card stays below them and the row count stays out of the breadcrumb. Keep a failed row refresh and its retry control local to the table.
 

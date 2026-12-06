@@ -5,6 +5,8 @@ description: Design, edit, or review Microfinance JSP navigation, resource creat
 
 # Microfinance UI Governance
 
+For every authenticated JSP change, apply the [Image 1 baseline](../microfinance-ui-style/SKILL.md#image-1-baseline). Identify the authorized route, role, record state and page type before choosing a layout. Check included fragments, alternate error views and JavaScript replacements as well as the initial JSP. Reuse the active view when two entry points present the same resource.
+
 ## Core accounting architecture reference
 
 Use Cloudscape [create](https://cloudscape.design/patterns/resource-management/create/), [table view](https://cloudscape.design/patterns/resource-management/view/table-view/), and [details](https://cloudscape.design/patterns/resource-management/details/) as permanent behavioral references, translated into this repository's JSP/shared shell. Core receipt/payment/journal vouchers have focused full-page creation, 1–50 repeated transactions, separate registers and record-specific details. Individual and batch voucher approval follows branch configuration and explicit claims; preserve direct posting when approval is disabled and specialized loan protections. Retain server accounting checks, idempotency, scope, closed periods and append-only reversals. Core vouchers and operational reports remain PDF/print only. The financial-statement workspace has its authorized Excel exception; no CSV exports. This changes core vouchers, not lending approvals or legacy subledger protections.
@@ -14,7 +16,7 @@ Use Cloudscape [create](https://cloudscape.design/patterns/resource-management/c
 - Use Institution, Branch, Client, Borrower, Loan Product, Guarantor, Repayment, and Collateral in visible text. Use Client Number for the existing `memberNo` when it identifies a borrower; retain Staff Number for staff.
 - Keep existing entity names, routes, permission identifiers, form bindings, and message keys unless the task includes a coordinated migration. Visible wording must not expose their legacy domain names.
 - Do not show savings, share balances, contribution requirements, or instructions to load deposits as loan qualification. Do not introduce Foresight controls or external membership verification.
-- Retain Board and Credit Committee as distinct roles when the configured approval path uses them. Do not relabel one as the other or collapse their quorum rules for branding.
+- Preserve historical Board and Credit Committee decisions as recorded. New review pages follow the configured staff groups and explicit claims in `AGENTS.md`.
 
 ## Reference workflow
 
@@ -22,7 +24,7 @@ Apply the [observed AWS finder workflow](../microfinance-ui-style/references/aws
 
 ## Configurable dashboards
 
-Use the [shared Cloudscape dashboard and visualization contract](../microfinance-ui-style/references/cloudscape-dashboards.md) for administrator, staff and borrower dashboards. Widget customization changes presentation only; retain the authorized institution/branch data, explicit permissions and existing financial commands. Keep registries and full portfolios in their workspaces. Never turn unavailable data into a zero, a health score or a positive credit result.
+Use the [shared Cloudscape dashboard and visualization contract](../microfinance-ui-style/references/cloudscape-dashboards.md) for administrator and staff dashboards. Widget customization changes presentation only. Retain the authorized institution/branch data, explicit permissions and existing financial commands. Keep registries and full portfolios in their workspaces. Never turn unavailable data into a zero, a health score or a positive credit result.
 
 ## Operational Views
 
@@ -86,7 +88,7 @@ For COA or activity/transaction configuration, read [the accounting architecture
 - COA account changes use versions and the institution approval configuration described in `docs/account-version-approvals.md`; incomplete drafts do not change the effective account. Library definitions retain their existing authorized onboarding flow. Preserve current claims, institution/branch checks, CSRF, and lifecycle protections; this convention does not change lending approvals or financial posting controls.
 - COA creation selects a valid parent, shows its code/name and derived classification, then captures code, one Name field, accounting settings where applicable, and optional description. Retain stored language metadata; do not reintroduce separate English/Kiswahili name inputs into these forms. Translate UI labels using the existing bundles.
 - COA selection uses the checkbox, row highlight and enabled header commands. A second click on the selected checkbox/row clears selection. Keep the selection announcement screen-reader-only; do not add a visible selection summary or Clear selection button above the table.
-- Finance and report destinations belong inside Accountant Office, with Transactions Config retaining Activities and Transactions children. Use the single shared finance-navigation fragment, preserve each destination's claims and open the office menu for its active finance/report route. The COA register uses one localized Chart of Accounts title inside the table and no introductory copy. Keep breadcrumbs where they link back to a parent group. Use Cloudscape chevrons for row expansion.
+- Use the shared finance-navigation fragment for Accountant Office and its nested Transactions Config heading. Keep Activities and Transactions visible to authorized users whenever the sidebar is open. Highlight the active destination without opening or collapsing a section. The COA register uses one localized Chart of Accounts title inside the table and no introductory copy. Keep the breadcrumb and any authorized parent link. Reserve tree chevrons for expandable account rows.
 - Each Activities/Transactions register has a compact top-right Add New action and the existing creation modal. Successful creation keeps the success dialog open until X is clicked, then the saved record appears in the register.
 - Selecting an activity enables the header's Transactions command, which opens the canonical Transactions register with that activity selected automatically in its Activity filter. Selecting a transaction enables Open. Both registers use selection-dependent Deactivate/Reactivate commands and independent Add New modals; no Actions column or row buttons. Keep context in the filter rather than repeating an Activity line above the register. Search/pagination preserve scope; Clear resets filters.
 - Activities also provide a selection-dependent Edit configuration action for staff with the existing UPDATE claim. Edit the selected activity's name and description on its focused configuration page; keep its code, institution, status and stored language metadata unchanged. System-managed activities remain protected. Saving configuration does not post money or change transaction templates.
@@ -135,8 +137,12 @@ Follow Cloudscape [Feedback mechanisms](https://cloudscape.design/patterns/gener
 
 ## Verification
 
-For changed flows, exercise valid and invalid actions, wrong-role and wrong-branch access, client ownership, empty/missing data, loading/error states, and English/Kiswahili text. Use the style skill for rendered responsiveness checks and the table skill for operational lists.
+Use the [live verification procedure](../microfinance-ui-style/references/billing-payments.md#live-verification) for changed flows. Cover the permitted role and populated record, denied access where relevant, branch and client scope, loading, empty and error states, and English/Kiswahili text. Verify recovery without replaying a financial command. Apply the [table checks](../microfinance-table-standard/SKILL.md#verification) to embedded tables as well as registers.
 
 ## Detail identity and breadcrumb placement
 
-Use stable task/resource titles on detail pages and section headings. Keep client numbers, client IDs, loan IDs and combined ID/name labels in labeled detail fields only, including client statements, loan postings, repayment ledgers and review pages. Breadcrumb current labels match the task title; place the breadcrumb above the page title even when templates, notices or wrappers separate them in the JSP. Repayment allocation is a built-in interest-first rule, not a configurable Repayment settings workspace; retain historical allocation evidence and existing product-account routing.
+Use a stable localized task or resource name for the current breadcrumb and page heading, including review editors, approvals and error pages. Keep counts, statuses, voucher numbers, item positions, client and loan IDs, and combined ID/name labels in separate context or labeled values. Check that switching records leaves the title meaningful even when a label is missing or numeric.
+
+Render names, references, filenames and free text as escaped text using `c:out` in JSP or `textContent` in dynamic views. Escape attribute values for their context. Test long text containing `&` and angle brackets for literal display, wrapping and double escaping. Keep sensitive facts out of navigation labels and browser storage.
+
+Repayment allocation is a built-in interest-first rule. Retain historical allocation evidence and existing product-account routing without adding a Repayment settings workspace.
