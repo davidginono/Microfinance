@@ -4,13 +4,13 @@ const fs = require('node:fs');
 const {JSDOM} = require('jsdom');
 const source = fs.readFileSync('src/main/resources/static/js/simple-group-loans.js','utf8');
 function setup({editing=false,member=false}={}) {
-  const dom = new JSDOM(`<form data-simple-group data-group-root="/finance/loan-recording/groups">
+  const dom = new JSDOM(`<form data-simple-group data-group-loan-model="${member?'MEMBER':'SHARED'}" data-group-root="/finance/loan-recording/groups">
     <select name="loanFor"><option>GROUP</option><option>INDIVIDUAL</option></select><div data-individual-loan><input name="clientId"></div>
     <div data-simple-group-fields><select id="simple-group"><option value="">Choose</option><option value="g1">Group 1</option><option value="g2">Group 2</option></select>
     <input name="groupApplication.expectedVersion"><input type="date" name="groupApplication.signedOn">
     <p data-group-load-error hidden><button type="button" data-group-retry>Retry</button></p>
     </div>
-    ${member?`<select name="groupApplication.loanType"><option value="SHARED">One shared loan</option><option value="MEMBER" selected>A loan for each member</option></select>
+    ${member?`
     <select name="loanMode"><option value="CONFIGURED">Configured</option><option value="CUSTOM">Custom</option></select>
     <label data-single-principal><input id="principal" name="principal"></label>
     <section data-member-amounts data-amount-label="Loan amount (TZS)" data-evidence-label="Evidence" data-declaration-label="Consent">
@@ -108,9 +108,16 @@ test('separate member amounts add exactly and select one schedule',async()=>{
   const schedule=s.form.querySelector('[data-member-schedule]');
   schedule.value='c2';schedule.dispatchEvent(new s.w.Event('change',{bubbles:true}));
   assert.equal(s.form.elements.principal.value,'300000.99');
-  s.form.elements['groupApplication.loanType'].value='SHARED';
-  s.form.elements['groupApplication.loanType'].dispatchEvent(new s.w.Event('change',{bubbles:true}));
+  const kind = s.form.elements.loanFor;
+  kind.value='INDIVIDUAL';
+  kind.dispatchEvent(new s.w.Event('change',{bubbles:true}));
   assert.equal(s.form.querySelector('[data-member-amounts]').hidden,true);
   assert.ok(amounts.every(field=>field.disabled));
+  s.form.elements.loanMode.value='CUSTOM';
+  kind.value='GROUP';
+  kind.dispatchEvent(new s.w.Event('change',{bubbles:true}));
+  assert.equal(s.form.elements.loanMode.value,'CONFIGURED');
+  assert.equal(s.form.elements.groupAgreement.disabled,true);
+  assert.deepEqual(amounts.map(field=>field.value),['500000.01','300000.99']);
   s.dom.window.close();
 });

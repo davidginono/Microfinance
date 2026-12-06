@@ -178,7 +178,7 @@
         recordForm.dispatchEvent(new CustomEvent('loan:quote-pending'));
         const data = new URLSearchParams();new FormData(recordForm).forEach((value,key) => {if(typeof value === 'string')data.append(key,value);});
         try {
-          const response = await fetch(root + '/finance/loan-recording/quote', {method:'POST',body:data,headers:{Accept:'application/json'},signal:controller.signal,credentials:'same-origin',cache:'no-store'});
+          const response = await fetch(recordForm.dataset.quoteUrl || root + '/finance/loan-recording/quote', {method:'POST',body:data,headers:{Accept:'application/json'},signal:controller.signal,credentials:'same-origin',cache:'no-store'});
           if(response.redirected)throw new Error(region.dataset.error);
           const quote = await response.json();if(current !== version)return;
           if(!response.ok)throw new Error(quote.error || region.dataset.error);

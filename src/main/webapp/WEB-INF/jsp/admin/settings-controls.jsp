@@ -122,6 +122,13 @@
                         <h3 id="loan-applicant-policy-title"><spring:message code="admin.settings.loanApplicants" text="Loan Applicants" /></h3>
                     </div>
                     <div class="aws-settings-group-body">
+                        <label class="aws-settings-field aws-settings-field--compact" for="group-loan-model">
+                            <spring:message code="admin.settings.groupLoanModel" />
+                            <select id="group-loan-model" name="groupLoanModel" class="aws-control" required>
+                                <option value="SHARED" ${policyGroupLoanModel eq 'SHARED' ? 'selected' : ''}><spring:message code="memberGroup.shared" /></option>
+                                <option value="MEMBER" ${policyGroupLoanModel eq 'MEMBER' ? 'selected' : ''}><spring:message code="memberGroup.separate" /></option>
+                            </select>
+                        </label>
                         <label class="aws-settings-checkbox-row">
                             <input class="aws-settings-checkbox" name="applicantMaxDefaultedLoans" type="checkbox" value="1" ${not empty policyApplicantMaxDefaultedLoans and policyApplicantMaxDefaultedLoans gt 0 ? 'checked' : ''} />
                             <span class="aws-settings-checkbox-copy">

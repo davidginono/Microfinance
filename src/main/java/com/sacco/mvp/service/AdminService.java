@@ -1080,11 +1080,13 @@ public class AdminService {
                                                    boolean guarantorWithActiveLoanAllowed,
                                                    BigDecimal guarantorMaxGuaranteedLoanAmount,
                                                    Integer guarantorMaxDefaultedLoans,
-                                                   Integer portfolioAtRiskDays) {
+                                                   Integer portfolioAtRiskDays,
+                                                   GroupLoanModel groupLoanModel) {
         String normalizedStationId = normalizeOptional(stationId);
         if (normalizedStationId == null) {
             throw new IllegalArgumentException("Choose a station before saving station policies.");
         }
+        saccoStationPolicyRepository.lockPolicyForUpdate(saccoId, normalizedStationId);
         SaccoStationPolicy policy = saccoStationPolicyRepository.findBySaccoIdAndStationId(saccoId, normalizedStationId)
             .orElseGet(() -> SaccoStationPolicy.builder()
                 .id(UUID.randomUUID())
@@ -1093,6 +1095,9 @@ public class AdminService {
                 .createdAt(OffsetDateTime.now())
                 .build());
         Map<String, Object> before = snapshotStationPolicy(policy);
+        if (groupLoanModel != null) {
+            policy.setGroupLoanModel(groupLoanModel);
+        }
         policy.setApplicantMaxDefaultedLoans(limitedCount(applicantMaxDefaultedLoans, "Defaulted loan limit", 0));
         policy.setGuarantorWithActiveLoanAllowed(guarantorWithActiveLoanAllowed);
         policy.setGuarantorMaxGuaranteedLoanAmount(limitedWholeNumber(guarantorMaxGuaranteedLoanAmount, "Maximum guarantee count", 0));
@@ -2713,6 +2718,7 @@ public class AdminService {
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("saccoId", policy.getSaccoId());
         data.put("stationId", policy.getStationId());
+        data.put("groupLoanModel", policy.getGroupLoanModel().name());
         data.put("applicantMaxDefaultedLoans", policy.getApplicantMaxDefaultedLoans());
         data.put("guarantorWithActiveLoanAllowed", policy.getGuarantorWithActiveLoanAllowed());
         data.put("guarantorMaxGuaranteedLoanAmount", policy.getGuarantorMaxGuaranteedLoanAmount());

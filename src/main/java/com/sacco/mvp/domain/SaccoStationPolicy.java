@@ -2,6 +2,8 @@ package com.sacco.mvp.domain;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
@@ -37,6 +39,11 @@ public class SaccoStationPolicy {
 
     @Column(name = "applicant_max_defaulted_loans")
     private Integer applicantMaxDefaultedLoans;
+
+    @Builder.Default
+    @Enumerated(EnumType.STRING)
+    @Column(name = "group_loan_model", nullable = false, length = 16)
+    private GroupLoanModel groupLoanModel = GroupLoanModel.MEMBER;
 
     @Column(name = "guarantor_with_active_loan_allowed")
     private Boolean guarantorWithActiveLoanAllowed;

@@ -163,7 +163,7 @@
         else main.prepend(box);
     };
     const allowed=(url,resume)=>document.dispatchEvent(new CustomEvent('workspace:before-navigate',{cancelable:true,detail:{url,resume}}));
-    function formError(form,message){
+    function formError(form,message,action){
         clearFeedback();
         form.inert=false;
         let alert=form.querySelector('[data-workspace-form-error]');
@@ -178,6 +178,13 @@
             if(actions)actions.before(alert);else form.append(alert);
         }
         alert.textContent=message;
+        if(action){
+            const href=new URL(action.getAttribute('href'),location.href);
+            if(href.origin===location.origin){
+                const link=document.createElement('a');link.href=href;link.textContent=action.textContent;
+                alert.append(' ',link);
+            }
+        }
         alert.focus({preventScroll:true});alert.scrollIntoView?.({block:'nearest',behavior:'instant'});
     }
     function undoPop(previous,target){reversing=true;history.go(previous.index-target.index);}
@@ -312,7 +319,7 @@
                         const global=error.querySelector('[data-workspace-global-error]');
                         const unbound=window.FormValidation?.applyServerErrors(form,fields) || fields.map(field=>field.textContent.trim());
                         const summary=[global?.textContent.trim(),...unbound].filter(Boolean).join(' ');
-                        if(summary || !fields.length)formError(form,summary || error.dataset.toastMessage || error.textContent.trim());
+                        if(summary || !fields.length)formError(form,summary || error.dataset.toastMessage || error.textContent.trim(),error.querySelector('a[data-workspace-error-link][href]'));
                         else form.querySelector('[data-workspace-form-error]')?.remove();
                         if(fields.length)window.FormValidation?.focusFirst(form);
                         return true;

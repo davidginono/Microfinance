@@ -1,5 +1,7 @@
 package com.sacco.mvp.accounting.loans;
 
+import com.sacco.mvp.domain.GroupLoanModel;
+
 import com.sacco.mvp.accounting.loans.dto.LoanRecordingDtos.*;
 import com.sacco.mvp.accounting.charges.dto.LoanChargeDtos.Term;
 import com.sacco.mvp.accounting.charges.dto.LoanChargeDtos.Timing;
@@ -38,6 +40,14 @@ class SimpleGroupLoanPostgresTest {
         var form=new GroupForm();form.setName("Five borrowers");form.setEvidence("Synthetic signed membership list");group=groups.create(f.actor,form);clients=new ArrayList<>();
         for(var name:List.of("Asha","Juma","Neema","Peter","Rehema"))clients.add(client(name,true));
         configure("GROUP-ACCOUNT-1");
+        branchModel(GroupLoanModel.SHARED);
+    }
+    void branchModel(GroupLoanModel model) {
+        f.jdbc.update("""
+            insert into sacco_station_policies(id,sacco_id,station_id,group_loan_model,created_at,updated_at)
+            values(?,?,'B1',?,now(),now()) on conflict(sacco_id,station_id)
+            do update set group_loan_model=excluded.group_loan_model
+            """,UUID.randomUUID(),f.institution,model.name());
     }
     UUID client(String name,boolean incomeRecorded){
         var c=new CreateForm();c.getProfile().setFirstName(name);c.getProfile().setLastName("Test");c.getProfile().setPhone("+255712"+String.format("%06d",++phone));
@@ -49,6 +59,7 @@ class SimpleGroupLoanPostgresTest {
     RecordForm application(){
         var form=f.form();form.setLoanFor("GROUP");form.setClientId(null);form.setApplicationDate(DAY);form.setPrincipal(new BigDecimal("5000000.00"));form.setTenureValue(10);
         var application=form.getGroupApplication();var setup=service.setup(f.actor,group);application.setGroupId(group);application.setExpectedVersion(setup.version());application.setChecked(true);application.setSignedOn(DAY);
+        form.setExpectedGroupLoanModel(GroupLoanModel.SHARED);
         return form;
     }
     MockMultipartFile paper(){try(var pdf=new PDDocument();var out=new ByteArrayOutputStream()){pdf.addPage(new PDPage());pdf.save(out);return new MockMultipartFile("groupAgreement","synthetic-signed-group.pdf","application/pdf",out.toByteArray());}catch(Exception e){throw new AssertionError(e);}}
@@ -59,10 +70,65 @@ class SimpleGroupLoanPostgresTest {
         return onboarding.attach(f.actor,client,document,file);
     }
     UUID record(){return f.service.saveGroup(f.actor,application(),List.of(),paper());}
+
+    @Test void policyChangesAffectNewApplicationsAndKeepSharedDraftsAndRetries() {
+        var stale = application();
+        var draft = application();
+        var signed = paper();
+        var draftId = f.service.saveGroupDraft(f.actor,draft,List.of(),signed);
+        var legacyDraftId = service.saveDraft(f.actor,application(),List.of(),signed);
+
+        branchModel(GroupLoanModel.MEMBER);
+        assertThat(f.service.branchGroupLoanModel(f.actor)).isEqualTo(GroupLoanModel.MEMBER);
+        assertThatThrownBy(()->f.service.saveGroup(f.actor,stale,List.of(),signed))
+            .hasMessage("recording.error.groupModelChanged");
+        assertThatThrownBy(()->f.service.saveGroupDraft(f.actor,stale,List.of(),signed))
+            .hasMessage("recording.error.groupModelChanged");
+        assertThat(f.service.saveGroupDraft(f.actor,draft,List.of(),signed)).isEqualTo(draftId);
+
+        for(UUID id:List.of(draftId,legacyDraftId)) {
+            var resumed=service.draft(f.actor,id);
+            assertThat(f.service.groupModelForRecording(f.actor,resumed)).isEqualTo(GroupLoanModel.SHARED);
+            assertThat(resumed.getPrincipal()).isEqualByComparingTo("5000000.00");
+            assertThat(service.draftDocuments(f.actor,id)).extracting(file->file.get("originalName"))
+                .containsExactly("synthetic-signed-group.pdf");
+        }
+        var resumed=service.draft(f.actor,draftId);
+        resumed.getGroupApplication().setChecked(true);
+        var loan=f.service.saveGroup(f.actor,resumed,List.of(),null);
+        assertThat(f.service.saveGroup(f.actor,resumed,List.of(),null)).isEqualTo(loan);
+    }
+
+    @Test void memberDraftKeepsItsModelAndAmountsAfterSwitchingToSharedLoans() {
+        branchModel(GroupLoanModel.MEMBER);
+        var form = application();
+        form.setExpectedGroupLoanModel(GroupLoanModel.MEMBER);
+        var first = new MemberAmount();
+        first.setClientId(clients.getFirst());
+        first.setPrincipal(new BigDecimal("184000.25"));
+        first.getFiles().add(paper());
+        first.getDetails().getDocumentNames().add("Member consent");
+        first.getDetails().getDocumentTypes().add("OTHER");
+        form.getGroupApplication().getMembers().add(first);
+        var id = f.service.saveGroupDraft(f.actor,form,List.of(),null);
+
+        branchModel(GroupLoanModel.SHARED);
+        assertThat(f.service.branchGroupLoanModel(f.operator("B2"))).isEqualTo(GroupLoanModel.MEMBER);
+        var resumed=service.draft(f.actor,id);
+        assertThat(f.service.groupModelForRecording(f.actor,resumed)).isEqualTo(GroupLoanModel.MEMBER);
+        assertThat(resumed.getGroupApplication().getMembers()).singleElement()
+            .satisfies(member->assertThat(member.getPrincipal()).isEqualByComparingTo("184000.25"));
+        assertThat(service.draftDocuments(f.actor,id)).extracting(file->file.get("displayName"))
+            .containsExactly("Member consent");
+        assertThatThrownBy(()->f.service.groupModelForRecording(f.operator("B2"),resumed))
+            .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
+    }
+
     @Test void memberAmountsPostAsSeparateLoansAndReconcileGroupRepayment() {
+        branchModel(GroupLoanModel.MEMBER);
         var form=application();
         form.setFirstPaymentDate(null);
-        form.getGroupApplication().setLoanType("MEMBER");
+        form.setExpectedGroupLoanModel(GroupLoanModel.MEMBER);
         var amounts=List.of("500000.00","300000.00","200000.00","200000.00","200000.00");
         for(int i=0;i<clients.size();i++){
             var member=new MemberAmount();
@@ -71,6 +137,7 @@ class SimpleGroupLoanPostgresTest {
             form.getGroupApplication().getMembers().add(member);
         }
         var groupLoan=f.service.saveMemberGroup(f.actor,form);
+        branchModel(GroupLoanModel.SHARED);
         assertThat(f.service.saveMemberGroup(f.actor,form)).isEqualTo(groupLoan);
         assertThatThrownBy(()->f.service.memberGroupApplication(f.operator("B2"),groupLoan))
             .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
@@ -82,11 +149,15 @@ class SimpleGroupLoanPostgresTest {
         var reviewer=f.operator("B1");
         for(var claim:List.of("LOAN_RECORDING_VIEW","LOAN_RECORDING_APPROVE"))f.jdbc.update(
             "insert into member_access_claims(member_id,claim_name) values(?,?) on conflict do nothing",reviewer.getMemberId(),claim);
-        var repo=new com.sacco.mvp.accounting.loans.repository.LoanRecordingRepository(f.jdbc);
-        var rule=new com.sacco.mvp.accounting.loans.dto.LoanRecordingDtos.GroupRule(
-            UUID.randomUUID(),f.product,1,"[{\"group\":\"ACCOUNTANT\",\"approvals\":1}]");
-        repo.groupRule(f.actor,rule,DAY.atTime(12,0).atOffset(ZoneOffset.ofHours(3)));
         var review=f.context.getBean(com.sacco.mvp.accounting.loans.service.LoanGroupApprovalService.class);
+        var rule=new GroupRuleForm();
+        rule.setProductId(f.product);
+        rule.setRoute(WorkflowRoute.REVIEW);
+        rule.setPayoutGroup(Position.ACCOUNTANT);
+        rule.setGroups(List.of(Position.ACCOUNTANT));
+        rule.setApprovals(List.of(1));
+        rule.setActions(List.of(StageAction.APPROVAL));
+        review.saveRule(f.actor,rule);
         assertThatThrownBy(()->review.submit(f.actor,members.getFirst().loanId(),UUID.randomUUID())).hasMessage("loanGroups.error.memberGroup");
         review.submitMemberGroup(f.actor,groupLoan,UUID.randomUUID());
         var queue=review.officeReviews(reviewer,Position.ACCOUNTANT,"","number",0,com.sacco.mvp.staffoffice.dto.OfficeWork.ReviewFilter.EMPTY);

@@ -3,6 +3,7 @@ package com.sacco.mvp.service;
 import tools.jackson.databind.ObjectMapper;
 import com.sacco.mvp.domain.AdminIncident;
 import com.sacco.mvp.domain.ApprovalWorkflowStage;
+import com.sacco.mvp.domain.GroupLoanModel;
 import com.sacco.mvp.domain.IncidentSeverity;
 import com.sacco.mvp.domain.IncidentStatus;
 import com.sacco.mvp.domain.Member;
@@ -17,6 +18,7 @@ import com.sacco.mvp.domain.Position;
 import com.sacco.mvp.domain.RegisteredSacco;
 import com.sacco.mvp.domain.SaccoSettings;
 import com.sacco.mvp.domain.SaccoStation;
+import com.sacco.mvp.domain.SaccoStationPolicy;
 import com.sacco.mvp.domain.SmsUnitStatus;
 import com.sacco.mvp.domain.StaffAccessStatus;
 import com.sacco.mvp.domain.StationSmsAccount;
@@ -77,6 +79,19 @@ import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class AdminServiceTest {
+    @Test
+    void savingBranchQualificationRulesPreservesTheModelWhenItIsOmitted() {
+        var admin = UUID.randomUUID();
+        var policy = SaccoStationPolicy.builder().id(UUID.randomUUID()).saccoId("SACCO-01").stationId("ST-1").build();
+        when(saccoStationPolicyRepository.findBySaccoIdAndStationId("SACCO-01", "ST-1")).thenReturn(Optional.of(policy));
+
+        adminService.updateStationQualificationPolicies("SACCO-01", "ST-1", admin, 1, true, null, null, 30, GroupLoanModel.SHARED);
+        assertThat(policy.getGroupLoanModel()).isEqualTo(GroupLoanModel.SHARED);
+
+        adminService.updateStationQualificationPolicies("SACCO-01", "ST-1", admin, 0, true, null, null, 30, null);
+        assertThat(policy.getGroupLoanModel()).isEqualTo(GroupLoanModel.SHARED);
+        assertThat(policy.getApplicantMaxDefaultedLoans()).isZero();
+    }
     private final com.sacco.mvp.accounting.loans.service.LoanGroupApprovalService groupApprovals = org.mockito.Mockito.mock(com.sacco.mvp.accounting.loans.service.LoanGroupApprovalService.class);
     private final com.sacco.mvp.accounting.charges.service.LoanChargeService loanCharges = org.mockito.Mockito.mock(com.sacco.mvp.accounting.charges.service.LoanChargeService.class);
     @ParameterizedTest

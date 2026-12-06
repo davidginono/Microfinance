@@ -9,13 +9,14 @@
             if(!kind||!panel||!select)return;
             var error=form.querySelector('[data-group-load-error]'), pending, request=0;
             var agreement=form.elements.groupAgreement, agreementBox=form.querySelector('[data-group-agreement-upload]');
-            var type=form.elements['groupApplication.loanType'];
             var memberPanel=form.querySelector('[data-member-amounts]');
             var roster=memberPanel?.querySelector('[data-member-roster]');
             var schedule=memberPanel?.querySelector('[data-member-schedule]');
             var selectedGroup=select.value;
             var product, memberRows=[];
-            const isMemberLoan=()=>kind.value==='GROUP' && type?.value==='MEMBER';
+            const isMemberLoan=()=>kind.value==='GROUP' && form.dataset.groupLoanModel==='MEMBER';
+            const principal=form.querySelector('#principal');
+            let individualAmount=kind.value==='INDIVIDUAL'?principal?.value:'';
 
             function field(label, name, value, inputType='text') {
                 const wrap=document.createElement('label'), input=document.createElement('input');
@@ -159,15 +160,18 @@
                 form.querySelectorAll('[data-individual-loan]').forEach(function (node) {node.hidden=group;node.querySelectorAll('input,select,textarea').forEach(function (field) {field.disabled=group || (field.name==='clientId' && !!form.elements.topUpSourceLoanId);});});
                 panel.hidden=!group;panel.querySelectorAll('input,select,textarea,button').forEach(function (field) {field.disabled=!group;});
                 form.querySelectorAll('[data-group-guarantee], [data-group-confirmation], [data-group-agreement-upload], [data-joint-signing]').forEach(function(node){node.hidden=!shared;node.querySelectorAll('input,button').forEach(function(field){field.disabled=!shared;});});
-                var help=form.querySelector('[data-group-type-help]');
-                if(help)help.textContent=type.value==='MEMBER'?help.dataset.member:type.value==='SHARED'?help.dataset.shared:'';
                 if(memberPanel){
                     memberPanel.hidden=!separate;
                     memberPanel.querySelectorAll('input,select,textarea').forEach(field=>field.disabled=!separate);
                     const principal=form.querySelector('[data-single-principal]');
                     principal.hidden=separate;principal.querySelector('input').required=!separate;
-                    const mode=form.elements.loanMode.querySelector?.('option[value="CUSTOM"]');
+                    const loanMode=form.elements.loanMode;
+                    const mode=loanMode?.querySelector('option[value="CUSTOM"]');
                     if(mode)mode.disabled=separate;
+                    if(separate && loanMode?.value==='CUSTOM'){
+                        loanMode.value='CONFIGURED';
+                        loanMode.dispatchEvent(new Event('change',{bubbles:true}));
+                    }
                     form.querySelectorAll('[data-evidence-fields]').forEach(box=>{
                         box.hidden=separate;box.querySelectorAll('input,select,textarea').forEach(field=>field.disabled=separate);
                     });
@@ -177,7 +181,7 @@
             async function load() {
                 var sequence=++request;if(pending)pending.abort();error.hidden=true;
                 const preserve=selectedGroup===select.value;
-                if(!preserve)renderPeople([],false);
+                if(!preserve && isMemberLoan())renderPeople([],false);
                 selectedGroup=select.value;
                 panel.removeAttribute('aria-busy');
                 form.elements['groupApplication.expectedVersion'].value='';
@@ -188,18 +192,23 @@
                     var response=await fetch(form.dataset.groupRoot+'/'+encodeURIComponent(select.value),{credentials:'same-origin',headers:{Accept:'application/json'},signal:pending.signal});
                     if(!response.ok)throw new Error('group');var context=await response.json();if(sequence!==request)return;var data=context.setup;
                     form.elements['groupApplication.expectedVersion'].value=data.version;
-                    renderPeople(data.people||[],preserve);toggle();
+                    if(isMemberLoan())renderPeople(data.people||[],preserve);
+                    toggle();
                 } catch (failure) {if(failure.name!=='AbortError'&&sequence===request)error.hidden=false;}
                 finally {if(sequence===request)panel.removeAttribute('aria-busy');}
             }
-            form.addEventListener('change',toggle);kind.addEventListener('change',toggle);
-            type?.addEventListener('change',()=>{
-                if(isMemberLoan() && form.elements.loanMode.value==='CUSTOM'){
-                    form.elements.loanMode.value='CONFIGURED';
-                    form.elements.loanMode.dispatchEvent(new Event('change',{bubbles:true}));
+            form.addEventListener('change',toggle);
+            kind.addEventListener('change',()=>{
+                if(form.dataset.groupLoanModel==='MEMBER' && principal){
+                    if(isMemberLoan()){
+                        individualAmount=principal.value;
+                        if(!memberRows.length && select.value)load();
+                        refreshTotals();
+                    }else{
+                        principal.value=individualAmount;
+                        principal.dispatchEvent(new Event('input',{bubbles:true}));
+                    }
                 }
-                if(!isMemberLoan() && memberRows.length)form.querySelector('#principal').value='';
-                refreshTotals();
             });
             if(error){select.addEventListener('change',load);form.querySelector('[data-group-retry]').addEventListener('click',load);}
             toggle();

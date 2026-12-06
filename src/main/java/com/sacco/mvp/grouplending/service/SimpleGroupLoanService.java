@@ -140,6 +140,17 @@ public class SimpleGroupLoanService {
         check(result.size()<=10,"document");return new DraftFiles(result,agreement);
     }
     @Transactional(readOnly=true) public List<Map<String,Object>> draftDocuments(AppUserPrincipal a,UUID id){access.requireActor(a,"LOAN_RECORDING_CREATE");authorize(a,"VIEW");records.draft(a,id,false);return records.draftDocuments(a,id);}
+
+    @Transactional(readOnly = true)
+    public Optional<String> draftLoanType(AppUserPrincipal actor, UUID draftId, UUID requestKey) {
+        access.requireActor(actor, "LOAN_RECORDING_CREATE");
+        authorize(actor, "VIEW");
+        if (draftId != null) {
+            return Optional.of(records.draftLoanType(actor, draftId, false)
+                .orElseThrow(() -> new org.springframework.security.access.AccessDeniedException("Draft unavailable")));
+        }
+        return requestKey == null ? Optional.empty() : records.draftLoanType(actor, requestKey, true);
+    }
     @Transactional public DraftFile draftDocument(AppUserPrincipal a,UUID id,int index){access.requireActor(a,"LOAN_RECORDING_CREATE");access.requireActor(a,"LOAN_DOCUMENTS_VIEW");access.requireActor(a,"LOAN_DOCUMENTS_EXPORT");authorize(a,"VIEW");check(index>=0&&index<=10,"document");var file=records.draftFile(a,id,index,json);event(a,id,"GROUP_DRAFT_DOCUMENT_EXPORTED");return file;}
     private boolean sameMaterial(RecordForm first,RecordForm second){return material(first).equals(material(second));}
     private tools.jackson.databind.JsonNode material(RecordForm form){

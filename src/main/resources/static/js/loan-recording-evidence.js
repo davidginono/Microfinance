@@ -7,7 +7,7 @@
         const previous = form.querySelector('[data-recording-previous]');
         const next = form.querySelector('[data-recording-next]');
         const submit = form.querySelector('[data-recording-submit]');
-        const memberGroup = () => form.elements.loanFor?.value === 'GROUP' && form.elements['groupApplication.loanType']?.value === 'MEMBER';
+        const memberGroup = () => form.elements.loanFor?.value === 'GROUP' && form.dataset.groupLoanModel === 'MEMBER';
         const lastStep = () => memberGroup() ? 0 : panels.length - 1;
         let active = 0, reached = 0;
         let pending, passedSubmit = false;
@@ -41,6 +41,8 @@
             notice.textContent = message;
             notice.hidden = !message;
             if (message && focus) notice.focus();
+            const reload = form.querySelector('[data-reload-group-form]');
+            if (!message && reload) reload.hidden = true;
         }
 
         async function checkStep(index, signal) {
@@ -70,8 +72,20 @@
                     return true;
                 }
                 if (response.status !== 422) throw new Error('Validation request failed');
-                const {errors} = await response.json();
+                const {errors, groupModelChanged} = await response.json();
                 if (signal.aborted) return false;
+                if (groupModelChanged) {
+                    show(0, false);
+                    sectionError(0, errors[0].message);
+                    const reload = form.querySelector('[data-reload-group-form]');
+                    const url = new URL(reload.href);
+                    const groupId = form.elements['groupApplication.groupId']?.value;
+                    if (groupId) url.searchParams.set('groupId', groupId);
+                    else url.searchParams.delete('groupId');
+                    reload.href = url;
+                    reload.hidden = false;
+                    return false;
+                }
                 const messages = errors.map(({field, message}) => {
                     const node = document.createElement('span');
                     node.dataset.fieldErrorFor = field;
@@ -131,7 +145,7 @@
         form.addEventListener('change', event => {
             pending?.abort();
             sectionError(active, '');
-            if (['loanFor','loanMode','productId','groupApplication.loanType'].includes(event.target.name)) {
+            if (['loanFor','loanMode','productId'].includes(event.target.name)) {
                 if (active > lastStep()) active = 0;
                 updateSteps();
             }

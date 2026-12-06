@@ -207,6 +207,13 @@ public class SimpleGroupLoanRepository {
     public void guarantor(UUID loan,com.sacco.mvp.clients.applications.dto.ClientApplicationDtos.Guarantor g,java.math.BigDecimal cap){jdbc.update("insert into staff_group_guarantor(loan_id,client_id,amount_cap,budget,evidence,signed_on) values(?,?,?,?,?,?) on conflict(loan_id,client_id) do nothing",loan,g.getClientId(),cap,g.getGuaranteeBudget(),g.getGuaranteeEvidence().strip(),g.getSignedOn());}
     public boolean guaranteesReady(AppUserPrincipal a,UUID loan){return Boolean.TRUE.equals(jdbc.queryForObject("select staff_group_guarantees_ready(loan_id) from staff_group_loan where loan_id=? and sacco_id=? and station_id=?",Boolean.class,loan,a.getSaccoId(),a.getStationId()));}
     public Draft draft(AppUserPrincipal a,UUID id,boolean lock){return jdbc.query("select id,version,form_data::text from staff_group_draft where id=? and sacco_id=? and station_id=?"+(lock?" for update":""),(r,n)->new Draft(r.getObject(1,UUID.class),r.getInt(2),r.getString(3)),id,a.getSaccoId(),a.getStationId()).stream().findFirst().orElseThrow(()->new AccessDeniedException("Draft unavailable"));}
+    public Optional<String> draftLoanType(AppUserPrincipal actor, UUID id, boolean byRequestKey) {
+        return jdbc.query("""
+            select coalesce(form_data #>> '{groupApplication,loanType}', '')
+            from staff_group_draft where id=? and sacco_id=? and station_id=? and (not ? or actor_id=?)
+            """, (rs, row) -> rs.getString(1), id, actor.getSaccoId(), actor.getStationId(), byRequestKey, actor.getMemberId())
+            .stream().findFirst();
+    }
     public List<DraftSummary> drafts(AppUserPrincipal a,UUID group,int page){
         String order=com.sacco.mvp.support.ResourceTableSort.order("group-loan-drafts",Map.of("actor","m.full_name","updated","d.updated_at","amount","(d.form_data->>'principal')::numeric"),"d.id","d.updated_at desc,d.id");
         return jdbc.query("select d.id,m.full_name,d.updated_at,(d.form_data->>'principal')::numeric amount from staff_group_draft d join members m on m.id=d.actor_id where d.group_id=? and d.sacco_id=? and d.station_id=? order by "+order+" limit 26 offset ?",(r,n)->new DraftSummary(r.getObject(1,UUID.class),r.getString(2),r.getObject(3,OffsetDateTime.class),r.getBigDecimal(4)),group,a.getSaccoId(),a.getStationId(),page*25);

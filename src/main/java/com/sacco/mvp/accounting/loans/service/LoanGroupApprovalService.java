@@ -234,19 +234,21 @@ public class LoanGroupApprovalService {
             org.springframework.web.multipart.MultipartFile agreement) {
         access.requireActor(actor,"LOAN_RECORDING_CREATE");
         require(form!=null && form.getRequestKey()!=null,"request");
+        boolean groupLoan = "GROUP".equals(form.getLoanFor());
+        boolean memberGroup = groupLoan && recording.groupModelForRecording(actor, form)==com.sacco.mvp.domain.GroupLoanModel.MEMBER;
         var product=workflowProduct(actor,form.getProductId(),"CUSTOM".equals(form.getLoanMode()));
         require(product!=null,"rule");
         var rule=currentRule(actor,product);
         require(rule.id().equals(form.getWorkflowRevision()),"changed");
-        if(LoanRecordingService.memberGroup(form)) {
+        if(memberGroup) {
             require(rule.route()==WorkflowRoute.REVIEW,"directLoan");
             var group=recording.saveMemberGroup(actor,form);
             submitMemberGroup(actor,group,LoanRecordingService.memberCommandKey(form.getRequestKey(),group,"SEND"),rule.id());
             return new SentLoan(group,true);
         }
         if(rule.route()==WorkflowRoute.DIRECT)
-            require(!"GROUP".equals(form.getLoanFor()) && form.getTopUpSourceLoanId()==null,"directLoan");
-        var id="GROUP".equals(form.getLoanFor())?recording.saveGroup(actor,form,files,agreement):recording.save(actor,form,files);
+            require(!groupLoan && form.getTopUpSourceLoanId()==null,"directLoan");
+        var id=groupLoan?recording.saveGroup(actor,form,files,agreement):recording.save(actor,form,files);
         submit(actor,id,LoanRecordingService.memberCommandKey(form.getRequestKey(),id,"SEND"),null,rule.id());
         return new SentLoan(id,false);
     }

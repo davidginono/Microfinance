@@ -4,6 +4,7 @@ import com.sacco.mvp.accounting.loans.dto.LoanRecordingDtos.*;
 import com.sacco.mvp.accounting.loans.service.*;
 import com.sacco.mvp.accounting.loans.service.LoanRecordingPdfService.*;
 import com.sacco.mvp.grouplending.service.SimpleGroupLoanService;
+import com.sacco.mvp.domain.GroupLoanModel;
 import com.sacco.mvp.security.AppUserPrincipal;
 import com.sacco.mvp.service.ApplicationClock;
 import com.sacco.mvp.service.SaccoLogoStorageService;
@@ -67,7 +68,7 @@ public class LoanRecordingController {
             return "redirect:/finance/loan-records/"+id+"/interest-terms";
         }
     }
-    @InitBinder("recordForm") public void recordBinder(WebDataBinder b){b.setAutoGrowCollectionLimit(50);b.setAllowedFields("loanFor","groupApplication.groupId","groupApplication.expectedVersion","groupApplication.signedOn","groupApplication.checked","groupApplication.removeAgreement","groupApplication.loanType","groupApplication.members[*].clientId","groupApplication.members[*].principal","groupApplication.members[*].files[*]","groupApplication.members[*].details.declarationAccepted","groupApplication.members[*].details.fields[*]","groupApplication.members[*].details.documentNames[*]","groupApplication.members[*].details.documentTypes[*]","groupApplication.members[*].details.requiredAttachmentIds[*]","groupApplication.members[*].details.guarantors[*].fullName","groupApplication.members[*].details.guarantors[*].phone","groupApplication.members[*].details.guarantors[*].relationship","groupApplication.members[*].details.collateral[*].itemName","groupApplication.members[*].details.collateral[*].itemNumber","groupApplication.members[*].details.collateral[*].itemType","groupApplication.members[*].details.collateral[*].phone","applicationId","expectedVersion","applicationDetails.declarationAccepted","applicationDetails.fields[*]","applicationDetails.guarantors[*].fullName","applicationDetails.guarantors[*].clientNumber","applicationDetails.guarantors[*].guaranteeBudget","applicationDetails.guarantors[*].guaranteeEvidence","applicationDetails.guarantors[*].signedOn","applicationDetails.guarantors[*].relationship","applicationDetails.guarantors[*].business","applicationDetails.guarantors[*].location","applicationDetails.guarantors[*].phone","applicationDetails.collateral[*].itemName","applicationDetails.collateral[*].itemNumber","applicationDetails.collateral[*].itemType","applicationDetails.collateral[*].description","applicationDetails.collateral[*].phone","applicationDetails.documentNames[*]","applicationDetails.documentTypes[*]","applicationDetails.requiredAttachmentIds[*]","requestKey","workflowRevision","clientId","topUpSourceLoanId","topUpAdditionalAmount","productId","applicationDate","principal","months","tenureUnit","tenureValue","loanMode","interestEntry","interestBasis","interestPercent","interestAmount","customFrequency","customMethod","purpose","guarantors","collateral","evidence","customApplicationCharge","customProcessingCharge","insurancePremium","customProcessingPercent","customInsurancePercent","customProcessingBasis","customInsuranceBasis","chargeMethods[*]","correctionOf");}
+    @InitBinder("recordForm") public void recordBinder(WebDataBinder b){b.setAutoGrowCollectionLimit(50);b.setAllowedFields("loanFor","groupApplication.groupId","groupApplication.expectedVersion","groupApplication.signedOn","groupApplication.checked","groupApplication.removeAgreement","expectedGroupLoanModel","groupApplication.members[*].clientId","groupApplication.members[*].principal","groupApplication.members[*].files[*]","groupApplication.members[*].details.declarationAccepted","groupApplication.members[*].details.fields[*]","groupApplication.members[*].details.documentNames[*]","groupApplication.members[*].details.documentTypes[*]","groupApplication.members[*].details.requiredAttachmentIds[*]","groupApplication.members[*].details.guarantors[*].fullName","groupApplication.members[*].details.guarantors[*].phone","groupApplication.members[*].details.guarantors[*].relationship","groupApplication.members[*].details.collateral[*].itemName","groupApplication.members[*].details.collateral[*].itemNumber","groupApplication.members[*].details.collateral[*].itemType","groupApplication.members[*].details.collateral[*].phone","applicationId","expectedVersion","applicationDetails.declarationAccepted","applicationDetails.fields[*]","applicationDetails.guarantors[*].fullName","applicationDetails.guarantors[*].clientNumber","applicationDetails.guarantors[*].guaranteeBudget","applicationDetails.guarantors[*].guaranteeEvidence","applicationDetails.guarantors[*].signedOn","applicationDetails.guarantors[*].relationship","applicationDetails.guarantors[*].business","applicationDetails.guarantors[*].location","applicationDetails.guarantors[*].phone","applicationDetails.collateral[*].itemName","applicationDetails.collateral[*].itemNumber","applicationDetails.collateral[*].itemType","applicationDetails.collateral[*].description","applicationDetails.collateral[*].phone","applicationDetails.documentNames[*]","applicationDetails.documentTypes[*]","applicationDetails.requiredAttachmentIds[*]","requestKey","workflowRevision","clientId","topUpSourceLoanId","topUpAdditionalAmount","productId","applicationDate","principal","months","tenureUnit","tenureValue","loanMode","interestEntry","interestBasis","interestPercent","interestAmount","customFrequency","customMethod","purpose","guarantors","collateral","evidence","customApplicationCharge","customProcessingCharge","insurancePremium","customProcessingPercent","customInsurancePercent","customProcessingBasis","customInsuranceBasis","chargeMethods[*]","correctionOf");}
     @GetMapping({"/loan-records","/loan-disbursements","/loan-repayments"})
     public String register(@AuthenticationPrincipal AppUserPrincipal a,@RequestParam(defaultValue="") String search,
         @RequestParam(required=false) @DateTimeFormat(iso=DateTimeFormat.ISO.DATE) LocalDate from,
@@ -79,7 +80,13 @@ public class LoanRecordingController {
         if(kind.equals("LOAN")){var pageRows=service.list(a,f);model.addAttribute("records",pageRows);model.addAttribute("intakeIds",service.intakeIds(a,pageRows.rows().stream().map(LoanRow::id).toList()));}else model.addAttribute("records",service.register(a,kind,f));return "accounting/loans/register";
     }
     @GetMapping("/loan-records/new") public String create(@AuthenticationPrincipal AppUserPrincipal a,@RequestParam(required=false) UUID topUpLoanId,@RequestParam(required=false) UUID clientId,@RequestParam(required=false) UUID applicationId,@RequestParam(required=false) UUID groupDraftId,@RequestParam(required=false) UUID groupId,@RequestParam(required=false) UUID correctionOf,Model model){service.authorize(a,"CREATE");var f=correctionOf!=null?service.fundingReplacement(a,correctionOf):groupDraftId!=null?simpleGroups.draft(a,groupDraftId):applicationId==null?new RecordForm():evidence.draftForm(a,applicationId);if(correctionOf==null&&applicationId==null&&groupDraftId==null){f.setClientId(clientId);f.setApplicationDetails(new ApplicationDetails());f.setApplicationDate(clock.today());f.setTenureUnit("");}
-        if(groupId!=null){f.setLoanFor("GROUP");f.setClientId(null);var g=new com.sacco.mvp.grouplending.dto.SimpleGroupLoanDtos.ApplicationForm();g.setGroupId(groupId);g.setExpectedVersion(simpleGroups.setup(a,groupId).version());f.setGroupApplication(g);}
+        if(groupId!=null && correctionOf==null && applicationId==null && groupDraftId==null && topUpLoanId==null){
+            var setup=simpleGroups.setup(a,groupId);
+            f.setLoanFor("GROUP");f.setClientId(null);f.getGroupApplication().setGroupId(groupId);
+            f.getGroupApplication().setExpectedVersion(setup.version());model.addAttribute("groupSetup",setup);
+        }
+        if(groupDraftId!=null){f.setExpectedGroupLoanModel(LoanRecordingService.memberGroup(f)?GroupLoanModel.MEMBER:GroupLoanModel.SHARED);}
+        else if(applicationId==null && correctionOf==null && topUpLoanId==null){f.setExpectedGroupLoanModel(service.branchGroupLoanModel(a));}
         if(topUpLoanId!=null){var q=service.topUpQuote(a,topUpLoanId,clock.today(),null);f.setTopUpSourceLoanId(topUpLoanId);f.setClientId(q.clientId());model.addAttribute("topUpQuote",q);}
         model.addAttribute("recordForm",f);recordProductContext(a,f,model);return "accounting/loans/record-form";}
 
@@ -114,7 +121,7 @@ public class LoanRecordingController {
                 recordForm.setPrincipal(null);
                 if(!Set.of("save","preview","send","draft").contains(action))throw new IllegalArgumentException("recording.error.topUpUnavailable");
             }
-            if(action.equals("groupLoad")){if(!"GROUP".equals(recordForm.getLoanFor())||recordForm.getGroupApplication()==null||recordForm.getGroupApplication().getGroupId()==null)throw new IllegalArgumentException("simpleGroup.error.request");var selected=simpleGroups.setup(a,recordForm.getGroupApplication().getGroupId());recordForm.setClientId(null);recordForm.getGroupApplication().setExpectedVersion(selected.version());recordForm.getGroupApplication().setChecked(false);recordProductContext(a,recordForm,model);return "accounting/loans/record-form";}
+            if(action.equals("groupLoad")){if(!"GROUP".equals(recordForm.getLoanFor())||recordForm.getGroupApplication()==null||recordForm.getGroupApplication().getGroupId()==null)throw new IllegalArgumentException("simpleGroup.error.request");service.groupModelForRecording(a,recordForm);var selected=simpleGroups.setup(a,recordForm.getGroupApplication().getGroupId());recordForm.setClientId(null);recordForm.getGroupApplication().setExpectedVersion(selected.version());recordForm.getGroupApplication().setChecked(false);model.addAttribute("groupSetup",selected);recordProductContext(a,recordForm,model);return "accounting/loans/record-form";}
             if(action.equals("draft")){
                 boolean group="GROUP".equals(recordForm.getLoanFor());
                 var files=attachments==null?List.<org.springframework.web.multipart.MultipartFile>of():attachments;
@@ -131,11 +138,20 @@ public class LoanRecordingController {
                 flash.addFlashAttribute("reviewSubmitted",true);
                 return "redirect:/finance/"+(sent.memberGroup()?"member-group-loans/":"loan-records/")+sent.id();
             }
-            if(!action.equals("save"))throw new IllegalArgumentException("recording.error.request");if(LoanRecordingService.memberGroup(recordForm)){UUID group=service.saveMemberGroup(a,recordForm);flash.addFlashAttribute("recordingSaved",true);return "redirect:/finance/member-group-loans/"+group;}UUID id="GROUP".equals(recordForm.getLoanFor())?service.saveGroup(a,recordForm,attachments==null?List.of():attachments,groupAgreement):service.save(a,recordForm,attachments==null?List.of():attachments);flash.addFlashAttribute("recordingSaved",true);return "redirect:/finance/loan-records/"+id;
+            if(!action.equals("save"))throw new IllegalArgumentException("recording.error.request");
+            boolean group = "GROUP".equals(recordForm.getLoanFor());
+            boolean memberGroup = group && service.groupModelForRecording(a,recordForm)==GroupLoanModel.MEMBER;
+            var files=attachments==null?List.<org.springframework.web.multipart.MultipartFile>of():attachments;
+            UUID id=memberGroup?service.saveMemberGroup(a,recordForm):group?service.saveGroup(a,recordForm,files,groupAgreement):service.save(a,recordForm,files);
+            flash.addFlashAttribute("recordingSaved",true);
+            return "redirect:/finance/"+(memberGroup?"member-group-loans/":"loan-records/")+id;
         }catch(SimpleGroupLoanService.GroupCreditHistoryException e){
             rejectGroupHistory(errors,recordForm,e);
         }catch(LoanRecordingEvidenceService.FieldValidation e){errors.rejectValue(e.field(),e.getMessage());}
-        catch(IllegalArgumentException|IllegalStateException e){rejectRecordField(errors,recordForm,error(e));}
+        catch(IllegalArgumentException|IllegalStateException e){
+            if("recording.error.groupModelChanged".equals(e.getMessage()))model.addAttribute("groupModelChanged",true);
+            rejectRecordField(errors,recordForm,error(e));
+        }
         catch(DataIntegrityViolationException e){errors.reject("recording.error.duplicate");}
         if(recordForm.getTopUpSourceLoanId()!=null)try{model.addAttribute("topUpQuote",service.topUpQuote(a,recordForm.getTopUpSourceLoanId(),recordForm.getApplicationDate(),null));}catch(IllegalArgumentException ex){model.addAttribute("topUpError",error(ex));}
         recordProductContext(a,recordForm,model);
@@ -225,6 +241,10 @@ public class LoanRecordingController {
             return invalidStep(List.of(Map.of("field",e.field(),"message",label(e.getMessage(),locale))));
         }catch(IllegalArgumentException|IllegalStateException e){
             var key=error(e);
+            if("recording.error.groupModelChanged".equals(key)){
+                return ResponseEntity.unprocessableContent().cacheControl(CacheControl.noStore()).body(Map.of(
+                    "errors",List.of(Map.of("field","","message",label(key,locale))),"groupModelChanged",true));
+            }
             return invalidStep(List.of(Map.of("field",recordField(recordForm,key),"message",label(key,locale))));
         }
     }
@@ -271,7 +291,9 @@ public class LoanRecordingController {
         if(form.getApplicationId()!=null&&"GROUP".equals(form.getLoanFor()))model.addAttribute("groupDraftDocuments",simpleGroups.draftDocuments(actor,form.getApplicationId()));
         if(form.getApplicationId()!=null&&!"GROUP".equals(form.getLoanFor()))model.addAttribute("savedApplicationDocuments",evidence.draftDocuments(actor,form.getApplicationId()));
         model.addAttribute("documentTypes",com.sacco.mvp.clients.applications.service.ClientApplicationService.DOCUMENT_TYPES);
-        if("GROUP".equals(form.getLoanFor())&&form.getGroupApplication()!=null&&form.getGroupApplication().getGroupId()!=null){model.addAttribute("groupSetup",simpleGroups.setup(actor,form.getGroupApplication().getGroupId()));}
+        if("GROUP".equals(form.getLoanFor())&&form.getGroupApplication()!=null&&form.getGroupApplication().getGroupId()!=null&&!model.containsAttribute("groupSetup")){
+            model.addAttribute("groupSetup",simpleGroups.setup(actor,form.getGroupApplication().getGroupId()));
+        }
         if(form.getClientId()!=null){var client=service.recordClient(actor,form.getClientId());model.addAttribute("selectedClientLabel",client.label());model.addAttribute("selectedClientType",client.purpose());}
         if("CONFIGURED".equals(form.getLoanMode()) && form.getProductId()!=null)
             try{model.addAttribute("evidenceProduct",evidence.product(actor,form.getProductId()));}catch(IllegalArgumentException ignored){/* Preserve entered values if the product became unavailable. */}
@@ -303,11 +325,13 @@ public class LoanRecordingController {
     @PostMapping("/loan-records/{id}/reverse-top-up") public String reverseTopUp(@AuthenticationPrincipal AppUserPrincipal a,@PathVariable UUID id,@RequestParam UUID requestKey,@RequestParam @DateTimeFormat(iso=DateTimeFormat.ISO.DATE) LocalDate date,@RequestParam String reason,@RequestParam String evidence,RedirectAttributes flash){
         try{service.reverseTopUp(a,id,requestKey,date,reason,evidence);flash.addFlashAttribute("recordingSaved",true);}catch(IllegalArgumentException e){flash.addFlashAttribute("topUpCorrectionError",error(e));flash.addFlashAttribute("topUpCorrectionDate",date);flash.addFlashAttribute("topUpReason",reason);flash.addFlashAttribute("topUpEvidence",evidence);flash.addFlashAttribute("topUpReverseKey",requestKey);}return "redirect:/finance/loan-records/"+id;
     }
-    @PostMapping("/loan-recording/quote") @ResponseBody
-    public ResponseEntity<?> quote(@AuthenticationPrincipal AppUserPrincipal a,@ModelAttribute RecordForm recordForm,BindingResult errors,Locale locale){
+    @PostMapping({"/loan-recording/quote","/loan-records/{editId}/edit/quote"}) @ResponseBody
+    public ResponseEntity<?> quote(@AuthenticationPrincipal AppUserPrincipal a,@ModelAttribute RecordForm recordForm,BindingResult errors,
+            @PathVariable(required=false) UUID editId,Locale locale){
         service.authorize(a,"CREATE");if(errors.hasErrors())return ResponseEntity.badRequest().body(Map.of("error",label("recording.error.terms",locale)));
         recordForm.setFirstPaymentDate(null);
         try {
+            service.checkGroupModelForPreview(a,recordForm,editId);
             boolean topUp=recordForm.getTopUpSourceLoanId()!=null;
             if(topUp)recordForm.setPrincipal(null);
             var applicationSnapshot=topUp || recordForm.getApplicationId()==null || "GROUP".equals(recordForm.getLoanFor())

@@ -96,6 +96,8 @@ public final class LoanRecordingDtos {
     @Data public static class RecordForm {
         private String loanFor="INDIVIDUAL";
         @com.fasterxml.jackson.annotation.JsonIgnore
+        private GroupLoanModel expectedGroupLoanModel;
+        @com.fasterxml.jackson.annotation.JsonIgnore
         private UUID workflowRevision;
         @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
         private UUID correctionOf;

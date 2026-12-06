@@ -109,6 +109,7 @@ class LoanRecordingMvcTest {
     }
     @Test void groupSubmissionCanRecordDirectlyWithoutADraft() throws Exception {
         var loan=UUID.randomUUID();
+        when(service.groupModelForRecording(eq(actor),any())).thenReturn(GroupLoanModel.SHARED);
         when(service.saveGroup(eq(actor),any(),eq(List.of()),isNull())).thenReturn(loan);
         mvc.perform(multipart("/finance/loan-records").with(user(actor)).with(csrf())
                 .param("action","save").param("loanFor","GROUP").param("applicationId",""))
@@ -326,10 +327,25 @@ class LoanRecordingMvcTest {
         mvc.perform(get("/finance/loan-recording/evidence/choices/guarantors").with(user(actor))).andExpect(status().isNotFound());
     }
     @Test void individualIsTheDefaultAndAGroupLoadsItsWholeRoster()throws Exception{
+        when(service.branchGroupLoanModel(actor)).thenReturn(GroupLoanModel.MEMBER);
         mvc.perform(get("/finance/loan-records/new").with(user(actor))).andExpect(status().isOk()).andExpect(model().attribute("recordForm",org.hamcrest.Matchers.hasProperty("loanFor",org.hamcrest.Matchers.is("INDIVIDUAL"))));
         UUID group=UUID.randomUUID();var setup=new com.sacco.mvp.grouplending.dto.SimpleGroupLoanDtos.Setup(group,7,"Five clients",UUID.randomUUID(),"Asha","BANK_ACCOUNT","Bank","Group","ACCOUNT","Checked",List.of(new com.sacco.mvp.grouplending.dto.SimpleGroupLoanDtos.Person(UUID.randomUUID(),"C1","Asha"),new com.sacco.mvp.grouplending.dto.SimpleGroupLoanDtos.Person(UUID.randomUUID(),"C2","Juma")));
         when(simpleGroups.setup(actor,group)).thenReturn(setup);
-        mvc.perform(get("/finance/loan-records/new").param("groupId",group.toString()).with(user(actor))).andExpect(status().isOk()).andExpect(model().attribute("groupSetup",setup)).andExpect(model().attribute("recordForm",org.hamcrest.Matchers.hasProperty("loanFor",org.hamcrest.Matchers.is("GROUP"))));
+        mvc.perform(get("/finance/loan-records/new").param("groupId",group.toString()).with(user(actor))).andExpect(status().isOk()).andExpect(model().attribute("groupSetup",setup)).andExpect(model().attribute("recordForm",org.hamcrest.Matchers.hasProperty("loanFor",org.hamcrest.Matchers.is("GROUP"))))
+            .andExpect(model().attribute("recordForm",org.hamcrest.Matchers.hasProperty("expectedGroupLoanModel",org.hamcrest.Matchers.is(GroupLoanModel.MEMBER))));
+    }
+    @Test void browserCanEchoTheDisplayedModelButCannotSelectIt()throws Exception{
+        var loan=UUID.randomUUID();
+        when(service.groupModelForRecording(eq(actor),any())).thenReturn(GroupLoanModel.MEMBER);
+        when(service.saveMemberGroup(eq(actor),any())).thenReturn(loan);
+
+        mvc.perform(multipart("/finance/loan-records").with(user(actor)).with(csrf())
+                .param("loanFor","GROUP").param("expectedGroupLoanModel","MEMBER").param("groupApplication.loanType","SHARED"))
+            .andExpect(redirectedUrl("/finance/member-group-loans/"+loan));
+
+        verify(service).groupModelForRecording(eq(actor),argThat(form->form.getExpectedGroupLoanModel()==GroupLoanModel.MEMBER
+            && form.getGroupApplication().getLoanType()==null));
+        verify(service,never()).saveGroup(any(),any(),any(),any());
     }
     @Test void groupSubmissionBindsEvidenceButIgnoresForgedContractAndGuarantorLinks()throws Exception{
         UUID loan=UUID.randomUUID(),group=UUID.randomUUID(),person=UUID.randomUUID();when(service.saveGroup(eq(actor),any(),anyList(),any())).thenReturn(loan);

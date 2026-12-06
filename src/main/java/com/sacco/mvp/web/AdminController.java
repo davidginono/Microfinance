@@ -4,6 +4,7 @@ import com.sacco.mvp.domain.MemberStatus;
 import com.sacco.mvp.accounting.loans.dto.LoanRecordingDtos.GroupRuleForm;
 import com.sacco.mvp.accounting.loans.service.LoanGroupApprovalService;
 import com.sacco.mvp.domain.IncidentStatus;
+import com.sacco.mvp.domain.GroupLoanModel;
 import com.sacco.mvp.domain.InterestMethod;
 import com.sacco.mvp.domain.LoanProductSetting;
 import com.sacco.mvp.domain.LoanProductStatus;
@@ -1178,6 +1179,7 @@ public class AdminController {
         model.addAttribute("otpDeliveryChannels", OtpDeliveryChannel.values());
         model.addAttribute("stationOtpSelectionPolicy", stationOtpConfiguration.selectionPolicy());
         model.addAttribute("currentStationPolicy", stationPolicy);
+        model.addAttribute("policyGroupLoanModel", stationPolicy == null ? GroupLoanModel.MEMBER.name() : stationPolicy.getGroupLoanModel().name());
         model.addAttribute("policyStationId", adminScopeService.currentStationId(principal));
         model.addAttribute("policyApplicantMaxDefaultedLoans", stationPolicy == null ? settings.getApplicantMaxDefaultedLoans() : stationPolicy.getApplicantMaxDefaultedLoans());
         Boolean guarantorWithActiveLoanAllowed = stationPolicy == null ? settings.getGuarantorWithActiveLoanAllowed() : stationPolicy.getGuarantorWithActiveLoanAllowed();
@@ -1445,6 +1447,7 @@ public class AdminController {
                                               @RequestParam(required = false) BigDecimal guarantorMaxGuaranteedLoanAmount,
                                               @RequestParam(required = false) Integer guarantorMaxDefaultedLoans,
                                               @RequestParam(required = false) Integer portfolioAtRiskDays,
+                                              @RequestParam(required = false) GroupLoanModel groupLoanModel,
                                               RedirectAttributes ra) {
         try {
             adminService.updateStationQualificationPolicies(
@@ -1455,7 +1458,8 @@ public class AdminController {
                 guarantorWithActiveLoanAllowed,
                 guarantorMaxGuaranteedLoanAmount,
                 guarantorMaxDefaultedLoans,
-                portfolioAtRiskDays
+                portfolioAtRiskDays,
+                groupLoanModel
             );
             ra.addFlashAttribute("message", "Station qualification policies updated.");
         } catch (IllegalArgumentException | IllegalStateException ex) {
@@ -1483,7 +1487,8 @@ public class AdminController {
                 guarantorWithActiveLoanAllowed,
                 guarantorMaxGuaranteedLoanAmount,
                 guarantorMaxDefaultedLoans,
-                portfolioAtRiskDays
+                portfolioAtRiskDays,
+                null
             );
             ra.addFlashAttribute("message", "Station qualification policies updated.");
         } catch (IllegalArgumentException | IllegalStateException ex) {

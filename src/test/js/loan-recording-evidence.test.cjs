@@ -6,13 +6,13 @@ const {JSDOM} = require('jsdom');
 const script = name => fs.readFileSync(`src/main/resources/static/js/${name}.js`, 'utf8');
 const settle = () => new Promise(resolve => setImmediate(resolve));
 
-function recordingForm() {
+function recordingForm(model = 'SHARED', borrower = 'GROUP') {
     const steps = ['loan', 'guarantors', 'collateral', 'attachments'];
-    return new JSDOM(`<form><input type="hidden" name="_csrf" value="test-token"><input type="hidden" name="applicationId">
+    return new JSDOM(`<form data-group-loan-model="${model}"><input type="hidden" name="_csrf" value="test-token"><input type="hidden" name="applicationId">
         <div data-recording-evidence data-root="/evidence" data-validate-url="/validate-step">
         <nav data-recording-steps><ol>${steps.map(step => `<li><button type="button" data-recording-step-button aria-controls="recording-panel-${step}"></button></li>`).join('')}</ol></nav>
         ${steps.map(step => `<section data-validation-step id="recording-panel-${step}"><h2 data-recording-step-heading tabindex="-1">${step}</h2>
-        ${step === 'loan' ? '<select name="loanFor"><option>GROUP</option></select><select name="groupApplication.loanType"><option value=""></option><option>MEMBER</option></select><select name="loanMode"><option>CONFIGURED</option></select><select name="productId"><option value=""></option></select>' : ''}
+        ${step === 'loan' ? `<select name="loanFor"><option ${borrower === 'INDIVIDUAL' ? 'selected' : ''}>INDIVIDUAL</option><option ${borrower === 'GROUP' ? 'selected' : ''}>GROUP</option></select><input name="groupApplication.groupId" value="group-1"><a href="/finance/loan-records/new" data-reload-group-form hidden>Reload form</a><select name="loanMode"><option>CONFIGURED</option></select><select name="productId"><option value=""></option></select>` : ''}
         ${step === 'guarantors' ? `<div data-repeat-list="guarantors"><div data-repeat-row><label>Client number<input data-field="clientNumber" value="C123"></label><label>Guarantee limit<input data-field="guaranteeBudget" value="100"></label></div></div>` : ''}
         ${step === 'collateral' ? '<input name="collateral">' : ''}
         <p data-recording-step-error tabindex="-1" hidden></p></section>`).join('')}
@@ -79,11 +79,11 @@ test('Next keeps a rejected guarantor row in view and a correction allows record
     } finally {await settle(); dom.window.close();}
 });
 
-test('switching to a member group loan validates only the loan step before sending once', async () => {
-    const dom = recordingForm();
+test('selecting a group in a member-loan branch validates only the loan step before sending once', async () => {
+    const dom = recordingForm('MEMBER', 'INDIVIDUAL');
     const {window} = dom;
     const form = window.document.querySelector('form');
-    const type = form.elements.namedItem('groupApplication.loanType');
+    const borrower = form.elements.loanFor;
     const submit = form.querySelector('[data-recording-submit]');
     const calls = [], commands = [];
     try {
@@ -92,8 +92,8 @@ test('switching to a member group loan validates only the loan step before sendi
         window.fetch = async (url, {body}) => { calls.push(body.get('step')); return {status:204}; };
         window.eval(script('loan-recording-evidence'));
         assert.equal(submit.hidden, true);
-        type.value = 'MEMBER';
-        type.dispatchEvent(new window.Event('change', {bubbles:true}));
+        borrower.value = 'GROUP';
+        borrower.dispatchEvent(new window.Event('change', {bubbles:true}));
         assert.equal(form.querySelector('[data-recording-next]').hidden, true);
         assert.equal(submit.hidden, false);
         assert.equal(form.querySelectorAll('nav li:not([hidden])').length, 1);
@@ -106,5 +106,23 @@ test('switching to a member group loan validates only the loan step before sendi
         await settle();
         assert.deepEqual(calls, ['loan']);
         assert.deepEqual(commands, ['send']);
+    } finally {dom.window.close();}
+});
+
+test('a stale model keeps the selection and links to the same group on reload', async () => {
+    const dom = recordingForm('MEMBER');
+    const {window} = dom;
+    const form = window.document.querySelector('form');
+    try {
+        window.DataTransfer = class {constructor() {this.files = form.elements.attachments.files;}};
+        window.WorkspaceNavigation = {onReady: initialise => initialise()};
+        window.fetch = async () => ({status:422, json:async () => ({groupModelChanged:true, errors:[{message:'Reload the form.'}]})});
+        window.eval(script('loan-recording-evidence'));
+        form.querySelector('[data-recording-submit]').click();
+        await settle();
+        const reload = form.querySelector('[data-reload-group-form]');
+        assert.equal(reload.hidden, false);
+        assert.equal(new URL(reload.href).searchParams.get('groupId'),'group-1');
+        assert.equal(form.elements['groupApplication.groupId'].value,'group-1');
     } finally {dom.window.close();}
 });

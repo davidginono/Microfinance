@@ -1,5 +1,6 @@
 package com.sacco.mvp.service;
 
+import com.sacco.mvp.domain.GroupLoanModel;
 import com.sacco.mvp.domain.LoanProductSetting;
 import com.sacco.mvp.domain.ExternalGuarantorRegistry;
 import com.sacco.mvp.domain.Member;
@@ -59,6 +60,15 @@ class LoanQualificationPolicyServiceTest {
         when(sharedCredit.summary(SACCO_ID,id,null)).thenReturn(new com.sacco.mvp.grouplending.dto.SharedCreditExposure(0,1,0,0,BigDecimal.ZERO,BigDecimal.ZERO));
         when(sharedCredit.message("sharedApplicationPending")).thenReturn("Existing shared application");
         org.assertj.core.api.Assertions.assertThatThrownBy(()->service.sharedApplicantExposure(SACCO_ID,id,product)).hasMessage("Existing shared application");
+    }
+
+    @Test void groupLoanModelUsesTheBranchPolicyAndDefaultsToMemberLoansWithoutARecord() {
+        when(saccoStationPolicyRepository.findGroupLoanModel(SACCO_ID,STATION_ID))
+            .thenReturn(Optional.of(GroupLoanModel.SHARED));
+
+        assertThat(service.groupLoanModel(SACCO_ID,STATION_ID)).isEqualTo(GroupLoanModel.SHARED);
+        assertThat(service.groupLoanModel(SACCO_ID,"OTHER")).isEqualTo(GroupLoanModel.MEMBER);
+        assertThat(service.groupLoanModel("OTHER",STATION_ID)).isEqualTo(GroupLoanModel.MEMBER);
     }
 
     @Test

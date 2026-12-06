@@ -1,17 +1,5 @@
 <%@ page pageEncoding="UTF-8" %>
 <div data-simple-group-fields ${recordForm.loanFor!='GROUP'?'hidden':''}>
-<c:if test="${empty editingLoanId}">
-<label for="group-loan-type"><spring:message code="memberGroup.type" /></label>
-<form:select path="groupApplication.loanType" id="group-loan-type" cssClass="aws-control" required="required"
-    disabled="${recordForm.loanFor!='GROUP'}" aria-describedby="group-loan-type-help">
-    <form:option value="" label="${chooseLabel}" />
-    <form:option value="SHARED"><spring:message code="memberGroup.shared" /></form:option>
-    <form:option value="MEMBER"><spring:message code="memberGroup.separate" /></form:option>
-</form:select>
-<div id="group-loan-type-help" data-group-type-help aria-live="polite"
-    data-shared="<spring:message code='memberGroup.sharedHelp' htmlEscape='true'/>"
-    data-member="<spring:message code='memberGroup.separateHelp' htmlEscape='true'/>"></div>
-</c:if>
 <c:choose><c:when test="${not empty editingLoanId and recordForm.loanFor=='GROUP'}">
 <form:hidden path="groupApplication.groupId" id="simple-group" />
 <div><span><spring:message code="simpleGroup.group" /></span> <strong><c:out value="${groupSetup.name}" /></strong>
@@ -24,5 +12,5 @@
 <div data-group-load-error role="alert" hidden><spring:message code="simpleGroup.error.load" /><button type="button" class="app-btn btn-neutral" data-group-retry><spring:message code="simpleGroup.retry" text="Retry" /></button></div>
 </c:otherwise></c:choose>
 <form:hidden path="groupApplication.expectedVersion" />
-<label data-joint-signing><spring:message code="simpleGroup.signedOn" /><form:input path="groupApplication.signedOn" type="date" cssClass="aws-control" required="required" disabled="${recordForm.loanFor!='GROUP' or recordForm.groupApplication.loanType=='MEMBER'}" /></label>
+<label data-joint-signing ${recordForm.expectedGroupLoanModel=='MEMBER'?'hidden':''}><spring:message code="simpleGroup.signedOn" /><form:input path="groupApplication.signedOn" type="date" cssClass="aws-control" required="required" disabled="${recordForm.loanFor!='GROUP' or recordForm.expectedGroupLoanModel=='MEMBER'}" /></label>
 </div>

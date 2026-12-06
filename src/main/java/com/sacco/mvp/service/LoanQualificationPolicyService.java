@@ -1,6 +1,7 @@
 package com.sacco.mvp.service;
 
 import com.sacco.mvp.domain.LoanProductSetting;
+import com.sacco.mvp.domain.GroupLoanModel;
 import com.sacco.mvp.domain.Member;
 import com.sacco.mvp.domain.SaccoSettings;
 import com.sacco.mvp.domain.SaccoStationPolicy;
@@ -11,6 +12,8 @@ import com.sacco.mvp.repository.SaccoSettingsRepository;
 import com.sacco.mvp.repository.SaccoStationPolicyRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -33,6 +36,17 @@ public class LoanQualificationPolicyService {
     private final SaccoStationPolicyRepository saccoStationPolicyRepository;
     private final LoanAnalyticsService loanAnalyticsService;
     private final com.sacco.mvp.grouplending.service.SharedCreditExposureService sharedCredit;
+
+    @Transactional(readOnly = true)
+    public GroupLoanModel groupLoanModel(String institution, String branch) {
+        return saccoStationPolicyRepository.findGroupLoanModel(institution, branch).orElse(GroupLoanModel.MEMBER);
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public GroupLoanModel lockGroupLoanModel(String institution, String branch) {
+        saccoStationPolicyRepository.lockPolicyForRecording(institution, branch);
+        return groupLoanModel(institution, branch);
+    }
 
     /** Shared obligations supplement the existing individual product/count rules. */
     public long sharedApplicantExposure(String institution,UUID client,LoanProductSetting product){

@@ -4,7 +4,8 @@
 <nav class="erp-page-path"><a href="<c:url value='/finance/loan-records' />"><spring:message code="recording.register.LOAN" /></a><span aria-hidden="true">&#8250;</span><span aria-current="page"><spring:message code="${not empty editingLoanId ? 'common.edit' : empty recordForm.topUpSourceLoanId ? 'recording.create.LOAN' : 'recording.topUp.create'}" /></span></nav>
 <div class="erp-page-header" data-aws-page-header><h1 class="erp-page-title"><spring:message code="${not empty editingLoanId ? 'common.edit' : empty recordForm.topUpSourceLoanId ? 'recording.create.LOAN' : 'recording.topUp.create'}" /></h1></div>
 <div class="accounting-workspace accounting-create-workspace"><c:url value="${empty editingLoanId ? '/finance/loan-records' : '/finance/loan-records/'.concat(editingLoanId).concat('/edit')}" var="saveUrl" />
-<form:form modelAttribute="recordForm" action="${saveUrl}" method="post" enctype="multipart/form-data" data-loan-form="true" data-simple-group="true" data-group-root="${pageContext.request.contextPath}/finance/loan-recording/groups" data-resource-form-page="true" data-workspace-submit="recover" data-workspace-field-errors="true" cssClass="accounting-create-form"><form:hidden path="requestKey" /><form:hidden path="correctionOf" /><form:hidden path="applicationId"/><form:hidden path="expectedVersion"/><c:if test="${not empty recordForm.topUpSourceLoanId}"><form:hidden path="topUpSourceLoanId" /><form:hidden path="clientId" /></c:if>
+<c:url value="${empty editingLoanId ? '/finance/loan-recording/quote' : '/finance/loan-records/'.concat(editingLoanId).concat('/edit/quote')}" var="recordingQuoteUrl" />
+<form:form modelAttribute="recordForm" action="${saveUrl}" method="post" enctype="multipart/form-data" data-loan-form="true" data-quote-url="${recordingQuoteUrl}" data-simple-group="true" data-group-loan-model="${not empty editingLoanId ? 'SHARED' : recordForm.expectedGroupLoanModel}" data-group-root="${pageContext.request.contextPath}/finance/loan-recording/groups" data-resource-form-page="true" data-workspace-submit="recover" data-workspace-field-errors="true" cssClass="accounting-create-form"><form:hidden path="requestKey" /><form:hidden path="correctionOf" /><form:hidden path="applicationId"/><form:hidden path="expectedVersion"/><form:hidden path="expectedGroupLoanModel"/><c:if test="${not empty recordForm.topUpSourceLoanId}"><form:hidden path="topUpSourceLoanId" /><form:hidden path="clientId" /></c:if>
 <spring:message code="recording.attachments.help" var="recordingAttachmentHelp" />
 <spring:message code="applications.add" var="recordingAddLabel" />
 <spring:message code="applications.guarantors" var="recordingGuarantorsLabel" />
@@ -36,7 +37,7 @@
 <section class="recording-loan-panel" data-validation-step id="recording-panel-loan" aria-labelledby="loan-basic-information">
 <c:if test="${not empty recordForm.topUpSourceLoanId}"><%@ include file="topup-quote.jspf" %></c:if>
 <section class="accounting-section" aria-labelledby="loan-basic-information"><h2 id="loan-basic-information" tabindex="-1" data-recording-step-heading><spring:message code="recording.loanDetails" /></h2><div class="loan-form-grid">
-<c:if test="${not empty editingLoanId}"><form:hidden path="loanFor" /></c:if><c:if test="${empty editingLoanId}"><label><spring:message code="simpleGroup.loanFor" /><form:select path="loanFor" cssClass="aws-control"><form:option value="INDIVIDUAL"><spring:message code="simpleGroup.individual" /></form:option><form:option value="GROUP"><spring:message code="simpleGroup.groupLoan" /></form:option></form:select></label></c:if>
+<c:choose><c:when test="${not empty editingLoanId or not empty recordForm.applicationId or not empty recordForm.topUpSourceLoanId or not empty recordForm.correctionOf}"><form:hidden path="loanFor" /></c:when><c:otherwise><label><spring:message code="simpleGroup.loanFor" /><form:select path="loanFor" cssClass="aws-control"><form:option value="INDIVIDUAL"><spring:message code="simpleGroup.individual" /></form:option><form:option value="GROUP"><spring:message code="simpleGroup.groupLoan" /></form:option></form:select></label></c:otherwise></c:choose>
 <%@ include file="simple-group-fields.jspf" %>
 <div data-individual-loan data-loan-choice data-category="clients"><label for="clientId"><spring:message code="recording.client" /><form:select path="clientId" id="clientId" required="required" disabled="${not empty recordForm.topUpSourceLoanId}" cssClass="aws-control" data-choice-select="true"><form:option value="" label="${chooseLabel}" /><c:if test="${not empty recordForm.clientId}"><form:option value="${recordForm.clientId}" data-client-kind="${selectedClientType}" label="${empty topUpQuote ? (empty selectedClientLabel ? recordForm.clientId : selectedClientLabel) : topUpQuote.client}" /></c:if></form:select></label><%@ include file="choice-search.jspf" %></div>
 <c:choose><c:when test="${not empty recordForm.topUpSourceLoanId}"><input type="hidden" id="loanMode" name="loanMode" value="CONFIGURED" /></c:when>
@@ -72,6 +73,7 @@
 <c:if test="${empty recordForm.topUpSourceLoanId and recordForm.loanFor!='GROUP'}"><%@ include file="collection-methods.jspf" %></c:if>
 <c:if test="${not empty recordForm.applicationId}"><section class="accounting-section" data-intake-fees hidden><h2><spring:message code="applications.quote"/></h2><dl class="erp-detail-facts"><c:forEach items="${['applicationFee','processingFee','insuranceFee','totalDeductions']}" var="fee"><div><dt><spring:message code="applications.quote.${fee}"/></dt><dd data-intake-fee="${fee}"></dd></div></c:forEach></dl></section></c:if>
 <p class="erp-field-error" data-recording-step-error role="alert" tabindex="-1" hidden></p>
+<c:if test="${step eq 'loan'}"><a href="<c:url value='/finance/loan-records/new' />" data-reload-group-form hidden><spring:message code="recording.reloadGroupForm" /></a></c:if>
 </section>
 <%@ include file="recording-evidence-panels.jspf" %>
 </div>
@@ -79,6 +81,7 @@
 <spring:hasBindErrors name="recordForm">
 <div data-workspace-response-error>
 <c:if test="${not empty errors.globalErrors}"><div class="loan-error-summary" role="alert" tabindex="-1" data-workspace-global-error><form:errors /></div></c:if>
+<c:if test="${groupModelChanged}"><c:url value="/finance/loan-records/new" var="reloadGroupFormUrl"><c:if test="${not empty recordForm.groupApplication.groupId}"><c:param name="groupId" value="${recordForm.groupApplication.groupId}" /></c:if></c:url><a href="<c:out value='${reloadGroupFormUrl}' />" data-workspace-error-link><spring:message code="recording.reloadGroupForm" /></a></c:if>
 <div hidden><c:forEach items="${errors.fieldErrors}" var="fieldError"><span class="coa-error" data-field-error-for="<c:out value='${fieldError.field}'/>"><spring:message message="${fieldError}" htmlEscape="true" /></span></c:forEach></div>
 </div>
 </spring:hasBindErrors>

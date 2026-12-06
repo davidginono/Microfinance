@@ -4,7 +4,9 @@ This increment replaces the former individual/shared/organization group-originat
 
 ## A loan for each member
 
-In **Record loan**, choose **Group loan** and then either **One shared loan** or **A loan for each member**. The instructions below for one shared loan still apply to existing joint contracts.
+In **Applicant & Guarantor Settings**, under **Loan Applicants**, save the branch's **Group loan model**. The default is **A loan for each member**. Choose **One shared loan** for a joint contract. The setting applies to new group applications. Saved group drafts keep their model, amounts and files. Earlier drafts without a model use their original shared-loan flow.
+
+In **Record loan**, choose **Group loan** and pick the group. The form uses the branch's model for a new application. If that setting changes while a new application is open, reload the form with the same group to use the new model.
 
 For a loan for each member, staff choose one configured product and enter a positive amount for every current member. The group total is calculated from the amounts. Repayment previews and evidence are tied to the selected member. The loan records freeze each client's amount, product terms and evidence together with the group application reference. One review action records the decision for each member loan under the same configured workflow. Before funding, a material correction can be made by withdrawing and recording a new group application.
 
