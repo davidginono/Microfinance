@@ -23,6 +23,22 @@
 .monthly-disbursement-table col:nth-child(3) {width:7%;}
 .monthly-disbursement-table col:nth-child(4),.monthly-disbursement-table col:nth-child(5) {width:9%;}
 .monthly-disbursement-table col:nth-child(n+6) {width:12.5%;}
+@media screen {
+  .management-canvas--monthly {max-height:none; overflow:visible;}
+  .management-canvas--monthly > .reference-document {
+    min-width:0;
+    padding-inline:var(--card-inset);
+    overflow-wrap:anywhere;
+  }
+  .management-canvas--monthly .monthly-disbursement-empty {text-align:center;}
+  .management-canvas--monthly .monthly-disbursement-tables {
+    max-height:72vh;
+    overflow:auto;
+    overscroll-behavior-inline:contain;
+  }
+  .management-canvas--monthly .monthly-disbursement-table {min-width:56rem;}
+  .management-canvas--monthly .monthly-disbursement-table .reference-money {white-space:normal;}
+}
 .reference-table th {font-family:'Times New Roman',Times,serif; font-size:12px; font-weight:bold; text-align:left; vertical-align:top; padding:8px 10px; overflow-wrap:break-word;}
 .reference-table td {padding:4px 10px; vertical-align:top; overflow-wrap:anywhere;}
 .bank-disbursement-document{min-width:0;overflow-wrap:anywhere}

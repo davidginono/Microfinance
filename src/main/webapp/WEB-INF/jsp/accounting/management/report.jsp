@@ -97,9 +97,10 @@
 <c:if test="${!kind.isMonthlyDisbursement()}"><%@ include file="../report-preview-search.jspf" %></c:if>
 <section class="erp-table-wrap management-preview" data-aws-no-titlebar="true" data-report-preview-results data-ui-loading-region data-report-cutoff="<c:out value='${filter.cutoff}' />" data-report-from="<c:out value='${filter.from}' />" data-report-through="<c:out value='${filter.through}' />">
   <c:if test="${searchEmpty}"><p role="status"><spring:message code="report.noMatches" /></p></c:if>
-  <div class="management-canvas ${report.isReferenceLayout()?'management-canvas--reference':''}" role="region" aria-label="<spring:message code='management.title.${report.kind}' />" tabindex="0">
+  <div class="management-canvas ${report.kind.isMonthlyDisbursement()?'management-canvas--monthly':report.isReferenceLayout()?'management-canvas--reference':''}" role="region" aria-label="<spring:message code='management.title.${report.kind}' />"<c:if test="${!report.kind.isMonthlyDisbursement()}"> tabindex="0"</c:if>>
     <%@ include file="document.jspf" %>
   </div>
+  <c:if test="${!report.kind.isMonthlyDisbursement() or filter.page gt 0 or report.hasNext}">
   <div class="management-pager accounting-actions">
     <span><spring:message code="management.page" arguments="${filter.page+1}" /></span>
     <c:forEach items="${['previous','next']}" var="move">
@@ -116,6 +117,7 @@
       </c:if>
     </c:forEach>
   </div>
+  </c:if>
 </section></div>
 <script src="<c:url value='/js/report-preview-search.js' />" defer></script>
 </c:otherwise>

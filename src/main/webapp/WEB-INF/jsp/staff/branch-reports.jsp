@@ -24,15 +24,17 @@
     </div></section>
     <c:if test="${not empty report}">
         <section class="erp-table-wrap management-preview" data-aws-no-titlebar="true">
-            <div class="management-canvas ${report.isReferenceLayout() ? 'management-canvas--reference' : ''}" role="region" aria-label="<spring:message code='management.title.${report.kind}' />" tabindex="0">
+            <div class="management-canvas ${report.kind.isMonthlyDisbursement()?'management-canvas--monthly':report.isReferenceLayout()?'management-canvas--reference':''}" role="region" aria-label="<spring:message code='management.title.${report.kind}' />"<c:if test="${!report.kind.isMonthlyDisbursement()}"> tabindex="0"</c:if>>
                 <%@ include file="../accounting/management/document.jspf" %>
             </div>
+        <c:if test="${!report.kind.isMonthlyDisbursement() or report.parameters.page gt 0 or report.hasNext}">
         <nav class="accounting-actions management-pager" aria-label="<spring:message code='branches.pages' />">
             <c:forEach var="step" items="${[-1,1]}"><c:if test="${step eq -1 ? report.parameters.page gt 0 : report.hasNext}">
                 <c:url value="/staff/branches/reports" var="pageUrl"><c:param name="branch" value="${branch.id}" /><c:param name="kind" value="${kind}" /><c:param name="from" value="${from}" /><c:param name="through" value="${through}" /><c:param name="cutoff" value="${report.parameters.cutoff}" /><c:param name="page" value="${report.parameters.page+step}" /></c:url>
                 <a class="app-btn btn-neutral" href="<c:out value='${pageUrl}' />"><spring:message code="${step eq -1 ? 'common.previous' : 'common.next'}" /></a>
             </c:if></c:forEach>
         </nav>
+        </c:if>
         </section>
     </c:if>
 </div>

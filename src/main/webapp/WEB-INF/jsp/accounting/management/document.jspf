@@ -22,6 +22,8 @@
   <c:if test="${!report.isReferenceLayout() and report.excluded>0}"><p><spring:message code="management.excluded" />: <c:out value="${report.excluded}" /></p></c:if>
   <c:set var="groupFacts" value="${report.getGroupFacts()}" />
   <c:choose><c:when test="${report.isReferenceLayout()}"><%@ include file="source-tables.jspf" %></c:when><c:when test="${report.kind.isMonthlyDisbursement()}">
+<c:if test="${not empty report.rows}">
+<div class="monthly-disbursement-tables" role="region" tabindex="0" aria-label="<spring:message code='management.disbursementMonth' />">
 <c:forEach items="${report.getDisplayedGroups()}" var="month" varStatus="monthStatus">
   <fmt:parseDate value="${month.name}" pattern="yyyy-MM" timeZone="Africa/Dar_es_Salaam" var="periodMonth" />
   <table class="reference-table monthly-disbursement-table" data-table-sort-mode="none" data-table-sort-reason="document">
@@ -59,7 +61,9 @@
     </tfoot></c:if>
   </table>
 </c:forEach>
-<c:if test="${empty report.rows}"><p><spring:message code="management.${report.getEmptyKey()}" /></p></c:if>
+</div>
+</c:if>
+<c:if test="${empty report.rows}"><p class="monthly-disbursement-empty"><spring:message code="management.${report.getEmptyKey()}" /></p></c:if>
 </c:when><c:otherwise>
   <table data-table-sort-mode="none" data-table-sort-reason="document" class="reference-table"><thead><tr><c:forEach items="${report.columns}" var="column"><th scope="col" class="${column.key=='clientNumber'?'reference-client-number':''}"><spring:message code="management.field.${column.labelKey}" /></th></c:forEach></tr></thead>
   <c:forEach items="${report.getDisplayedGroups()}" var="group" varStatus="groupStatus"><tbody>
