@@ -46,3 +46,7 @@
 .batch-expected-form { display:grid; gap:.75rem; grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr)); align-items:end; }
 .batch-expected-form > :is(label,div) { display:grid; gap:.25rem; min-width:0; }
 .batch-expected-form .app-btn { justify-self:start; }
+
+@media screen {
+    .console-detail-panels > [role="tabpanel"] .batch-import-panel-title { display: none; }
+}

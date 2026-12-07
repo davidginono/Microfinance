@@ -2,6 +2,7 @@
 <%@ taglib prefix="c" uri="jakarta.tags.core" %><%@ taglib prefix="spring" uri="http://www.springframework.org/tags" %>
 <%@ taglib prefix="sec" uri="http://www.springframework.org/security/tags" %>
 <%@ include file="../../fragments/header.jspf" %><%@ include file="../../fragments/sidebar.jspf" %>
+<template data-resource-details-page></template>
 <link rel="stylesheet" href="<c:url value='/css/accounting-ledger.css' />" />
 <link rel="stylesheet" href="<c:url value='/css/receipt-batches.css' />" />
 <c:url var="batchUrl" value="/finance/batches/receipts/${batch.id}" />
@@ -11,22 +12,26 @@
     <span class="erp-page-path__item" aria-hidden="true">›</span>
     <span class="erp-page-path__item" aria-current="page"><spring:message code="batch.sheet.import" /></span>
 </nav>
-<div class="erp-page-header"><h1 class="erp-page-title"><spring:message code="batch.sheet.import" /></h1></div>
-<div class="accounting-workspace accounting-create-workspace">
-    <c:if test="${not empty spreadsheetError}">
-        <div class="console-message" data-message-type="error" data-download-error-message role="alert">
-            <c:if test="${not empty spreadsheetErrorLine}"><spring:message code="batch.sheet.line" arguments="${spreadsheetErrorLine}" /> </c:if>
-            <spring:message code="${spreadsheetError}" arguments="${errorArgument}" />
+<div class="erp-page-header" data-aws-page-header><h1 class="erp-page-title"><spring:message code="batch.sheet.import" /></h1></div>
+<c:set var="uploadError" value="${pageContext.request.method eq 'POST'}" />
+<c:if test="${not empty spreadsheetError}">
+    <c:set var="spreadsheetErrorMarkup">
+        <div class="console-message" data-message-type="error" data-detail-error data-download-error-message role="alert">
+            <c:if test="${not empty spreadsheetErrorLine}"><spring:message code="batch.sheet.line" arguments="${spreadsheetErrorLine}" htmlEscape="true" /> </c:if>
+            <spring:message code="${spreadsheetError}" arguments="${errorArgument}" htmlEscape="true" />
         </div>
-    </c:if>
-    <section class="erp-resource-section">
-        <h2><spring:message code="batch.sheet.template" /></h2>
+    </c:set>
+</c:if>
+<div class="accounting-workspace accounting-create-workspace">
+    <section id="repayment-template" class="erp-resource-section" data-detail-panel>
+        <h2 class="batch-import-panel-title"><spring:message code="batch.sheet.template" /></h2>
         <sec:authorize access="@access.has(principal,'FINANCIAL_REPORTS_VIEW') and @access.has(principal,'LOAN_REPORTS_VIEW') and @access.has(principal,'FINANCIAL_REPORTS_EXPORT')">
             <nav class="batch-template-types" aria-label="<spring:message code='batch.sheet.template' />">
-                <a class="resource-table-id-link" href="${spreadsheetUrl}" aria-current="${expectedMode eq true?'false':'page'}"><spring:message code="batch.sheet.standard" /></a>
-                <a class="resource-table-id-link" href="${spreadsheetUrl}/expected" aria-current="${expectedMode eq true?'page':'false'}"><spring:message code="batch.sheet.expected" /></a>
+                <a class="resource-table-id-link" href="${spreadsheetUrl}?detailTab=repayment-template" aria-current="${expectedMode eq true?'false':'page'}"><spring:message code="batch.sheet.standard" /></a>
+                <a class="resource-table-id-link" href="${spreadsheetUrl}/expected?detailTab=repayment-template" aria-current="${expectedMode eq true?'page':'false'}"><spring:message code="batch.sheet.expected" /></a>
             </nav>
         </sec:authorize>
+        <c:if test="${not uploadError}">${spreadsheetErrorMarkup}</c:if>
         <c:choose><c:when test="${expectedMode eq true}">
         <form method="get" action="${spreadsheetUrl}/expected.xlsx" class="batch-expected-form" data-expected-period>
             <label><spring:message code="batch.sheet.period" /><select name="period" class="aws-control">
@@ -55,11 +60,12 @@
         </form>
         </c:otherwise></c:choose>
     </section>
-    <form method="post" enctype="multipart/form-data" class="accounting-create-form" action="${spreadsheetUrl}">
+    <form id="upload-repayments" method="post" enctype="multipart/form-data" class="accounting-create-form grid gap-4" action="${spreadsheetUrl}" data-detail-panel>
         <input type="hidden" name="${_csrf.parameterName}" value="${_csrf.token}" />
         <section class="erp-resource-section">
-            <h2><spring:message code="batch.sheet.upload" /></h2>
+            <h2 class="batch-import-panel-title"><spring:message code="batch.sheet.upload" /></h2>
             <div class="grid gap-3">
+                <p><strong><spring:message code="${expectedMode eq true?'batch.sheet.expected':'batch.sheet.standard'}" /></strong></p>
                 <p><spring:message code="${expectedMode eq true?'batch.sheet.expectedInstructions':'batch.sheet.instructions'}" /></p>
                 <c:if test="${expectedMode eq true}">
                     <input type="hidden" name="expectedMode" value="true" />
@@ -80,12 +86,13 @@
                 </label>
             </div>
         </section>
+        <c:if test="${uploadError}">${spreadsheetErrorMarkup}</c:if>
+        <div class="console-message" data-message-type="error" data-batch-error role="alert" hidden></div>
         <div class="accounting-actions accounting-form-actions">
             <a class="app-btn btn-neutral" href="${batchUrl}"><spring:message code="common.cancel" /></a>
             <button type="submit" class="app-btn btn-launch"><spring:message code="batch.sheet.addDrafts" /></button>
         </div>
     </form>
-    <div role="alert" data-batch-error hidden></div>
     <%@ include file="messages.jspf" %>
 </div>
 <c:if test="${expectedMode eq true}"><script src="<c:url value='/js/loan-recording.js' />" defer></script></c:if>
