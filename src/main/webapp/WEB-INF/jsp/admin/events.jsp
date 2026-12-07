@@ -122,7 +122,7 @@
             </tr>
         </c:forEach>
         <c:if test="${empty entries}">
-            <tr><td colspan="${superAdminScopeFilters ? 8 : 7}" class="px-3 py-3 text-slate-500">No events recorded yet.</td></tr>
+            <tr><td colspan="${superAdminScopeFilters ? 8 : 7}" class="px-3 py-3 text-slate-500"><div class="resource-table-empty-message">No events recorded yet.</div></td></tr>
         </c:if>
         </tbody>
     </table>

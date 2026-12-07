@@ -92,7 +92,7 @@
         <c:if test="${empty archiveRows}">
             <tr>
                 <td colspan="9" class="px-3 py-8 text-center text-slate-500">
-                    <spring:message code="disbursement.archive.empty" text="No disbursed loans matched the current filter." />
+                    <div class="resource-table-empty-message"><spring:message code="disbursement.archive.empty" text="No disbursed loans matched the current filter." /></div>
                 </td>
             </tr>
         </c:if>

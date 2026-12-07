@@ -31,7 +31,7 @@
                 <td><c:out value="${row.reference}" /></td>
                 <td><spring:message code="openings.state.${row.state}" /></td></tr>
         </c:forEach>
-        <c:if test="${empty rows}"><tr><td colspan="3"><spring:message code="openings.empty" /></td></tr></c:if>
+        <c:if test="${empty rows}"><tr><td colspan="3"><div class="resource-table-empty-message"><spring:message code="openings.empty" /></div></td></tr></c:if>
         </tbody>
     </table></div>
     <div data-table-pagination data-page="${page}" data-table-for="opening-balances">

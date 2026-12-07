@@ -30,7 +30,7 @@
                     <td class="money"><fmt:formatNumber value="${row.amount}" minFractionDigits="2" maxFractionDigits="2" /></td><td class="money"><fmt:formatNumber value="${row.principal}" minFractionDigits="2" maxFractionDigits="2" /></td><td class="money"><fmt:formatNumber value="${row.interest}" minFractionDigits="2" maxFractionDigits="2" /></td>
                     <td><a class="app-btn btn-neutral" href="<c:url value='/repayments/loans/${ledger.id}/receipts/${row.id}' />"><spring:message code="repayment.receipt" /></a></td>
                 </tr></c:forEach>
-                <c:if test="${empty ledger.history.content}"><tr><td colspan="7" class="erp-table-empty"><spring:message code="repayment.noPayments" /></td></tr></c:if>
+                <c:if test="${empty ledger.history.content}"><tr><td colspan="7" class="erp-table-empty"><div class="resource-table-empty-message"><spring:message code="repayment.noPayments" /></div></td></tr></c:if>
             </tbody></table>
         </div>
         <div class="repayment-pagination" data-table-pagination data-table-for="repayments-loan-1" data-page="${ledger.history.number}">

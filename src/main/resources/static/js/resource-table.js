@@ -631,7 +631,12 @@
             const loading=!!table.querySelector('.app-loading-row');
             if (query && rows.length && !visible && !noMatches && !loading) {
                 noMatches = node('tr', 'resource-table-no-matches');
-                const cell = node('td', '', l.noMatches); cell.colSpan = headers.length; cell.setAttribute('role', 'status'); noMatches.append(cell); table.tBodies[0].append(noMatches);
+                const cell = node('td');
+                cell.colSpan = headers.length;
+                cell.setAttribute('role', 'status');
+                cell.append(node('span', 'resource-table-empty-message', l.noMatches));
+                noMatches.append(cell);
+                table.tBodies[0].append(noMatches);
             }
             if (noMatches) noMatches.hidden = loading || !query || !rows.length || visible > 0;
             syncCount();

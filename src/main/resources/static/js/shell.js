@@ -458,7 +458,10 @@
                     const cell = document.createElement('td');
                     cell.className = 'erp-table-empty';
                     cell.colSpan = Math.max(table.tHead?.rows?.[0]?.cells?.length || 1, 1);
-                    cell.textContent = emptyText;
+                    const message = document.createElement('span');
+                    message.className = 'resource-table-empty-message';
+                    message.textContent = emptyText;
+                    cell.appendChild(message);
                     emptyRow.appendChild(cell);
                     body.appendChild(emptyRow);
                 }

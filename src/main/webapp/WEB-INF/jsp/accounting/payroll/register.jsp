@@ -32,7 +32,7 @@
             <c:otherwise><td><a class="resource-table-id-link" href="<c:url value='${base}/${row.id}' />"><c:out value="${row.reference}" /></a></td><td><c:out value="${row.employer}" /></td><td><c:out value="${row.month.toString().substring(0,7)}" /></td><td><c:out value="${appTime:date(row.deductionDate)}" /></td><td><fmt:formatNumber value="${row.total}" minFractionDigits="2" maxFractionDigits="2" /></td><td><span data-resource-status="${row.state}"><spring:message code="payroll.state.${row.state}" /></span></td></c:otherwise>
         </c:choose>
     </tr></c:forEach>
-    <c:if test="${empty records.rows}"><tr><td colspan="${columns.size()+1}"><spring:message code="payroll.empty" /></td></tr></c:if>
+    <c:if test="${empty records.rows}"><tr><td colspan="${columns.size()+1}"><div class="resource-table-empty-message"><spring:message code="payroll.empty" /></div></td></tr></c:if>
     </tbody></table></div>
     <div data-table-pagination data-page="${records.page}" data-table-for="payroll-register">
         <c:forEach items="${['previous','next']}" var="move"><c:if test="${move=='previous'?records.page>0:records.hasNext}"><c:url value="${base}" var="pageUrl"><c:param name="search" value="${search}" /><c:param name="state" value="${state}" /><c:param name="month" value="${month}" /><c:param name="sort" value="${sort}" /><c:param name="direction" value="${direction}" /><c:param name="page" value="${records.page+(move=='previous'?-1:1)}" /></c:url><a data-page-direction="${move}" href="<c:out value='${pageUrl}' />"><spring:message code="common.${move}" /></a></c:if></c:forEach>

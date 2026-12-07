@@ -27,7 +27,7 @@
                         </tr>
                     </c:forEach>
                     <c:if test="${empty clients.rows}">
-                        <tr><td colspan="3"><spring:message code="voucher.noMatches" /></td></tr>
+                        <tr><td colspan="3"><div class="resource-table-empty-message"><spring:message code="voucher.noMatches" /></div></td></tr>
                     </c:if>
                 </tbody>
             </table>

@@ -29,7 +29,7 @@
                         <c:otherwise><c:out value="${cell.text}" /></c:otherwise>
                     </c:choose></td></c:forEach></tr>
                 </c:forEach>
-                <c:if test="${empty document.rows}"><tr><td colspan="${document.columns.size()}"><spring:message code="branches.empty" /></td></tr></c:if>
+                <c:if test="${empty document.rows}"><tr><td colspan="${document.columns.size()}"><div class="resource-table-empty-message"><spring:message code="branches.empty" /></div></td></tr></c:if>
             </tbody>
         </table>
     </div>

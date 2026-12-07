@@ -85,7 +85,7 @@
                 </td>
             </tr>
         </c:forEach>
-        <c:if test="${empty apps}"><tr><td colspan="${canDisburseBatch or canRecordUpfront ? 8 : 7}"><spring:message code="funding.empty" /></td></tr></c:if>
+        <c:if test="${empty apps}"><tr><td colspan="${canDisburseBatch or canRecordUpfront ? 8 : 7}"><div class="resource-table-empty-message"><spring:message code="funding.empty" /></div></td></tr></c:if>
         </tbody>
     </table>
     </div>

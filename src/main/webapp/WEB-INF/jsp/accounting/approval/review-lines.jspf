@@ -42,7 +42,7 @@
                             </c:forEach>
                         </tr>
                     </c:forEach>
-                    <c:if test="${empty reviewPostings.lines}"><tr><td colspan="5"><spring:message code="approval.noLines" /></td></tr></c:if>
+                    <c:if test="${empty reviewPostings.lines}"><tr><td colspan="5"><div class="resource-table-empty-message"><spring:message code="approval.noLines" /></div></td></tr></c:if>
                 </tbody>
             </table>
         </div>

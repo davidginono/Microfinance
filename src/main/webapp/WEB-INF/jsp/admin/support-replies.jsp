@@ -41,7 +41,7 @@
                     </tr>
                 </c:forEach>
                 <c:if test="${empty replies}">
-                    <tr><td colspan="4" class="px-3 py-3 text-slate-500">No replies yet.</td></tr>
+                    <tr><td colspan="4" class="px-3 py-3 text-slate-500"><div class="resource-table-empty-message">No replies yet.</div></td></tr>
                 </c:if>
                 </tbody>
             </table>
@@ -76,7 +76,7 @@
                     </tr>
                 </c:forEach>
                 <c:if test="${empty broadcasts}">
-                    <tr><td colspan="4" class="px-3 py-3 text-slate-500">No broadcasts yet.</td></tr>
+                    <tr><td colspan="4" class="px-3 py-3 text-slate-500"><div class="resource-table-empty-message">No broadcasts yet.</div></td></tr>
                 </c:if>
                 </tbody>
             </table>

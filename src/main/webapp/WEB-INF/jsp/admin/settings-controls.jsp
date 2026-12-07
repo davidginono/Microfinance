@@ -211,7 +211,7 @@
       <td data-sort-value="${product.interestRate}"><c:choose><c:when test="${product.interestRate ne null}"><fmt:formatNumber value="${product.interestRate * 100}" maxFractionDigits="4" />%</c:when><c:otherwise>—</c:otherwise></c:choose></td>
       <td><c:choose><c:when test="${product.interestMethod eq 'FLAT_RATE'}"><spring:message code="admin.settings.loanProducts.flatRate" /></c:when><c:when test="${product.interestMethod eq 'REDUCING_BALANCE'}"><spring:message code="admin.settings.loanProducts.reducingBalance" /></c:when><c:otherwise>—</c:otherwise></c:choose></td>
       <td><a class="app-btn btn-neutral" href="<c:url value='/admin/settings-controls/loan-products/${product.id}/edit' />"><spring:message code="admin.workspace.configureProduct" /></a></td></tr></c:forEach>
-      <c:if test="${empty products}"><tr><td colspan="7"><spring:message code="admin.workspace.noProducts" /></td></tr></c:if>
+      <c:if test="${empty products}"><tr><td colspan="7"><div class="resource-table-empty-message"><spring:message code="admin.workspace.noProducts" /></div></td></tr></c:if>
       </tbody></table></div></section></c:if>
     </sec:authorize>
 </c:if>

@@ -130,7 +130,7 @@
                         <td><span class="rounded-sm border px-2 py-1 text-xs font-bold ${account.status eq 'DEPLETED' ? 'border-rose-200 bg-rose-50 text-rose-700' : account.status eq 'CRITICAL' ? 'border-orange-200 bg-orange-50 text-orange-700' : account.status eq 'LOW' ? 'border-amber-200 bg-amber-50 text-amber-700' : 'border-emerald-200 bg-emerald-50 text-emerald-700'}"><span data-resource-status="${account.status}">${account.status}</span></span></td>
                     </tr>
                 </c:forEach>
-                <c:if test="${empty accounts.content}"><tr><td colspan="7" class="text-center text-slate-500">No Branch SMS accounts match the filters.</td></tr></c:if>
+                <c:if test="${empty accounts.content}"><tr><td colspan="7" class="text-center text-slate-500"><div class="resource-table-empty-message">No Branch SMS accounts match the filters.</div></td></tr></c:if>
                 </tbody>
             </table>
         </div>
@@ -242,7 +242,7 @@
                     <td class="whitespace-nowrap"><c:out value="${entry.lastSmsAtLabel}" /></td>
                 </tr>
             </c:forEach>
-            <c:if test="${empty loanSmsUsage.content}"><tr><td colspan="10" class="text-center text-slate-500">No loan application SMS usage has been recorded for this scope.</td></tr></c:if>
+            <c:if test="${empty loanSmsUsage.content}"><tr><td colspan="10" class="text-center text-slate-500"><div class="resource-table-empty-message">No loan application SMS usage has been recorded for this scope.</div></td></tr></c:if>
             </tbody>
         </table>
     </div>

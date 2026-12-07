@@ -101,7 +101,7 @@
             </c:forEach>
           </tr>
         </c:forEach>
-        <c:if test="${empty repaymentSchedule.rows}"><tr><td colspan="8" class="erp-table-empty"><spring:message code="recording.scheduleEmptyPage" /></td></tr></c:if>
+        <c:if test="${empty repaymentSchedule.rows}"><tr><td colspan="8" class="erp-table-empty"><div class="resource-table-empty-message"><spring:message code="recording.scheduleEmptyPage" /></div></td></tr></c:if>
       </tbody>
       <c:if test="${not empty detail.schedule}">
         <tfoot><tr>
@@ -154,7 +154,7 @@
             </c:forEach>
           </tr>
         </c:forEach>
-        <c:if test="${empty repaymentHistory.rows}"><tr><td colspan="11" class="erp-table-empty"><spring:message code="recording.repaymentHistory.empty" /></td></tr></c:if>
+        <c:if test="${empty repaymentHistory.rows}"><tr><td colspan="11" class="erp-table-empty"><div class="resource-table-empty-message"><spring:message code="recording.repaymentHistory.empty" /></div></td></tr></c:if>
       </tbody>
     </table>
   </div>

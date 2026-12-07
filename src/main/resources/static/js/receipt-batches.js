@@ -376,7 +376,7 @@ function initializeReceiptBatches() {
         if(legacy || !canRemove(item))tr.querySelectorAll('input:not([data-batch-select]),select').forEach(n=>n.disabled = true);
         paintReceiptBalance(item);body.append(tr);showIssue(item,item.failureKey?item.failureMessage || t('error.failed'):'',false,item.failureKey);
     }
-    function rerender(){selectReceipt(null);cleanups.forEach(fn=>fn());cleanups = [];body.replaceChildren();for(const item of rows.values())renderItem(item);if(!rows.size){const tr = el('tr'), td = el('td',null,'batch-empty-cell');td.colSpan = 11;td.append(el('span',t('empty'),'batch-empty-message'));tr.append(td);body.append(tr);}}
+    function rerender(){selectReceipt(null);cleanups.forEach(fn=>fn());cleanups = [];body.replaceChildren();for(const item of rows.values())renderItem(item);if(!rows.size){const tr = el('tr'), td = el('td');td.colSpan = 11;td.append(el('span',t('empty'),'resource-table-empty-message'));tr.append(td);body.append(tr);}}
     function spin(name,waiting){
         if(waiting && !spinners.has(name))spinners.set(name,window.AppLoading?.action(actionButtons[name]));
         if(!waiting && spinners.has(name)){spinners.get(name)?.();spinners.delete(name);}

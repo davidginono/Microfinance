@@ -36,7 +36,7 @@
                     <c:if test="${not clientList}"><td><fmt:formatNumber value="${row.principal}" minFractionDigits="2" maxFractionDigits="2" /></td></c:if>
                 </tr>
             </c:forEach>
-            <c:if test="${empty rows}"><tr><td colspan="${clientList ? 3 : 4}"><spring:message code="${empty search ? 'branches.empty' : 'credit.noMatches'}" /></td></tr></c:if>
+            <c:if test="${empty rows}"><tr><td colspan="${clientList ? 3 : 4}"><div class="resource-table-empty-message"><spring:message code="${empty search ? 'branches.empty' : 'credit.noMatches'}" /></div></td></tr></c:if>
         </tbody>
     </table></div>
     <div data-table-pagination data-table-for="other-branch-records" data-page="${page}">

@@ -101,7 +101,7 @@
             </tr>
         </c:forEach>
         <c:if test="${empty events}">
-            <tr><td colspan="6" class="px-3 py-3 text-slate-500">No outbox events found for this view.</td></tr>
+            <tr><td colspan="6" class="px-3 py-3 text-slate-500"><div class="resource-table-empty-message">No outbox events found for this view.</div></td></tr>
         </c:if>
         </tbody>
     </table>

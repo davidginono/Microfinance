@@ -35,7 +35,7 @@
                         <td><span data-resource-status="${loan.status}"><spring:message code="recording.status.${loan.status}" /></span></td>
                     </tr>
                 </c:forEach>
-                <c:if test="${empty archive.rows}"><tr><td colspan="4"><spring:message code="${empty search ? 'office.archive.empty' : 'credit.noMatches'}" /></td></tr></c:if>
+                <c:if test="${empty archive.rows}"><tr><td colspan="4"><div class="resource-table-empty-message"><spring:message code="${empty search ? 'office.archive.empty' : 'credit.noMatches'}" /></div></td></tr></c:if>
             </tbody>
         </table>
     </div>

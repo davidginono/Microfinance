@@ -13,7 +13,7 @@
             <c:url value="/staff/branches/statements/${run.id}" var="previewUrl"><c:param name="branch" value="${branch.id}" /></c:url>
             <tr><td><c:out value="${appTime:display(run.from)}" /></td><td><a class="resource-table-id-link" href="<c:out value='${previewUrl}' />"><c:out value="${appTime:display(run.through)}" /></a></td></tr>
         </c:forEach>
-        <c:if test="${empty runs}"><tr><td colspan="2"><spring:message code="branches.empty" /></td></tr></c:if>
+        <c:if test="${empty runs}"><tr><td colspan="2"><div class="resource-table-empty-message"><spring:message code="branches.empty" /></div></td></tr></c:if>
     </tbody></table></div>
     <div data-table-pagination data-table-for="branch-statements" data-page="${page}">
         <c:forEach var="step" items="${[-1,1]}"><c:if test="${step eq -1 ? page gt 0 : hasNext}">

@@ -844,7 +844,6 @@ dialog::backdrop {
     padding: 16px 0;
 }
 .minor-admin-create-actions .app-btn { flex: 0 0 auto; width: auto; }
-.minor-admin-empty > p { margin: 0; text-align: left; }
 [data-minor-admin-form] :is(input:not([type=hidden]),select,.neo-select-button,.app-btn) {
     height: 32px;
     min-height: 32px;

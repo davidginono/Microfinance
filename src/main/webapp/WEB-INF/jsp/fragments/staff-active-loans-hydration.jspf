@@ -116,9 +116,9 @@
         function emptyRowHtml() {
             return [
                 "<tr data-staff-active-loans-empty>",
-                "<td colspan=\"8\" class=\"px-3 py-4 text-center text-sm text-slate-600\">",
+                "<td colspan=\"8\" class=\"px-3 py-4 text-center text-sm text-slate-600\"><span class=\"resource-table-empty-message\">",
                 "<spring:message code='review.noActiveApplicantLoans' text='This applicant has no other active disbursed loans at the moment.' javaScriptEscape='true' />",
-                "</td>",
+                "</span></td>",
                 "</tr>"
             ].join("");
         }

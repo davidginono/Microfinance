@@ -29,7 +29,7 @@
           </td>
         </tr>
       </c:forEach>
-      <c:if test="${empty results.rows}"><tr><td colspan="7"><spring:message code="bankRecon.empty" /></td></tr></c:if>
+      <c:if test="${empty results.rows}"><tr><td colspan="7"><div class="resource-table-empty-message"><spring:message code="bankRecon.empty" /></div></td></tr></c:if>
     </tbody>
     <tfoot><tr>
       <th scope="row" colspan="4"><spring:message code="bankRecon.reportTotal" /></th>

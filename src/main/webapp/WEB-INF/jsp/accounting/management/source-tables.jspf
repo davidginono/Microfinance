@@ -47,7 +47,7 @@
         <c:forEach items="${report.getDocumentColumns()}" var="column"><th scope="col" class="${column.money?'reference-money':''}"><c:out value="${referenceHeadings[column.key]}" /></th></c:forEach>
       </tr></thead>
       <tbody>
-        <c:if test="${emptySource}"><tr><td colspan="${referenceWidths.size()}"><spring:message code="management.${report.getEmptyKey()}" /></td></tr></c:if>
+        <c:if test="${emptySource}"><tr><td colspan="${referenceWidths.size()}"><div class="resource-table-empty-message"><spring:message code="management.${report.getEmptyKey()}" /></div></td></tr></c:if>
         <c:forEach items="${report.rows}" var="row"><c:if test="${row.groupName==group.name}">
           <tr>
             <c:if test="${auditSource}"><c:set var="recordNumber" value="${recordNumber+1}" /><td><c:out value="${recordNumber}" /></td></c:if>

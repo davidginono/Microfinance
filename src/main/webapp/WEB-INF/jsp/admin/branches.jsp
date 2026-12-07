@@ -26,7 +26,7 @@
                         <td><span data-resource-status="${branch.suspended ? 'STOPPED' : branch.active ? 'ACTIVE' : 'INACTIVE'}"><spring:message code="${branch.suspended ? 'branches.suspended' : branch.active ? 'branches.active' : 'branches.inactive'}" /></span></td>
                     </tr>
                 </c:forEach>
-                <c:if test="${empty register.rows.content}"><tr><td colspan="3"><spring:message code="branches.empty" /></td></tr></c:if>
+                <c:if test="${empty register.rows.content}"><tr><td colspan="3"><div class="resource-table-empty-message"><spring:message code="branches.empty" /></div></td></tr></c:if>
             </tbody>
         </table>
     </div>

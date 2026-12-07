@@ -39,7 +39,7 @@
             <td><span data-resource-status="${row.status}"><spring:message code="kyc.clientStatus.${row.status}"/></span></td>
             <td><c:choose><c:when test="${empty row.groupNames}"><spring:message code="kyc.group.none"/></c:when><c:otherwise><c:out value="${row.groupNames}"/></c:otherwise></c:choose></td>
         </tr></c:forEach>
-        <c:if test="${empty records.rows}"><tr><td colspan="5"><spring:message code="${empty search and empty status and empty selectedGroup?'kyc.empty':'credit.noMatches'}"/></td></tr></c:if>
+        <c:if test="${empty records.rows}"><tr><td colspan="5"><div class="resource-table-empty-message"><spring:message code="${empty search and empty status and empty selectedGroup?'kyc.empty':'credit.noMatches'}"/></div></td></tr></c:if>
     </tbody></table></div>
     <div data-table-pagination data-page="${records.page}" data-table-for="client-onboarding">
         <c:if test="${records.page>0}"><c:url value="/finance/clients/onboarding" var="previous"><c:param name="page" value="${records.page-1}"/><c:param name="search" value="${search}"/><c:param name="status" value="${status}"/><c:param name="sort" value="${sort}"/><c:if test="${not empty selectedGroup}"><c:param name="groupId" value="${selectedGroup.id}"/></c:if></c:url><a data-page-direction="previous" href="${previous}"><spring:message code="common.previous"/></a></c:if>

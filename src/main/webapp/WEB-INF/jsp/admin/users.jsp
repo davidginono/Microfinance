@@ -100,14 +100,14 @@
             <c:when test="${empty users}">
                 <tr>
                     <td colspan="10" class="px-4 py-5 text-sm text-slate-500">
-                        <c:choose>
+                        <div class="resource-table-empty-message"><c:choose>
                             <c:when test="${not empty selectedUserQuery}">
                                 No users matched the selected search for <span class="font-semibold text-slate-700"><c:out value="${selectedUserQuery}" /></span>. Adjust the search and try again.
                             </c:when>
                             <c:otherwise>
                                 No users are available in the current slice.
                             </c:otherwise>
-                        </c:choose>
+                        </c:choose></div>
                     </td>
                 </tr>
             </c:when>

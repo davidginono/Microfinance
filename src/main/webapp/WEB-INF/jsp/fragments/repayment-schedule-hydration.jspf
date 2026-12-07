@@ -36,9 +36,9 @@
         function emptyRowHtml(message) {
             return [
                 "<tr data-repayment-schedule-empty>",
-                "<td colspan=\"7\" class=\"px-3 py-4 text-center text-sm text-slate-600\">",
+                "<td colspan=\"7\" class=\"px-3 py-4 text-center text-sm text-slate-600\"><span class=\"resource-table-empty-message\">",
                 escapeHtml(valueOrDash(message || "Repayment schedule is not available yet.")),
-                "</td>",
+                "</span></td>",
                 "</tr>"
             ].join("");
         }

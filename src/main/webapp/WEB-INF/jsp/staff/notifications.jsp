@@ -55,7 +55,7 @@
             </tr>
         </c:forEach>
         <c:if test="${empty notifications}">
-            <tr><td colspan="5" class="px-3 py-3 text-slate-500"><spring:message code="notifications.empty" text="No notifications yet." /></td></tr>
+            <tr><td colspan="5" class="px-3 py-3 text-slate-500"><div class="resource-table-empty-message"><spring:message code="notifications.empty" text="No notifications yet." /></div></td></tr>
         </c:if>
         </tbody>
     </table>

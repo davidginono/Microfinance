@@ -14,7 +14,7 @@
 <c:url value="/admin/platform-settings/loan-top-up/${institution.saccoId}/edit" var="topUpEditUrl"><c:param name="q" value="${query}" /><c:param name="page" value="${topUpAccess.number}" /><c:param name="size" value="${topUpAccess.size}" /></c:url>
 <tr data-platform-topup-row data-edit-url="${fn:escapeXml(topUpEditUrl)}"><td><input type="checkbox" name="platform-topup-selection" aria-label="${fn:escapeXml(institution.saccoName)}" /></td><td><c:out value="${institution.saccoName}" /></td><td><c:choose><c:when test="${institution.loanTopUpEnabled}"><spring:message code="platform.settings.enabled" /></c:when><c:otherwise><spring:message code="platform.settings.disabled" /></c:otherwise></c:choose></td></tr>
 </c:forEach>
-<c:if test="${empty topUpAccess.content}"><tr><td colspan="3"><spring:message code="platform.settings.noInstitutions" /></td></tr></c:if>
+<c:if test="${empty topUpAccess.content}"><tr><td colspan="3"><div class="resource-table-empty-message"><spring:message code="platform.settings.noInstitutions" /></div></td></tr></c:if>
 </tbody></table></div>
 <c:if test="${topUpAccess.hasPrevious()}"><c:url value="/admin/platform-settings/loan-top-up" var="topUpPrevious"><c:param name="q" value="${query}" /><c:param name="size" value="${topUpAccess.size}" /><c:param name="page" value="${topUpAccess.number - 1}" /></c:url></c:if>
 <c:if test="${topUpAccess.hasNext()}"><c:url value="/admin/platform-settings/loan-top-up" var="topUpNext"><c:param name="q" value="${query}" /><c:param name="size" value="${topUpAccess.size}" /><c:param name="page" value="${topUpAccess.number + 1}" /></c:url></c:if>

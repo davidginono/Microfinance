@@ -121,7 +121,7 @@
             <c:choose>
                 <c:when test="${empty minorAdmins}">
                     <tr>
-                        <td colspan="7" class="minor-admin-empty"><p><spring:message code="admin.minorAdmins.empty" text="No Institution Admins have been registered yet." /></p></td>
+                        <td colspan="7"><span class="resource-table-empty-message"><spring:message code="admin.minorAdmins.empty" text="No Institution Admins have been registered yet." /></span></td>
                     </tr>
                 </c:when>
                 <c:otherwise>

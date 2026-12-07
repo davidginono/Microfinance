@@ -45,7 +45,7 @@
             </tr>
         </c:forEach>
         <c:if test="${empty messages}">
-            <tr><td colspan="5" class="px-3 py-4 text-slate-500">No incidents match the current filters.</td></tr>
+            <tr><td colspan="5" class="px-3 py-4 text-slate-500"><div class="resource-table-empty-message">No incidents match the current filters.</div></td></tr>
         </c:if>
         </tbody>
     </table>

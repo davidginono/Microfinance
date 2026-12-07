@@ -24,7 +24,7 @@
             </tr>
         </c:forEach>
         <c:if test="${empty entries}">
-            <tr><td colspan="5" class="px-3 py-3 text-slate-500">No audit entries yet.</td></tr>
+            <tr><td colspan="5" class="px-3 py-3 text-slate-500"><div class="resource-table-empty-message">No audit entries yet.</div></td></tr>
         </c:if>
         </tbody>
     </table>

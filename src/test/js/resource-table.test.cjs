@@ -283,6 +283,7 @@ test('tables without filters get bounded search, no-match recovery and dynamic-r
     search.value='missing'; search.dispatchEvent(new w.Event('input',{bubbles:true}));
     assert.equal(d.querySelector('.resource-table-no-matches').hidden,false);
     assert.equal(d.querySelector('.resource-table-no-matches td').colSpan,3);
+    assert.ok(d.querySelector('.resource-table-no-matches [role="status"] > .resource-table-empty-message').textContent);
     d.querySelector('tbody').insertAdjacentHTML('beforeend','<tr><td>Missing</td><td>300.00</td><td>Posted</td></tr>');
     await new Promise(resolve=>w.setTimeout(resolve,0));
     assert.equal(d.querySelector('.resource-table-no-matches').hidden,true);

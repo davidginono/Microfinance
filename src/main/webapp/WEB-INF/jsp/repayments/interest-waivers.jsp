@@ -96,7 +96,7 @@
                                     <td data-waiver-revised><fmt:formatNumber value="${row.installmentRemaining()}" minFractionDigits="2" maxFractionDigits="2" /></td>
                                 </tr>
                             </c:forEach>
-                            <c:if test="${empty waiverSchedule.installments}"><tr><td colspan="6"><spring:message code="prepayment.error.date" /></td></tr></c:if>
+                            <c:if test="${empty waiverSchedule.installments}"><tr><td colspan="6"><div class="resource-table-empty-message"><spring:message code="prepayment.error.date" /></div></td></tr></c:if>
                         </tbody>
                     </table>
                 </div>
@@ -159,7 +159,7 @@
                             <td><c:out value="${w.reason}" /></td>
                         </tr>
                     </c:forEach>
-                    <c:if test="${empty waivers}"><tr><td colspan="5"><spring:message code="prepayment.empty" /></td></tr></c:if>
+                    <c:if test="${empty waivers}"><tr><td colspan="5"><div class="resource-table-empty-message"><spring:message code="prepayment.empty" /></div></td></tr></c:if>
                 </tbody>
             </table>
         </div>

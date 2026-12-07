@@ -27,7 +27,7 @@
                     <td><c:out value="${empty guarantor.signedOn ? '—' : appTime:display(guarantor.signedOn)}" /></td>
                     <td><c:out value="${empty guarantor.guaranteeEvidence ? '—' : guarantor.guaranteeEvidence}" /></td>
                 </tr>
-            </c:forEach><c:if test="${empty loanGuarantors}"><tr><td colspan="9"><spring:message code="recording.noGuarantors" /></td></tr></c:if></tbody>
+            </c:forEach><c:if test="${empty loanGuarantors}"><tr><td colspan="9"><div class="resource-table-empty-message"><spring:message code="recording.noGuarantors" /></div></td></tr></c:if></tbody>
         </table>
     </div>
 </section>

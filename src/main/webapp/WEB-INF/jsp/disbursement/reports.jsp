@@ -69,7 +69,7 @@
         <c:if test="${empty reportRows}">
             <tr>
                 <td colspan="8" class="px-3 py-8 text-center text-slate-500">
-                    <spring:message code="disbursement.reports.empty" text="No disbursed loans matched the selected period." />
+                    <div class="resource-table-empty-message"><spring:message code="disbursement.reports.empty" text="No disbursed loans matched the selected period." /></div>
                 </td>
             </tr>
         </c:if>

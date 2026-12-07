@@ -91,7 +91,7 @@
                     <div class="app-table-titlebar"><h2 class="erp-panel-title"><spring:message code="admin.institutionDetails.loanStatuses" /></h2></div>
                     <div class="erp-table-scroll"><table class="erp-table" data-table-sort-mode="local"><thead><tr><th><spring:message code="common.status" /></th><th><spring:message code="admin.institutionDetails.applications" /></th></tr></thead><tbody>
                         <c:forEach items="${saccoDetail.loanStatusCounts}" var="statusCount"><tr><td><span data-resource-status="${statusCount.status}"><spring:message code="admin.institutionDetails.loanStatus.${statusCount.status}" /></span></td><td><fmt:formatNumber value="${statusCount.count}" /></td></tr></c:forEach>
-                        <c:if test="${empty saccoDetail.loanStatusCounts}"><tr><td colspan="2"><spring:message code="admin.institutionDetails.noLoans" /></td></tr></c:if>
+                        <c:if test="${empty saccoDetail.loanStatusCounts}"><tr><td colspan="2"><div class="resource-table-empty-message"><spring:message code="admin.institutionDetails.noLoans" /></div></td></tr></c:if>
                     </tbody></table></div>
                 </section>
             </c:when>
@@ -120,7 +120,7 @@
                                 <a class="resource-table-id-link" href="<c:out value='${delegationUrl}' />"><c:out value="${member.userIdLabel}" /></a>
                             </c:when><c:otherwise><c:out value="${member.userIdLabel}" /></c:otherwise></c:choose>
                         </td><td><c:out value="${member.loginId}" /></td><td><c:out value="${member.fullName}" /></td><td><c:out value="${member.membershipLabel}" /></td><td><c:out value="${empty member.roleSummary ? '-' : member.roleSummary}" /></td><td><span data-resource-status="${member.status}"><c:out value="${member.displayStatus}" /></span></td></tr></c:forEach>
-                        <c:if test="${empty saccoMembers}"><tr><td colspan="6"><spring:message code="admin.institutionDetails.noClients" /></td></tr></c:if>
+                        <c:if test="${empty saccoMembers}"><tr><td colspan="6"><div class="resource-table-empty-message"><spring:message code="admin.institutionDetails.noClients" /></div></td></tr></c:if>
                     </tbody></table></div>
                     <div data-table-pagination data-table-for="admin-sacco-detail-2" data-page="${saccoMembersPage.number}">
                         <c:if test="${not saccoMembersPage.first}"><a href="/admin/saccos/${saccoDetail.saccoId}?memberPage=${saccoMembersPage.number - 1}${saccoMembersPaginationQuery}" data-page-direction="previous"><spring:message code="common.previous" /></a></c:if>
@@ -160,7 +160,7 @@
                             <div class="app-table-titlebar"><h2 class="erp-panel-title"><spring:message code="admin.institutionDetails.smsHistory" /></h2></div>
                             <div class="erp-table-scroll"><table class="erp-table" data-table-sort-mode="none" data-table-sort-reason="property-layout"><thead><tr><th><spring:message code="admin.institutionDetails.time" /></th><th><spring:message code="admin.institutionDetails.event" /></th><th><spring:message code="admin.institutionDetails.outcome" /></th><th><spring:message code="admin.institutionDetails.unitChange" /></th><th><spring:message code="admin.institutionDetails.reference" /></th><th><spring:message code="admin.institutionDetails.note" /></th></tr></thead><tbody>
                                 <c:forEach items="${smsHistory.content}" var="entry"><tr><td><c:out value="${appTime:format(entry.createdAt)}" /></td><td><c:out value="${empty entry.eventType ? '-' : entry.eventType}" /></td><td><span data-resource-status="${entry.outcome}"><spring:message code="admin.institutionDetails.smsOutcome.${entry.outcome}" /></span></td><td><fmt:formatNumber value="${entry.unitChange}" /></td><td><c:out value="${empty entry.providerReference ? '-' : entry.providerReference}" /></td><td><c:out value="${empty entry.note ? '-' : entry.note}" /></td></tr></c:forEach>
-                                <c:if test="${empty smsHistory.content}"><tr><td colspan="6"><spring:message code="admin.institutionDetails.noSmsHistory" /></td></tr></c:if>
+                                <c:if test="${empty smsHistory.content}"><tr><td colspan="6"><div class="resource-table-empty-message"><spring:message code="admin.institutionDetails.noSmsHistory" /></div></td></tr></c:if>
                             </tbody></table></div>
                             <div data-table-pagination data-table-for="admin-sacco-detail-3" data-page="${smsHistory.number}">
                                 <c:if test="${not smsHistory.first}"><a href="/admin/saccos/${saccoDetail.saccoId}?section=sms&amp;stationId=${saccoDetail.selectedStationId}&amp;smsHistoryPage=${smsHistory.number - 1}" data-page-direction="previous"><spring:message code="common.previous" /></a></c:if>
@@ -176,7 +176,7 @@
                                     <c:url value="/admin/saccos/${saccoDetail.saccoId}" var="smsBranchUrl"><c:param name="section" value="sms" /><c:param name="stationId" value="${account.stationId}" /></c:url>
                                     <td><a class="resource-table-id-link" href="<c:out value='${smsBranchUrl}' />"><c:out value="${account.stationId}" /></a></td><td><fmt:formatNumber value="${account.availableUnits}" /></td><td><fmt:formatNumber value="${account.alertReservedUnits}" /> / 3</td><td><fmt:formatNumber value="${account.warningBaseline}" /></td><td><span data-resource-status="${account.status}"><spring:message code="admin.institutionDetails.smsStatus.${account.status}" /></span></td><td><a href="<c:out value='${smsBranchUrl}' />" class="app-btn btn-neutral"><spring:message code="admin.saccoRegistry.viewDetails" /></a></td>
                                 </tr></c:forEach>
-                                <c:if test="${empty smsAccounts.content}"><tr><td colspan="6"><spring:message code="admin.institutionDetails.noSmsAccounts" /></td></tr></c:if>
+                                <c:if test="${empty smsAccounts.content}"><tr><td colspan="6"><div class="resource-table-empty-message"><spring:message code="admin.institutionDetails.noSmsAccounts" /></div></td></tr></c:if>
                             </tbody></table></div>
                             <div data-table-pagination data-table-for="admin-sacco-detail-4" data-page="${smsAccounts.number}">
                                 <c:if test="${not smsAccounts.first}"><a href="/admin/saccos/${saccoDetail.saccoId}?section=sms&amp;smsPage=${smsAccounts.number - 1}" data-page-direction="previous"><spring:message code="common.previous" /></a></c:if>
@@ -191,7 +191,7 @@
                     <div class="app-table-titlebar"><h2 class="erp-panel-title"><spring:message code="admin.institutionDetails.auditActivity" /></h2></div>
                     <div class="erp-table-scroll"><table class="erp-table" data-table-sort-mode="local"><thead><tr><th><spring:message code="admin.institutionDetails.time" /></th><th><spring:message code="admin.institutionDetails.event" /></th><th><spring:message code="admin.institutionDetails.source" /></th><th><spring:message code="admin.institutionDetails.actor" /></th></tr></thead><tbody>
                         <c:forEach items="${saccoDetail.recentAuditEntries}" var="entry"><tr><td><c:out value="${entry.createdAtLabel}" /></td><td><c:out value="${entry.actionLabel}" /></td><td><c:out value="${entry.sourceLabel}" /></td><td><c:out value="${entry.actorLabel}" /></td></tr></c:forEach>
-                        <c:if test="${empty saccoDetail.recentAuditEntries}"><tr><td colspan="4"><spring:message code="admin.institutionDetails.noAudit" /></td></tr></c:if>
+                        <c:if test="${empty saccoDetail.recentAuditEntries}"><tr><td colspan="4"><div class="resource-table-empty-message"><spring:message code="admin.institutionDetails.noAudit" /></div></td></tr></c:if>
                     </tbody></table></div>
                 </section>
             </c:when>

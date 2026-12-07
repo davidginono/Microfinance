@@ -252,7 +252,7 @@
                         </c:forEach>
                         <c:if test="${empty productFinancialRows}">
                             <tr>
-                                <td colspan="5" class="staff-table-empty"><spring:message code="staff.analytics.financialBreakdownEmpty" text="No financial breakdown is available for the selected filters." /></td>
+                                <td colspan="5" class="staff-table-empty"><div class="resource-table-empty-message"><spring:message code="staff.analytics.financialBreakdownEmpty" text="No financial breakdown is available for the selected filters." /></div></td>
                             </tr>
                         </c:if>
                     </tbody>

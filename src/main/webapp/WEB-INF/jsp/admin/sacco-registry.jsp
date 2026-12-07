@@ -119,7 +119,7 @@
                 </c:forEach>
                 <c:if test="${empty registeredSaccos}">
                     <tr>
-                        <td colspan="${superAdmin ? 7 : 6}" class="text-slate-500">No institutions have been registered yet.</td>
+                        <td colspan="${superAdmin ? 7 : 6}" class="text-slate-500"><div class="resource-table-empty-message">No institutions have been registered yet.</div></td>
                     </tr>
                 </c:if>
                 </tbody>

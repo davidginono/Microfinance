@@ -43,7 +43,7 @@
                         <td><a class="resource-table-id-link" href="<c:url value='/finance/client-ledgers/${clientId}/loans/${l.id}/statement' />"><c:out value="${l.number}" /></a></td><td><spring:message code="recording.loanFor.${l.loanFor}" /></td><td><c:out value="${l.product}" /></td><td><loanui:loanStatus status="${l.status}" reviewGroup="${l.reviewGroup}" /></td>
                         <td class="statement-money"><fmt:formatNumber value="${l.outstandingPrincipal}" pattern="#,##0.##;(#,##0.##)" /></td><td class="statement-money"><fmt:formatNumber value="${l.dueInterest}" pattern="#,##0.##;(#,##0.##)" /></td><td class="statement-money"><fmt:formatNumber value="${l.charges}" pattern="#,##0.##;(#,##0.##)" /></td><td class="statement-money"><fmt:formatNumber value="${l.arrears}" pattern="#,##0.##;(#,##0.##)" /></td>
                     </tr></c:forEach>
-                    <c:if test="${empty statement.page.rows}"><tr><td colspan="8"><spring:message code="recording.statement.noLoans" /></td></tr></c:if>
+                    <c:if test="${empty statement.page.rows}"><tr><td colspan="8"><div class="resource-table-empty-message"><spring:message code="recording.statement.noLoans" /></div></td></tr></c:if>
                 </tbody>
             </table>
         </div>
@@ -86,7 +86,7 @@
                                 <td><loanui:loanStatus status="${loan.status}" /></td>
                             </tr>
                         </c:forEach>
-                        <c:if test="${empty statement.groupLoans.rows}"><tr><td colspan="5"><spring:message code="recording.statement.noLoans" /></td></tr></c:if>
+                        <c:if test="${empty statement.groupLoans.rows}"><tr><td colspan="5"><div class="resource-table-empty-message"><spring:message code="recording.statement.noLoans" /></div></td></tr></c:if>
                     </tbody>
                 </table>
             </div>
@@ -173,7 +173,7 @@
                         <td>${appTime:display(p.date)}</td><td><a class="resource-table-id-link" href="<c:url value='/finance/client-ledgers/${clientId}/loans/${p.loanId}/statement' />"><c:out value="${p.loanNumber}" /></a></td><td><c:out value="${p.product}" /></td><td><a class="resource-table-id-link" href="<c:url value='/finance/loan-postings/${p.id}' />"><c:out value="${p.reference}" /></a></td><td><spring:message code="recording.document.${p.kind}" /></td>
                         <td class="statement-money"><fmt:formatNumber value="${p.kind=='REVERSAL'?-p.amount:p.amount}" pattern="#,##0.##;(#,##0.##)" /></td><td class="statement-money"><fmt:formatNumber value="${p.principal}" pattern="#,##0.##;(#,##0.##)" /></td><td class="statement-money"><fmt:formatNumber value="${p.interest}" pattern="#,##0.##;(#,##0.##)" /></td><td class="statement-money"><fmt:formatNumber value="${p.principalBalance}" pattern="#,##0.##;(#,##0.##)" /></td>
                     </tr></c:forEach>
-                    <c:if test="${empty movements.rows}"><tr><td colspan="9"><spring:message code="recording.statement.empty" /></td></tr></c:if>
+                    <c:if test="${empty movements.rows}"><tr><td colspan="9"><div class="resource-table-empty-message"><spring:message code="recording.statement.empty" /></div></td></tr></c:if>
                 </tbody>
             </table>
         </div>

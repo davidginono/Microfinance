@@ -23,7 +23,7 @@
           <td class="reference-money"><report:reportMoney value="${v.amount}" /></td>
         </tr>
       </c:forEach>
-      <c:if test="${empty results.rows}"><tr><td colspan="4"><spring:message code="bankRecon.noVouchers" /></td></tr></c:if>
+      <c:if test="${empty results.rows}"><tr><td colspan="4"><div class="resource-table-empty-message"><spring:message code="bankRecon.noVouchers" /></div></td></tr></c:if>
     </tbody>
     <tfoot><tr>
       <th scope="row" colspan="3"><spring:message code="bankRecon.batchTotal" /> &middot; <spring:message code="bankRecon.count" /> ${transfer.count}</th>

@@ -41,10 +41,29 @@
 }
 .aws-console [data-resource-table] > .erp-table-scroll { min-width:0; max-width:100%; overflow:auto; }
 .aws-console [data-resource-table] .erp-table { width:100%; }
-/* Center opted-in empty messages in the visible canvas of wide tables. */
-.aws-console [data-resource-table]>.erp-table-scroll:has(.resource-table-empty-message){container-type:inline-size}
-.aws-console [data-resource-table] .erp-table td:has(>.resource-table-empty-message){padding-inline:0!important}
-.resource-table-empty-message{position:sticky;left:0;display:block;width:100cqw;text-align:center;white-space:normal;overflow-wrap:anywhere}
+/* The empty label follows the visible canvas while the column headings scroll. */
+@media screen {
+    .aws-console :is(.erp-table-scroll, .fs-paper-scroll, .management-canvas, .statement-transactions):has(.resource-table-empty-message) {
+        container-type: inline-size;
+    }
+    .aws-console .erp-table-scroll:has(tr:not([hidden]) .resource-table-empty-message) {
+        scrollbar-gutter: auto;
+    }
+    .aws-console :is(.erp-table-scroll, .fs-paper-scroll, .management-canvas, .statement-transactions) table td:has(> .resource-table-empty-message) {
+        padding-inline: 0 !important;
+    }
+    .aws-console .resource-table-empty-message {
+        position: sticky;
+        inset-inline-start: var(--table-paper-inset, 0px);
+        display: block;
+        box-sizing: border-box;
+        inline-size: min(100%, calc(100cqi - 2 * var(--table-paper-inset, 0px)));
+        padding-inline: 12px;
+        text-align: center;
+        white-space: normal;
+        overflow-wrap: anywhere;
+    }
+}
 .aws-console [data-resource-table].resource-table-compact .erp-table :is(th,td) { padding-top:6px !important; padding-bottom:6px !important; }
 .aws-console [data-resource-table]:not(.resource-table-compact) .erp-table th { padding-top:8px !important; padding-bottom:8px !important; }
 .aws-console [data-resource-table]:not(.resource-table-compact) .erp-table td { padding-top:8px !important; padding-bottom:8px !important; }
@@ -117,7 +136,6 @@
 .aws-console [data-resource-table] .erp-table a.resource-table-id-link:focus-visible,
 .aws-console .staff-recent-disbursements-table a.resource-table-id-link:focus-visible {outline:2px solid var(--aws-blue,#0972d3);outline-offset:2px;border-radius:2px;}
 .aws-console [data-resource-table]:not(.resource-table-wrap-lines) .erp-table :is(th,td) {white-space:nowrap;}
-.aws-console [data-resource-table] .resource-table-no-matches td {white-space:normal;}
 .aws-console [data-resource-table].resource-table-striped .erp-table tbody tr:nth-child(even)>td {background:#fafafa;}
 .aws-console [data-resource-table] .erp-table tbody tr:is(
     .resource-table-selected,.coa-row-selected,.voucher-row-selected,.is-selected,[aria-selected=true],

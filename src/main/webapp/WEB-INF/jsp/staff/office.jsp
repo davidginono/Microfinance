@@ -85,7 +85,7 @@
                     <td><spring:message code="userGroup.${task.reviewGroup}" /><small class="office-review-secondary"><spring:message code="${item.verification ? 'loanGroups.action.VERIFICATION' : 'loanGroups.action.APPROVAL'}" /> · <spring:message code="office.reviewProgress"><spring:argument value="${item.approved}" /><spring:argument value="${item.required}" /></spring:message></small></td>
                 </tr>
             </c:forEach>
-            <c:if test="${empty officeView.work.rows}"><tr><td colspan="11"><spring:message code="${not officeView.canReview ? 'office.noWorkAssigned' : not empty search or not empty filter.product or not empty filter.recorder or not empty filter.from or not empty filter.to ? 'credit.noMatches' : 'office.noLoanReviews'}" /></td></tr></c:if>
+            <c:if test="${empty officeView.work.rows}"><tr><td colspan="11"><div class="resource-table-empty-message"><spring:message code="${not officeView.canReview ? 'office.noWorkAssigned' : not empty search or not empty filter.product or not empty filter.recorder or not empty filter.from or not empty filter.to ? 'credit.noMatches' : 'office.noLoanReviews'}" /></div></td></tr></c:if>
             </tbody>
         </table>
     </div>

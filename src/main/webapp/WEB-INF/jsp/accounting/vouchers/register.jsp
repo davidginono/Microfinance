@@ -46,7 +46,7 @@
         <td><span class="voucher-status"><span data-resource-status="${v.status}"><spring:message code="voucher.status.${v.status}" /></span></span></td>
     </tr>
 </c:forEach>
-<c:if test="${empty vouchers.rows}"><tr><td colspan="8" class="voucher-empty"><spring:message code="${empty filter.search and empty filter.from and empty filter.through and empty filter.status?'voucher.empty':'voucher.noMatches'}" /></td></tr></c:if>
+<c:if test="${empty vouchers.rows}"><tr><td colspan="8" class="voucher-empty"><div class="resource-table-empty-message"><spring:message code="${empty filter.search and empty filter.from and empty filter.through and empty filter.status?'voucher.empty':'voucher.noMatches'}" /></div></td></tr></c:if>
 </tbody></table></div>
 <div data-table-pagination data-page="${vouchers.page}" data-table-for="accounting-vouchers-register-1" class="voucher-pagination"><spring:message code="voucher.page" /> ${vouchers.page+1}<div class="accounting-actions">
 <c:url value="${base}" var="prev"><c:param name="page" value="${vouchers.page-1}" /><c:param name="search" value="${filter.search}" /><c:param name="from" value="${filter.from}" /><c:param name="through" value="${filter.through}" /><c:param name="state" value="${filter.status}" /><c:param name="sort" value="${filter.sort}" /></c:url>
