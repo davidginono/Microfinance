@@ -5,6 +5,8 @@
 # The JVM assumes a ~1.15g cgroup (see docker-compose.prod.yml).
 # For an ARM host: docker build --platform linux/arm64 -t sacco-lms .
 
+ARG RENDER=false
+
 FROM node:22-alpine AS styles
 WORKDIR /workspace
 COPY package.json package-lock.json ./
@@ -26,6 +28,22 @@ COPY --from=styles /workspace/src/main/resources/static/css/tailwind.css ./src/m
 RUN --mount=type=cache,target=/root/.m2 \
     mvn -B -Dmaven.test.skip=true package
 
+FROM build AS render-auth-pages
+
+# Compile authentication JSPs during the Render build while retaining the WAR document root.
+RUN --mount=type=cache,target=/root/.m2 \
+    mvn -B dependency:copy -Dartifact=org.apache.ant:ant:1.10.15 -DoutputDirectory=/tmp/jsp-tools \
+    && mkdir /distribution \
+    && cd /distribution \
+    && jar xf /workspace/target/ROOT.war WEB-INF \
+    && java -cp '/tmp/jsp-tools/*:WEB-INF/classes:WEB-INF/lib/*:WEB-INF/lib-provided/*' \
+       org.apache.jasper.JspC -uriroot . -compile -die1 -p com.sacco.jsp \
+       -d WEB-INF/classes WEB-INF/jsp/login.jsp WEB-INF/jsp/auth/admin-setup.jsp \
+    && test -f WEB-INF/classes/com/sacco/jsp/WEB_002dINF/jsp/login_jsp.class \
+    && test -f WEB-INF/classes/com/sacco/jsp/WEB_002dINF/jsp/auth/admin_002dsetup_jsp.class \
+    && rm WEB-INF/classes/com/sacco/jsp/WEB_002dINF/jsp/login_jsp.java \
+          WEB-INF/classes/com/sacco/jsp/WEB_002dINF/jsp/auth/admin_002dsetup_jsp.java
+
 FROM eclipse-temurin:25-jdk-alpine AS runtime
 
 RUN jlink \
@@ -36,7 +54,7 @@ RUN jlink \
     --compress=zip-6 \
     --output /opt/java/jre
 
-FROM alpine:3.22 AS final
+FROM alpine:3.22 AS app-base
 
 WORKDIR /app
 
@@ -64,7 +82,6 @@ ENV JAVA_HOME=/opt/java/openjdk \
     APP_REPORTS_MAX_CONCURRENT_EXPORTS=1
 
 COPY --from=runtime /opt/java/jre /opt/java/openjdk
-COPY --from=build --chown=app:app /workspace/target/ROOT.war /app/ROOT.war
 
 USER app
 
@@ -73,4 +90,14 @@ EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s --start-period=90s --retries=3 \
     CMD wget -q -O - http://127.0.0.1:8080/actuator/health | grep -q '"status":"UP"' || exit 1
 
+FROM app-base AS render-false
+
+COPY --from=build --chown=app:app /workspace/target/ROOT.war /app/ROOT.war
 ENTRYPOINT ["java", "-jar", "/app/ROOT.war"]
+
+FROM app-base AS render-true
+
+COPY --from=render-auth-pages --chown=app:app /distribution/ /app/
+ENTRYPOINT ["java", "-cp", "WEB-INF/classes:WEB-INF/lib/*:WEB-INF/lib-provided/*", "com.sacco.mvp.MicrofinanceApplication"]
+
+FROM render-${RENDER} AS final
