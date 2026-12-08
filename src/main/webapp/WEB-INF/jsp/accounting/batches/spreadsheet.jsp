@@ -27,10 +27,12 @@
         <h2 class="batch-import-panel-title"><spring:message code="batch.sheet.template" /></h2>
         <sec:authorize access="@access.has(principal,'FINANCIAL_REPORTS_VIEW') and @access.has(principal,'LOAN_REPORTS_VIEW') and @access.has(principal,'FINANCIAL_REPORTS_EXPORT')">
             <nav class="batch-template-types" aria-label="<spring:message code='batch.sheet.template' />">
-                <a class="resource-table-id-link" href="${spreadsheetUrl}?detailTab=repayment-template" aria-current="${expectedMode eq true?'false':'page'}"><spring:message code="batch.sheet.standard" /></a>
-                <a class="resource-table-id-link" href="${spreadsheetUrl}/expected?detailTab=repayment-template" aria-current="${expectedMode eq true?'page':'false'}"><spring:message code="batch.sheet.expected" /></a>
+                <a class="console-resource-link" data-template-mode="standard" data-native-navigation data-no-page-preloader="true" href="${spreadsheetUrl}?detailTab=repayment-template" aria-current="${expectedMode eq true?'false':'page'}"><spring:message code="batch.sheet.standard" /></a>
+                <a class="console-resource-link" data-template-mode="expected" data-native-navigation data-no-page-preloader="true" href="${spreadsheetUrl}/expected?detailTab=repayment-template" aria-current="${expectedMode eq true?'page':'false'}"><spring:message code="batch.sheet.expected" /></a>
             </nav>
         </sec:authorize>
+        <div data-batch-template-content data-ui-loading-region data-load-error="<spring:message code='batch.sheet.templateLoadFailed' htmlEscape='true' />">
+        <div data-batch-template-fields="${expectedMode eq true?'expected':'standard'}">
         <c:if test="${not uploadError}">${spreadsheetErrorMarkup}</c:if>
         <c:choose><c:when test="${expectedMode eq true}">
         <form method="get" action="${spreadsheetUrl}/expected.xlsx" class="batch-expected-form" data-expected-period>
@@ -59,12 +61,16 @@
             <button type="submit" class="app-btn btn-neutral" data-download-error-response><spring:message code="batch.sheet.download" /></button>
         </form>
         </c:otherwise></c:choose>
+        </div>
+        </div>
     </section>
     <form id="upload-repayments" method="post" enctype="multipart/form-data" class="accounting-create-form grid gap-4" action="${spreadsheetUrl}" data-detail-panel>
         <input type="hidden" name="${_csrf.parameterName}" value="${_csrf.token}" />
         <section class="erp-resource-section">
             <h2 class="batch-import-panel-title"><spring:message code="batch.sheet.upload" /></h2>
             <div class="grid gap-3">
+                <div data-batch-upload-fields="${expectedMode eq true?'expected':'standard'}">
+                <div class="grid gap-3">
                 <p><strong><spring:message code="${expectedMode eq true?'batch.sheet.expected':'batch.sheet.standard'}" /></strong></p>
                 <p><spring:message code="${expectedMode eq true?'batch.sheet.expectedInstructions':'batch.sheet.instructions'}" /></p>
                 <c:if test="${expectedMode eq true}">
@@ -73,6 +79,8 @@
                         <input class="aws-control" type="date" name="paymentDate" value="${empty paymentDate?today:paymentDate}" max="${today}" required />
                     </label>
                 </c:if>
+                </div>
+                </div>
                 <label class="grid gap-2"><spring:message code="batch.receivingAccount" />
                     <select name="moneyAccountId" class="aws-control" data-batch-choice="money" data-searchable="true" required>
                         <option value=""><spring:message code="batch.choose" /></option>
@@ -95,6 +103,6 @@
     </form>
     <%@ include file="messages.jspf" %>
 </div>
-<c:if test="${expectedMode eq true}"><script src="<c:url value='/js/loan-recording.js' />" defer></script></c:if>
+<script src="<c:url value='/js/loan-recording.js' />" defer></script>
 <script src="<c:url value='/js/receipt-batches.js' />" defer></script>
 <%@ include file="../../fragments/footer.jspf" %>

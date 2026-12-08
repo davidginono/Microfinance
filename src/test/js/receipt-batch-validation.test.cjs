@@ -5,6 +5,62 @@ const {JSDOM}=require('jsdom');
 const source=readFileSync('src/main/resources/static/js/receipt-batches.js','utf8');
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
 const settle=async()=>{for(let n=0;n<6;n++)await tick();};
+
+test('repayment template loading stays below the mode links and keeps the upload form', async () => {
+  const dom = new JSDOM(`<body data-shell-loading="Loading" data-navigation-retry="Try again">
+    <main><h1>Import repayments</h1>
+      <section>
+        <nav class="batch-template-types">
+          <a href="/spreadsheet" data-template-mode="standard" aria-current="page">By client and loan</a>
+          <a href="/spreadsheet/expected" data-template-mode="expected">Expected repayments</a>
+        </nav>
+        <div data-batch-template-content data-ui-loading-region data-load-error="The template could not load.">
+          <div data-batch-template-fields="standard"><form><input name="search" value="Client A"></form></div>
+        </div>
+      </section>
+      <form id="upload-repayments">
+        <div data-batch-upload-fields="standard">By client and loan</div>
+        <input type="file" name="file"><button type="submit">Upload</button>
+      </form>
+    </main></body>`, {url:'http://localhost/spreadsheet', runScripts:'outside-only'});
+  try {
+    const {window:w} = dom;
+    const d = w.document;
+    let finishRequest;
+    w.fetch = () => new Promise(resolve => { finishRequest = resolve; });
+    w.eval(readFileSync('src/main/resources/static/js/ui-loading.js','utf8'));
+    w.eval(source);
+    await settle();
+
+    const content = d.querySelector('[data-batch-template-content]');
+    const expected = d.querySelector('[data-template-mode=expected]');
+    const standard = d.querySelector('[data-template-mode=standard]');
+    const search = d.querySelector('input[name=search]');
+    const upload = d.querySelector('#upload-repayments');
+    const file = upload.elements.file;
+    expected.click();
+    assert.ok(content.querySelector('.app-loading-spinner'));
+    assert.equal(content.previousElementSibling, expected.parentElement);
+    assert.equal(standard.getAttribute('aria-current'), 'page');
+    finishRequest({ok:false});
+    await settle();
+    assert.equal(content.querySelector('[role=alert] span').textContent, 'The template could not load.');
+    assert.equal(content.querySelector('input[name=search]'), search);
+    content.querySelector('[role=alert] button').click();
+    finishRequest({ok:true, redirected:false, text:async () => `
+      <div data-batch-template-fields="expected"><p>Expected template</p></div>
+      <div data-batch-upload-fields="expected"><input type="hidden" name="expectedMode" value="true"></div>`});
+    await settle();
+    assert.equal(expected.getAttribute('aria-current'), 'page');
+    assert.equal(content.querySelector('[data-batch-template-fields=standard]').hidden, true);
+    assert.equal(content.querySelector('.app-loading-spinner'), null);
+    assert.equal(upload.elements.file, file);
+    assert.equal(new w.FormData(upload).get('expectedMode'), 'true');
+  } finally {
+    dom.window.close();
+  }
+});
+
 async function setup(estimate,patch={},realWidgets=false,initialState='DRAFT',requestRows,batchTotal='500.00'){
   const messages=Object.fromEntries(readFileSync('src/main/resources/messages_en.properties','utf8').split(/\r?\n/).filter(line=>/^batch\.(?:field\.|(?:balances|viewBalances|totalLoanOutstanding|principalOutstanding|interestDue|chargesOutstanding)=)/.test(line)).map(line=>{const split=line.indexOf('=');return [line.slice(6,split),line.slice(split+1)];}));Object.assign(messages,{saveFailed:'Could not save draft.',checking:'Checking receipt...',client:'Client',status:'Status','state.DRAFT':'Draft',receipts:'Receipts',total:'Total',posted:'Posted',ready:'Ready',failed:'Needs attention',remaining:'Remaining',select:'Select',selected:'Selected','state.POSTED':'Posted','state.READY':'Ready','state.POSTING':'Posting','state.COMPLETED':'Completed'});
   const dom=new JSDOM(`<body data-shell-loading="Loading"><h1>Repayment 1</h1><main data-receipt-batch="batch" data-can-edit="true" data-today="2026-10-19">

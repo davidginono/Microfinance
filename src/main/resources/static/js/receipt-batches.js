@@ -1,4 +1,121 @@
 /* Receipt drafts contain inputs only. Allocations and posting decisions are server-owned. */
+function initializeRepaymentTemplate() {
+    const content = document.querySelector('[data-batch-template-content]');
+    if (!content) return;
+    const initPeriod = fields => {
+        const form = fields.querySelector('[data-expected-period]');
+        if (!form) return;
+        const range = form.querySelector('[data-period-range]');
+        const updateRange = () => {
+            const anchor = form.elements.day.valueAsDate;
+            if (!anchor) { range.textContent = '—'; return; }
+            const start = new Date(anchor), end = new Date(anchor);
+            switch (form.elements.period.value) {
+                case 'WEEK':
+                    start.setUTCDate(start.getUTCDate() - (start.getUTCDay() + 6) % 7);
+                    end.setTime(start.getTime()); end.setUTCDate(start.getUTCDate() + 6); break;
+                case 'MONTH':
+                    start.setUTCDate(1); end.setUTCMonth(end.getUTCMonth() + 1, 0); break;
+                case 'YEAR':
+                    start.setUTCMonth(0, 1); end.setUTCMonth(11, 31); break;
+            }
+            const format = date => date.toISOString().slice(0, 10);
+            range.textContent = start.getTime() === end.getTime() ? format(start) : format(start) + ' – ' + format(end);
+        };
+        form.addEventListener('change', updateRange);
+        updateRange();
+    };
+
+    const initialFields = content.querySelector('[data-batch-template-fields]');
+    initPeriod(initialFields);
+    const modeNav = content.parentElement.querySelector('.batch-template-types');
+    if (!modeNav) return;
+    const links = [...modeNav.querySelectorAll('[data-template-mode]')];
+    const upload = document.getElementById('upload-repayments');
+    const initialUploadFields = upload.querySelector('[data-batch-upload-fields]');
+    const submit = upload.querySelector('button[type=submit]');
+    const templates = new Map([[initialFields.dataset.batchTemplateFields, initialFields]]);
+    const uploadModes = new Map([[initialUploadFields.dataset.batchUploadFields, initialUploadFields]]);
+    let activeMode = initialFields.dataset.batchTemplateFields;
+    let pending;
+
+    function showMode(mode) {
+        for (const [key, fields] of templates) fields.hidden = key !== mode;
+        for (const [key, fields] of uploadModes) {
+            fields.hidden = key !== mode;
+            fields.querySelectorAll('input').forEach(input => { input.disabled = fields.hidden; });
+        }
+        links.forEach(link => link.setAttribute('aria-current', link.dataset.templateMode === mode ? 'page' : 'false'));
+        if (activeMode !== mode) upload.querySelector('[data-detail-error]')?.remove();
+        activeMode = mode;
+    }
+
+    function cancel() {
+        pending?.abort();
+        pending = null;
+        window.AppLoading.end(content);
+        submit.disabled = false;
+    }
+
+    async function switchMode(link) {
+        cancel();
+        content.querySelector('[data-ui-loading-error]')?.remove();
+        const mode = link.dataset.templateMode;
+        if (activeMode === mode) return;
+        const request = new AbortController();
+        pending = request;
+        submit.disabled = true;
+        window.AppLoading.begin(content, {table:false, replace:true});
+        try {
+            const response = await fetch(link.href, {
+                credentials:'same-origin', cache:'no-store',
+                signal:AbortSignal.any([request.signal, AbortSignal.timeout(20000)])
+            });
+            if (!response.ok || response.redirected) throw new Error('Template unavailable');
+            const page = new DOMParser().parseFromString(await response.text(), 'text/html');
+            if (pending !== request || !content.isConnected) return;
+            const nextFields = page.querySelector('[data-batch-template-fields]');
+            const nextUpload = page.querySelector('[data-batch-upload-fields]');
+            if (nextFields?.dataset.batchTemplateFields !== mode || nextUpload?.dataset.batchUploadFields !== mode) {
+                throw new Error('Template unavailable');
+            }
+            window.AppLoading.end(content);
+            if (!templates.has(mode)) {
+                templates.set(mode, nextFields);
+                content.append(nextFields);
+                uploadModes.set(mode, nextUpload);
+                initialUploadFields.after(nextUpload);
+                initPeriod(nextFields);
+                nextFields.dispatchEvent(new Event('batch:template-ready', {bubbles:true}));
+            }
+            showMode(mode);
+            history.pushState({...history.state, repaymentTemplateMode:mode}, '', link.href);
+        } catch (error) {
+            if (pending === request) {
+                window.AppLoading.fail(content, {label:content.dataset.loadError, retry:() => switchMode(link)});
+            }
+        } finally {
+            if (pending === request) cancel();
+        }
+    }
+
+    history.replaceState({...history.state, repaymentTemplateMode:activeMode}, '', location.href);
+    modeNav.addEventListener('click', event => {
+        const link = event.target.closest('[data-template-mode]');
+        if (!link || event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        void switchMode(link);
+    });
+    window.addEventListener('popstate', event => {
+        const mode = event.state?.repaymentTemplateMode;
+        if (!templates.has(mode)) return;
+        cancel();
+        content.querySelector('[data-ui-loading-error]')?.remove();
+        showMode(mode);
+    });
+    window.addEventListener('pagehide', cancel);
+}
+
 function initializeReceiptBatches() {
     'use strict';
     const root = document.querySelector('meta[name="app-context-path"]')?.content || '';
@@ -51,28 +168,7 @@ function initializeReceiptBatches() {
     const editor = document.querySelector('[data-receipt-batch]');
     const globalError = message => {const target = document.querySelector('[data-batch-error]');if(target){target.hidden = !message;target.textContent = message;}};
     document.querySelectorAll('[data-batch-choice]').forEach(select => picker(select,select.dataset.batchChoice,()=>null,()=>{},globalError));
-    const periodForm = document.querySelector('[data-expected-period]');
-    if(periodForm){
-        const range = periodForm.querySelector('[data-period-range]');
-        const updateRange = () => {
-            const anchor = periodForm.elements.day.valueAsDate;
-            if(!anchor){range.textContent = '—';return;}
-            const start = new Date(anchor), end = new Date(anchor);
-            switch(periodForm.elements.period.value){
-                case 'WEEK':
-                    start.setUTCDate(start.getUTCDate() - (start.getUTCDay() + 6) % 7);
-                    end.setTime(start.getTime());end.setUTCDate(start.getUTCDate() + 6);break;
-                case 'MONTH':
-                    start.setUTCDate(1);end.setUTCMonth(end.getUTCMonth() + 1,0);break;
-                case 'YEAR':
-                    start.setUTCMonth(0,1);end.setUTCMonth(11,31);break;
-            }
-            const format = date => date.toISOString().slice(0,10);
-            range.textContent = start.getTime() === end.getTime() ? format(start) : format(start) + ' – ' + format(end);
-        };
-        periodForm.addEventListener('change',updateRange);
-        updateRange();
-    }
+    initializeRepaymentTemplate();
     if(!editor)return;
     const id = editor.dataset.receiptBatch, url = base + '/' + id, body = editor.querySelector('[data-batch-rows]'), tableRegion = editor.querySelector('[data-resource-table]');
     const batchFilter = editor.querySelector('[data-batch-filter]'), defaultAccount = editor.querySelector('[data-default-account]');

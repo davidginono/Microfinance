@@ -56,6 +56,7 @@
     if (!lazy) load();
   });
   initChoices(document);
+  document.addEventListener('batch:template-ready', event => initChoices(event.target));
   const movements = document.querySelector('[data-loan-statement-base]');
   if (movements) {
     const form = movements.querySelector('form');
