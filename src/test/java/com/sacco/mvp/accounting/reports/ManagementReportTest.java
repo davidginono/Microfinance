@@ -116,7 +116,9 @@ class ManagementReportTest {
                 String text=new PDFTextStripper().getText(doc);
                 assertThat(text).contains("REF-59","15/10/2026").doesNotContain("2026-10-15");
                 if(kind.isMonthlyDisbursement()){
-                    assertThat(text.replaceAll("\\s+"," ")).contains("5,999,999,999,999,999.40",language.equals("en")?"Not applicable":"Haihusiki");
+                    assertThat(text.replaceAll("\\s+"," "))
+                        .contains("5,999,999,999,999,999.40",language.equals("en")?"Loan ID":"Namba ya mkopo","1 — —")
+                        .doesNotContain("Loan code","Msimbo wa mkopo","Not applicable","Haihusiki");
                 }else assertThat(text).contains("5,999,999,999,999,999.4").doesNotContain("5,999,999,999,999,999.40");
                 if(kind==Kind.LOAN_REPAYMENT_TRANSACTIONS)
                     assertThat(text.replaceAll("\\s+"," ")).doesNotContain(language.equals("sw")?"Marejesho ya mkopo":"Loan repayment");

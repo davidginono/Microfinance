@@ -536,9 +536,8 @@ public class ManagementReportRepository {
     }
     private static final String MONTHLY_DISBURSEMENT = """
         with candidates as (
-          select a.id, a.sacco_id, a.station_id, a.loan_product_setting_id,
+          select a.id, nullif(a.loan_id,'') loan_id, a.sacco_id, a.station_id,
             a.borrower_party_id, a.disbursement_date, a.repayment_schedule_json contract,
-            coalesce(nullif(p.product_code,''),a.loan_type) product_code,
             coalesce(nullif(p.product_name,''),r.product_name,a.loan_type) product_name,
             l.principal, f.journal_id, f.money_account_id
           from loan_applications a
@@ -579,15 +578,18 @@ public class ManagementReportRepository {
             from loan_journal_entries j
             where c.journal_id is null and j.loan_application_id=c.id and j.transaction_id is null and j.posted_at<=:cutoff
           ) origin on true
-        ), source_amounts as (
-          select to_char(c.disbursement_date,'YYYY-MM') as disbursement_month, c.loan_product_setting_id, c.product_code, c.product_name,
+        ), report_rows as (
+          select to_char(c.disbursement_date,'YYYY-MM') as "groupName",
+            c.disbursement_date::text||'|'||c.id::text as "rowOrder",
+            c.loan_id as "loanId", c.product_name as "loanTypeName", 1::numeric as "loanCount",
             case when b.kind in ('JOINT_GROUP','ORGANIZATION') then 'NOT_APPLICABLE'
-              when dates.birth is null or dates.birth>c.disbursement_date then 'UNKNOWN' end age_status,
+              when dates.birth is null or dates.birth>c.disbursement_date then 'UNKNOWN' end as "ageStatus",
             case when dates.birth<=c.disbursement_date then extract(year from age(c.disbursement_date,dates.birth))::int end age,
             case when b.kind in ('JOINT_GROUP','ORGANIZATION') then 'NOT_APPLICABLE'
               when profile.gender in ('MALE','FEMALE','OTHER','NOT_DISCLOSED') then profile.gender else 'UNKNOWN' end gender,
-            cash.paid net, c.principal,
-            case when terms.checked then terms.interest end interest
+            cash.paid as "netDisbursed", c.principal as "totalPrincipal",
+            case when terms.checked then terms.interest end as "totalInterest",
+            case when terms.checked then c.principal+terms.interest end as "scheduledPrincipalInterest"
           from verified c
           left join loan_borrower_party b on b.id=c.borrower_party_id and b.sacco_id=c.sacco_id
             and (b.kind='CLIENT' or b.group_station_id=c.station_id)
@@ -620,17 +622,6 @@ public class ManagementReportRepository {
             where i.loan_application_id=c.id
           ) terms on true
           where c.posted
-        ), report_rows as (
-          select disbursement_month as "groupName", product_code||'|'||coalesce(loan_product_setting_id::text,product_name)||'|'||
-            gender||'|'||coalesce(lpad(age::text,5,'0'),age_status) as "rowOrder",
-            product_code as "loanTypeCode", product_name as "loanTypeName", gender, age, age_status as "ageStatus",
-            count(*)::numeric as "loanCount",
-            case when count(*)=count(net) then sum(net) end as "netDisbursed",
-            sum(principal) as "totalPrincipal",
-            case when count(*)=count(interest) then sum(interest) end as "totalInterest",
-            case when count(*)=count(interest) then sum(principal+interest) end as "scheduledPrincipalInterest"
-          from source_amounts
-          group by disbursement_month, loan_product_setting_id, product_code, product_name, gender, age, age_status
         )
         """;
 

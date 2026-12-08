@@ -115,10 +115,11 @@ class LoanRecordingPostgresTest {
             LocalDate.of(2026,9,1),TODAY,OffsetDateTime.now(),null,null,null,"",0,product);
         var reports=new com.sacco.mvp.accounting.reports.ManagementReportRepository(
             new org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate(jdbc));
+        String loanId=service.detail(actor,loan).loan().number();
         var report=reports.read(actor,kind,filters,false);
         assertThat(report.rows()).singleElement().satisfies(row->{
-            assertThat(row).containsEntry("groupName","2026-09").containsEntry("gender","UNKNOWN")
-                .containsEntry("ageStatus","UNKNOWN").doesNotContainKeys("name","clientNumber","birthDate","loanId");
+            assertThat(row).containsEntry("groupName","2026-09").containsEntry("loanId",loanId).containsEntry("gender","UNKNOWN")
+                .containsEntry("ageStatus","UNKNOWN").doesNotContainKeys("name","clientNumber","birthDate","loanTypeCode");
             assertThat((BigDecimal)row.get("loanCount")).isEqualByComparingTo("1");
             assertThat((BigDecimal)row.get("netDisbursed")).isEqualByComparingTo("970.00");
             assertThat((BigDecimal)row.get("totalPrincipal")).isEqualByComparingTo("1000.00");
@@ -147,6 +148,18 @@ class LoanRecordingPostgresTest {
         var september=new com.sacco.mvp.accounting.management.dto.ManagementReports.Parameters(
             filters.from(),LocalDate.of(2026,9,30),later.cutoff(),null,null,null,"",0,product);
         assertThat(reports.read(actor,kind,september,false).rows()).hasSize(1);
+
+        var secondLoan=chargedLoan();
+        service.disburse(actor,chargedFunding(secondLoan));
+        var bothLoans=new com.sacco.mvp.accounting.management.dto.ManagementReports.Parameters(
+            september.from(),september.through(),OffsetDateTime.now(),null,null,null,"",0,product);
+        var monthlyLoans=reports.read(actor,kind,bothLoans,false);
+        assertThat(monthlyLoans.rows()).extracting(row->row.get("loanId"))
+            .containsExactlyInAnyOrder(loanId,service.detail(actor,secondLoan).loan().number());
+        assertThat(monthlyLoans.groups()).singleElement().satisfies(month->{
+            assertThat(month.totals().get("loanCount")).isEqualByComparingTo("2");
+            assertThat(month.totals().get("netDisbursed")).isEqualByComparingTo("1940.00");
+        });
     }
 
     @Test void automaticVouchersUseThePostingSourceAndShareOneNumberAcrossReceiptRows(){

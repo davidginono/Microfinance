@@ -150,7 +150,7 @@ public final class ManagementReports {
             case LOAN_REPAYMENT_TRANSACTIONS -> List.of(text("date",1.1f),text("reference",1.7f),money("openingPrincipal"),
                 money("principalDue"),money("interestDue"),money("principalPaid"),money("interestPaid"),money("payment"),
                 money("closingPrincipal"),money("closingInterest"));
-            case MONTHLY_DISBURSEMENT_BY_AGE_GENDER -> List.of(text("loanTypeCode",.8f),text("loanTypeName",1.65f),
+            case MONTHLY_DISBURSEMENT_BY_AGE_GENDER -> List.of(text("loanId",.8f),text("loanTypeName",1.65f),
                 text("loanCount",.65f),text("gender",.85f),text("age",.75f),money("netDisbursed"),
                 money("totalPrincipal"),money("totalInterest"),money("scheduledPrincipalInterest"));
             case DAILY_COLLECTIONS -> List.of(text("clientNumber",.8f),text("loanId",.9f),text("name",1.6f),text("documentNumber",1.25f),text("documentReference",1),

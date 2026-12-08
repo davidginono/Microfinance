@@ -548,7 +548,8 @@ class SimpleGroupLoanPostgresTest {
         var byRegistrar=new com.sacco.mvp.accounting.management.dto.ManagementReports.Parameters(DAY,DAY.plusDays(2),reportParameters.cutoff(),null,null,null,"",0,null,f.actor.getMemberId());
         var monthly=reports.read(f.actor,com.sacco.mvp.accounting.management.dto.ManagementReports.Kind.MONTHLY_DISBURSEMENT_BY_AGE_GENDER,reportParameters,false);
         assertThat(monthly.rows()).singleElement().satisfies(row->{
-            assertThat(row).containsEntry("gender","NOT_APPLICABLE").containsEntry("ageStatus","NOT_APPLICABLE");
+            assertThat(row).containsEntry("loanId",f.service.detail(f.actor,loan).loan().number())
+                .containsEntry("gender","NOT_APPLICABLE").containsEntry("ageStatus","NOT_APPLICABLE");
             assertThat((BigDecimal)row.get("loanCount")).isEqualByComparingTo("1");
             assertThat((BigDecimal)row.get("totalPrincipal")).isEqualByComparingTo("5000000.00");
         });
