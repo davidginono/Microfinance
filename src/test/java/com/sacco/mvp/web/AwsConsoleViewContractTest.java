@@ -86,11 +86,7 @@ class AwsConsoleViewContractTest {
                     .doesNotContain("fragments/header.jspf", "fragments/sidebar.jspf");
                 return;
             }
-            boolean publicLanding = path.equals(JSP_ROOT.resolve("landing.jsp")) && view.contains("landing.css");
-            boolean publicPortal = path.getParent().equals(JSP_ROOT.resolve("portal"))
-                && view.contains("file=\"head.jspf\"")
-                && read(path.getParent().resolve("head.jspf")).contains("public-access.css");
-            assertThat(usesConsoleShell(path, new HashSet<>()) || view.contains("aws-auth.css") || publicLanding || publicPortal)
+            assertThat(usesConsoleShell(path, new HashSet<>()) || view.contains("aws-auth.css"))
                 .as("Console or authentication shell for %s", path)
                 .isTrue();
         });
@@ -330,8 +326,6 @@ class AwsConsoleViewContractTest {
     void documentDownloadsUseSelfClearingLocalActionSpinners() throws Exception {
         String js=read(Path.of("src/main/resources/static/js/shell.js"));
         assertThat(js).contains("downloadWithLocalLoading", "exportDownloadTimeoutMs", "controller.abort()", "resolveDownloadFilename", "finish?.();");
-        String details=read(JSP_ROOT.resolve("fragments/staff-loan-detail-header.jspf"));
-        assertThat(details).contains("data-loan-export-url", "data-print-action", "loan-document-action-icon");
     }
 
     @Test

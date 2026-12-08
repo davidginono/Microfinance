@@ -8,7 +8,6 @@ import com.sacco.mvp.domain.RegisteredSacco;
 import com.sacco.mvp.domain.SaccoAccessStatus;
 import com.sacco.mvp.domain.SaccoSettings;
 import com.sacco.mvp.domain.SaccoStation;
-import com.sacco.mvp.domain.SavingsAccount;
 import com.sacco.mvp.repository.AuditLogRepository;
 import com.sacco.mvp.repository.LoanApplicationRepository;
 import com.sacco.mvp.repository.MemberRepository;
@@ -16,7 +15,6 @@ import com.sacco.mvp.repository.OutboxEventRepository;
 import com.sacco.mvp.repository.RegisteredSaccoRepository;
 import com.sacco.mvp.repository.SaccoSettingsRepository;
 import com.sacco.mvp.repository.SaccoStationRepository;
-import com.sacco.mvp.repository.SavingsAccountRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
@@ -41,8 +39,6 @@ import java.util.stream.Collectors;
 public class PlatformAdminService {
     private static final long RECENT_WINDOW_DAYS = 30L;
     private static final BigDecimal ONE_HUNDRED = BigDecimal.valueOf(100);
-    private static final BigDecimal GREEN_LIQUIDITY_THRESHOLD = new BigDecimal("1.20");
-    private static final BigDecimal AMBER_LIQUIDITY_THRESHOLD = new BigDecimal("1.00");
     private static final BigDecimal GREEN_DEFAULT_THRESHOLD = new BigDecimal("8.00");
     private static final BigDecimal RED_DEFAULT_THRESHOLD = new BigDecimal("12.00");
     private static final DateTimeFormatter DATE_LABEL = DateTimeFormatter.ofPattern("dd/MM/uuuu");
@@ -60,7 +56,6 @@ public class PlatformAdminService {
     private final SaccoStationRepository saccoStationRepository;
     private final MemberRepository memberRepository;
     private final LoanApplicationRepository loanApplicationRepository;
-    private final SavingsAccountRepository savingsAccountRepository;
     private final AuditLogRepository auditLogRepository;
     private final OutboxEventRepository outboxEventRepository;
     private final SaccoSettingsRepository saccoSettingsRepository;
@@ -133,7 +128,6 @@ public class PlatformAdminService {
             normalizedStationId == null ? stationOptions : List.of(normalizedStationId),
             memberStats,
             loanStats,
-            safeAmount(savingsAccountRepository.sumSavingsForScope(normalizedSaccoId, normalizedStationId)),
             settings,
             resolveStationAccess(activeStations, normalizedStationId)
         );
@@ -195,14 +189,6 @@ public class PlatformAdminService {
                 (left, right) -> left,
                 LinkedHashMap::new
             ));
-        Map<String, BigDecimal> savingsBySacco = savingsAccountRepository.summarizeSavingsBySacco(saccoIds).stream()
-            .collect(Collectors.toMap(
-                SavingsAccountRepository.SaccoSavingsProjection::getSaccoId,
-                row -> safeAmount(row.getTotalSavings()),
-                (left, right) -> left,
-                LinkedHashMap::new
-            ));
-
         List<SaccoSummary> summaries = new ArrayList<>();
         Map<String, SaccoSettings> settingsBySacco = saccoSettingsRepository.findAllById(saccoIds).stream()
             .collect(Collectors.toMap(SaccoSettings::getSaccoId, settings -> settings, (left, right) -> left, LinkedHashMap::new));
@@ -219,7 +205,6 @@ public class PlatformAdminService {
                 stationIds,
                 memberStatsBySacco.getOrDefault(sacco.getSaccoId(), MemberStats.empty()),
                 loanStatsBySacco.getOrDefault(sacco.getSaccoId(), LoanStats.empty()),
-                savingsBySacco.getOrDefault(sacco.getSaccoId(), BigDecimal.ZERO),
                 settingsBySacco.get(sacco.getSaccoId()),
                 resolveStationAccess(activeStations, null)
             );
@@ -236,7 +221,6 @@ public class PlatformAdminService {
                                       List<String> stationIds,
                                       MemberStats memberStats,
                                       LoanStats loanStats,
-                                      BigDecimal totalSavings,
                                       SaccoSettings settings,
                                       StationAccessSnapshot stationAccess) {
         BigDecimal totalDisbursed = safeAmount(loanStats.totalDisbursedPrincipal());
@@ -246,9 +230,8 @@ public class PlatformAdminService {
 
         BigDecimal repaymentPercent = totalDisbursed.signum() == 0 ? null : ratioAsPercent(paidPrincipal, totalDisbursed);
         BigDecimal defaultPercent = totalDisbursed.signum() == 0 ? null : ratioAsPercent(overduePrincipal, totalDisbursed);
-        BigDecimal liquidityRatio = (totalDisbursed.signum() == 0 || activeExposure.signum() == 0) ? null : ratio(totalSavings, activeExposure);
 
-        StatusMeta statusMeta = resolveStatus(totalDisbursed, defaultPercent, liquidityRatio);
+        StatusMeta statusMeta = resolveStatus(totalDisbursed, defaultPercent);
 
         return new SaccoSummary(
             sacco.getSaccoId(),
@@ -261,14 +244,11 @@ public class PlatformAdminService {
             memberStats.inactiveMembers(),
             Math.toIntExact(loanStats.activeLoanCount()),
             totalDisbursed,
-            totalSavings,
             activeExposure,
             repaymentPercent,
             defaultPercent,
-            liquidityRatio,
             statusMeta.label(),
             statusMeta.tone(),
-            statusMeta.note(),
             totalDisbursed.signum() == 0,
             stationAccess.accessStatus(),
             stationAccess.paymentDueDate(),
@@ -345,19 +325,17 @@ public class PlatformAdminService {
         );
     }
 
-    private StatusMeta resolveStatus(BigDecimal totalDisbursed, BigDecimal defaultPercent, BigDecimal liquidityRatio) {
-        if (totalDisbursed == null || totalDisbursed.signum() == 0) {
-            return new StatusMeta("New", "amber", "No disbursed portfolio yet.");
+    private StatusMeta resolveStatus(BigDecimal totalDisbursed, BigDecimal defaultPercent) {
+        if (totalDisbursed.signum() == 0) {
+            return new StatusMeta("New", "amber");
         }
-        if ((liquidityRatio != null && liquidityRatio.compareTo(AMBER_LIQUIDITY_THRESHOLD) < 0)
-            || (defaultPercent != null && defaultPercent.compareTo(RED_DEFAULT_THRESHOLD) >= 0)) {
-            return new StatusMeta("At Risk", "red", "Weak liquidity or high defaults need attention.");
+        if (defaultPercent.compareTo(RED_DEFAULT_THRESHOLD) >= 0) {
+            return new StatusMeta("At Risk", "red");
         }
-        if ((liquidityRatio != null && liquidityRatio.compareTo(GREEN_LIQUIDITY_THRESHOLD) < 0)
-            || (defaultPercent != null && defaultPercent.compareTo(GREEN_DEFAULT_THRESHOLD) >= 0)) {
-            return new StatusMeta("Watch", "amber", "Monitor liquidity and repayment performance.");
+        if (defaultPercent.compareTo(GREEN_DEFAULT_THRESHOLD) >= 0) {
+            return new StatusMeta("Watch", "amber");
         }
-        return new StatusMeta("Active", "green", "Portfolio is within the healthy operating range.");
+        return new StatusMeta("Active", "green");
     }
 
     private static BigDecimal ratioAsPercent(BigDecimal numerator, BigDecimal denominator) {
@@ -365,13 +343,6 @@ public class PlatformAdminService {
             return null;
         }
         return safeAmount(numerator).multiply(ONE_HUNDRED).divide(denominator, 2, RoundingMode.HALF_UP);
-    }
-
-    private static BigDecimal ratio(BigDecimal numerator, BigDecimal denominator) {
-        if (denominator == null || denominator.signum() == 0) {
-            return null;
-        }
-        return safeAmount(numerator).divide(denominator, 2, RoundingMode.HALF_UP);
     }
 
     private static BigDecimal sumLoanAmounts(List<LoanApplication> loans) {
@@ -459,13 +430,6 @@ public class PlatformAdminService {
             return "—";
         }
         return percent.setScale(1, RoundingMode.HALF_UP).toPlainString() + "%";
-    }
-
-    private static String formatRatio(BigDecimal ratio) {
-        if (ratio == null) {
-            return "—";
-        }
-        return ratio.setScale(2, RoundingMode.HALF_UP).toPlainString() + "x";
     }
 
     private static String formatLoanStatusLabel(LoanStatus status) {
@@ -677,14 +641,11 @@ public class PlatformAdminService {
         long inactiveMembers,
         int activeLoanCount,
         BigDecimal totalDisbursedPrincipal,
-        BigDecimal totalSavings,
         BigDecimal activeExposure,
         BigDecimal repaymentPercent,
         BigDecimal defaultPercent,
-        BigDecimal liquidityRatio,
         String healthStatus,
         String healthTone,
-        String healthNote,
         boolean newPortfolio,
         SaccoAccessStatus accessStatus,
         LocalDate paymentDueDate,
@@ -732,10 +693,6 @@ public class PlatformAdminService {
             return totalDisbursedPrincipal;
         }
 
-        public BigDecimal getTotalSavings() {
-            return totalSavings;
-        }
-
         public BigDecimal getActiveExposure() {
             return activeExposure;
         }
@@ -748,10 +705,6 @@ public class PlatformAdminService {
             return defaultPercent;
         }
 
-        public BigDecimal getLiquidityRatio() {
-            return liquidityRatio;
-        }
-
         public String getHealthStatus() {
             return healthStatus;
         }
@@ -760,9 +713,6 @@ public class PlatformAdminService {
             return healthTone;
         }
 
-        public String getHealthNote() {
-            return healthNote;
-        }
 
         public boolean isNewPortfolio() {
             return newPortfolio;
@@ -876,22 +826,6 @@ public class PlatformAdminService {
             return getTotalDisbursedPrincipalFullLabel();
         }
 
-        public String getTotalSavingsLabel() {
-            return PlatformAdminService.formatCompactMoney(totalSavings);
-        }
-
-        public String totalSavingsLabel() {
-            return getTotalSavingsLabel();
-        }
-
-        public String getTotalSavingsFullLabel() {
-            return PlatformAdminService.formatFullMoney(totalSavings);
-        }
-
-        public String totalSavingsFullLabel() {
-            return getTotalSavingsFullLabel();
-        }
-
         public String getActiveExposureLabel() {
             return PlatformAdminService.formatCompactMoney(activeExposure);
         }
@@ -922,14 +856,6 @@ public class PlatformAdminService {
 
         public String defaultPercentLabel() {
             return getDefaultPercentLabel();
-        }
-
-        public String getLiquidityRatioLabel() {
-            return PlatformAdminService.formatRatio(liquidityRatio);
-        }
-
-        public String liquidityRatioLabel() {
-            return getLiquidityRatioLabel();
         }
 
         public String getLogoFallbackText() {
@@ -1003,7 +929,7 @@ public class PlatformAdminService {
         }
     }
 
-    private record StatusMeta(String label, String tone, String note) {
+    private record StatusMeta(String label, String tone) {
     }
 
     private record MemberStats(long totalMembers, long activeMembers, long inactiveMembers) {

@@ -70,7 +70,6 @@ class FinancialDetailsServiceTest {
             .minimumAmount(BigDecimal.ZERO)
             .maximumAmount(new BigDecimal("5000000.00"))
             .guarantorsRequired(2)
-            .maxLoanSavingsRatio(new BigDecimal("0.5000"))
             .insuranceRate(new BigDecimal("0.0150"))
             .interestRate(new BigDecimal("0.1000"))
             .interestMethod(InterestMethod.FLAT_RATE)

@@ -1630,7 +1630,7 @@ public class LoanReportService {
 
     private String saccoReportTitle(String saccoId) {
         if (saccoId == null || saccoId.isBlank()) {
-            return "SACCOS LMS";
+            return "Microfinance";
         }
         return registeredSaccoRepository.findById(saccoId)
             .map(RegisteredSacco::getSaccoName)

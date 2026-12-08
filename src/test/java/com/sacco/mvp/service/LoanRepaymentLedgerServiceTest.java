@@ -302,9 +302,9 @@ class LoanRepaymentLedgerServiceTest {
         assertThat(loan.getRepaymentScheduleJson()).contains("2026-09-01");
     }
 
-    @Test void oldLoanDoesNotGetAFabricatedBalanceFromRefresh() {
+    @Test void oldLoanDoesNotGetAFabricatedRiskBalance() {
         when(ledgers.findById(loanId)).thenReturn(Optional.empty());
-        assertThat(service.refreshProjection(loanId)).isFalse();
+        assertThat(service.riskBalance(loanId, today)).isEmpty();
         verify(loans, never()).save(any());
     }
 

@@ -40,7 +40,6 @@ public class SaccoConfigurationService {
         });
     }
     private static final BigDecimal DEFAULT_MINIMUM_AMOUNT = BigDecimal.ZERO.setScale(2);
-    private static final BigDecimal DEFAULT_RATIO = new BigDecimal("0.3333");
     private static final BigDecimal DEFAULT_APPLICATION_FEE = new BigDecimal("15000.00");
     private static final BigDecimal DEFAULT_INSURANCE_RATE = new BigDecimal("0.0150");
     private static final BigDecimal DEFAULT_PROCESSING_FEE_RATE = BigDecimal.ZERO.setScale(4);
@@ -59,8 +58,6 @@ public class SaccoConfigurationService {
                                                 BigDecimal minimumAmount,
                                                 BigDecimal maximumAmount,
                                                 Integer guarantorsRequired,
-                                                BigDecimal maxLoanSavingsRatio,
-                                                boolean savingsLimitCheckRequired,
                                                 BigDecimal applicationFee,
                                                 BigDecimal insuranceRate,
                                                 BigDecimal processingFeeRate,
@@ -69,7 +66,6 @@ public class SaccoConfigurationService {
                                                 Integer minRepaymentMonths,
                                                 Integer maxRepaymentMonths,
                                                 boolean allowApplicationWithActiveLoan,
-                                                boolean freshFinancialDataRequired,
                                                 boolean managerReviewRequired,
                                                 Boolean loanOfficerReviewRequired,
                                                 ApprovalWorkflowStage workflowStartStage,
@@ -88,8 +84,6 @@ public class SaccoConfigurationService {
                                               boolean disbursementOfficerRequired,
                                               boolean disbursementProofRequired,
                                               boolean applicantAttachmentRequired,
-                                              boolean guarantorMinSavingsCheckRequired,
-                                              BigDecimal guarantorMinimumSavings,
                                               LoanProductStatus productStatus,
                                               boolean active) {
         if (loanType != LoanType.CUSTOMIZED_LOAN && loanProductSettingRepository.existsBySaccoIdAndLoanType(saccoId, loanType)) {
@@ -106,8 +100,6 @@ public class SaccoConfigurationService {
             minimumAmount,
             maximumAmount,
             guarantorsRequired,
-            maxLoanSavingsRatio == null ? DEFAULT_RATIO : maxLoanSavingsRatio,
-            savingsLimitCheckRequired,
             applicationFee == null ? DEFAULT_APPLICATION_FEE : applicationFee,
             insuranceRate == null ? DEFAULT_INSURANCE_RATE : insuranceRate,
             processingFeeRate == null ? DEFAULT_PROCESSING_FEE_RATE : processingFeeRate,
@@ -116,7 +108,6 @@ public class SaccoConfigurationService {
             minRepaymentMonths == null ? DEFAULT_MIN_REPAYMENT_MONTHS : minRepaymentMonths,
             maxRepaymentMonths,
             allowApplicationWithActiveLoan,
-            freshFinancialDataRequired,
             managerReviewRequired,
             loanOfficerReviewRequired,
             workflowStartStage,
@@ -135,8 +126,6 @@ public class SaccoConfigurationService {
             disbursementOfficerRequired,
             disbursementProofRequired,
             applicantAttachmentRequired,
-            guarantorMinSavingsCheckRequired,
-            guarantorMinimumSavings,
             productStatus == null ? (active ? LoanProductStatus.ACTIVE : LoanProductStatus.SUSPENDED) : productStatus,
             active,
             now
@@ -152,8 +141,6 @@ public class SaccoConfigurationService {
                                               BigDecimal minimumAmount,
                                               BigDecimal maximumAmount,
                                               Integer guarantorsRequired,
-                                              BigDecimal maxLoanSavingsRatio,
-                                              boolean savingsLimitCheckRequired,
                                               BigDecimal applicationFee,
                                               BigDecimal insuranceRate,
                                               BigDecimal processingFeeRate,
@@ -162,7 +149,6 @@ public class SaccoConfigurationService {
                                               Integer minRepaymentMonths,
                                               Integer maxRepaymentMonths,
                                               boolean allowApplicationWithActiveLoan,
-                                              boolean freshFinancialDataRequired,
                                               boolean managerReviewRequired,
                                               Boolean loanOfficerReviewRequired,
                                               ApprovalWorkflowStage workflowStartStage,
@@ -181,8 +167,6 @@ public class SaccoConfigurationService {
                                               boolean disbursementOfficerRequired,
                                               boolean disbursementProofRequired,
                                               boolean applicantAttachmentRequired,
-                                              boolean guarantorMinSavingsCheckRequired,
-                                              BigDecimal guarantorMinimumSavings,
                                               LoanProductStatus productStatus,
                                               boolean active,
                                               OffsetDateTime now) {
@@ -197,8 +181,6 @@ public class SaccoConfigurationService {
             .minimumAmount(minimumAmount == null ? DEFAULT_MINIMUM_AMOUNT : minimumAmount)
             .maximumAmount(maximumAmount)
             .guarantorsRequired(guarantorsRequired)
-            .maxLoanSavingsRatio(maxLoanSavingsRatio)
-            .savingsLimitCheckRequired(savingsLimitCheckRequired)
             .applicationFee(applicationFee == null ? DEFAULT_APPLICATION_FEE : applicationFee)
             .insuranceRate(insuranceRate)
             .processingFeeRate(processingFeeRate == null ? DEFAULT_PROCESSING_FEE_RATE : processingFeeRate)
@@ -210,7 +192,6 @@ public class SaccoConfigurationService {
             .minRepaymentMonths(minRepaymentMonths == null ? DEFAULT_MIN_REPAYMENT_MONTHS : minRepaymentMonths)
             .maxRepaymentMonths(maxRepaymentMonths)
             .allowApplicationWithActiveLoan(allowApplicationWithActiveLoan)
-            .freshFinancialDataRequired(freshFinancialDataRequired)
             .managerReviewRequired(managerReviewRequired)
             .managerPriority(managerPriority == null ? 1 : managerPriority)
             .loanOfficerReviewRequired(loanOfficerReviewRequired)
@@ -229,8 +210,6 @@ public class SaccoConfigurationService {
             .disbursementOfficerRequired(disbursementOfficerRequired)
             .disbursementProofRequired(disbursementProofRequired)
             .applicantAttachmentRequired(applicantAttachmentRequired)
-            .guarantorMinSavingsCheckRequired(guarantorMinSavingsCheckRequired)
-            .guarantorMinimumSavings(guarantorMinimumSavings == null ? BigDecimal.ZERO : guarantorMinimumSavings)
             .productStatus(productStatus == null ? (active ? LoanProductStatus.ACTIVE : LoanProductStatus.SUSPENDED) : productStatus)
             .formSchema(defaultLoanFormSchema())
             .active(active && (productStatus == null || productStatus == LoanProductStatus.ACTIVE))

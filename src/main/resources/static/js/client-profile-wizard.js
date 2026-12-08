@@ -9,9 +9,8 @@
         if (wizard.dataset.wizardReady) return;
         const form = wizard.closest('form'), labels = form.querySelector('[data-profile-wizard-labels]')?.dataset;
         if (!labels) return;
-        const registration = wizard.hasAttribute('data-profile-registration');
         const editing = form.dataset.onboardingForm === 'profile';
-        const keys = registration ? ['personal', 'finances', 'review'] : ['personal', 'finances', 'documents', 'review'];
+        const keys = ['personal', 'finances', 'documents', 'review'];
         const reviewIndex = keys.indexOf('review'), documentsIndex = keys.indexOf('documents');
         const sections = [...wizard.querySelectorAll('[data-profile-section]')];
         const previous = form.querySelector('[data-profile-previous]'), next = form.querySelector('[data-profile-next]');
@@ -38,33 +37,6 @@
         // Move live controls, never clone inputs or persist their values in browser storage.
         sections.forEach(section => panels[keys.indexOf(section.dataset.profileSection)].append(section));
         wizard.replaceChildren(nav, main);
-        const requiredFields = [...wizard.querySelectorAll('[data-profile-required="true"]')];
-        requiredFields.forEach(control => {
-            control.required = true;
-            if (control.type === 'text') control.pattern = '.*\\S.*';
-            control.closest('label')?.querySelector(':scope > span')?.append(' *');
-        });
-        const expiry = form.elements['profile.identityExpiresOn'];
-        const noExpiry = form.elements['profile.identityNoExpiry'];
-        const income = [...form.querySelectorAll('input[name="profile.incomeActivities"]')];
-        if (requiredFields.length) income[0]?.closest('fieldset')?.querySelector('legend')?.append(' *');
-        const syncRequirements = () => {
-            if (!requiredFields.length) return;
-            if (expiry && noExpiry) {
-                expiry.required = !noExpiry.checked;
-                expiry.setCustomValidity(noExpiry.checked === Boolean(expiry.value) ? labels.identityExpiry : '');
-            }
-            if (income.length) {
-                income[0].setCustomValidity(income.some(choice => choice.checked) ? '' : labels.incomeRequired);
-            }
-        };
-        const birth = form.elements['profile.birthDate'];
-        if (requiredFields.length && wizard.dataset.validationDate) {
-            if (birth) {birth.min = '1901-01-01';birth.max = wizard.dataset.validationDate;}
-            if (expiry) expiry.min = wizard.dataset.validationDate;
-        }
-        form.addEventListener('change', syncRequirements, true);
-        syncRequirements();
         const breadcrumb = wizard.closest('.shell-main')?.querySelector(':scope > .erp-page-path')
             || wizard.closest('.kyc-form-workspace')?.querySelector(':scope > .erp-page-path');
         const measureSticky = () => {
@@ -110,7 +82,7 @@
                     if (section.contains(field.closest('[hidden]')) || field.matches('.kyc-checkbox') && field.closest('.kyc-income-choices')) return;
                     const value = valueText(field);if (value !== null) add(fieldText(field), value);
                 });
-                if (section.querySelector('[data-profile-document]') || section.querySelector('[name="declarationAccepted"]')) {
+                if (section.querySelector('[data-profile-document]')) {
                     const documents = [...section.querySelectorAll('[data-profile-document]')]
                         .map(doc => (doc.querySelector('[data-profile-file-name]') || doc).textContent.trim());
                     const fact = node('div');fact.append(node('dt', title), node('dd', documents.join('\n') || labels.noDocuments));facts.prepend(fact);
@@ -129,28 +101,10 @@
             next.hidden = index === reviewIndex;
             send.hidden = !editing && index !== reviewIndex;
             if (index === reviewIndex) review();
-            if (!registration) {
-                try {sessionStorage.setItem(storageKey, keys[index]);} catch {/* Navigation also works without storage. */}
-            }
+            try {sessionStorage.setItem(storageKey, keys[index]);} catch {/* Navigation also works without storage. */}
             if (focus) {const heading = panels[index].querySelector('h2');heading.focus({preventScroll:true});heading.scrollIntoView?.({block:'start'});}
         }
         function validateStep(index) {
-            syncRequirements();
-            if (!registration && index === documentsIndex) {
-                const evidence = form.querySelector('[data-profile-evidence]');
-                const alert = form.querySelector('[data-workspace-form-error]');
-                if (evidence && alert && [labels.documentsError, labels.documentExpiryError].some(text => text && alert.textContent.includes(text))) alert.remove();
-                if (evidence?.querySelector('[data-evidence-status="missing"],[data-evidence-status="expired"]')) {
-                    show(index, false);
-                    evidence.querySelector('[data-evidence-error]').hidden = false;
-                    const heading = evidence.querySelector('h4');
-                    heading.focus({preventScroll:true});
-                    heading.scrollIntoView?.({block:'nearest'});
-                    return false;
-                }
-                if (evidence) evidence.querySelector('[data-evidence-error]').hidden = true;
-                if (!form.dispatchEvent(new CustomEvent('profile:before-review', {cancelable:true}))) return false;
-            }
             const invalid = [...panels[index].querySelectorAll('input,select,textarea')]
                 .filter(control => control.willValidate && !control.validity.valid);
             if (!invalid.length) return true;
@@ -187,19 +141,9 @@
                 if (!validateStep(index)) {event.preventDefault();return;}
             }
         });
-        const documentErrors = [labels.documentsError, labels.documentExpiryError, labels.acknowledgementError, labels.noticeChangedError];
+        const documentErrors = [labels.documentExpiryError, labels.acknowledgementError, labels.noticeChangedError];
         form.addEventListener('profile:validation-response', event => {
             const response = event.detail;
-            const evidence = form.querySelector('[data-profile-evidence]');
-            const updated = response.querySelector('[data-profile-evidence]');
-            if (evidence && updated) evidence.replaceWith(updated);
-            const serverAlert = response.querySelector('[data-workspace-form-error]');
-            if (evidence && updated?.querySelector('[data-evidence-status="missing"],[data-evidence-status="expired"]') &&
-                serverAlert && [labels.documentsError, labels.documentExpiryError].some(text => text && serverAlert.textContent.includes(text))) {
-                event.preventDefault();
-                validateStep(documentsIndex);
-                return;
-            }
             const fields = [...response.querySelectorAll('.field-error[id],.coa-error[id]')];
             let first;
             for (const field of fields) {
@@ -225,17 +169,14 @@
             const field = [...wizard.querySelectorAll('[aria-invalid="true"],.field-error:not(:empty),.coa-error:not(:empty)')].find(field => !field.hidden);
             if (field) return panels.findIndex(panel => panel.contains(field));
             const error = form.querySelector('[data-workspace-form-error]');
-            if (error) return documentsIndex >= 0 && documentErrors.some(text => error.textContent.includes(text)) ? documentsIndex : reviewIndex;
+            if (error) return documentErrors.some(text => error.textContent.includes(text)) ? documentsIndex : reviewIndex;
             return -1;
         };
         document.addEventListener('workspace:form-settled', event => {
             if (event.detail.form === form && form.isConnected) {const index = errorStep();if (index >= 0) show(index, false);}
         });
         let saved;
-        if (!registration) {
-            try {saved = sessionStorage.getItem(storageKey);} catch {/* Start with personal details. */}
-        }
-        const initialStep = wizard.dataset.profileStart || saved;
-        const error = errorStep();show(error >= 0 ? error : Math.max(0, keys.indexOf(initialStep)), false);
+        try {saved = sessionStorage.getItem(storageKey);} catch {/* Start with personal details. */}
+        const error = errorStep();show(error >= 0 ? error : Math.max(0, keys.indexOf(saved)), false);
     }));
 })();

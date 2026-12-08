@@ -1,6 +1,6 @@
-# SACCO LMS Benchmark And Stress Tests
+# Microfinance Benchmark And Stress Tests
 
-These scripts measure route latency, errors, throughput, and memory behavior for the SACCO LMS without changing loan workflow data. Authenticated scripts log in once per virtual user, keep the session cookie, and fail fast if the chosen account requires MFA.
+These scripts measure route latency, errors, throughput, and memory behavior for the Microfinance without changing loan workflow data. Authenticated scripts log in once per virtual user, keep the session cookie, and fail fast if the chosen account requires MFA.
 
 Beginner path without Docker or PowerShell: see `BEGINNER-MEMORY.md`.
 
@@ -30,25 +30,15 @@ java -jar target/ROOT.war
 
 ## Configure Credentials
 
-Use an account that can reach the routes you are testing. The default account type is staff.
+Use an institution staff account with access to the routes you are testing.
 
 ```powershell
 $env:BASE_URL = "http://localhost:8080"
-$env:SACCOS_ACCOUNT_TYPE = "staff"
-$env:SACCOS_USERNAME = "ADM001"
+$env:SACCOS_USERNAME = "<staff-username>"
 $env:SACCOS_PASSWORD = "<password>"
 ```
 
-For member pages:
-
-```powershell
-$env:SACCOS_ACCOUNT_TYPE = "member"
-$env:SACCOS_USERNAME = "<member-number>"
-$env:SACCOS_PASSWORD = "<password>"
-$env:SACCOS_ROUTES = "/app/dashboard,/app/loan-products,/app/loan-applications,/app/guarantee-requests"
-```
-
-For staff pages:
+Optional route override:
 
 ```powershell
 $env:SACCOS_ROUTES = "/admin/dashboard,/admin/users,/admin/settings-controls"
@@ -94,7 +84,7 @@ k6 run load-tests/k6/saccos-soak.js
 Docker k6 alternative:
 
 ```powershell
-docker run --rm -i -e BASE_URL=http://host.docker.internal:8080 -e SACCOS_ACCOUNT_TYPE=$env:SACCOS_ACCOUNT_TYPE -e SACCOS_USERNAME=$env:SACCOS_USERNAME -e SACCOS_PASSWORD=$env:SACCOS_PASSWORD -e SACCOS_ROUTES=$env:SACCOS_ROUTES -v ${PWD}/load-tests:/scripts grafana/k6 run /scripts/k6/saccos-smoke.js
+docker run --rm -i -e BASE_URL=http://host.docker.internal:8080 -e SACCOS_USERNAME=$env:SACCOS_USERNAME -e SACCOS_PASSWORD=$env:SACCOS_PASSWORD -e SACCOS_ROUTES=$env:SACCOS_ROUTES -v ${PWD}/load-tests:/scripts grafana/k6 run /scripts/k6/saccos-smoke.js
 ```
 
 ## Watch Memory

@@ -6,9 +6,6 @@
             <li class="kyc-upload-row" data-profile-document>
                 <div class="kyc-upload-token">
                     <c:url var="fileUrl" value="${documentRoot}/${doc.id}"/>
-                    <c:if test="${formKind=='self' and canReadProfileDocuments and (doc.contentType=='image/jpeg' or doc.contentType=='image/png')}">
-                        <img class="kyc-upload-thumbnail" src="${fileUrl}?preview=true" alt="" loading="lazy" decoding="async"/>
-                    </c:if>
                     <c:if test="${staffDocumentDetails and canReadProfileDocuments and (doc.category=='PROFILE_PHOTO' or doc.category=='SPOUSE_PHOTO')}">
                         <img class="kyc-upload-thumbnail" src="<c:url value='/finance/clients/onboarding/${client.id}/photos/${doc.id}'/>" alt="" loading="lazy" decoding="async"/>
                     </c:if>
@@ -18,7 +15,7 @@
                             <c:otherwise><c:out value="${doc.name}"/></c:otherwise>
                         </c:choose></p>
                         <dl class="kyc-upload-metadata">
-                            <c:if test="${formKind!='self' or doc.category!='PROFILE_PHOTO'}"><div><dt><spring:message code="kyc.field.category"/></dt><dd><spring:message code="kyc.category.${doc.category}"/></dd></div></c:if>
+                            <div><dt><spring:message code="kyc.field.category"/></dt><dd><spring:message code="kyc.category.${doc.category}"/></dd></div>
                             <div><dt><spring:message code="kyc.fileSize"/></dt><dd><c:choose>
                                 <c:when test="${doc.sizeBytes ge 1048576}"><fmt:formatNumber value="${doc.sizeBytes / 1048576}" maxFractionDigits="1"/> MB</c:when>
                                 <c:when test="${doc.sizeBytes ge 1024}"><fmt:formatNumber value="${doc.sizeBytes / 1024}" maxFractionDigits="1"/> KB</c:when>
@@ -32,12 +29,6 @@
                             </c:otherwise></c:choose>
                         </dl>
                     </div>
-                    <c:if test="${formKind=='self' and not profileReadOnly and client.state=='DRAFT'}">
-                        <button type="button" class="erp-icon-btn kyc-upload-remove" data-profile-remove="<c:url value='${documentRoot}/${doc.id}/remove'/>"
-                                aria-label="<spring:message code='kyc.removeFile'/>: <c:out value='${doc.name}'/>" hidden>
-                            <svg class="console-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3 3l10 10M13 3L3 13"/></svg>
-                        </button>
-                    </c:if>
                 </div>
             </li>
         </c:forEach>

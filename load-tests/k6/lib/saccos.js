@@ -29,16 +29,6 @@ export function routeMix() {
       .filter(function (route) { return route !== ''; });
   }
 
-  var accountType = String(__ENV.SACCOS_ACCOUNT_TYPE || 'staff').toLowerCase();
-  if (accountType === 'member') {
-    return [
-      '/app/dashboard',
-      '/app/loan-products',
-      '/app/loan-applications',
-      '/app/guarantee-requests'
-    ];
-  }
-
   return [
     '/admin/dashboard',
     '/admin/users',
@@ -73,16 +63,17 @@ export function authenticatedBrowse(routes) {
 }
 
 export function login() {
-  var accountType = String(__ENV.SACCOS_ACCOUNT_TYPE || 'staff').toLowerCase();
-  var username = String(__ENV.SACCOS_USERNAME || 'ADM001');
+  var username = String(__ENV.SACCOS_USERNAME || '').trim();
   var password = __ENV.SACCOS_PASSWORD;
 
+  if (!username) {
+    fail('Set SACCOS_USERNAME to an institution staff username or email.');
+  }
   if (!password || String(password).trim() === '') {
     fail('Set SACCOS_PASSWORD before running authenticated load tests.');
   }
 
-  var loginPath = accountType === 'staff' ? '/login?tab=staff' : '/login';
-  var loginPage = http.get(baseUrl() + loginPath);
+  var loginPage = http.get(baseUrl() + '/login');
   check(loginPage, {
     'login page loaded': function (res) { return res.status === 200; }
   });
@@ -90,13 +81,10 @@ export function login() {
   var csrf = extractCsrf(loginPage.body);
   var form = {
     username: username,
-    password: password
+    password: password,
+    loginType: 'staff-password'
   };
   form[csrf.name] = csrf.value;
-
-  if (accountType === 'staff') {
-    form.loginType = 'staff-password';
-  }
 
   var loginResponse = http.post(baseUrl() + '/login', form, {
     redirects: 0,
@@ -113,7 +101,7 @@ export function login() {
   });
 
   if (location.indexOf('/login?error') !== -1) {
-    fail('Login failed. Check SACCOS_USERNAME, SACCOS_PASSWORD, and SACCOS_ACCOUNT_TYPE.');
+    fail('Login failed. Check SACCOS_USERNAME and SACCOS_PASSWORD.');
   }
   if (location.indexOf('/login/mfa') !== -1) {
     fail('This account requires MFA. Use a benchmark account without MFA or test MFA separately.');

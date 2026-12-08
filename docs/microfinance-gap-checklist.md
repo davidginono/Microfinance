@@ -1,5 +1,7 @@
 # Microfinance Conversion Gap Checklist
 
+The [staff-only accounting cutover](staff-only-accounting.md) supersedes the borrower access and approval paths described in the earlier increments below.
+
 2026-11-02 provisional portal/application increment: restricted contact-OTP profile access and verified-client application access, staff-assisted recording of normal loan applications, repeated collateral/named evidence, and repeat applications against one client identity. Profile onboarding remains separate from applications. See [scope and verification](provisional-client-applications.md). This supersedes the retired onboarding loan-request UI described in [the earlier increment](provisional-client-registration.md).
 
 2026-10-29 onboarding increment: client self-service drafts, protected uploads, frozen notice acknowledgements, submission, correction/resubmission, outcome and version history now extend the scoped staff-assisted workflow. Independent KYC review, exact duplicate checks and optional branch lending gates remain in place. See [self-service activation and verification](client-self-onboarding.md) and [existing KYC controls](client-onboarding-kyc.md). Live provider checks, organization due diligence, automated retention disposal and complete verified credit underwriting remain separate work.
@@ -51,7 +53,7 @@ Accounting/report-builder planning (2026-10-02): the [Accounting Package And Rep
 | Priority | Capability | Current Evidence | Required Next Step |
 | --- | --- | --- | --- |
 | P0 | Repayment posting | Not found: no loan repayment transaction entity or posting command identified. `LoanApplication` stores a schedule and snapshots. | Record confirmed payments, allocations, receipts, reversals, actor, institution, branch, and actual payment date. |
-| P0 | Authoritative balances | Partial: `LoanPaymentSummarySyncService` reports success without recalculating balances; scheduled sync returns zero counts. | Derive balances from posted transactions and dated obligations; remove misleading refresh success and snapshot-only payment totals. |
+| P0 | Authoritative balances | The former portal balance sync has been removed. Loan balances use the local repayment ledger where a verified opening exists. | Derive balances from posted transactions and dated obligations; remove misleading refresh success and snapshot-only payment totals. |
 | P0 | Accounting and reconciliation | Not found: no financial journal/posting implementation identified. SMS ledgers are unrelated. | Implement balanced financial entries, cash/bank accounts, settlement controls, and reconciliation to the loan subledger. |
 | P0 | Schedule and interest accuracy | Partial: `RepaymentScheduleService` has local flat/reducing schedules; weekly instalments use months times four while the periodic rate uses 52 weeks. Flat fallback ignores tenure; annuity calculation uses doubles. | Agree rate/date conventions, use a tested decimal calculation approach, lock contractual terms, and reconcile the final instalment. Do not retroactively rewrite contracts. |
 | P0 | Affordable credit assessment | Partial: `EligibilityService` calculates disposable income and collateral coverage from declarations. Missing/zero repayment can pass; active exposure is returned but not used in this eligibility decision. | Require a valid proposed repayment, normalize repayment/income periods, verify evidence, include debt servicing, and record review/exception reasons. |
@@ -188,7 +190,6 @@ Repository-relative paths keep this checklist portable:
 - `src/main/java/com/sacco/mvp/service/ManagerService.java`
 - `src/main/java/com/sacco/mvp/service/RepaymentScheduleService.java`
 - `src/main/java/com/sacco/mvp/service/LoanRepaymentScheduleDisplayService.java`
-- `src/main/java/com/sacco/mvp/service/LoanPaymentSummarySyncService.java`
 - `src/main/java/com/sacco/mvp/service/EligibilityService.java`
 - `src/main/java/com/sacco/mvp/service/LoanQualificationPolicyService.java`
 - `src/main/java/com/sacco/mvp/service/LoanAnalyticsService.java`

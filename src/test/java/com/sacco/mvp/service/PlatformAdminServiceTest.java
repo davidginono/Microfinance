@@ -10,7 +10,6 @@ import com.sacco.mvp.repository.OutboxEventRepository;
 import com.sacco.mvp.repository.RegisteredSaccoRepository;
 import com.sacco.mvp.repository.SaccoSettingsRepository;
 import com.sacco.mvp.repository.SaccoStationRepository;
-import com.sacco.mvp.repository.SavingsAccountRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -18,6 +17,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.PageImpl;
 
+import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.OffsetDateTime;
@@ -32,6 +32,7 @@ import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -41,7 +42,6 @@ class PlatformAdminServiceTest {
     @Mock private SaccoStationRepository saccoStationRepository;
     @Mock private MemberRepository memberRepository;
     @Mock private LoanApplicationRepository loanApplicationRepository;
-    @Mock private SavingsAccountRepository savingsAccountRepository;
     @Mock private AuditLogRepository auditLogRepository;
     @Mock private OutboxEventRepository outboxEventRepository;
     @Mock private SaccoSettingsRepository saccoSettingsRepository;
@@ -56,7 +56,6 @@ class PlatformAdminServiceTest {
             saccoStationRepository,
             memberRepository,
             loanApplicationRepository,
-            savingsAccountRepository,
             auditLogRepository,
             outboxEventRepository,
             saccoSettingsRepository,
@@ -87,7 +86,11 @@ class PlatformAdminServiceTest {
         when(saccoStationRepository.findBySaccoIdAndActiveTrueOrderByStationIdAsc("SACCO-1"))
             .thenReturn(List.of(station));
         when(memberRepository.countByStatusForScope("SACCO-1", "ST-1")).thenReturn(List.of());
-        when(loanApplicationRepository.summarizeLoansForScope("SACCO-1", "ST-1")).thenReturn(Optional.empty());
+        var portfolio = mock(LoanApplicationRepository.SaccoLoanStatsProjection.class);
+        when(portfolio.getTotalDisbursedPrincipal()).thenReturn(new BigDecimal("1000.00"));
+        when(portfolio.getActiveExposure()).thenReturn(new BigDecimal("750.00"));
+        when(portfolio.getOverduePrincipal()).thenReturn(new BigDecimal("90.00"));
+        when(loanApplicationRepository.summarizeLoansForScope("SACCO-1", "ST-1")).thenReturn(Optional.of(portfolio));
         when(loanApplicationRepository.countByStatusForScope("SACCO-1", "ST-1"))
             .thenReturn(List.of(
                 statusCount(LoanStatus.DISBURSED, 5),
@@ -104,6 +107,8 @@ class PlatformAdminServiceTest {
 
         PlatformAdminService.SaccoDetailView detail = platformAdminService.saccoDetail(" sacco-1 ", "ST-1");
 
+        assertThat(detail.getSummary().getHealthStatus()).isEqualTo("Watch");
+        assertThat(detail.getSummary().getDefaultPercent()).isEqualByComparingTo("9.00");
         assertThat(detail.getTotalLoanApplicationCount()).isEqualTo(21);
         assertThat(detail.getLoanStatusCounts())
             .extracting(

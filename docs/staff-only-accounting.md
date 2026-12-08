@@ -45,6 +45,10 @@ Signed papers create physical-document evidence. They do not fabricate a borrowe
 
 Recording a client profile does not verify it. Independent checks and the product's configured KYC gate remain separate. Staff can record employee numbers for payroll lending; this does not grant the client access.
 
+## Retired savings code
+
+The application no longer creates or reads legacy savings accounts or uses savings to rate an institution's portfolio. Existing savings rows and old product-setting values remain in the database. Historical guarantor and workflow evidence stays available through authorized staff records.
+
 ## Database cutover
 
 `V154__staff_only_accounting.sql` snapshots the former borrower access flag and status, disables borrower access, retires borrower-only credentials, adds current group aliases and creates immutable loan review rules, requests and decisions. Unfinished borrower signups become unverified client records without credentials. Combined staff/client identities retain their staff credentials. The retired portal flag remains constrained false for database compatibility and historical evidence.

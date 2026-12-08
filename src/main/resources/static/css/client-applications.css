@@ -20,11 +20,6 @@
 .application-declaration label{font-size:14px;line-height:20px}
 .application-footer{justify-content:flex-end;gap:8px;margin-top:20px;padding-top:16px;border-top:1px solid #d5dbdb}
 .application-footer .app-btn{max-width:100%;white-space:normal}
-.application-repayment-estimate,.application-saved-documents,.application-panel>.loan-workflow-section{margin:16px 0}
-.application-repayment-estimate summary{cursor:pointer;font-weight:600;margin-bottom:8px}
-.application-repayment-estimate th,.application-repayment-estimate td{text-align:left;white-space:nowrap;font-variant-numeric:tabular-nums}
-.application-saved-documents ul{padding:0;list-style:none}
-.application-saved-documents li{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:8px 0;border-bottom:1px solid #d5dbdb;overflow-wrap:anywhere}
-.application-saved-documents h3{font-size:1rem;font-weight:600}
+.application-panel>.loan-workflow-section{margin:16px 0}
 @media(max-width:640px){.application-grid{grid-template-columns:minmax(0,1fr)}}
 @media print{.application-create-workspace [data-application-panel][hidden]{display:block!important;margin-top:16px}}

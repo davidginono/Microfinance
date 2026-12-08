@@ -4,7 +4,7 @@ setlocal
 cd /d "%~dp0..\.."
 
 echo.
-echo SACCOS LMS - beginner k6 memory test
+echo Microfinance - beginner k6 memory test
 echo.
 
 set "K6_EXE="
@@ -23,13 +23,14 @@ set "BASE_URL=http://localhost:8080"
 set /p "BASE_URL_INPUT=App URL [http://localhost:8080]: "
 if not "%BASE_URL_INPUT%"=="" set "BASE_URL=%BASE_URL_INPUT%"
 
-set "SACCOS_ACCOUNT_TYPE=staff"
-set /p "ACCOUNT_TYPE_INPUT=Account type: staff or member [staff]: "
-if not "%ACCOUNT_TYPE_INPUT%"=="" set "SACCOS_ACCOUNT_TYPE=%ACCOUNT_TYPE_INPUT%"
 
-set "SACCOS_USERNAME=ADM001"
-set /p "USERNAME_INPUT=Username or staff number [ADM001]: "
-if not "%USERNAME_INPUT%"=="" set "SACCOS_USERNAME=%USERNAME_INPUT%"
+set "SACCOS_USERNAME="
+set /p "SACCOS_USERNAME=Institution staff username or email: "
+if not defined SACCOS_USERNAME (
+  echo Staff sign-in is required.
+  pause
+  exit /b 1
+)
 
 echo.
 echo The password will be visible while typing because this is plain Command Prompt.
@@ -41,7 +42,6 @@ if "%SACCOS_PASSWORD%"=="" (
 )
 
 set "SACCOS_ROUTES=/admin/dashboard,/admin/users,/admin/settings-controls"
-if /I "%SACCOS_ACCOUNT_TYPE%"=="member" set "SACCOS_ROUTES=/app/dashboard,/app/loan-products,/app/loan-applications,/app/guarantee-requests"
 
 echo.
 echo Default routes: %SACCOS_ROUTES%

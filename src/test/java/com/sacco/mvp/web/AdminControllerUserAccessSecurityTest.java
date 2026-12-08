@@ -664,15 +664,6 @@ class AdminControllerUserAccessSecurityTest {
         verify(saccoRegistryService, never()).updateLoanTopUpFeature(any(), anyBoolean(), any());
     }
 
-    private String productRatioParameterFromForm() throws Exception {
-        String form = java.nio.file.Files.readString(java.nio.file.Path.of(
-            "src/main/webapp/WEB-INF/jsp/fragments/loan-product-eligibility-fields.jspf"));
-        java.util.regex.Matcher field = java.util.regex.Pattern.compile(
-            "<input name=\"([^\"]+)\"[^>]*data-savings-percent").matcher(form);
-        org.assertj.core.api.Assertions.assertThat(field.find()).isTrue();
-        return field.group(1);
-    }
-
     @Test
     void createLoanProductWithoutDisplayOrderUsesDefaultAndTargetsCreatedProductCard() throws Exception {
         UUID productId = UUID.randomUUID();
@@ -680,7 +671,7 @@ class AdminControllerUserAccessSecurityTest {
         LoanProductSetting createdProduct = LoanProductSetting.builder().id(productId).build();
         when(saccoStationRepository.findBySaccoIdAndStationId("SACCO-01", "ST-1")).thenReturn(Optional.of(station()));
         when(adminScopeService.currentSaccoId(any(AppUserPrincipal.class))).thenReturn("SACCO-01");
-        when(adminService.createLoanProductTenure(eq("SACCO-01"),eq(principal.getMemberId()),eq(null),eq("School Fees Booster"),eq("Created product"),eq(5),eq(new BigDecimal("0")),eq(new BigDecimal("500000")),eq(2),eq(new BigDecimal("3.000000")),eq(false),eq(new BigDecimal("15000")),eq(new BigDecimal("0.015000")),eq(new BigDecimal("0.000000")),eq(new BigDecimal("0.100000")),eq(InterestMethod.FLAT_RATE),eq(1),eq(12),eq(true),eq(false),eq(false),eq(false),eq(false),eq(false),eq(null),eq(LoanProductStatus.ACTIVE),eq(2),eq("MONTHS"),eq(null),eq(null),eq(principal),any(com.sacco.mvp.accounting.loans.dto.LoanRecordingDtos.GroupRuleForm.class),eq(false),isNull(),any(com.sacco.mvp.service.dto.LoanProductDocumentsForm.class),any(com.sacco.mvp.service.dto.LoanProductRepaymentForm.class))).thenReturn(createdProduct);
+        when(adminService.createLoanProductTenure(eq("SACCO-01"),eq(principal.getMemberId()),eq(null),eq("School Fees Booster"),eq("Created product"),eq(5),eq(new BigDecimal("0")),eq(new BigDecimal("500000")),eq(2),eq(new BigDecimal("15000")),eq(new BigDecimal("0.015000")),eq(new BigDecimal("0.000000")),eq(new BigDecimal("0.100000")),eq(InterestMethod.FLAT_RATE),eq(1),eq(12),eq(true),eq(false),eq(false),eq(false),eq(LoanProductStatus.ACTIVE),eq(2),eq("MONTHS"),eq(null),eq(null),eq(principal),any(com.sacco.mvp.accounting.loans.dto.LoanRecordingDtos.GroupRuleForm.class),eq(false),isNull(),any(com.sacco.mvp.service.dto.LoanProductDocumentsForm.class),any(com.sacco.mvp.service.dto.LoanProductRepaymentForm.class))).thenReturn(createdProduct);
 
         mockMvc.perform(post("/admin/settings-controls/loan-products")
                 .param("modalKey", "create-product")
@@ -689,7 +680,6 @@ class AdminControllerUserAccessSecurityTest {
                 .param("minimumAmount", "0")
                 .param("maximumAmount", "500000")
                 .param("guarantorsRequired", "2")
-                .param(productRatioParameterFromForm(), "300")
                 .param("allowApplicationWithActiveLoan", "true")
                 .param("maximumActiveLoans", "2")
                 .param("applicationFee", "15000")
@@ -698,9 +688,6 @@ class AdminControllerUserAccessSecurityTest {
                 .param("annualInterestPercent", "10")
                 .param("minRepaymentMonths", "1")
                 .param("maxRepaymentMonths", "12")
-                .param("managerReviewRequired", "true")
-                .param("managerPriority", "1")
-                .param("accountantReviewRequired", "false")
                 .param("disbursementOfficerRequired", "false")
                 .param("disbursementProofRequired", "false")
                 .with(csrf())
@@ -716,7 +703,7 @@ class AdminControllerUserAccessSecurityTest {
         AppUserPrincipal principal = principal(Set.of(UserClaim.LOAN_PRODUCTS_CREATE));
         when(saccoStationRepository.findBySaccoIdAndStationId("SACCO-01", "ST-1")).thenReturn(Optional.of(station()));
 
-        org.mockito.Mockito.doThrow(new IllegalStateException("Minimum amount is invalid.")).when(adminService).createLoanProductTenure(org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.anyBoolean(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.anyBoolean(),org.mockito.ArgumentMatchers.anyBoolean(),org.mockito.ArgumentMatchers.anyBoolean(),org.mockito.ArgumentMatchers.anyBoolean(),org.mockito.ArgumentMatchers.anyBoolean(),org.mockito.ArgumentMatchers.anyBoolean(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.anyBoolean(),org.mockito.ArgumentMatchers.any(),any(com.sacco.mvp.service.dto.LoanProductDocumentsForm.class),any(com.sacco.mvp.service.dto.LoanProductRepaymentForm.class));
+        org.mockito.Mockito.doThrow(new IllegalStateException("Minimum amount is invalid.")).when(adminService).createLoanProductTenure(org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.anyBoolean(),org.mockito.ArgumentMatchers.anyBoolean(),org.mockito.ArgumentMatchers.anyBoolean(),org.mockito.ArgumentMatchers.anyBoolean(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.anyBoolean(),org.mockito.ArgumentMatchers.any(),any(com.sacco.mvp.service.dto.LoanProductDocumentsForm.class),any(com.sacco.mvp.service.dto.LoanProductRepaymentForm.class));
         mockMvc.perform(post("/admin/settings-controls/loan-products")
                 .param("modalKey", "create-product")
                 .param("productName", "School Fees Booster")
@@ -724,7 +711,6 @@ class AdminControllerUserAccessSecurityTest {
                 .param("minimumAmount", "0")
                 .param("maximumAmount", "500000")
                 .param("guarantorsRequired", "2")
-                .param("maxLoanSavingsPercent", "300")
                 .param("applicationFee", "15000")
                 .param("insurancePercent", "1.5")
                 .param("processingFeePercent", "0")
@@ -755,7 +741,6 @@ class AdminControllerUserAccessSecurityTest {
                 .param("productDescription", "Updated product")
                 .param("minimumAmount", "0")
                 .param("guarantorsRequired", "0")
-                .param(productRatioParameterFromForm(), "0")
                 .param("applicationFee", "0")
                 .param("insurancePercent", "0")
                 .param("processingFeePercent", "0")
@@ -769,8 +754,8 @@ class AdminControllerUserAccessSecurityTest {
             .andExpect(flash().attribute("message", "Loan product updated."))
             .andExpect(flash().attribute("error", org.hamcrest.Matchers.nullValue()));
         var saved=org.mockito.Mockito.mockingDetails(adminService).getInvocations().stream().filter(i->i.getMethod().getName().equals("updateLoanProductTenure")).findFirst().orElseThrow();
-        org.assertj.core.api.Assertions.assertThat(saved.getArgument(22,Boolean.class)).isFalse();
-        org.assertj.core.api.Assertions.assertThat(saved.getArgument(23,Boolean.class)).isFalse();
+        org.assertj.core.api.Assertions.assertThat(saved.getArgument(19,Boolean.class)).isFalse();
+        org.assertj.core.api.Assertions.assertThat(saved.getArgument(20,Boolean.class)).isFalse();
     }
 
     @Test
@@ -779,7 +764,7 @@ class AdminControllerUserAccessSecurityTest {
         AppUserPrincipal principal = principal(Set.of(UserClaim.LOAN_PRODUCTS_UPDATE));
         when(saccoStationRepository.findBySaccoIdAndStationId("SACCO-01", "ST-1")).thenReturn(Optional.of(station()));
 
-        org.mockito.Mockito.doThrow(new IllegalStateException("Minimum amount is invalid.")).when(adminService).updateLoanProductTenure(org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.anyBoolean(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.anyBoolean(),org.mockito.ArgumentMatchers.anyBoolean(),org.mockito.ArgumentMatchers.anyBoolean(),org.mockito.ArgumentMatchers.anyBoolean(),org.mockito.ArgumentMatchers.anyBoolean(),org.mockito.ArgumentMatchers.anyBoolean(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.anyBoolean(),org.mockito.ArgumentMatchers.any(),any(com.sacco.mvp.service.dto.LoanProductDocumentsForm.class),any(com.sacco.mvp.service.dto.LoanProductRepaymentForm.class));
+        org.mockito.Mockito.doThrow(new IllegalStateException("Minimum amount is invalid.")).when(adminService).updateLoanProductTenure(org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.anyBoolean(),org.mockito.ArgumentMatchers.anyBoolean(),org.mockito.ArgumentMatchers.anyBoolean(),org.mockito.ArgumentMatchers.anyBoolean(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.anyBoolean(),org.mockito.ArgumentMatchers.any(),any(com.sacco.mvp.service.dto.LoanProductDocumentsForm.class),any(com.sacco.mvp.service.dto.LoanProductRepaymentForm.class));
         mockMvc.perform(post("/admin/settings-controls/{id}", productId)
                 .param("modalKey", "product-" + productId)
                 .param("productName", "Emergency Loan")
@@ -787,7 +772,6 @@ class AdminControllerUserAccessSecurityTest {
                 .param("minimumAmount", "10000")
                 .param("maximumAmount", "300000")
                 .param("guarantorsRequired", "1")
-                .param("maxLoanSavingsPercent", "250")
                 .param("applicationFee", "10000")
                 .param("insurancePercent", "1")
                 .param("processingFeePercent", "0")

@@ -59,10 +59,6 @@
                                 <dd>${summary.defaultPercentLabel}</dd>
                             </div>
                             <div>
-                                <dt><spring:message code="admin.institutionDetails.liquidityProxy" /></dt>
-                                <dd>${summary.liquidityRatioLabel}</dd>
-                            </div>
-                            <div>
                                 <dt><spring:message code="admin.institutionDetails.activeLoans" /></dt>
                                 <dd>${summary.activeLoanCount}</dd>
                             </div>
@@ -71,7 +67,6 @@
                         <div class="text-sm text-slate-600">
                             <p class="font-semibold text-slate-800"><spring:message code="branches.title" /></p>
                             <p class="mt-1"><c:out value="${summary.stationListLabel}" /></p>
-                            <p class="mt-2 text-xs text-slate-500"><c:out value="${summary.healthNote}" /></p>
                         </div>
 
                         <div class="flex flex-wrap gap-2">

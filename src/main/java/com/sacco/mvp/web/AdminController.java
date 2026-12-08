@@ -70,19 +70,10 @@ import java.util.UUID;
 @PreAuthorize("@access.canAccessAdminArea(principal)")
 public class AdminController {
     private static final List<String> LOAN_PRODUCT_BOOLEAN_FIELDS = List.of("collateralRequired",
-        "savingsLimitCheckRequired",
         "allowApplicationWithActiveLoan",
-        "freshFinancialDataRequired",
-        "managerReviewRequired",
-        "loanOfficerReviewRequired",
-        "chairpersonReviewRequired",
-        "boardReviewRequired",
-        "committeeReviewRequired",
-        "accountantReviewRequired",
         "disbursementOfficerRequired",
         "disbursementProofRequired",
         "applicantAttachmentRequired",
-        "guarantorMinSavingsCheckRequired",
         "topUpAllowed", "topUpFeesEnabled", "topUpApplicationFee", "topUpInsuranceFee", "topUpProcessingFee"
     );
 
@@ -1218,8 +1209,6 @@ public class AdminController {
                                     @RequestParam Integer guarantorsRequired,
                                     @RequestParam(defaultValue = "false") boolean collateralRequired,
                                     @RequestParam(required = false) BigDecimal collateralCoveragePercent,
-                                    @RequestParam BigDecimal maxLoanSavingsPercent,
-                                    @RequestParam(defaultValue = "false") boolean savingsLimitCheckRequired,
                                     @RequestParam BigDecimal applicationFee,
                                     @RequestParam BigDecimal insurancePercent,
                                     @RequestParam BigDecimal processingFeePercent,
@@ -1230,15 +1219,12 @@ public class AdminController {
                                     @RequestParam Integer maxRepaymentMonths,
                                     @RequestParam(defaultValue = "false") boolean allowApplicationWithActiveLoan,
                                     @RequestParam(required = false) Integer maximumActiveLoans,
-                                    @RequestParam(defaultValue = "false") boolean freshFinancialDataRequired,
 
                                     @RequestParam(defaultValue = "true") boolean disbursementOfficerRequired,
                                     @RequestParam(defaultValue = "false") boolean disbursementProofRequired,
                                     @RequestParam(defaultValue = "false") boolean applicantAttachmentRequired,
                                     @ModelAttribute com.sacco.mvp.service.dto.LoanProductDocumentsForm productDocuments, org.springframework.validation.BindingResult documentErrors,
 
-                                    @RequestParam(defaultValue = "false") boolean guarantorMinSavingsCheckRequired,
-                                    @RequestParam(required = false) BigDecimal guarantorMinimumSavings,
                                     @RequestParam(defaultValue = "ACTIVE") LoanProductStatus productStatus,
                                     @RequestParam(required = false) UUID principalGlAccountId,
                                     @RequestParam(required = false) UUID interestGlAccountId,
@@ -1253,15 +1239,14 @@ public class AdminController {
             if(repaymentErrors.hasFieldErrors("earlyPayoffInterest"))throw new IllegalArgumentException("prepayment.error.payoffRule");
             if(repaymentErrors.hasFieldErrors("interestAccrualMode"))throw new IllegalArgumentException("prepayment.error.accrualMode");
             if(repaymentErrors.hasErrors())throw new IllegalArgumentException("loanTopUp.error.settings");
-            BigDecimal maxLoanSavingsRatio = percentToRatio(maxLoanSavingsPercent);
             BigDecimal processingFeeRate = percentToRatio(processingFeePercent);
             BigDecimal insuranceRate = percentToRatio(insurancePercent);
             BigDecimal annualRate = percentToRatio(annualInterestPercent);
                 adminService.updateLoanProductTenure(adminScopeService.currentSaccoId(principal), principal.getMemberId(), id,
                 productCode, productName, productDescription, displayOrder, minimumAmount, maximumAmount, guarantorsRequired,
-                maxLoanSavingsRatio, savingsLimitCheckRequired, applicationFee, insuranceRate, processingFeeRate, annualRate, interestMethod, minRepaymentMonths, maxRepaymentMonths,
-                allowApplicationWithActiveLoan, freshFinancialDataRequired, disbursementOfficerRequired,
-                disbursementProofRequired, applicantAttachmentRequired, guarantorMinSavingsCheckRequired, guarantorMinimumSavings, productStatus, maximumActiveLoans, tenureUnit, principalGlAccountId, interestGlAccountId,collateralRequired,collateralCoveragePercent,productDocuments,loanProductRepaymentForm);
+                applicationFee, insuranceRate, processingFeeRate, annualRate, interestMethod, minRepaymentMonths, maxRepaymentMonths,
+                allowApplicationWithActiveLoan, disbursementOfficerRequired,
+                disbursementProofRequired, applicantAttachmentRequired, productStatus, maximumActiveLoans, tenureUnit, principalGlAccountId, interestGlAccountId,collateralRequired,collateralCoveragePercent,productDocuments,loanProductRepaymentForm);
             ra.addFlashAttribute("message", "Loan product updated.");
         } catch (IllegalArgumentException | IllegalStateException ex) {
             attachLoanSettingsValidationFeedback(ra, ex.getMessage());
@@ -1317,8 +1302,6 @@ public class AdminController {
                                               @RequestParam Integer guarantorsRequired,
                                               @RequestParam(defaultValue = "false") boolean collateralRequired,
                                               @RequestParam(required = false) BigDecimal collateralCoveragePercent,
-                                              @RequestParam BigDecimal maxLoanSavingsPercent,
-                                              @RequestParam(defaultValue = "false") boolean savingsLimitCheckRequired,
                                               @RequestParam BigDecimal applicationFee,
                                               @RequestParam BigDecimal insurancePercent,
                                               @RequestParam BigDecimal processingFeePercent,
@@ -1329,15 +1312,12 @@ public class AdminController {
                                               @RequestParam Integer maxRepaymentMonths,
                                               @RequestParam(defaultValue = "false") boolean allowApplicationWithActiveLoan,
                                               @RequestParam(required = false) Integer maximumActiveLoans,
-                                              @RequestParam(defaultValue = "false") boolean freshFinancialDataRequired,
 
                                               @RequestParam(defaultValue = "true") boolean disbursementOfficerRequired,
                                               @RequestParam(defaultValue = "false") boolean disbursementProofRequired,
                                               @RequestParam(defaultValue = "false") boolean applicantAttachmentRequired,
                                               @ModelAttribute com.sacco.mvp.service.dto.LoanProductDocumentsForm productDocuments, org.springframework.validation.BindingResult documentErrors,
 
-                                              @RequestParam(defaultValue = "false") boolean guarantorMinSavingsCheckRequired,
-                                              @RequestParam(required = false) BigDecimal guarantorMinimumSavings,
                                               @RequestParam(defaultValue = "ACTIVE") LoanProductStatus productStatus,
                                     @RequestParam(required = false) UUID principalGlAccountId,
                                     @RequestParam(required = false) UUID interestGlAccountId,
@@ -1363,8 +1343,6 @@ public class AdminController {
                 minimumAmount,
                 maximumAmount,
                 guarantorsRequired,
-                percentToRatio(maxLoanSavingsPercent),
-                savingsLimitCheckRequired,
                 applicationFee,
                 percentToRatio(insurancePercent),
                 percentToRatio(processingFeePercent),
@@ -1373,13 +1351,10 @@ public class AdminController {
                 minRepaymentMonths,
                 maxRepaymentMonths,
                 allowApplicationWithActiveLoan,
-                freshFinancialDataRequired,
 
                 disbursementOfficerRequired,
                 disbursementProofRequired,
                 applicantAttachmentRequired,
-                guarantorMinSavingsCheckRequired,
-                guarantorMinimumSavings,
                 productStatus,
                 maximumActiveLoans, tenureUnit, principalGlAccountId, interestGlAccountId, principal, groupRuleForm,collateralRequired,collateralCoveragePercent,productDocuments,loanProductRepaymentForm
             );
@@ -1627,10 +1602,6 @@ public class AdminController {
             case "Maximum amount must be greater than zero.",
                  "Maximum amount cannot be lower than the minimum amount." ->
                 fieldErrors.put("maximumAmount", message);
-            case "Savings ratio cannot be negative." ->
-                fieldErrors.put("maxLoanSavingsPercent", "Loan savings multiple cannot be negative.");
-            case "Savings ratio cannot exceed ten times savings." ->
-                fieldErrors.put("maxLoanSavingsPercent", "Loan savings multiple cannot be more than 10x savings.");
             case "Attachment maximum size must be greater than zero.",
                  "Attachment maximum size cannot be more than 100 MB." ->
                 fieldErrors.put("requiredAttachmentMaxSizeMb", message);
@@ -1642,8 +1613,6 @@ public class AdminController {
                 fieldErrors.put("guarantorsRequired", "Guarantors required cannot be negative.");
             case "Guarantors required must be between 0 and 15." ->
                 fieldErrors.put("guarantorsRequired", "Guarantors required must be between 0 and 15.");
-            case "Minimum guarantor savings cannot be negative." ->
-                fieldErrors.put("guarantorMinimumSavings", "Minimum guarantor savings cannot be negative.");
             case "Insurance rate cannot be negative." ->
                 fieldErrors.put("insurancePercent", "Insurance percentage cannot be negative.");
             case "Loan processing fee percentage cannot be negative." ->

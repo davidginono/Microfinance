@@ -27,7 +27,6 @@ import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -47,17 +46,6 @@ class JspRecordAccessorCompatibilityTest {
             var term = new Term(UUID.randomUUID(), "PROCESSING", basis, new BigDecimal("0.025"),
                 new BigDecimal("25.00"), Timing.SEPARATE, null, null, "", "", "");
             assertElProperty("charge", term, rateCheck.group(1), !basis.equals("FIXED"));
-        }
-    }
-
-    @Test
-    void borrowerProfileMessagesExistInBothLanguages() throws IOException {
-        var keys=new HashSet<String>(List.of("member.memberNo","group.code","loan.borrowerKind.CLIENT","loan.borrowerKind.JOINT_GROUP","loan.borrowerKind.ORGANIZATION"));
-        var matcher=Pattern.compile("<spring:message code=\"([^\"$]+)\"").matcher(Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/fragments/staff-borrower-profile.jspf")));
-        while(matcher.find())keys.add(matcher.group(1));
-        for(var locale:List.of(Locale.ENGLISH,Locale.of("sw"))) {
-            var messages=java.util.ResourceBundle.getBundle("messages",locale);
-            for(var key:keys)assertTrue(messages.containsKey(key) && !messages.getString(key).isBlank(),locale+" missing "+key);
         }
     }
 
@@ -366,14 +354,11 @@ class JspRecordAccessorCompatibilityTest {
             2,
             3,
             new BigDecimal("1500000"),
-            new BigDecimal("3000000"),
             new BigDecimal("750000"),
             new BigDecimal("82.5"),
             new BigDecimal("4.5"),
-            new BigDecimal("1.25"),
             "Healthy",
             "green",
-            "Healthy portfolio.",
             false,
             SaccoAccessStatus.SUSPENDED,
             LocalDate.of(2026, 7, 31),

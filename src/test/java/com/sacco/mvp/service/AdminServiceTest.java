@@ -39,7 +39,6 @@ import com.sacco.mvp.repository.RegisteredSaccoRepository;
 import com.sacco.mvp.repository.SaccoSettingsRepository;
 import com.sacco.mvp.repository.SaccoStationPolicyRepository;
 import com.sacco.mvp.repository.SaccoStationRepository;
-import com.sacco.mvp.repository.SavingsAccountRepository;
 import com.sacco.mvp.repository.StationSmsAccountRepository;
 import com.sacco.mvp.repository.UserSettingsRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -172,7 +171,6 @@ class AdminServiceTest {
     }
 
     @Mock private MemberRepository memberRepository;
-    @Mock private SavingsAccountRepository savingsAccountRepository;
     @Mock private UserSettingsRepository userSettingsRepository;
     @Mock private LoanApplicationRepository loanApplicationRepository;
     @Mock private LoanProductSettingRepository loanProductSettingRepository;
@@ -261,7 +259,6 @@ class AdminServiceTest {
 
         adminService = new AdminService(
             memberRepository,
-            savingsAccountRepository,
             userSettingsRepository,
             loanApplicationRepository,
             loanProductSettingRepository,
@@ -450,8 +447,8 @@ class AdminServiceTest {
         topUp.setTopUpSettingsPresent(true);topUp.setTopUpAllowed(true);topUp.setTopUpFeesEnabled(true);
         topUp.setTopUpProcessingFee(true);
         var product=adminService.createLoanProductTenure("SACCO-01",actor.getMemberId(),"WORKFLOW","Workflow Loan","Staff approval",1,
-            new BigDecimal("100"),new BigDecimal("1000"),0,BigDecimal.ONE,false,BigDecimal.ZERO,BigDecimal.ZERO,BigDecimal.ZERO,
-            BigDecimal.ZERO,InterestMethod.FLAT_RATE,1,12,false,false,true,true,false,false,BigDecimal.ZERO,
+            new BigDecimal("100"),new BigDecimal("1000"),0,BigDecimal.ZERO,BigDecimal.ZERO,BigDecimal.ZERO,
+            BigDecimal.ZERO,InterestMethod.FLAT_RATE,1,12,false,true,true,false,
             LoanProductStatus.ACTIVE,null,"MONTHS",null,null,actor,approval,true,new BigDecimal("75.50"),new com.sacco.mvp.service.dto.LoanProductDocumentsForm(),topUp);
         assertThat(approval.getProductId()).isEqualTo(product.getId()).isNotEqualTo(suppliedProduct);
         assertThat(approval.getExpectedRevision()).isZero();
@@ -473,8 +470,8 @@ class AdminServiceTest {
             .stationId("ST-1").position(Position.ICT_MANAGER).staffAccessStatus(StaffAccessStatus.ACTIVE).status(MemberStatus.ACTIVE).build(),
             Set.of(UserClaim.LOAN_PRODUCTS_CREATE,UserClaim.LOAN_PRODUCTS_CONFIGURE,UserClaim.ACCOUNTING_ACCOUNTS_UPDATE));
         assertThatThrownBy(()->adminService.createLoanProductTenure("SACCO-01",actor.getMemberId(),"CHARGES","Fee loan","Charges",1,
-            new BigDecimal("100"),new BigDecimal("1000"),0,BigDecimal.ONE,false,BigDecimal.TEN,BigDecimal.ZERO,new BigDecimal("0.01"),
-            BigDecimal.ZERO,InterestMethod.FLAT_RATE,1,12,false,false,true,true,false,false,BigDecimal.ZERO,
+            new BigDecimal("100"),new BigDecimal("1000"),0,BigDecimal.TEN,BigDecimal.ZERO,new BigDecimal("0.01"),
+            BigDecimal.ZERO,InterestMethod.FLAT_RATE,1,12,false,true,true,false,
             LoanProductStatus.ACTIVE,null,"MONTHS",null,null,actor,null,false,null,new com.sacco.mvp.service.dto.LoanProductDocumentsForm(),null))
             .hasMessage("charges.error.policy");
         verify(loanProductSettingRepository,never()).save(any());
@@ -633,7 +630,7 @@ class AdminServiceTest {
     }
 
     private LoanProductSetting createProductWithStage(ApprovalWorkflowStage stage, List<UUID> reviewers, Integer maximumActiveLoans) {
-        return adminService.createLoanProduct("SACCO-01",UUID.randomUUID(),"ELIGIBILITY","Eligibility Loan","Workflow eligibility",1,new BigDecimal("100"),new BigDecimal("1000"),0,BigDecimal.ONE,false,BigDecimal.ZERO,BigDecimal.ZERO,BigDecimal.ZERO,BigDecimal.ZERO,InterestMethod.FLAT_RATE,1,12,maximumActiveLoans != null,false,true,true,false,false,BigDecimal.ZERO,LoanProductStatus.ACTIVE,maximumActiveLoans);
+        return adminService.createLoanProduct("SACCO-01",UUID.randomUUID(),"ELIGIBILITY","Eligibility Loan","Workflow eligibility",1,new BigDecimal("100"),new BigDecimal("1000"),0,BigDecimal.ZERO,BigDecimal.ZERO,BigDecimal.ZERO,BigDecimal.ZERO,InterestMethod.FLAT_RATE,1,12,maximumActiveLoans != null,true,true,false,LoanProductStatus.ACTIVE,maximumActiveLoans);
     }
 
     @org.junit.jupiter.params.ParameterizedTest
@@ -1832,14 +1829,12 @@ class AdminServiceTest {
             .minimumAmount(new BigDecimal("100000.00"))
             .maximumAmount(new BigDecimal("1000000.00"))
             .guarantorsRequired(2)
-            .maxLoanSavingsRatio(new BigDecimal("0.3333"))
             .insuranceRate(new BigDecimal("0.0150"))
             .interestRate(new BigDecimal("0.1000"))
             .interestMethod(InterestMethod.FLAT_RATE)
             .minRepaymentMonths(3)
             .maxRepaymentMonths(12)
             .allowApplicationWithActiveLoan(false)
-            .freshFinancialDataRequired(false)
             .managerReviewRequired(true)
             .committeeReviewRequired(false)
             .committeeMinimumVotes(0)
@@ -1868,9 +1863,9 @@ class AdminServiceTest {
         ));
 
         adminService.updateLoanProduct("SACCO-01",adminId,productId,"DEV_GROWTH","Growth Loan","Updated",displayOrder,
-            new BigDecimal("250000.00"),new BigDecimal("2500000.00"),1,new BigDecimal("0.4000"),false,
+            new BigDecimal("250000.00"),new BigDecimal("2500000.00"),1,
             BigDecimal.ZERO,new BigDecimal("0.0200"),BigDecimal.ZERO,new BigDecimal("0.1200"),InterestMethod.REDUCING_BALANCE,
-            6,24,true,true,true,false,true,false,BigDecimal.ZERO,LoanProductStatus.ACTIVE,null);
+            6,24,true,true,false,true,LoanProductStatus.ACTIVE,null);
 
         verify(loanProductSettingRepository).save(product);
         assertThat(product.getProductCode()).isEqualTo("DEV_GROWTH");

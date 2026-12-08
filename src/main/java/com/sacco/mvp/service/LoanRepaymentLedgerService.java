@@ -564,18 +564,6 @@ public class LoanRepaymentLedgerService {
         return receipt(reversal, ledger.getLoanId(), null);
     }
 
-    @Transactional
-    public boolean refreshProjection(UUID loanId) {
-        Optional<LoanLedger> found = ledgers.findById(loanId);
-        if (found.isEmpty()) return false;
-        LoanLedger l = found.get();
-        LoanLedger locked = ledgers.lockScoped(loanId, l.getSaccoId(), l.getStationId()).orElseThrow();
-        LoanApplication loan = loans.findById(loanId).orElseThrow();
-        if(loan.getStatus()==LoanStatus.DISBURSEMENT_REVERSED)return false;
-        updateProjection(locked, loan, rows(loanId));
-        return true;
-    }
-
     @Transactional(readOnly = true)
     public Optional<RiskBalance> riskBalance(UUID loanId, LocalDate today) {
         return ledgers.findById(loanId).map(l -> {

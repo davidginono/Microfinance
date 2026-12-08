@@ -134,10 +134,8 @@
                     <dl class="erp-detail-facts">
                         <div><dt><spring:message code="admin.institutionDetails.disbursed" /></dt><dd><c:out value="${saccoDetail.summary.totalDisbursedPrincipalFullLabel}" /></dd></div>
                         <div><dt><spring:message code="admin.institutionDetails.exposure" /></dt><dd><c:out value="${saccoDetail.summary.activeExposureFullLabel}" /></dd></div>
-                        <div><dt><spring:message code="admin.institutionDetails.legacyBalance" /></dt><dd><c:out value="${saccoDetail.summary.totalSavingsFullLabel}" /></dd></div>
                         <div><dt><spring:message code="admin.institutionDetails.repaymentProxy" /></dt><dd><c:out value="${saccoDetail.summary.repaymentPercentLabel}" /></dd></div>
                         <div><dt><spring:message code="admin.institutionDetails.defaultProxy" /></dt><dd><c:out value="${saccoDetail.summary.defaultPercentLabel}" /></dd></div>
-                        <div><dt><spring:message code="admin.institutionDetails.liquidityProxy" /></dt><dd><c:out value="${saccoDetail.summary.liquidityRatioLabel}" /></dd></div>
                     </dl>
                 </section>
             </c:when>

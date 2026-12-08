@@ -282,7 +282,7 @@ Also check:
 - For current approval statuses, inspect `LoanGroupApprovalService` and `LoanRecordingService`. `LoanWorkflowService` retains staff draft handling only.
 - If the user asks about a page layout issue, inspect shared fragments before editing individual JSPs.
 - If a modal is visually broken, check whether it is trapped inside the page shell instead of being attached to `document.body`.
-- For repayment or balance work, start with `LoanRepaymentLedgerService` and `docs/repayment-ledger-increment.md`, then inspect `RepaymentScheduleService`, `LoanPaymentSummarySyncService`, `LoanPresentationService`, and `LoanAnalyticsService`. Refresh recalculates projections; it does not receive money.
+- For repayment or balance work, start with `LoanRepaymentLedgerService` and `docs/repayment-ledger-increment.md`, then inspect `RepaymentScheduleService`, `LoanPresentationService`, and `LoanAnalyticsService`.
 - `V41__local_repayment_ledger.sql` opens no legacy balances. New ordinary disbursements initialize their ledger within the disbursement transaction. Legacy and top-up loans require separately verified opening/settlement work.
 - Repayment history, allocations, and journal entries are append-only. Corrections use linked reversals by a different authorized staff member. Never bypass their database protections or assign repayment claims automatically.
 - Do not delete ledger-backed loans, institutions, or referenced accounts. Deactivate access instead; repayment audit events are excluded from routine operational cleanup pending an approved financial-record lifecycle.

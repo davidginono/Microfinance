@@ -4,7 +4,7 @@ setlocal
 cd /d "%~dp0..\.."
 
 echo.
-echo SACCOS LMS - start app for memory testing
+echo Microfinance - start app for memory testing
 echo.
 echo This window will stay open while the app is running.
 echo Wait until you see "Started MicrofinanceApplication", then run 03-run-memory-test.bat.

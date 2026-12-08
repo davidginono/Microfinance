@@ -398,7 +398,6 @@ public class DisbursementController {
                 .map(loanPresentationService::activeLoanOutstandingBalance)
                 .reduce(BigDecimal.ZERO, BigDecimal::add)));
         model.addAttribute("reviewBasePath", "/disbursement");
-        model.addAttribute("reviewPanelBreadcrumb", message("review.disbursement.breadcrumb"));
         model.addAttribute("reviewPanelTitle", message("review.disbursement.title"));
         model.addAttribute("reviewPanelSubtitle", message("review.disbursement.subtitle"));
         model.addAttribute("reviewCommentLabel", "Notes");

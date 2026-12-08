@@ -61,12 +61,6 @@ public class LoanProductSetting {
     @Column(name = "guarantors_required", nullable = false)
     private Integer guarantorsRequired;
 
-    @Column(name = "max_loan_savings_ratio", precision = 6, scale = 4)
-    private BigDecimal maxLoanSavingsRatio;
-
-    @Column(name = "savings_limit_check_required")
-    private Boolean savingsLimitCheckRequired;
-
     @Column(name = "insurance_rate", precision = 6, scale = 4)
     private BigDecimal insuranceRate;
 
@@ -147,9 +141,6 @@ public class LoanProductSetting {
     @Column(name = "maximum_active_loans")
     private Integer maximumActiveLoans;
 
-    @Column(name = "fresh_financial_data_required")
-    private Boolean freshFinancialDataRequired;
-
     @Column(name = "manager_review_required")
     private Boolean managerReviewRequired;
 
@@ -205,12 +196,6 @@ public class LoanProductSetting {
     @Column(name = "applicant_attachment_required")
     private Boolean applicantAttachmentRequired;
 
-    @Column(name = "guarantor_min_savings_check_required")
-    private Boolean guarantorMinSavingsCheckRequired;
-
-    @Column(name = "guarantor_minimum_savings", precision = 18, scale = 2)
-    private BigDecimal guarantorMinimumSavings;
-
     @Enumerated(EnumType.STRING)
     @Column(name = "product_status", length = 32)
     private LoanProductStatus productStatus;
@@ -264,9 +249,6 @@ public class LoanProductSetting {
         return Boolean.TRUE.equals(allowApplicationWithActiveLoan);
     }
 
-    public boolean isFreshFinancialDataRequired() {
-        return Boolean.TRUE.equals(freshFinancialDataRequired);
-    }
 
     public RepaymentFrequency getResolvedRepaymentFrequency() {
         if ("WEEKS".equals(tenureUnit)) return RepaymentFrequency.WEEKLY;
@@ -281,9 +263,6 @@ public class LoanProductSetting {
         return minCollateralCoverageRatio == null ? BigDecimal.ZERO : minCollateralCoverageRatio;
     }
 
-    public boolean isSavingsLimitCheckRequired() {
-        return savingsLimitCheckRequired == null || savingsLimitCheckRequired;
-    }
 
     public boolean isManagerReviewRequired() {
         return managerReviewRequired == null || managerReviewRequired;
@@ -371,13 +350,7 @@ public class LoanProductSetting {
         return Boolean.TRUE.equals(applicantAttachmentRequired);
     }
 
-    public boolean isGuarantorMinSavingsCheckRequired() {
-        return Boolean.TRUE.equals(guarantorMinSavingsCheckRequired);
-    }
 
-    public BigDecimal getResolvedGuarantorMinimumSavings() {
-        return guarantorMinimumSavings == null ? BigDecimal.ZERO : guarantorMinimumSavings;
-    }
 
     public BigDecimal getResolvedApplicationFee(BigDecimal fallbackApplicationFee) {
         BigDecimal resolved = applicationFee == null ? fallbackApplicationFee : applicationFee;

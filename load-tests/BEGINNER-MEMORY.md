@@ -7,7 +7,7 @@ Do not run this against production. Use a local or test database.
 ## What This Test Does
 
 - Logs in virtual users with one test account.
-- Opens common SACCO LMS pages repeatedly.
+- Opens common Microfinance pages repeatedly.
 - Samples Spring Boot Actuator memory metrics while traffic is running.
 - Saves a small report and a CSV timeline under `load-tests/results/`.
 
@@ -36,7 +36,6 @@ The benchmark profile exposes `/actuator/metrics` locally so k6 can read memory 
 1. Double-click `load-tests/windows/03-run-memory-test.bat`.
 2. Answer the questions.
 3. For your first run, keep the defaults:
-   - account type: `staff`
    - page requests per second: `25`
    - duration: `10m`
    - maximum virtual users: `150`

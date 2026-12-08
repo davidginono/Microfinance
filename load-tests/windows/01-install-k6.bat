@@ -2,7 +2,7 @@
 setlocal
 
 echo.
-echo SACCOS LMS - k6 installer
+echo Microfinance - k6 installer
 echo.
 
 set "K6_EXE="

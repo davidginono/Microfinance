@@ -1,25 +1,4 @@
-<div class="product-eligibility-options" data-product-eligibility-options>
-    <input name="maxLoanSavingsPercent" type="hidden" value="${eligibilityProduct ne null ? eligibilityProduct.maxLoanSavingsRatio * 100 : 300}" data-savings-percent />
-    <div class="product-eligibility-option">
-        <label class="settings-checkbox-card flex items-start gap-2 rounded border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700">
-            <input name="savingsLimitCheckRequired" type="checkbox" value="true" ${eligibilityProduct eq null or eligibilityProduct.savingsLimitCheckRequired ? 'checked' : ''} data-savings-limit-check />
-            <span>
-                <span class="block font-semibold text-slate-800"><spring:message code="admin.settings.loanProducts.savingsLimitCheck" /></span>
-                <span class="block text-xs text-slate-500"><spring:message code="admin.settings.loanProducts.savingsLimitCheckHelp" /></span>
-            </span>
-        </label>
-        <label class="product-eligibility-dependent block text-xs font-semibold uppercase tracking-wide text-slate-500" data-savings-ratio-field ${eligibilityProduct ne null and not eligibilityProduct.savingsLimitCheckRequired ? 'hidden' : ''}>
-            <spring:message code="admin.settings.loanProducts.savingsMultiple" />
-            <input type="number" inputmode="decimal" min="0" max="10" step="any" value="${eligibilityProduct ne null ? eligibilityProduct.maxLoanSavingsRatio : 3}" class="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm text-slate-800" required data-savings-multiplier />
-            <span class="block mt-1 text-xs font-normal normal-case tracking-normal text-slate-500"><spring:message code="admin.settings.loanProducts.savingsMultiplierSuffix" /></span>
-        </label>
-    </div>
-    <div class="product-eligibility-option">
-        <label class="settings-checkbox-card flex items-start gap-2 rounded border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700">
-            <input name="freshFinancialDataRequired" type="checkbox" value="true" ${eligibilityProduct ne null and eligibilityProduct.freshFinancialDataRequired ? 'checked' : ''} data-workflow-loaded-financial />
-            <span><spring:message code="admin.settings.workflow.requireLoadedFinancialData" /></span>
-        </label>
-    </div>
+<div class="product-eligibility-options">
     <div class="product-eligibility-option">
         <label class="settings-checkbox-card flex items-start gap-2 rounded border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700">
             <input name="allowApplicationWithActiveLoan" type="checkbox" value="true" ${eligibilityProduct ne null and eligibilityProduct.applicationWithActiveLoanAllowed ? 'checked' : ''} data-active-loan-toggle />

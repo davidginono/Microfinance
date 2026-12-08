@@ -47,7 +47,7 @@ class AdminConfigurationUiContractTest {
             .contains("field.checked = values.includes(field.value)");
         assertThat(controller)
             .contains("LOAN_PRODUCT_BOOLEAN_FIELDS")
-            .contains("\"committeeReviewRequired\"")
+            .contains("\"applicantAttachmentRequired\"", "\"disbursementProofRequired\"")
             .contains("attachLoanProductFormDraft(ra, request)");
     }
 

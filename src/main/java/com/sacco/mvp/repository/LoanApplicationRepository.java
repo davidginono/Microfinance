@@ -431,10 +431,6 @@ public interface LoanApplicationRepository extends JpaRepository<LoanApplication
                                              @Param("dueDates") Collection<LocalDate> dueDates,
                                              Pageable pageable);
 
-    Page<LoanApplication> findByApplicantMemberIdAndStatusInAndLoanIdIsNotNull(UUID applicantMemberId,
-                                                                                Collection<LoanStatus> statuses,
-                                                                                Pageable pageable);
-
     Optional<LoanApplication> findFirstBySaccoIdAndStationIdAndApplicantMemberIdAndStatusInOrderByCreatedAtDesc(
         String saccoId,String stationId,UUID applicantMemberId,Collection<LoanStatus> statuses);
 

@@ -49,10 +49,8 @@ public class AdminService {
     private static final int LAST_GENERATED_USER_ID = 99999;
     private static final String INVITED_ACCOUNT_PASSWORD_PLACEHOLDER = "OTP_ONLY_LOGIN";
     private static final int MAX_WORKFLOW_COUNT = 15;
-    private static final BigDecimal MAX_LOAN_SAVINGS_RATIO = new BigDecimal("10.0000");
     private static final BigDecimal DEFAULT_APPLICATION_FEE = new BigDecimal("15000.00");
     private final MemberRepository memberRepository;
-    private final SavingsAccountRepository savingsAccountRepository;
     private final UserSettingsRepository userSettingsRepository;
     private final LoanApplicationRepository loanApplicationRepository;
     private final LoanProductSettingRepository loanProductSettingRepository;
@@ -749,9 +747,6 @@ public class AdminService {
         }
         memberRepository.save(member);
         ensureUserSettings(accountId, now);
-        if (memberAccess) {
-            ensureSavingsAccount(accountId, now);
-        }
         userClaimService.updateClaims(accountId, normalizedClaims);
         auditService.log("MEMBER", accountId, "ADMIN_UPDATE_MEMBER", adminId, before, snapshotMember(member));
     }
@@ -800,7 +795,6 @@ public class AdminService {
         return com.sacco.mvp.support.ResourceTableSort.rows("admin-loan-products-1",rows,Map.<String,Comparator<LoanProductSetting>>of(
             "type",Comparator.comparing((LoanProductSetting p)->p.getLoanType().name()),
             "guarantors",Comparator.comparing(LoanProductSetting::getGuarantorsRequired),
-            "ratio",Comparator.comparing(LoanProductSetting::getMaxLoanSavingsRatio,Comparator.nullsLast(Comparator.naturalOrder())),
             "active",Comparator.comparing(LoanProductSetting::getActive,Comparator.nullsLast(Comparator.naturalOrder()))
         ),Comparator.comparing(LoanProductSetting::getId));
     }
@@ -890,8 +884,6 @@ public class AdminService {
                                   BigDecimal minimumAmount,
                                   BigDecimal maximumAmount,
                                   Integer guarantorsRequired,
-                                  BigDecimal ratio,
-                                  boolean savingsLimitCheckRequired,
                                   BigDecimal applicationFee,
                                   BigDecimal insuranceRate,
                                   BigDecimal processingFeeRate,
@@ -900,13 +892,10 @@ public class AdminService {
                                   Integer minRepaymentMonths,
                                   Integer maxRepaymentMonths,
                                   boolean allowApplicationWithActiveLoan,
-                                  boolean freshFinancialDataRequired,
 
                                   boolean disbursementOfficerRequired,
                                   boolean disbursementProofRequired,
                                   boolean applicantAttachmentRequired,
-                                  boolean guarantorMinSavingsCheckRequired,
-                                  BigDecimal guarantorMinimumSavings,
                                   LoanProductStatus productStatus,
                                   Integer maximumActiveLoans) {
         LoanProductSetting product = loanProductSettingRepository.findById(productId)
@@ -925,8 +914,6 @@ public class AdminService {
         product.setMinimumAmount(normalizeMinimumAmount(minimumAmount));
         product.setMaximumAmount(normalizeMaximumAmount(product.getMinimumAmount(), maximumAmount));
         product.setGuarantorsRequired(normalizeGuarantorCount(guarantorsRequired));
-        product.setMaxLoanSavingsRatio(normalizeRatio(ratio));
-        product.setSavingsLimitCheckRequired(savingsLimitCheckRequired);
         product.setApplicationFee(normalizeApplicationFee(applicationFee));
         product.setInsuranceRate(normalizeInsuranceRate(insuranceRate));
         product.setProcessingFeeRate(normalizePercentageRate(processingFeeRate, "Loan processing fee percentage cannot be negative."));
@@ -936,11 +923,8 @@ public class AdminService {
         product.setMaxRepaymentMonths(normalizeMaximumRepaymentMonths(product.getMinimumRepaymentMonths(), maxRepaymentMonths));
         product.setAllowApplicationWithActiveLoan(allowApplicationWithActiveLoan);
         product.setMaximumActiveLoans(normalizeMaximumActiveLoans(allowApplicationWithActiveLoan, maximumActiveLoans));
-        product.setFreshFinancialDataRequired(freshFinancialDataRequired);
         product.setDisbursementProofRequired(disbursementProofRequired);
         product.setApplicantAttachmentRequired(applicantAttachmentRequired);
-        product.setGuarantorMinSavingsCheckRequired(guarantorMinSavingsCheckRequired);
-        product.setGuarantorMinimumSavings(nonNegativeAmount(guarantorMinimumSavings, "Minimum guarantor savings cannot be negative."));
         LoanProductStatus normalizedStatus = normalizeProductStatus(productStatus);
         product.setProductStatus(normalizedStatus);
         product.setActive(normalizedStatus == LoanProductStatus.ACTIVE);
@@ -984,8 +968,6 @@ public class AdminService {
                                                           BigDecimal minimumAmount,
                                                           BigDecimal maximumAmount,
                                                           Integer guarantorsRequired,
-                                                          BigDecimal ratio,
-                                                          boolean savingsLimitCheckRequired,
                                                           BigDecimal applicationFee,
                                                           BigDecimal insuranceRate,
                                                           BigDecimal processingFeeRate,
@@ -994,13 +976,10 @@ public class AdminService {
                                                           Integer minRepaymentMonths,
                                                           Integer maxRepaymentMonths,
                                                           boolean allowApplicationWithActiveLoan,
-                                                          boolean freshFinancialDataRequired,
 
                                                           boolean disbursementOfficerRequired,
                                                           boolean disbursementProofRequired,
                                                           boolean applicantAttachmentRequired,
-                                                          boolean guarantorMinSavingsCheckRequired,
-                                                          BigDecimal guarantorMinimumSavings,
                                                           LoanProductStatus productStatus,
                                                           Integer maximumActiveLoans) {
         Integer normalizedActiveLoanLimit = normalizeMaximumActiveLoans(allowApplicationWithActiveLoan, maximumActiveLoans);
@@ -1015,8 +994,6 @@ public class AdminService {
             normalizeMinimumAmount(minimumAmount),
             normalizeMaximumAmount(normalizeMinimumAmount(minimumAmount), maximumAmount),
             normalizeGuarantorCount(guarantorsRequired),
-            normalizeRatio(ratio),
-            savingsLimitCheckRequired,
             normalizeApplicationFee(applicationFee),
             normalizeInsuranceRate(insuranceRate),
             normalizePercentageRate(processingFeeRate, "Loan processing fee percentage cannot be negative."),
@@ -1025,13 +1002,10 @@ public class AdminService {
             normalizeMinimumRepaymentMonths(minRepaymentMonths),
             normalizeMaximumRepaymentMonths(normalizeMinimumRepaymentMonths(minRepaymentMonths), maxRepaymentMonths),
             allowApplicationWithActiveLoan,
-            freshFinancialDataRequired,
             false,false,ApprovalWorkflowStage.MANAGER,1,2,false,3,false,4,false,5,0,0,false,6,
             disbursementOfficerRequired,
             disbursementProofRequired,
             applicantAttachmentRequired,
-            guarantorMinSavingsCheckRequired,
-            nonNegativeAmount(guarantorMinimumSavings, "Minimum guarantor savings cannot be negative."),
             normalizedStatus,
             normalizedStatus == LoanProductStatus.ACTIVE
         );
@@ -2392,17 +2366,6 @@ public class AdminService {
         return normalized;
     }
 
-    private BigDecimal normalizeRatio(BigDecimal ratio) {
-        if (ratio == null || ratio.compareTo(BigDecimal.ZERO) < 0) {
-            throw new IllegalStateException("Savings ratio cannot be negative.");
-        }
-        BigDecimal normalized = ratio.setScale(4, java.math.RoundingMode.HALF_UP);
-        if (normalized.compareTo(MAX_LOAN_SAVINGS_RATIO) > 0) {
-            throw new IllegalStateException("Savings ratio cannot exceed ten times savings.");
-        }
-        return normalized;
-    }
-
     private Integer normalizeGuarantorCount(Integer guarantorsRequired) {
         if (guarantorsRequired == null || guarantorsRequired < 0) {
             throw new IllegalStateException("Guarantors required cannot be negative.");
@@ -2474,16 +2437,6 @@ public class AdminService {
             throw new IllegalStateException("Portfolio At Risk days must be between 1 and 365.");
         }
         return value;
-    }
-
-    private BigDecimal nonNegativeAmount(BigDecimal value, String message) {
-        if (value == null) {
-            return null;
-        }
-        if (value.compareTo(BigDecimal.ZERO) < 0) {
-            throw new IllegalStateException(message);
-        }
-        return value.setScale(2, java.math.RoundingMode.HALF_UP);
     }
 
     private BigDecimal nonNegativeWholeNumber(BigDecimal value, String negativeMessage, String fractionMessage) {
@@ -2603,21 +2556,6 @@ public class AdminService {
         private OffsetDateTime invitationExpiresAt;
     }
 
-    private void ensureSavingsAccount(UUID memberId, OffsetDateTime now) {
-        if (savingsAccountRepository.findByMemberId(memberId).isPresent()) {
-            return;
-        }
-        savingsAccountRepository.save(SavingsAccount.builder()
-            .id(UUID.randomUUID())
-            .memberId(memberId)
-            .availableBalance(BigDecimal.ZERO)
-            .sharesBalance(BigDecimal.ZERO)
-            .depositsBalance(BigDecimal.ZERO)
-            .updatedAt(now)
-            .summaryLastSyncedAt(now)
-            .build());
-    }
-
     private Map<String, Object> snapshotProduct(LoanProductSetting product) {
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("loanType", product.getLoanType());
@@ -2632,8 +2570,6 @@ public class AdminService {
         data.put("minimumAmount", product.getMinimumAmount());
         data.put("maximumAmount", product.getMaximumAmount());
         data.put("guarantorsRequired", product.getGuarantorsRequired());
-        data.put("ratio", product.getMaxLoanSavingsRatio());
-        data.put("savingsLimitCheckRequired", product.isSavingsLimitCheckRequired());
         data.put("applicationFee", product.getApplicationFee());
         data.put("insuranceRate", product.getInsuranceRate());
         data.put("processingFeeRate", product.getProcessingFeeRate());
@@ -2643,7 +2579,6 @@ public class AdminService {
         data.put("maxRepaymentMonths", product.getMaxRepaymentMonths());
         data.put("allowApplicationWithActiveLoan", Boolean.TRUE.equals(product.getAllowApplicationWithActiveLoan()));
         data.put("maximumActiveLoans", product.getMaximumActiveLoans());
-        data.put("freshFinancialDataRequired", Boolean.TRUE.equals(product.getFreshFinancialDataRequired()));
         data.put("managerReviewRequired", Boolean.TRUE.equals(product.getManagerReviewRequired()));
         data.put("managerPriority", product.getResolvedManagerPriority());
         data.put("loanOfficerReviewRequired", Boolean.TRUE.equals(product.getLoanOfficerReviewRequired()));
@@ -2667,8 +2602,6 @@ public class AdminService {
         data.put("customRecordingConfiguration", product.isCustomRecordingConfiguration());
         data.put("disbursementOfficerIds", reviewerIds(product.getId(), ApprovalWorkflowStage.DISBURSEMENT_OFFICER));
         data.put("applicantAttachmentRequired", Boolean.TRUE.equals(product.getApplicantAttachmentRequired()));
-        data.put("guarantorMinSavingsCheckRequired", Boolean.TRUE.equals(product.getGuarantorMinSavingsCheckRequired()));
-        data.put("guarantorMinimumSavings", product.getGuarantorMinimumSavings());
         data.put("productStatus", product.getStatus());
         data.put("active", product.getActive());
         return data;
@@ -3068,8 +3001,6 @@ public class AdminService {
                                   BigDecimal minimumAmount,
                                   BigDecimal maximumAmount,
                                   Integer guarantorsRequired,
-                                  BigDecimal ratio,
-                                  boolean savingsLimitCheckRequired,
                                   BigDecimal applicationFee,
                                   BigDecimal insuranceRate,
                                   BigDecimal processingFeeRate,
@@ -3078,13 +3009,10 @@ public class AdminService {
                                   Integer minRepaymentMonths,
                                   Integer maxRepaymentMonths,
                                   boolean allowApplicationWithActiveLoan,
-                                  boolean freshFinancialDataRequired,
 
                                   boolean disbursementOfficerRequired,
                                   boolean disbursementProofRequired,
                                   boolean applicantAttachmentRequired,
-                                  boolean guarantorMinSavingsCheckRequired,
-                                  BigDecimal guarantorMinimumSavings,
                                   LoanProductStatus productStatus,
                                   Integer maximumActiveLoans, String tenureUnit, UUID principalGlAccountId, UUID interestGlAccountId,boolean collateralRequired,BigDecimal collateralCoveragePercent,
                                   com.sacco.mvp.service.dto.LoanProductDocumentsForm documents,
@@ -3101,7 +3029,7 @@ public class AdminService {
         boolean insuranceChanged=increasedOrChangedPositive(normalizeInsuranceRate(insuranceRate),current.getInsuranceRate());
         if(applicationChanged || processingChanged || insuranceChanged)
             loanCharges.requireApprovedProductCharges(saccoId,productId,applicationChanged,processingChanged,insuranceChanged);
-        updateLoanProduct(saccoId,adminId,productId,productCode,productName,productDescription,displayOrder,minimumAmount,maximumAmount,guarantorsRequired,ratio,savingsLimitCheckRequired,applicationFee,insuranceRate,processingFeeRate,annualRate,interestMethod,minimum.compatibilityMonths(),maximum.compatibilityMonths(),allowApplicationWithActiveLoan,freshFinancialDataRequired,disbursementOfficerRequired,disbursementProofRequired,applicantAttachmentRequired,guarantorMinSavingsCheckRequired,guarantorMinimumSavings,productStatus,maximumActiveLoans);
+        updateLoanProduct(saccoId,adminId,productId,productCode,productName,productDescription,displayOrder,minimumAmount,maximumAmount,guarantorsRequired,applicationFee,insuranceRate,processingFeeRate,annualRate,interestMethod,minimum.compatibilityMonths(),maximum.compatibilityMonths(),allowApplicationWithActiveLoan,disbursementOfficerRequired,disbursementProofRequired,applicantAttachmentRequired,productStatus,maximumActiveLoans);
         LoanProductSetting product = loanProductSettingRepository.findByIdAndSaccoId(productId,saccoId).orElseThrow();
         productAccounts.configure(product,adminId,principalGlAccountId,interestGlAccountId);
         product.setTenureUnit(tenureUnit);product.setMinTenure(minRepaymentMonths);product.setMaxTenure(maxRepaymentMonths);
@@ -3123,8 +3051,6 @@ public class AdminService {
                                                 BigDecimal minimumAmount,
                                                 BigDecimal maximumAmount,
                                                 Integer guarantorsRequired,
-                                                BigDecimal ratio,
-                                                boolean savingsLimitCheckRequired,
                                                 BigDecimal applicationFee,
                                                 BigDecimal insuranceRate,
                                                 BigDecimal processingFeeRate,
@@ -3133,13 +3059,10 @@ public class AdminService {
                                                 Integer minRepaymentMonths,
                                                 Integer maxRepaymentMonths,
                                                 boolean allowApplicationWithActiveLoan,
-                                                boolean freshFinancialDataRequired,
 
                                                 boolean disbursementOfficerRequired,
                                                 boolean disbursementProofRequired,
                                                 boolean applicantAttachmentRequired,
-                                                boolean guarantorMinSavingsCheckRequired,
-                                                BigDecimal guarantorMinimumSavings,
                                                 LoanProductStatus productStatus,
                                                 Integer maximumActiveLoans, String tenureUnit, UUID principalGlAccountId, UUID interestGlAccountId,
                                                 com.sacco.mvp.security.AppUserPrincipal actor,
@@ -3156,7 +3079,7 @@ public class AdminService {
             || normalizePercentageRate(processingFeeRate,"Loan processing fee percentage cannot be negative.").signum()>0)
             throw new IllegalArgumentException("charges.error.policy");
         BigDecimal coverage=collateralCoverage(collateralRequired,collateralCoveragePercent);
-        LoanProductSetting product = createLoanProduct(saccoId,adminId,productCode,productName,productDescription,displayOrder,minimumAmount,maximumAmount,guarantorsRequired,ratio,savingsLimitCheckRequired,applicationFee,insuranceRate,processingFeeRate,annualRate,interestMethod,minimum.compatibilityMonths(),maximum.compatibilityMonths(),allowApplicationWithActiveLoan,freshFinancialDataRequired,disbursementOfficerRequired,disbursementProofRequired,applicantAttachmentRequired,guarantorMinSavingsCheckRequired,guarantorMinimumSavings,productStatus,maximumActiveLoans);
+        LoanProductSetting product = createLoanProduct(saccoId,adminId,productCode,productName,productDescription,displayOrder,minimumAmount,maximumAmount,guarantorsRequired,applicationFee,insuranceRate,processingFeeRate,annualRate,interestMethod,minimum.compatibilityMonths(),maximum.compatibilityMonths(),allowApplicationWithActiveLoan,disbursementOfficerRequired,disbursementProofRequired,applicantAttachmentRequired,productStatus,maximumActiveLoans);
 
         product.setTenureUnit(tenureUnit);product.setMinTenure(minRepaymentMonths);product.setMaxTenure(maxRepaymentMonths);
         setProductCollateral(product,adminId,collateralRequired,coverage);

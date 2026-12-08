@@ -99,7 +99,7 @@ export function memorySampler() {
 
 export function handleSummary(data) {
   const report = [
-    'SACCOS LMS beginner memory test',
+    'Microfinance beginner memory test',
     '',
     'What ran',
     `- App URL: ${baseUrl()}`,
