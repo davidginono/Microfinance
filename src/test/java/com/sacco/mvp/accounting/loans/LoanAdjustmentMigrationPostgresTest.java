@@ -14,7 +14,7 @@ class LoanAdjustmentMigrationPostgresTest {
             ds.setJdbcUrl(System.getenv("MICROFINANCE_ADJUSTMENT_MIGRATION_TEST_URL"));ds.setUsername("microfinance_test");ds.setPassword("");ds.setMaximumPoolSize(2);ds.addDataSourceProperty("sslmode","disable");
             Flyway.configure().dataSource(ds).target("69").load().migrate();var jdbc=new JdbcTemplate(ds);
             assertThat(jdbc.queryForObject("select checksum from flyway_schema_history where version='69'",Integer.class)).isEqualTo(-1591283630);
-            var flyway=Flyway.configure().dataSource(ds).load();flyway.migrate();flyway.validate();
+            var flyway=Flyway.configure().dataSource(ds).target("75").load();flyway.migrate();flyway.validate();
             assertThat(jdbc.queryForObject("select checksum from flyway_schema_history where version='69'",Integer.class)).isEqualTo(-1591283630);
             assertThat(flyway.info().current().getVersion().toString()).isEqualTo("75");
             String validator=jdbc.queryForObject("select pg_get_functiondef('loan_adjustment_validate_journal(gl_journal)'::regprocedure)",String.class);

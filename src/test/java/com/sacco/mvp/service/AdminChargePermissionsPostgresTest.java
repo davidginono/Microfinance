@@ -31,7 +31,7 @@ class AdminChargePermissionsPostgresTest {
         jdbc.update("insert into user_settings(member_id,language,notification_prefs,created_at,updated_at) values(?,'en','{\"claims\":[],\"theme\":\"compact\"}',now(),now())",matrix);
         var people=jdbc.queryForList("select row_to_json(m)::text from members m where id in (?,?,?,?,?,?,?,?) order by id",String.class,matrix,roleOnly,json,defaults,nonAdmin,inactive,already,platform);
         int audits=jdbc.queryForObject("select count(*) from audit_log",Integer.class);
-        var migration=Flyway.configure().dataSource(ds).locations("filesystem:src/main/resources/db/migration").load();
+        var migration=Flyway.configure().dataSource(ds).locations("filesystem:src/main/resources/db/migration").target("166").load();
         assertThat(migration.migrate().migrationsExecuted).isEqualTo(1);
         for(var id:List.of(matrix,roleOnly,platform))assertThat(claims(jdbc,id)).containsExactlyInAnyOrder("USER_ACCESS_VIEW","LOAN_PRODUCTS_CONFIGURE","ACCOUNTING_ACCOUNTS_UPDATE");
         assertThat(claims(jdbc,already)).containsExactlyInAnyOrder("USER_ACCESS_VIEW","LOAN_PRODUCTS_CONFIGURE","ACCOUNTING_ACCOUNTS_UPDATE");

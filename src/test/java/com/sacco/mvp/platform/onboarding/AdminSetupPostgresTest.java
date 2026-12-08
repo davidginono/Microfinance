@@ -20,7 +20,7 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
-@EnabledIfEnvironmentVariable(named="MICROFINANCE_BOOTSTRAP_TEST_URL",matches="jdbc:postgresql://127\\.0\\.0\\.1:5432/microfinance_bootstrap_test")
+@EnabledIfEnvironmentVariable(named="MICROFINANCE_BOOTSTRAP_TEST_URL",matches="jdbc:postgresql://127\\.0\\.0\\.1:[0-9]+/microfinance_bootstrap_test")
 class AdminSetupPostgresTest {
     JdbcTemplate jdbc;TransactionTemplate tx;AdminSetupService service;AuditService audit=mock(AuditService.class);
     BCryptPasswordEncoder passwords=new BCryptPasswordEncoder(4);

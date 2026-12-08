@@ -25,7 +25,7 @@ class ChartOfAccountsMigrationTest {
             manager=staff(jdbc,institution,"MANAGER","ACTIVE"),pending=staff(jdbc,institution,"ACCOUNTANT","PENDING_ACKNOWLEDGEMENT"),
             platform=staff(jdbc,institution,"ADMIN","ACTIVE");
         jdbc.update("insert into member_staff_roles(member_id,role_name) values(?,'ACCOUNTANT')",platform);
-        Flyway.configure().dataSource(ds).locations("classpath:db/migration").load().migrate();
+        Flyway.configure().dataSource(ds).locations("classpath:db/migration").target("51").load().migrate();
         for(UUID id:new UUID[]{active,legacy}) {
             assertThat(jdbc.queryForList("select claim_name from member_access_claims where member_id=?",String.class,id))
                 .containsExactlyInAnyOrder("ACCOUNTANT_QUEUE_VIEW","ACCOUNTING_ACCOUNTS_VIEW","ACCOUNTING_ACCOUNTS_CREATE","ACCOUNTING_ACCOUNTS_UPDATE");

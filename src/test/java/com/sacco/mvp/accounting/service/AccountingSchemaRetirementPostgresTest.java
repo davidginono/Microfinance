@@ -42,7 +42,9 @@ class AccountingSchemaRetirementPostgresTest {
         templateBefore = jdbc.queryForObject("select row_to_json(s)::text from financial_statement_templates s where id=?",String.class,template);
         closedPeriod = UUID.randomUUID();
         jdbc.update("insert into accounting_period(id,sacco_id,starts_on,ends_on,state,created_by,created_at,closed_by,closed_at) values(?,?,date '2026-01-01',date '2026-01-31','CLOSED',?,now(),?,now())",closedPeriod,institution,staff,staff);
-        assertThat(Flyway.configure().dataSource(source).locations("classpath:db/migration").load().migrate().migrationsExecuted).isEqualTo(2);
+        var retirement = Flyway.configure().dataSource(source).locations("classpath:db/migration").target("64").load();
+        assertThat(retirement.migrate().migrationsExecuted).isEqualTo(2);
+        Flyway.configure().dataSource(source).locations("classpath:db/migration").load().migrate();
     }
 
     @Test void retiredTablesLeavePublicSchemaWithoutChangingRows() {

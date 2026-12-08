@@ -16,9 +16,11 @@ class LoanProductAccountMigrationTest {
         try(var connection=DriverManager.getConnection(url,"microfinance_test","");var sql=connection.createStatement()){
             connection.setAutoCommit(false);
             // Exercise the real trigger function without fabricating or modifying financial sources.
-            sql.execute("create temporary table account_guard_probe(kind text,loan_id uuid,principal_account_id uuid,interest_account_id uuid) on commit drop");
+            sql.execute("create temporary table account_guard_probe on commit drop as select * from accountant_loan_post with no data");
             sql.execute("create trigger account_guard_probe before insert on account_guard_probe for each row execute function enforce_loan_product_posting_accounts()");
-            try(var insert=connection.prepareStatement("insert into account_guard_probe values(?,?,?,?)")){
+            try(var insert=connection.prepareStatement("""
+                insert into account_guard_probe(kind,loan_id,principal_account_id,interest_account_id) values(?,?,?,?)
+                """)){
                 insert.setObject(2,UUID.randomUUID());insert.setObject(3,UUID.randomUUID());insert.setObject(4,UUID.randomUUID());
                 for(String correction:new String[]{"REVERSAL","FUNDING_UNDO"}){insert.setString(1,correction);assertThat(insert.executeUpdate()).isEqualTo(1);}
                 for(String original:new String[]{"PAYMENT","DISBURSEMENT"}){

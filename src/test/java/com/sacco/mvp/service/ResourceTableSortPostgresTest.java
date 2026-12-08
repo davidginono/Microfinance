@@ -152,8 +152,17 @@ class ResourceTableSortPostgresTest {
             .containsExactly(new BigDecimal("100.00"),new BigDecimal("200.00"));
         assertThat(second.getContent()).extracting(LoanApplicationRepository.QueueLoanRow::getAmount).containsExactly(new BigDecimal("300.00"));
         assertThat(first.getTotalElements()).isEqualTo(3);
+        var names=List.of("Sort Zoe", "Sort Ada", "Sort Bea", "Sort Aardvark");
+        for (int i=0;i<names.size();i++) {
+            var staff=UUID.randomUUID();
+            jdbc.update("""
+                insert into members(id,sacco_id,station_id,member_no,full_name,status,position,staff_access_status,created_at,is_member,password_hash)
+                values(?,?,?,?,?,'ACTIVE','CREDIT_OFFICER','ACTIVE',now(),false,'test-only')
+                """,staff,institution,i==3?"B2":"B1",staff.toString(),names.get(i));
+        }
         request("admin-users-1","name");
-        var users=context.getBean(MemberRepository.class).findUserAccessPageByName(institution,"B1","sort",PageRequest.of(0,25));
-        assertThat(users.getContent()).extracting(Member::getFullName).containsExactly("Sort borrower");
+        var users=context.getBean(MemberRepository.class).findUserAccessPageByName(institution,"B1","sort",PageRequest.of(0,2));
+        assertThat(users.getContent()).extracting(Member::getFullName).containsExactly("Sort Ada", "Sort Bea");
+        assertThat(users.getTotalElements()).isEqualTo(3);
     }
 }
