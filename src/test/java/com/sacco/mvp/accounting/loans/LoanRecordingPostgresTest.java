@@ -2061,21 +2061,22 @@ class LoanRecordingPostgresTest {
             .containsExactly("OVERDUE");
     }
     @Test void clientLedgerStatusSortPrecedesPagination(){
-        jdbc.update("update members set member_no='PORTFOLIO-ZZZ' where id=?",client);
+        String numberPrefix=client.toString().replace("-","")+"-";
+        jdbc.update("update members set member_no=? where id=?",numberPrefix+"ZZZ",client);
         disbursed("D-LEDGER-SORT");
         jdbc.update("""
             insert into members(id,sacco_id,station_id,member_no,full_name,status,position,is_member,password_hash,created_at)
-            select gen_random_uuid(),?,'B1','PORTFOLIO-'||s,'Synthetic client','ACTIVE','MEMBER',true,'test-only',now()
+            select gen_random_uuid(),?,'B1',?||s,'Synthetic client','ACTIVE','MEMBER',true,'test-only',now()
             from generate_series(10,34) s
-            """,institution);
-        assertThat(service.clientLedgers(actor,"PORTFOLIO-",0).rows()).extracting(LedgerClient::id).doesNotContain(client);
+            """,institution,numberPrefix);
+        assertThat(service.clientLedgers(actor,numberPrefix,0).rows()).extracting(LedgerClient::id).doesNotContain(client);
         var request=new org.springframework.mock.web.MockHttpServletRequest("GET","/finance/client-ledgers");
         request.addParameter("tableSort[accounting-loans-clients-1]","status");
         request.addParameter("tableDirection[accounting-loans-clients-1]","desc");
         org.springframework.web.context.request.RequestContextHolder.setRequestAttributes(
             new org.springframework.web.context.request.ServletRequestAttributes(request));
         try {
-            var result=service.clientLedgers(actor,"PORTFOLIO-",0);
+            var result=service.clientLedgers(actor,numberPrefix,0);
             assertThat(result.hasNext()).isTrue();
             assertThat(result.rows()).hasSize(25);
             assertThat(result.rows().getFirst().id()).isEqualTo(client);
