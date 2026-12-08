@@ -790,16 +790,15 @@ public class LoanRecordingRepository {
         return queryLoans(a,f,today,limit,offset,LOANS,false);
     }
     public List<LoanRow> registerLoans(AppUserPrincipal a,Filter f,LocalDate today,int limit,int offset) {
-        return queryLoans(a,f,today,limit,offset,!f.mine()&&a.getClaims().contains("CLIENT_ONBOARDING_VIEW")?APPLICATION_LOANS:LOANS,true);
+        return queryLoans(a,f,today,limit,offset,a.getClaims().contains("CLIENT_ONBOARDING_VIEW")?APPLICATION_LOANS:LOANS,true);
     }
     private List<LoanRow> queryLoans(AppUserPrincipal a,Filter f,LocalDate today,int limit,int offset,String source,boolean working) {
         var args=new ArrayList<>(Arrays.asList(loanArgs(a,f,today)));
-        if(working&&f.mine())args.add(a.getMemberId());
         args.add(limit);args.add(offset);
         String order=RegisterSort.order(f.sort(),Map.of("number","coalesce(a.loan_id,a.application_number::text)","product","r.product_name","client","m.full_name","loanFor","loan_for","date","r.application_date","amount","a.amount","balance","coalesce(l.principal-l.principal_paid,0)","status","a.status"),"a.id");
         order=com.sacco.mvp.support.ResourceTableSort.order("client-statement-loans",Map.of("loan","coalesce(a.loan_id,a.application_number::text)","loanFor","loan_for","product","r.product_name","status","a.status","principal","outstanding","interest","due_interest","charges","charges","arrears","arrears"),"a.id",order);
         String lifecycle=working && f.status().isBlank()?" and a.status not in ('WITHDRAWN','DISBURSEMENT_REVERSED')":"";
-        return jdbc.query(source+loanWhere()+lifecycle+(working&&f.mine()?" and r.actor_id=?":"")+" order by "+order+" limit ? offset ?",(org.springframework.jdbc.core.RowMapper<LoanRow>) this::loan,args.toArray());
+        return jdbc.query(source+loanWhere()+lifecycle+" order by "+order+" limit ? offset ?",(org.springframework.jdbc.core.RowMapper<LoanRow>) this::loan,args.toArray());
     }
     public List<Choice> clients(AppUserPrincipal a,String search,int page){return jdbc.query("""
         select id,member_no||' - '||full_name label,case when client_portal_enabled then 'BORROWER' else 'PROVISIONAL' end client_kind from members where sacco_id=? and station_id=? and status='ACTIVE' and is_member

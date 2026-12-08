@@ -237,10 +237,7 @@ public final class LoanRecordingDtos {
         UUID journalId,UUID transactionId,UUID reversesId,UUID reversedBy,UUID actorId,String evidence,String reason,BigDecimal sourceCharges,BigDecimal newDeductions) {
         public TopUpPosting(UUID id,UUID loan,UUID source,String number,String sourceNumber,LocalDate date,BigDecimal principal,BigDecimal interest,BigDecimal excluded,BigDecimal cash,UUID journal,UUID transaction,UUID reverses,UUID reversed,UUID actor,String evidence,String reason){this(id,loan,source,number,sourceNumber,date,principal,interest,excluded,cash,journal,transaction,reverses,reversed,actor,evidence,reason,new BigDecimal("0.00"),new BigDecimal("0.00"));}
     }
-    public record Filter(String search, LocalDate from, LocalDate through, String status, String sort, int page, UUID clientId, UUID productId, boolean mine) {
-        public Filter(String search,LocalDate from,LocalDate through,String status,String sort,int page,UUID clientId,UUID productId) {
-            this(search,from,through,status,sort,page,clientId,productId,false);
-        }
+    public record Filter(String search, LocalDate from, LocalDate through, String status, String sort, int page, UUID clientId, UUID productId) {
         public Filter(String search, LocalDate from, LocalDate through, String status, String sort, int page, UUID clientId) {
             this(search, from, through, status, sort, page, clientId, null);
         }

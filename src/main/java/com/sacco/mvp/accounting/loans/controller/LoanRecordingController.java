@@ -74,8 +74,8 @@ public class LoanRecordingController {
         @RequestParam(required=false) @DateTimeFormat(iso=DateTimeFormat.ISO.DATE) LocalDate from,
         @RequestParam(required=false) @DateTimeFormat(iso=DateTimeFormat.ISO.DATE) LocalDate through,
         @RequestParam(defaultValue="") String state,@RequestParam(defaultValue="newest") String sort,@RequestParam(defaultValue="0") int page,@RequestParam(required=false) UUID productId,
-        @RequestParam(defaultValue="false") boolean mine,jakarta.servlet.http.HttpServletRequest request,Model model){
-        String kind=kind(request);var f=new Filter(search,from,through,state,sort,page,null,productId,kind.equals("LOAN")&&mine);context(kind,model);model.addAttribute("filter",f);
+        jakarta.servlet.http.HttpServletRequest request,Model model){
+        String kind=kind(request);var f=new Filter(search,from,through,state,sort,page,null,productId);context(kind,model);model.addAttribute("filter",f);
         if(productId!=null)model.addAttribute("selectedProduct",service.filterProduct(a,productId));
         if(kind.equals("LOAN")){var pageRows=service.list(a,f);model.addAttribute("records",pageRows);model.addAttribute("intakeIds",service.intakeIds(a,pageRows.rows().stream().map(LoanRow::id).toList()));}else model.addAttribute("records",service.register(a,kind,f));return "accounting/loans/register";
     }
