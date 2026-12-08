@@ -118,7 +118,8 @@ class LoanRecordingPostgresTest {
         String loanId=service.detail(actor,loan).loan().number();
         var report=reports.read(actor,kind,filters,false);
         assertThat(report.rows()).singleElement().satisfies(row->{
-            assertThat(row).containsEntry("groupName","2026-09").containsEntry("loanId",loanId).containsEntry("gender","UNKNOWN")
+            assertThat(row).containsEntry("groupName","2026-09").containsEntry("loanId",loanId)
+                .containsEntry("loanApplicationId",loan).containsEntry("recordedLoanId",loan).containsEntry("gender","UNKNOWN")
                 .containsEntry("ageStatus","UNKNOWN").doesNotContainKeys("name","clientNumber","birthDate","loanTypeCode");
             assertThat((BigDecimal)row.get("loanCount")).isEqualByComparingTo("1");
             assertThat((BigDecimal)row.get("netDisbursed")).isEqualByComparingTo("970.00");

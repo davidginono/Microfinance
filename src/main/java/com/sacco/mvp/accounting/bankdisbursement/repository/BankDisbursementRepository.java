@@ -96,12 +96,15 @@ public class BankDisbursementRepository {
     }
     private static Voucher voucher(ResultSet r,int n)throws SQLException{
         return new Voucher(r.getObject("posting_id",UUID.class),r.getObject("journal_id",UUID.class),r.getString("number"),
-            r.getObject("effective_date",LocalDate.class),r.getString("loan_number"),r.getString("client"),r.getBigDecimal("amount"),r.getBoolean("reversed"));
+            r.getObject("effective_date",LocalDate.class),r.getString("loan_number"),r.getObject("recorded_loan_id",UUID.class),
+            r.getString("client"),r.getBigDecimal("amount"),r.getBoolean("reversed"));
     }
     public List<Voucher> vouchers(AppUserPrincipal a,Summary t,OffsetDateTime cutoff,int limit,int offset){
-        return db.query("with links as ("+LINKS+") select v.*,"+REVERSAL+"""
+        return db.query("with links as ("+LINKS+") select v.*,r.loan_id recorded_loan_id,"+REVERSAL+"""
             as reversed from links l join bank_disbursement_pv v
             on (v.posting_id,v.sacco_id,v.station_id)=(l.posting_id,l.sacco_id,l.station_id)
+            join accountant_loan_post p on (p.id,p.sacco_id,p.station_id)=(v.posting_id,v.sacco_id,v.station_id)
+            left join accountant_loan_record r on (r.loan_id,r.sacco_id,r.station_id)=(p.loan_id,p.sacco_id,p.station_id)
             where v.money_account_id=:moneyAccount and l.transfer_id=:id and l.revision=:revision and l.sacco_id=:org and l.station_id=:branch
             order by v.effective_date,v.number,v.posting_id limit :limit offset :offset
             """,scope(a).addValue("moneyAccount",t.accountId()).addValue("id",t.id()).addValue("revision",t.revision()).addValue("cutoff",cutoff)

@@ -377,7 +377,11 @@ public class ManagementReportRepository {
         with report_rows as (
           select j.effective_date::text as "groupName",j.posted_at::text||j.id::text||b.code||l.id::text as "rowOrder",
             coalesce(v.client_number,r.client_number,m.member_no) as "clientNumber",
-            a.loan_id as "loanId",coalesce(nullif(v.party,''),r.party,m.full_name) as name,
+            a.loan_id as "loanId",a.id as "loanApplicationId",
+            case when exists(select 1 from accountant_loan_record rec
+                where (rec.loan_id,rec.sacco_id,rec.station_id)=(a.id,a.sacco_id,a.station_id))
+              then a.id end as "recordedLoanId",
+            coalesce(nullif(v.party,''),r.party,m.full_name) as name,
             coalesce(nullif(v.reference,''),(%s),case when %s is null then p.reference end) as "documentReference",
             d.number as "documentNumber",j.effective_date as date,j.source_type,j.source_reference,
             b.code||' — '||b.name as "postingAccount",
@@ -536,7 +540,7 @@ public class ManagementReportRepository {
     }
     private static final String MONTHLY_DISBURSEMENT = """
         with candidates as (
-          select a.id, nullif(a.loan_id,'') loan_id, a.sacco_id, a.station_id,
+          select a.id, nullif(a.loan_id,'') loan_id, r.loan_id recorded_loan_id, a.sacco_id, a.station_id,
             a.borrower_party_id, a.disbursement_date, a.repayment_schedule_json contract,
             coalesce(nullif(p.product_name,''),r.product_name,a.loan_type) product_name,
             l.principal, f.journal_id, f.money_account_id
@@ -581,7 +585,8 @@ public class ManagementReportRepository {
         ), report_rows as (
           select to_char(c.disbursement_date,'YYYY-MM') as "groupName",
             c.disbursement_date::text||'|'||c.id::text as "rowOrder",
-            c.loan_id as "loanId", c.product_name as "loanTypeName", 1::numeric as "loanCount",
+            c.loan_id as "loanId", c.id as "loanApplicationId", c.recorded_loan_id as "recordedLoanId",
+            c.product_name as "loanTypeName", 1::numeric as "loanCount",
             case when b.kind in ('JOINT_GROUP','ORGANIZATION') then 'NOT_APPLICABLE'
               when dates.birth is null or dates.birth>c.disbursement_date then 'UNKNOWN' end as "ageStatus",
             case when dates.birth<=c.disbursement_date then extract(year from age(c.disbursement_date,dates.birth))::int end age,
@@ -632,6 +637,7 @@ public class ManagementReportRepository {
                 to_char(e.disbursement_date,'YYYY-MM') as month,coalesce(r.product_name,a.loan_type) as product,
                 a.sacco_id as "institutionCode",a.station_id as "branchCode",
                 e.disbursement_date::text||e.loan_id||a.id::text as "rowOrder",m.member_no as "clientNumber",m.full_name as name,e.loan_id as "loanId",
+                a.id as "loanApplicationId",r.loan_id as "recordedLoanId",
                 coalesce(case when e.complete then e.original_principal end,p.principal_amount) as disbursed,
                 (select sum(l.credit-l.debit) from gl_journal_line l
                   where l.journal_id=p.journal_id and l.sacco_id=p.sacco_id and l.station_id=p.station_id
@@ -658,6 +664,7 @@ public class ManagementReportRepository {
               select coalesce(r.product_name,a.loan_type) as "groupName",i.due_date::text||e.loan_id||i.id::text as "rowOrder",
                 i.id as "instalmentId",a.borrower_party_id as "borrowerId",
                 m.member_no as "clientNumber",m.full_name as name,m.phone,e.loan_id as "loanId",i.due_date as "dueDate",
+                a.id as "loanApplicationId",r.loan_id as "recordedLoanId",
                 e.principal as "principalBalance",i.principal-coalesce(pa.principal,0) as "principalDue",
                 i.interest-coalesce(pa.interest,0)-coalesce(pa.excluded,0)-coalesce(w.waived,0) as "interestDue",
                 i.principal-coalesce(pa.principal,0)+i.interest-coalesce(pa.interest,0)-coalesce(pa.excluded,0)-coalesce(w.waived,0) as "expectedTotal"
@@ -675,6 +682,7 @@ public class ManagementReportRepository {
         // Two candidates are enough to tell whether the filter identifies one loan.
         var candidates=jdbc.query(loanSource(parameters)+"""
             select m.member_no as "clientNumber",m.full_name as name,e.loan_id as "loanId",
+              a.id as "loanApplicationId",r.loan_id as "recordedLoanId",
               coalesce(r.product_name,a.loan_type) product,initial.due_date as "startDate",
               case when e.complete then e.original_principal end disbursed,case when e.complete then e.principal end as "principalBalance",
               case when e.complete then e.scheduled_interest-e.paid_interest-e.excluded_interest-e.waived_interest end as "interestBalance"
@@ -724,7 +732,7 @@ public class ManagementReportRepository {
             ), report_rows as (
               select m.member_no||' | '||m.full_name||' | '||e.loan_id||' | '||coalesce(r.product_name,a.loan_type) as "groupName",
                 t.payment_date::text||t.posted_at::text||lpad(t.sequence::text,20,'0')||t.id::text as "rowOrder",
-                t.id transaction_id,t.loan_application_id,
+                t.id transaction_id,t.loan_application_id,a.id as "loanApplicationId",r.loan_id as "recordedLoanId",
                 t.payment_date date,receipt.number reference,t.kind as "entryKind",original.number as "reversesReference",
                 repayment_activity.name activity_name,repayment_activity.name_sw activity_name_sw,
                 v.balance-v.change as "openingPrincipal",t.sign*t.principal_amount as "principalPaid",t.sign*t.interest_amount as "interestPaid",
@@ -755,6 +763,13 @@ public class ManagementReportRepository {
         values.put("overdue","e.overdue_principal+e.overdue_interest");
         values.put("referenceProvision","round(e.principal*(case when e.dpd<=30 then 0 when e.dpd<=90 then .10 when e.dpd<=180 then .30 when e.dpd<=365 then .50 else 1 end),2)");
         String money=values.entrySet().stream().map(v->"case when e.complete then "+v.getValue()+" else null end as \""+v.getKey()+"\"").reduce((x,y)->x+","+y).orElseThrow();
-        return loanSource+", report_rows as (select e.complete,coalesce(r.product_name,a.loan_type) as \"groupName\",e.loan_id||e.loan_application_id::text as \"rowOrder\",m.member_no as \"clientNumber\",m.full_name as name,m.phone,e.loan_id as \"loanId\",null::text gender,null::text as \"defaultRate\",e.disbursement_date as \"disbursementDate\",case when e.complete then e.maturity end as maturity,case when e.complete then e.installments end as periods,a.financial_snapshot->>'repaymentFrequency' frequency,"+money+" from exposure e join loan_applications a on a.id=e.loan_application_id and a.sacco_id=:institution and a.station_id=:branch join loan_borrower_contact m on m.loan_id=a.id and m.sacco_id=a.sacco_id and m.station_id=a.station_id left join accountant_loan_record r on r.loan_id=a.id and r.sacco_id=a.sacco_id and r.station_id=a.station_id) ";
+        return loanSource+"""
+            , report_rows as (
+              select e.complete,coalesce(r.product_name,a.loan_type) as "groupName",e.loan_id||e.loan_application_id::text as "rowOrder",
+                m.member_no as "clientNumber",m.full_name as name,m.phone,e.loan_id as "loanId",
+                a.id as "loanApplicationId",r.loan_id as "recordedLoanId",null::text gender,null::text as "defaultRate",
+                e.disbursement_date as "disbursementDate",case when e.complete then e.maturity end as maturity,
+                case when e.complete then e.installments end as periods,a.financial_snapshot->>'repaymentFrequency' frequency,
+            """+money+" from exposure e "+CLIENT_JOINS+") ";
     }
 }

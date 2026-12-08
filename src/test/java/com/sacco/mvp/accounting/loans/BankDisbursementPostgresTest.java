@@ -63,7 +63,9 @@ class BankDisbursementPostgresTest {
         assertThat(report.total()).isEqualByComparingTo("1940");
         var numbers=List.of(pv(first),pv(second));
         assertThat(report.batchReference()).isEqualTo("BD-"+Collections.min(numbers).substring(3));
-        assertThat(service.details(f.actor,report,START,0).rows()).extracting(Voucher::number).containsExactlyInAnyOrderElementsOf(numbers);
+        var vouchers=service.details(f.actor,report,START,0).rows();
+        assertThat(vouchers).extracting(Voucher::number).containsExactlyInAnyOrderElementsOf(numbers);
+        assertThat(vouchers).extracting(Voucher::recordedLoanId).containsExactlyInAnyOrder(first,second);
         var filter=service.filter(DAY,DAY,"mb-4",clock.now(),0,f.cash);
         var result=service.report(f.actor,filter);
         assertThat(result.rows()).hasSize(1);

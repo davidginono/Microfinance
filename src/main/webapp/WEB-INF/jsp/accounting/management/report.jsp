@@ -93,6 +93,7 @@
 <script src="<c:url value='/js/loan-recording.js' />" defer></script>
 </c:when>
 <c:otherwise>
+<sec:authorize access="@access.has(principal,'LOAN_RECORDING_VIEW')" var="canOpenReportLoans" />
 <div data-report-preview>
 <c:if test="${!kind.isMonthlyDisbursement()}"><%@ include file="../report-preview-search.jspf" %></c:if>
 <section class="erp-table-wrap management-preview" data-aws-no-titlebar="true" data-report-preview-results data-ui-loading-region data-report-cutoff="<c:out value='${filter.cutoff}' />" data-report-from="<c:out value='${filter.from}' />" data-report-through="<c:out value='${filter.through}' />">

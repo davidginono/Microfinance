@@ -1,5 +1,6 @@
 <%@ page pageEncoding="UTF-8" %>
 <sec:authorize access="@access.has(principal,'ACCOUNTING_BUSINESS_VIEW') and @access.has(principal,'LOAN_RECORDING_VIEW')" var="canReadPv" />
+<sec:authorize access="@access.has(principal,'LOAN_RECORDING_VIEW')" var="canReadLoan" />
 <div class="erp-table-scroll" role="region" tabindex="0" aria-label="<spring:message code='bankRecon.vouchers' />">
   <table class="reference-table" data-table-sort-mode="none" data-table-sort-reason="document">
     <thead><tr>
@@ -18,7 +19,7 @@
             </c:choose>
             <c:if test="${v.reversed}"><br /><strong><spring:message code="bankRecon.reversed" /></strong></c:if>
           </td>
-          <td><c:out value="${v.loan}" /></td>
+          <td><report:loanIdLink number="${v.loan}" applicationId="${v.recordedLoanId}" canOpen="${canReadLoan}" /></td>
           <td><c:out value="${v.client}" default="—" /></td>
           <td class="reference-money"><report:reportMoney value="${v.amount}" /></td>
         </tr>

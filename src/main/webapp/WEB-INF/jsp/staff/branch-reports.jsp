@@ -23,6 +23,8 @@
         </form>
     </div></section>
     <c:if test="${not empty report}">
+        <c:set var="canOpenReportLoans" value="${showLoans}" />
+        <c:set var="reportLoanBranch" value="${branch.id}" />
         <section class="erp-table-wrap management-preview" data-aws-no-titlebar="true">
             <div class="management-canvas ${report.kind.isMonthlyDisbursement()?'management-canvas--monthly':report.isReferenceLayout()?'management-canvas--reference':''}" role="region" aria-label="<spring:message code='management.title.${report.kind}' />"<c:if test="${!report.kind.isMonthlyDisbursement()}"> tabindex="0"</c:if>>
                 <%@ include file="../accounting/management/document.jspf" %>

@@ -557,7 +557,9 @@ class SimpleGroupLoanPostgresTest {
             assertThat(reports.read(f.actor,kind,byRegistrar,false).count()).as(kind.name()).isZero();
             var data=reports.read(f.actor,kind,reportParameters,false);assertThat(data.excluded()).isZero();
             if(kind==com.sacco.mvp.accounting.management.dto.ManagementReports.Kind.LOAN_PORTFOLIO)assertThat(data.totals().get("principalBalance")).isEqualByComparingTo("4600000.00");
-            assertThat(data.rows()).hasSize(1);assertThat(data.rows().getFirst().get("loanId")).isEqualTo(f.service.detail(f.actor,loan).loan().number());
+            assertThat(data.rows()).singleElement().satisfies(row->assertThat(row)
+                .containsEntry("loanId",f.service.detail(f.actor,loan).loan().number())
+                .containsEntry("loanApplicationId",loan).containsEntry("recordedLoanId",loan));
         }
     }
     @Test void aRecordedJointLoanIsNotCountedFiveTimesInTheNextGroupBudget(){fund();f.jdbc.update("update loan_product_settings set allow_application_with_active_loan=true,maximum_active_loans=3 where id=?",f.product);UUID next=record();assertThat(f.jdbc.queryForObject("select (form_data->>'otherDebt')::numeric from loan_applications where id=?",BigDecimal.class,next)).isEqualByComparingTo("500000.00");}

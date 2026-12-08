@@ -22,7 +22,7 @@ public final class BankDisbursements {
         public String batchReference(){return historical()?reference:FundingBatch.reference(id,firstVoucherNumber);}
         public String paymentReference(){return reference==null || reference.isBlank()?"—":reference;}
     }
-    public record Voucher(UUID postingId, UUID journalId, String number, LocalDate date, String loan, String client,
+    public record Voucher(UUID postingId, UUID journalId, String number, LocalDate date, String loan, UUID recordedLoanId, String client,
             @com.fasterxml.jackson.annotation.JsonFormat(shape=com.fasterxml.jackson.annotation.JsonFormat.Shape.STRING) BigDecimal amount, boolean reversed) {}
     public record Page<T>(List<T> rows,boolean hasNext) {}
 }
