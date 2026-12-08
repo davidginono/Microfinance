@@ -64,7 +64,12 @@ class LoanRecordingPostgresTest {
         f.setReceivableAccountId(chargeAccount);f.setApplicationAccountId(managementAccount);f.setProcessingAccountId(processingAccount);f.setInsuranceAccountId(insuranceAccount);f.setManagementTiming(com.sacco.mvp.accounting.charges.dto.LoanChargeDtos.Timing.valueOf(timing));f.setInsuranceTiming(com.sacco.mvp.accounting.charges.dto.LoanChargeDtos.Timing.valueOf(timing));chargeService().savePolicy(actor,f);
         jdbc.update("update loan_product_settings set application_fee=10,processing_fee_rate=0.01,insurance_rate=0.01 where id=?",product);
     }
-    UUID chargedLoan(){var f=form();f.setInsurancePremium(new BigDecimal("10.00"));f.setInsuranceEvidence("Synthetic actual insurer premium 10.00 / "+UUID.randomUUID());f.setEvidence("Synthetic signed agreement");return service.save(actor,f);}
+    UUID chargedLoan(String... deductedKinds){
+        var f=form();f.setInsurancePremium(new BigDecimal("10.00"));
+        f.setInsuranceEvidence("Synthetic actual insurer premium 10.00 / "+UUID.randomUUID());f.setEvidence("Synthetic signed agreement");
+        for(String kind:deductedKinds) f.getChargeMethods().put(kind,"DEDUCT");
+        return service.save(actor,f);
+    }
     PostForm chargedFunding(UUID id){var f=post(id,"1000.00","D-CHARGED-"+UUID.randomUUID());f.setEvidence("Synthetic signed agreement and bank transfer");return f;}
     List<com.sacco.mvp.accounting.statements.dto.StatementModels.Activity> statementActivity(UUID account){
         var repository=new com.sacco.mvp.accounting.statements.repository.StatementRepository(jdbc);
@@ -2089,10 +2094,12 @@ class LoanRecordingPostgresTest {
         assertThat(posted.principalBalance()).isZero();assertThat(service.detail(actor,id).loan().status()).isEqualTo("PAID");
     }
     @Test void newRecordingDefersFirstDateAndAssignsUniqueNumbersOnAtomicDisbursement(){
+        jdbc.update("update loan_product_settings set tenure_unit='YEARS',min_tenure=1,max_tenure=1 where id=?",product);
         var f=form();f.setFirstPaymentDate(null);f.setRequestedPrincipal(null);f.setTenureUnit("YEARS");f.setTenureValue(1);f.setMonths(null);
         var id=service.save(actor,f);assertThat(service.detail(actor,id).firstPaymentDate()).isNull();assertThat(service.detail(actor,id).tenureUnit()).isEqualTo("YEARS");
         var post=post(id,"1000.00","D-NEW-1");post.setFirstPaymentDate(LocalDate.of(2026,10,1));var saved=service.disburse(actor,post);
         long firstNumber=Long.parseLong(saved.loanNumber());assertThat(firstNumber).isPositive();assertThat(service.disburse(actor,post).id()).isEqualTo(saved.id());
+        jdbc.update("update loan_product_settings set tenure_unit='MONTHS',min_tenure=null,max_tenure=null where id=?",product);
         var second=disbursed("D-NEW-2");assertThat(Long.parseLong(service.detail(actor,second).loan().number())).isGreaterThan(firstNumber);
         var pending=service.save(actor,form());
         assertThatThrownBy(()->jdbc.update("update loan_applications set loan_id=? where id=?",saved.loanNumber(),pending)).isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);

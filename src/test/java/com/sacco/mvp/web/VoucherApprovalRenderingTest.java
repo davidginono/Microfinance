@@ -188,7 +188,9 @@ class VoucherApprovalRenderingTest {
                     .doesNotContain("data-workflow-action=\"APPROVE\"", "data-workflow-action=\"REJECT\"");
 
                 String review = get(client, base + "/" + voucher.id() + "/vouchers/" + item.id(), language);
-                assertThat(review).contains("<h1>" + item.line() + "</h1>", "aria-current=\"page\">" + item.line() + "</span>");
+                String voucherTitle=messages.getMessage("voucher.title.JOURNAL", null, locale);
+                assertThat(review).contains("<h1>" + voucherTitle + "</h1>", "aria-current=\"page\">" + voucherTitle + "</span>",
+                    messages.getMessage("approval.voucherPosition", new Object[]{1, 1}, locale));
                 assertThat(review).contains("id=\"field-clientId\" data-native-select=\"true\" disabled", "Fixture Client · C001",
                     "111001 NMB", "311001 Running Capital", "411001 Other Income", "1,500,000.25", "499,999.75",
                     messages.getMessage("voucher.print.totalDebit", null, locale),

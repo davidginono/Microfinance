@@ -484,15 +484,16 @@ class SimpleGroupLoanPostgresTest {
     @Test void clientDocumentsAndProfileProvenanceAreReusedWithoutStaffIncomeReferences(){
         UUID client=clients.getFirst();UUID document=activityDocument(client,null,activityImage());
         UUID loan=record();String checksum=f.jdbc.queryForObject("select u.sha256 from client_onboarding_document d join stored_uploads u on u.id=d.upload_id where d.id=?",String.class,document);
-        assertThat(f.jdbc.queryForObject("select income_source from staff_group_borrower where loan_id=? and client_id=?",String.class,loan,client)).isEqualTo("CLIENT_DOCUMENT:"+checksum);
-        assertThat(f.jdbc.queryForObject("select income_source from staff_group_borrower where loan_id=? and client_id=?",String.class,loan,clients.get(1))).startsWith("CLIENT_PROFILE:");
+        assertThat(f.jdbc.queryForMap("select income_source,evidence from staff_group_borrower where loan_id=? and client_id=?",loan,client))
+            .containsEntry("income_source","CLIENT:"+client).containsEntry("evidence","CLIENT_DOCUMENT:"+checksum);
+        assertThat(f.jdbc.queryForObject("select evidence from staff_group_borrower where loan_id=? and client_id=?",String.class,loan,clients.get(1))).startsWith("CLIENT_PROFILE:");
         assertThat(f.jdbc.queryForObject("select form_data::text from loan_applications where id=?",String.class,loan)).contains("DECLARED");
         assertThatThrownBy(()->service.setup(f.operator("B2"),group)).isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
     }
     @Test void expiredDocumentsUseRecordedProfileProvenanceWithoutClaimingVerification(){
         UUID client=clients.getFirst();activityDocument(client,DAY,activityImage());
         var clock=f.context.getBean(ApplicationClock.class);when(clock.today()).thenReturn(DAY.plusDays(1));
-        UUID loan=record();assertThat(f.jdbc.queryForObject("select income_source from staff_group_borrower where loan_id=? and client_id=?",String.class,loan,client)).startsWith("CLIENT_PROFILE:");
+        UUID loan=record();assertThat(f.jdbc.queryForObject("select evidence from staff_group_borrower where loan_id=? and client_id=?",String.class,loan,client)).startsWith("CLIENT_PROFILE:");
     }
     @Test void duplicateSavedIncomeDocumentsCannotMultiplyTheSameIncome(){
         var shared=activityImage();activityDocument(clients.get(0),null,shared);activityDocument(clients.get(1),null,shared);

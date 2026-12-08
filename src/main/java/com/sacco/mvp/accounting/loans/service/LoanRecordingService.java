@@ -1607,7 +1607,7 @@ public class LoanRecordingService {
         var methods=collectionMethods(loan);
         if(!methods.isEmpty()){
             var planned=plannedDeductions(chargePlan,methods);
-            check(planned.containsAll(deductionIds),"collection");
+            check(planned.containsAll(deductionIds) && new HashSet<>(deductionIds).size()==deductionIds.size(),"collection");
             deductionIds.clear();
             deductionIds.addAll(planned);
         }

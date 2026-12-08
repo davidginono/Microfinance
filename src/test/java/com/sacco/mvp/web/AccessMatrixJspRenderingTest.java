@@ -84,7 +84,7 @@ class AccessMatrixJspRenderingTest {
             <%@ taglib prefix="c" uri="jakarta.tags.core" %>
             <%@ taglib prefix="spring" uri="http://www.springframework.org/tags" %>
             """+matrix;
-        Set<UserClaim> assigned=EnumSet.of(UserClaim.VOUCHER_RULE_CONFIGURE, UserClaim.PLATFORM_SETTINGS_UPDATE);
+        Set<UserClaim> assigned=EnumSet.of(UserClaim.VOUCHER_RULE_CONFIGURE, UserClaim.LOAN_RECORDING_VERIFY, UserClaim.PLATFORM_SETTINGS_UPDATE);
         var user=AdminService.UserAccessView.builder().staffRoles(Set.of(Position.MINOR_ADMIN)).claims(assigned).build();
         var response=render(page,Map.of("user",user,"accessMatrixRows",UserClaim.matrixRows(),
             "canGrantBranchView",true,"lockedAdminClaims",user.getLockedClaims()),language);

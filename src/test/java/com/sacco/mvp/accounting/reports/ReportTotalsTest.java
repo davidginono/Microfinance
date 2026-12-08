@@ -96,7 +96,8 @@ class ReportTotalsTest {
     @Test void actualPreviewTemplatesRenderOneTotalAcrossAllReports() throws Exception {
         var source=Path.of("src/main/webapp/WEB-INF/jsp/accounting/management");
         for(String file:List.of("document.jspf","source-tables.jspf","source-total.jspf"))Files.copy(source.resolve(file),temporary.resolve(file));
-        Files.createDirectories(temporary.resolve("WEB-INF"));
+        Files.createDirectories(temporary.resolve("WEB-INF/tags"));
+        Files.copy(Path.of("src/main/webapp/WEB-INF/tags/loanIdLink.tag"),temporary.resolve("WEB-INF/tags/loanIdLink.tag"));
         Files.copy(Path.of("src/main/webapp/WEB-INF/application-time.tld"),temporary.resolve("WEB-INF/application-time.tld"));
         Files.writeString(temporary.resolve("report.jsp"),"""
             <%@ page pageEncoding="UTF-8" %>

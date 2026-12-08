@@ -20,7 +20,7 @@ class FundingDeductionPostgresTest {
     @BeforeEach void fixture(){f.fixture();f.chargePolicy("SEPARATE");}
     List<UUID> selected(UUID loan,String... kinds){return f.service.chargeSummary(f.actor,loan).plan().terms().stream().filter(t->List.of(kinds).contains(t.kind())).map(Term::id).toList();}
     @Test void electedFeesReduceCashWithoutChangingFrozenTermsOrPrincipal(){
-        var loan=f.chargedLoan();var ids=selected(loan,"APPLICATION","INSURANCE");
+        var loan=f.chargedLoan("APPLICATION","INSURANCE");var ids=selected(loan,"APPLICATION","INSURANCE");
         var quote=f.service.fundingQuote(f.actor,loan,LoanRecordingPostgresTest.TODAY,ids);
         assertThat(quote.cash()).isEqualByComparingTo("980.00");assertThat(quote.deductions()).isEqualByComparingTo("20.00");assertThat(quote.separate()).isEqualByComparingTo("10.00");
         var form=f.chargedFunding(loan);form.setEvidence("");form.setDeductChargeIds(ids);var posted=f.service.disburse(f.actor,form);
@@ -31,7 +31,7 @@ class FundingDeductionPostgresTest {
         assertThat(summary.plan().terms()).allMatch(t->t.timing()==Timing.SEPARATE);
         assertThat(summary.balance().collected()).isEqualByComparingTo("20.00");assertThat(summary.balance().outstanding()).isEqualByComparingTo("10.00");
         assertThat(f.jdbc.queryForObject("select sum(credit-debit) from gl_journal_line where journal_id=? and account_id=?",BigDecimal.class,posted.journalId(),f.cash)).isEqualByComparingTo("980.00");
-        assertThat(new BigDecimal(f.jdbc.queryForObject("select financial_snapshot->>'recordedNetCashEstimate' from loan_applications where id=?",String.class,loan))).isEqualByComparingTo("1000.00");
+        assertThat(new BigDecimal(f.jdbc.queryForObject("select financial_snapshot->>'recordedNetCashEstimate' from loan_applications where id=?",String.class,loan))).isEqualByComparingTo("980.00");
         assertThat(f.service.disburse(f.actor,form).id()).isEqualTo(posted.id());
         form.setDeductChargeIds(selected(loan,"PROCESSING"));
         assertThatThrownBy(()->f.service.disburse(f.actor,form)).hasMessage("recording.error.retry");
@@ -50,11 +50,13 @@ class FundingDeductionPostgresTest {
         assertThat(f.jdbc.queryForList("select evidence from loan_charge_event where loan_id=? and kind='ASSESS'",String.class,loan)).hasSize(3).allMatch(form.getReference()::equals);
     }
     @Test void foreignAndDuplicateChoicesAndMissingPaymentReferenceFailBeforeMoneyMoves(){
-        var loan=f.chargedLoan();var foreign=f.chargedLoan();var form=f.chargedFunding(loan);
+        var loan=f.chargedLoan("APPLICATION");var foreign=f.chargedLoan();var form=f.chargedFunding(loan);
         form.setDeductChargeIds(selected(foreign,"APPLICATION"));
-        assertThatThrownBy(()->f.service.disburse(f.actor,form)).hasMessage("charges.error.selection");
+        assertThatThrownBy(()->f.service.disburse(f.actor,form)).hasMessage("recording.error.collection");
+        form.setDeductChargeIds(selected(loan,"INSURANCE"));
+        assertThatThrownBy(()->f.service.disburse(f.actor,form)).hasMessage("recording.error.collection");
         var id=selected(loan,"APPLICATION").getFirst();form.setDeductChargeIds(List.of(id,id));
-        assertThatThrownBy(()->f.service.disburse(f.actor,form)).hasMessage("charges.error.selection");
+        assertThatThrownBy(()->f.service.disburse(f.actor,form)).hasMessage("recording.error.collection");
         form.setDeductChargeIds(List.of(id));form.setEvidence("");form.setReference("");
         assertThatThrownBy(()->f.service.disburse(f.actor,form)).isInstanceOf(IllegalArgumentException.class);
         assertThat(f.service.chargeSummary(f.actor,loan).balance().assessed()).isZero();
@@ -68,14 +70,17 @@ class FundingDeductionPostgresTest {
     }
     @Test void aChoiceCannotLeaveZeroCashAndFailureRollsBackAssessment(){
         f.jdbc.update("update loan_product_settings set application_fee=1000 where id=?",f.product);
+        assertThatThrownBy(()->f.chargedLoan("APPLICATION")).hasMessage("recording.error.disbursementAmount");
         var loan=f.chargedLoan();var ids=selected(loan,"APPLICATION");
+        // A loan recorded before collection methods were frozen can still elect deductions at funding.
+        f.jdbc.update("update loan_applications set financial_snapshot=financial_snapshot-'chargeCollection' where id=?",loan);
         assertThatThrownBy(()->f.service.fundingQuote(f.actor,loan,LoanRecordingPostgresTest.TODAY,ids)).hasMessage("recording.error.disbursementAmount");
         var form=f.chargedFunding(loan);form.setDeductChargeIds(ids);
         assertThatThrownBy(()->f.service.disburse(f.actor,form)).hasMessage("recording.error.disbursementAmount");
         assertThat(f.service.chargeSummary(f.actor,loan).balance().assessed()).isZero();
     }
     @Test void concurrentRetriesCreateOneCashPostingAndOneCollectionPerSelectedFee() throws Exception {
-        var loan=f.chargedLoan();var form=f.chargedFunding(loan);form.setDeductChargeIds(selected(loan,"APPLICATION","PROCESSING"));
+        var loan=f.chargedLoan("APPLICATION","PROCESSING");var form=f.chargedFunding(loan);form.setDeductChargeIds(selected(loan,"APPLICATION","PROCESSING"));
         var pool=Executors.newFixedThreadPool(2);var start=new CountDownLatch(1);
         try{
             var a=pool.submit(()->{start.await();return f.service.disburse(f.actor,form).id();});
@@ -86,7 +91,7 @@ class FundingDeductionPostgresTest {
         }finally{pool.shutdownNow();}
     }
     @Test void independentFundingCorrectionRestoresTheElectedFeesAndPreservesTheirHistory(){
-        var loan=f.chargedLoan();var form=f.chargedFunding(loan);form.setDeductChargeIds(selected(loan,"APPLICATION","INSURANCE"));f.service.disburse(f.actor,form);
+        var loan=f.chargedLoan("APPLICATION","INSURANCE");var form=f.chargedFunding(loan);form.setDeductChargeIds(selected(loan,"APPLICATION","INSURANCE"));f.service.disburse(f.actor,form);
         var request=f.adjustments().request(f.actor,f.adjustment(loan,"DISBURSEMENT_REVERSAL"));
         f.adjustments().decide(f.operator("B1"),request,UUID.randomUUID(),true,"Synthetic independently verified cash return");
         var balance=f.service.chargeSummary(f.actor,loan).balance();assertThat(balance.assessed()).isZero();assertThat(balance.collected()).isZero();
@@ -95,7 +100,10 @@ class FundingDeductionPostgresTest {
     }
     @Test void topUpDeductionKeepsSourceSettlementSeparate(){
         var source=f.chargedLoan();f.service.disburse(f.actor,f.chargedFunding(source));
-        f.jdbc.update("update loan_product_settings set application_fee=0,processing_fee_rate=0 where id=?",f.product);
+        f.jdbc.update("""
+            update loan_product_settings set top_up_allowed=true,top_up_fees_enabled=true,top_up_insurance_fee=true,
+                top_up_percentage_basis='COMBINED_NEW_PRINCIPAL' where id=?
+            """,f.product);
         var loan=f.recordTopUp(source);var form=f.topUpPost(loan);var s=f.service.disbursementTopUp(f.actor,loan,LoanRecordingPostgresTest.TODAY).orElseThrow();
         form.setSettlementCharges(s.charges());form.setSettlementChargeSequence(s.chargeSequence());form.setDeductChargeIds(selected(loan,"INSURANCE"));
         var quote=f.service.fundingQuote(f.actor,loan,LoanRecordingPostgresTest.TODAY,form.getDeductChargeIds());

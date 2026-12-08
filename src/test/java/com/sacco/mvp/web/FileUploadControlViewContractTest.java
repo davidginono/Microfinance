@@ -42,7 +42,7 @@ class FileUploadControlViewContractTest {
             .contains("initAwsFilePickers(document)")
             .contains("data-file-picker-input")
             .contains("refreshAwsFilePicker")
-            .contains("data-breadcrumb-root-href")
+            .contains("createPagePath(segments, breadcrumb.dataset.breadcrumbRootHref)")
             .contains("index === 0 && explicitRootHref")
             .contains("window.SaccosFilePickers");
 

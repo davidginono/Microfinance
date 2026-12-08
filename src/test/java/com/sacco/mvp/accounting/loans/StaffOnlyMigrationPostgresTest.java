@@ -62,7 +62,7 @@ class StaffOnlyMigrationPostgresTest {
         jdbc.update("insert into minor_admin_invitations(id,member_id,invited_by,invited_at,expires_at,token_hash) values(?,?,?,now(),now()+interval '1 day',?)",
             invitation,client,client,invitation.toString());
         jdbc.update("insert into audit_log(id,entity_type,entity_id,action,created_at) values(?,'LOAN',?,'PREVIOUS_DECISION',now())",prior,client);
-        var upgrade=Flyway.configure().dataSource(ds).locations("classpath:db/migration").load();
+        var upgrade=Flyway.configure().dataSource(ds).locations("classpath:db/migration").target("175").load();
         assertThatThrownBy(upgrade::migrate).hasMessageContaining("Appoint an active staff-only branch admin");
         assertThat(jdbc.queryForObject("select position from members where id=?",String.class,client)).isEqualTo("ICT_MANAGER");
         UUID replacement=UUID.randomUUID();

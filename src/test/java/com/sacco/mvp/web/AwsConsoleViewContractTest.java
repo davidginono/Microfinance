@@ -392,6 +392,7 @@ class AwsConsoleViewContractTest {
     private static boolean isStatementDocumentPreview(Path path) {
         // Reference financial stationery intentionally retains its own typography and columns.
         return path.normalize().equals(JSP_ROOT.resolve("accounting/statements/preview.jsp").normalize())
+            || path.normalize().equals(JSP_ROOT.resolve("accounting/management/document.jspf").normalize())
             || path.normalize().equals(JSP_ROOT.resolve("accounting/management/source-tables.jspf").normalize());
     }
 

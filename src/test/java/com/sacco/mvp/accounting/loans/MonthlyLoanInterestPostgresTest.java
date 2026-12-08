@@ -185,7 +185,10 @@ class MonthlyLoanInterestPostgresTest {
         var prepayments=fixture.context.getBean(LoanPrepaymentService.class);
         ReflectionTestUtils.setField(prepayments,"monthlyInterestEnabled",true);
         try {
-            fixture.jdbc.update("update loan_product_settings set interest_accrual_mode='PERIODIC' where id=?",fixture.product);
+            fixture.jdbc.update("""
+                update loan_product_settings set interest_accrual_mode='PERIODIC',tenure_unit='YEARS',min_tenure=1,max_tenure=1
+                where id=?
+                """,fixture.product);
             var form=fixture.form();
             form.setMonths(null);
             form.setTenureUnit("YEARS");

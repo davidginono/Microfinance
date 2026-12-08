@@ -1,6 +1,5 @@
 package com.sacco.mvp.accounting.loans;
 
-import com.sacco.mvp.accounting.charges.dto.LoanChargeDtos.Term;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.security.access.AccessDeniedException;
@@ -36,7 +35,8 @@ class DisbursementAccountsPostgresTest {
         assertThat(f.service.postingAccount(f.actor,loan,payment,"MONEY").id()).isEqualTo(payment);
         assertThatThrownBy(()->f.service.postingAccount(f.actor,loan,family,"MONEY")).hasMessage("recording.error.account");
         assertThatThrownBy(()->f.service.postingAccount(f.actor,loan,wrong,"MONEY")).hasMessage("recording.error.account");
-        assertThatThrownBy(()->f.service.receiptMoneyAccount(f.actor,payment)).hasMessage("recording.error.account");
+        assertThat(f.service.receiptMoneyAccount(f.actor,payment).id()).isEqualTo(payment);
+        assertThatThrownBy(()->f.service.receiptMoneyAccount(f.actor,wrong)).hasMessage("recording.error.account");
         assertThatThrownBy(()->f.service.postingAccounts(f.operator("B2"),loan,"money","",0)).isInstanceOf(AccessDeniedException.class);
         for(int n=3;n<=32;n++)account(String.format("111%03d",n),"Synthetic cash "+n,"POSTING","OTHER",family,true);
         assertThat(f.service.postingAccounts(f.actor,loan,"money","",0)).hasSize(26);
@@ -57,8 +57,7 @@ class DisbursementAccountsPostgresTest {
         assertThat(f.jdbc.queryForObject("select sum(debit-credit) from gl_journal_line where account_id=?",BigDecimal.class,payment)).isZero();
     }
     @Test void deductedChargesAndIndependentFundingCorrectionsKeepTheSelectedLedger(){
-        f.chargePolicy("SEPARATE");var loan=f.chargedLoan();var form=f.chargedFunding(loan);form.setMoneyAccountId(payment);form.setEvidence("");
-        form.setDeductChargeIds(f.service.chargeSummary(f.actor,loan).plan().terms().stream().filter(t->t.kind().equals("INSURANCE")).map(Term::id).toList());
+        f.chargePolicy("SEPARATE");var loan=f.chargedLoan("INSURANCE");var form=f.chargedFunding(loan);form.setMoneyAccountId(payment);form.setEvidence("");
         var posted=f.service.disburse(f.actor,form);
         assertThat(f.jdbc.queryForObject("select sum(credit-debit) from gl_journal_line where journal_id=? and account_id=?",BigDecimal.class,posted.journalId(),payment)).isEqualByComparingTo("990.00");
         var correction=f.adjustments().request(f.actor,f.adjustment(loan,"DISBURSEMENT_REVERSAL"));

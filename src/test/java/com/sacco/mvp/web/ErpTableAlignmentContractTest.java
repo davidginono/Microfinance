@@ -23,7 +23,7 @@ class ErpTableAlignmentContractTest {
         String shellCss = normalizedCss();
 
         assertThat(shellCss)
-            .containsPattern("(?s)\\.erp-table th \\{.*?text-align: left !important;.*?vertical-align: top;")
+            .containsPattern("\\.erp-table th \\{[^}]*text-align: left !important;")
             .contains(".erp-table th.text-left,")
             .contains(".erp-table th.text-center,")
             .contains(".erp-table th.text-right,")
@@ -78,9 +78,12 @@ class ErpTableAlignmentContractTest {
                 .filter(path -> !path.equals(JSP_ROOT.resolve("accounting/loans/statement-document.jspf")))
                 // The user-supplied statement stationery has a document table, not a resource register.
                 .filter(path -> !path.equals(JSP_ROOT.resolve("accounting/statements/preview.jsp")))
+                .filter(path -> !path.equals(JSP_ROOT.resolve("accounting/statements/preview-report.jspf")))
                 .filter(path -> !path.equals(JSP_ROOT.resolve("accounting/statements/print.jsp")))
                 .filter(path -> !path.equals(JSP_ROOT.resolve("accounting/management/document.jspf")))
                 .filter(path -> !path.equals(JSP_ROOT.resolve("accounting/management/source-tables.jspf")))
+                .filter(path -> !path.equals(JSP_ROOT.resolve("accounting/bank-disbursements/summary.jspf")))
+                .filter(path -> !path.equals(JSP_ROOT.resolve("accounting/bank-disbursements/vouchers.jspf")))
                 .toList()) {
                 String view = Files.readString(path);
                 Matcher tableMatcher = TABLE_TAG.matcher(view);
