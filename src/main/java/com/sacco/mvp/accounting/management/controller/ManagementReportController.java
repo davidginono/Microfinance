@@ -33,11 +33,12 @@ public class ManagementReportController {
     @Data public static class Filter {
         private String from,through,cutoff;
         private UUID startAccount,endAccount,clientId,productId,registeredByStaffId;
+        private DisbursementBreakdown breakdown=DisbursementBreakdown.AGE;
         private String product="";
         private int page;
         private boolean run;
     }
-    @InitBinder("filter") void bind(WebDataBinder binder){binder.setAllowedFields("from","through","cutoff","startAccount","endAccount","clientId","product","productId","registeredByStaffId","page","run");}
+    @InitBinder("filter") void bind(WebDataBinder binder){binder.setAllowedFields("from","through","cutoff","startAccount","endAccount","clientId","product","productId","registeredByStaffId","breakdown","page","run");}
     @GetMapping public String screen(@AuthenticationPrincipal AppUserPrincipal a,@PathVariable String reportName,@ModelAttribute("filter") Filter f,org.springframework.validation.BindingResult binding,@RequestParam(defaultValue="") String previewSearch,Model m,Locale locale,HttpServletResponse response){
         Kind kind=kind(reportName);service.authorize(a,kind,false);defaults(f,kind);response.setHeader("Cache-Control","no-store");
         try{
@@ -111,7 +112,7 @@ public class ManagementReportController {
     }
     @GetMapping("/choices/{category}") @ResponseBody public List<Choice> choices(@AuthenticationPrincipal AppUserPrincipal a,@PathVariable String reportName,@PathVariable String category,@RequestParam(defaultValue="") String search,@RequestParam(defaultValue="0") int page){return service.choices(a,kind(reportName),category,search,page);}
     private void defaults(Filter f,Kind kind){if(f.getThrough()==null)f.setThrough((kind==Kind.EXPECTED_REPAYMENTS?clock.today().withDayOfMonth(clock.today().lengthOfMonth()):clock.today()).toString());if(f.getFrom()==null){java.time.LocalDate end;try{end=LocalDate.parse(f.getThrough());}catch(DateTimeException e){end=clock.today();}f.setFrom(end.withDayOfMonth(1).toString());}if(f.getCutoff()==null)f.setCutoff(clock.now().toString());}
-    private Parameters parameters(Filter f){return new Parameters(LocalDate.parse(f.getFrom()),LocalDate.parse(f.getThrough()),OffsetDateTime.parse(f.getCutoff()),f.getStartAccount(),f.getEndAccount(),f.getClientId(),f.getProduct(),f.getPage(),f.getProductId(),f.getRegisteredByStaffId());}
+    private Parameters parameters(Filter f){return new Parameters(LocalDate.parse(f.getFrom()),LocalDate.parse(f.getThrough()),OffsetDateTime.parse(f.getCutoff()),f.getStartAccount(),f.getEndAccount(),f.getClientId(),f.getProduct(),f.getPage(),f.getProductId(),f.getRegisteredByStaffId(),f.getBreakdown());}
     private void context(AppUserPrincipal a,Kind kind,String name,Filter f,Model m){
         m.addAttribute("kind",kind);m.addAttribute("reportName",name);m.addAttribute("today",clock.today());
         var selected=service.selectedRange(a,kind,f.getStartAccount(),f.getEndAccount());
@@ -125,6 +126,7 @@ public class ManagementReportController {
         var details=new LinkedHashMap<String,Object>(Map.of("saccoId",a.getSaccoId(),"stationId",a.getStationId(),
                 "from",parameters.from(),"through",parameters.through(),"recordedThrough",parameters.cutoff(),"rows",r.count()));
         if(parameters.registeredByStaffId()!=null)details.put("registeredByStaffId",parameters.registeredByStaffId());
+        if(r.kind().isMonthlyDisbursement())details.put("breakdown",parameters.breakdown().name());
         audit.log("MANAGEMENT_REPORT",null,action+"_"+r.kind(),a.getMemberId(),null,details);
     }
     public static Kind kind(String name){return switch(name){case "disbursed-loans-audit"->Kind.DISBURSED_LOANS_AUDIT;case "monthly-disbursement-by-age-gender"->Kind.MONTHLY_DISBURSEMENT_BY_AGE_GENDER;case "expected-repayments"->Kind.EXPECTED_REPAYMENTS;case "loan-repayment-transactions"->Kind.LOAN_REPAYMENT_TRANSACTIONS;case "daily-collections"->Kind.DAILY_COLLECTIONS;case "cashbook"->Kind.CASHBOOK;case "loan-portfolio"->Kind.LOAN_PORTFOLIO;case "portfolio-risk"->Kind.PORTFOLIO_RISK;case "portfolio-analysis"->Kind.PORTFOLIO_ANALYSIS;default->throw new ResponseStatusException(HttpStatus.NOT_FOUND);};}

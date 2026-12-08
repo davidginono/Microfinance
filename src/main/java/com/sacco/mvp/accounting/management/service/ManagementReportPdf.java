@@ -44,7 +44,7 @@ public class ManagementReportPdf {
                 if(!r.staffSelection().isBlank())context.add(message("registeredByStaff",locale)+": "+r.staffSelection());
                 if(!r.parameters().product().isBlank())context.add(message("productSearch",locale)+": "+r.parameters().product());
             }
-            try(var page=new AccountingPdfDocument(document,font,true,message("title."+r.kind(),locale),context,null,LoanReportReferenceText.style(r.kind()))){
+            try(var page=new AccountingPdfDocument(document,font,true,message(r.getTitleKey(),locale),context,null,LoanReportReferenceText.style(r.kind()))){
                 boolean audit=r.kind()==Kind.DISBURSED_LOANS_AUDIT;
                 if(r.isReferenceLayout())page.sourcePageNumbers(message(r.kind()==Kind.LOAN_REPAYMENT_TRANSACTIONS?"pdf.page":"pdf.pageOf",locale));
                 var columns=r.getDocumentColumns();

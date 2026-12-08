@@ -18,11 +18,7 @@
 .monthly-disbursement-table {margin-block:1.5rem;table-layout:fixed;}
 .monthly-disbursement-table thead {background:#eee;}
 .monthly-disbursement-table caption {margin-block-end:.75rem;text-align:left;font:700 13px/1.4 'Times New Roman',serif;}
-.monthly-disbursement-table col:nth-child(1) {width:9%;}
-.monthly-disbursement-table col:nth-child(2) {width:16%;}
-.monthly-disbursement-table col:nth-child(3) {width:7%;}
-.monthly-disbursement-table col:nth-child(4),.monthly-disbursement-table col:nth-child(5) {width:9%;}
-.monthly-disbursement-table col:nth-child(n+6) {width:12.5%;}
+.branch-report-filters:not(:has(select[name="kind"] option[value="MONTHLY_DISBURSEMENT_BY_AGE_GENDER"]:checked)) .monthly-breakdown-field {display:none!important;}
 @media screen {
   .management-canvas--monthly {max-height:none; overflow:visible;}
   .management-canvas--monthly > .reference-document {

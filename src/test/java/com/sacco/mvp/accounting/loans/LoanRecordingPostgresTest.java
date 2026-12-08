@@ -119,8 +119,8 @@ class LoanRecordingPostgresTest {
         var report=reports.read(actor,kind,filters,false);
         assertThat(report.rows()).singleElement().satisfies(row->{
             assertThat(row).containsEntry("groupName","2026-09").containsEntry("loanId",loanId)
-                .containsEntry("loanApplicationId",loan).containsEntry("recordedLoanId",loan).containsEntry("gender","UNKNOWN")
-                .containsEntry("ageStatus","UNKNOWN").doesNotContainKeys("name","clientNumber","birthDate","loanTypeCode");
+                .containsEntry("loanApplicationId",loan).containsEntry("recordedLoanId",loan)
+                .containsEntry("ageStatus","UNKNOWN").doesNotContainKeys("name","clientNumber","birthDate","gender","loanTypeCode");
             assertThat((BigDecimal)row.get("loanCount")).isEqualByComparingTo("1");
             assertThat((BigDecimal)row.get("netDisbursed")).isEqualByComparingTo("970.00");
             assertThat((BigDecimal)row.get("totalPrincipal")).isEqualByComparingTo("1000.00");
@@ -138,14 +138,19 @@ class LoanRecordingPostgresTest {
             insert into client_onboarding_revision(id,client_id,sacco_id,station_id,sequence,mode,profile,request_key,payload_hash,actor_id,recorded_at)
             values (?,?,?,'B1',1,'RECORDED','{"birthDate":"2000-09-01","gender":"FEMALE"}'::jsonb,?,'fixture',?,?)
             """,UUID.randomUUID(),client,institution,UUID.randomUUID(),actor.getMemberId(),revisionTime);
-        assertThat(reports.read(actor,kind,filters,false).rows().getFirst()).containsEntry("gender","UNKNOWN");
+        var gender=com.sacco.mvp.accounting.management.dto.ManagementReports.DisbursementBreakdown.GENDER;
+        assertThat(reports.read(actor,kind,filters.withBreakdown(gender),false).rows()).singleElement()
+            .satisfies(row->assertThat(row).containsEntry("gender","UNKNOWN")
+                .doesNotContainKeys("loanId","loanApplicationId","recordedLoanId","name","clientNumber","birthDate","age","ageStatus"));
         var later=new com.sacco.mvp.accounting.management.dto.ManagementReports.Parameters(
             filters.from(),filters.through(),revisionTime.plusSeconds(1),null,null,null,"",0,product);
-        assertThat(reports.read(actor,kind,later,false).rows().getFirst()).containsEntry("age",26).containsEntry("gender","FEMALE");
+        assertThat(reports.read(actor,kind,later,false).rows().getFirst()).containsEntry("age",26);
+        assertThat(reports.read(actor,kind,later.withBreakdown(gender),false).rows().getFirst()).containsEntry("gender","FEMALE");
 
         var request=adjustments().request(actor,adjustment(loan,"DISBURSEMENT_REVERSAL"));
         adjustments().decide(operator("B1"),request,UUID.randomUUID(),true,"Synthetic funding correction");
         assertThat(reports.read(actor,kind,later,false).rows()).isEmpty();
+        assertThat(reports.read(actor,kind,later.withBreakdown(gender),false).rows()).isEmpty();
         var september=new com.sacco.mvp.accounting.management.dto.ManagementReports.Parameters(
             filters.from(),LocalDate.of(2026,9,30),later.cutoff(),null,null,null,"",0,product);
         assertThat(reports.read(actor,kind,september,false).rows()).hasSize(1);
@@ -161,6 +166,15 @@ class LoanRecordingPostgresTest {
             assertThat(month.totals().get("loanCount")).isEqualByComparingTo("2");
             assertThat(month.totals().get("netDisbursed")).isEqualByComparingTo("1940.00");
         });
+        var summaryFilters=bothLoans.withBreakdown(gender);
+        var summary=reports.read(actor,kind,summaryFilters,false);
+        assertThat(summary.rows()).singleElement().satisfies(row->{
+            assertThat((BigDecimal)row.get("loanCount")).isEqualByComparingTo("2");
+            assertThat((BigDecimal)row.get("netDisbursed")).isEqualByComparingTo("1940.00");
+        });
+        assertThat(summary.totals()).isEqualTo(monthlyLoans.totals());
+        assertThat(reports.read(actor,kind,summaryFilters,true).rows()).isEqualTo(summary.rows());
+        assertThat(reports.read(institution,"B2",kind,summaryFilters,false).rows()).isEmpty();
     }
 
     @Test void automaticVouchersUseThePostingSourceAndShareOneNumberAcrossReceiptRows(){
@@ -1851,6 +1865,17 @@ class LoanRecordingPostgresTest {
         assertThat(service.report(operator("B2"),"PAYMENT",filter)).isEmpty();
         assertThat(service.list(actor,new Filter("",null,null,"","newest",1,null,product)).rows()).isEmpty();
         assertThatThrownBy(()->service.filterProduct(actor,UUID.randomUUID())).hasMessage("recording.error.filter");
+        jdbc.update("update loan_product_settings set product_name='Renamed business loan' where id=?",other);
+        var repository=new com.sacco.mvp.accounting.reports.ManagementReportRepository(
+            new org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate(jdbc));
+        var monthly=com.sacco.mvp.accounting.management.dto.ManagementReports.Kind.MONTHLY_DISBURSEMENT_BY_AGE_GENDER;
+        var summary=new com.sacco.mvp.accounting.management.dto.ManagementReports.Parameters(
+            LocalDate.of(2026,9,1),TODAY,OffsetDateTime.now(),null,null,null,"",0)
+            .withBreakdown(com.sacco.mvp.accounting.management.dto.ManagementReports.DisbursementBreakdown.GENDER);
+        assertThat(repository.read(actor,monthly,summary,false).rows()).hasSize(2).allSatisfy(row->{
+            assertThat(row).containsEntry("loanTypeName","Renamed business loan").containsEntry("gender","UNKNOWN");
+            assertThat((BigDecimal)row.get("loanCount")).isEqualByComparingTo("1");
+        });
     }
     @Test void directPaymentRetryIndependentReversalAndClientBalanceAgree(){
         var id=service.save(actor,form());service.disburse(actor,post(id,"1000.00","D1"));var f=post(id,"120.00","R1");f.setPrincipalAccountId(null);f.setInterestAccountId(interest);

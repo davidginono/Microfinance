@@ -295,7 +295,8 @@ public class ManagementReportRepository {
             case DAILY_COLLECTIONS -> DAILY;
             case CASHBOOK -> CASH;
             case DISBURSED_LOANS_AUDIT -> disbursements(loanSource);
-            case MONTHLY_DISBURSEMENT_BY_AGE_GENDER -> MONTHLY_DISBURSEMENT;
+            case MONTHLY_DISBURSEMENT_BY_AGE_GENDER -> MONTHLY_DISBURSEMENT
+                +(p.breakdown()==DisbursementBreakdown.GENDER?DISBURSEMENT_BY_GENDER:DISBURSEMENT_BY_AGE);
             case EXPECTED_REPAYMENTS -> expected(loanSource);
             case LOAN_REPAYMENT_TRANSACTIONS -> repayments(loanSource);
             default -> loans(loanSource);
@@ -541,6 +542,7 @@ public class ManagementReportRepository {
     private static final String MONTHLY_DISBURSEMENT = """
         with candidates as (
           select a.id, nullif(a.loan_id,'') loan_id, r.loan_id recorded_loan_id, a.sacco_id, a.station_id,
+            a.loan_product_setting_id product_id, a.loan_type,
             a.borrower_party_id, a.disbursement_date, a.repayment_schedule_json contract,
             coalesce(nullif(p.product_name,''),r.product_name,a.loan_type) product_name,
             l.principal, f.journal_id, f.money_account_id
@@ -582,19 +584,18 @@ public class ManagementReportRepository {
             from loan_journal_entries j
             where c.journal_id is null and j.loan_application_id=c.id and j.transaction_id is null and j.posted_at<=:cutoff
           ) origin on true
-        ), report_rows as (
-          select to_char(c.disbursement_date,'YYYY-MM') as "groupName",
-            c.disbursement_date::text||'|'||c.id::text as "rowOrder",
-            c.loan_id as "loanId", c.id as "loanApplicationId", c.recorded_loan_id as "recordedLoanId",
-            c.product_name as "loanTypeName", 1::numeric as "loanCount",
+        ), monthly_loans as (
+          select c.id, c.loan_id, c.recorded_loan_id, c.disbursement_date, c.product_id, c.product_name,
+            case when c.product_id is null then c.loan_type end legacy_loan_type,
+            case when c.product_id is null then c.product_name end legacy_product_name,
             case when b.kind in ('JOINT_GROUP','ORGANIZATION') then 'NOT_APPLICABLE'
-              when dates.birth is null or dates.birth>c.disbursement_date then 'UNKNOWN' end as "ageStatus",
+              when dates.birth is null or dates.birth>c.disbursement_date then 'UNKNOWN' end age_status,
             case when dates.birth<=c.disbursement_date then extract(year from age(c.disbursement_date,dates.birth))::int end age,
             case when b.kind in ('JOINT_GROUP','ORGANIZATION') then 'NOT_APPLICABLE'
               when profile.gender in ('MALE','FEMALE','OTHER','NOT_DISCLOSED') then profile.gender else 'UNKNOWN' end gender,
-            cash.paid as "netDisbursed", c.principal as "totalPrincipal",
-            case when terms.checked then terms.interest end as "totalInterest",
-            case when terms.checked then c.principal+terms.interest end as "scheduledPrincipalInterest"
+            cash.paid net_disbursed, c.principal,
+            case when terms.checked then terms.interest end interest,
+            case when terms.checked then c.principal+terms.interest end instalments
           from verified c
           left join loan_borrower_party b on b.id=c.borrower_party_id and b.sacco_id=c.sacco_id
             and (b.kind='CLIENT' or b.group_station_id=c.station_id)
@@ -627,6 +628,30 @@ public class ManagementReportRepository {
             where i.loan_application_id=c.id
           ) terms on true
           where c.posted
+        )
+        """;
+    private static final String DISBURSEMENT_BY_AGE = """
+        , report_rows as (
+          select to_char(disbursement_date,'YYYY-MM') as "groupName",
+            disbursement_date::text||'|'||id::text as "rowOrder",
+            loan_id as "loanId", id as "loanApplicationId", recorded_loan_id as "recordedLoanId",
+            product_name as "loanTypeName", age, age_status as "ageStatus", 1::numeric as "loanCount",
+            net_disbursed as "netDisbursed", principal as "totalPrincipal", interest as "totalInterest",
+            instalments as "scheduledPrincipalInterest"
+          from monthly_loans
+        )
+        """;
+    private static final String DISBURSEMENT_BY_GENDER = """
+        , report_rows as (
+          select to_char(disbursement_date,'YYYY-MM') as "groupName",
+            jsonb_build_array(lower(max(product_name)),product_id,legacy_loan_type,legacy_product_name,gender)::text as "rowOrder",
+            max(product_name) as "loanTypeName", gender, count(*)::numeric as "loanCount",
+            case when count(*)=count(net_disbursed) then sum(net_disbursed) end as "netDisbursed",
+            sum(principal) as "totalPrincipal",
+            case when count(*)=count(interest) then sum(interest) end as "totalInterest",
+            case when count(*)=count(instalments) then sum(instalments) end as "scheduledPrincipalInterest"
+          from monthly_loans
+          group by "groupName",product_id,legacy_loan_type,legacy_product_name,gender
         )
         """;
 

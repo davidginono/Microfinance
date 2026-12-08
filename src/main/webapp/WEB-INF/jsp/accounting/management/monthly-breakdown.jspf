@@ -1,0 +1,7 @@
+<%@ page pageEncoding="UTF-8" %>
+<label class="monthly-breakdown-field"><spring:message code="management.viewBy" />
+  <select class="aws-control" name="breakdown">
+    <option value="AGE" ${selectedBreakdown eq 'AGE' ? 'selected' : ''}><spring:message code="management.field.age" /></option>
+    <option value="GENDER" ${selectedBreakdown eq 'GENDER' ? 'selected' : ''}><spring:message code="management.field.gender" /></option>
+  </select>
+</label>

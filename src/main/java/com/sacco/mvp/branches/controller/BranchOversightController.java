@@ -2,6 +2,7 @@ package com.sacco.mvp.branches.controller;
 
 import com.sacco.mvp.accounting.loans.service.LoanRecordingService;
 import com.sacco.mvp.accounting.management.dto.ManagementReports.Kind;
+import com.sacco.mvp.accounting.management.dto.ManagementReports.DisbursementBreakdown;
 import com.sacco.mvp.accounting.management.dto.ManagementReports.Parameters;
 import com.sacco.mvp.accounting.management.service.ManagementReportService;
 import com.sacco.mvp.accounting.statements.dto.StatementModels;
@@ -83,13 +84,16 @@ public class BranchOversightController {
 
     @GetMapping("/reports")
     public String reports(@AuthenticationPrincipal AppUserPrincipal actor,@RequestParam String branch,@RequestParam(required=false) Kind kind,
+                          @RequestParam(defaultValue="AGE") DisbursementBreakdown breakdown,
                           @RequestParam(required=false) @DateTimeFormat(iso=DateTimeFormat.ISO.DATE) LocalDate from,
                           @RequestParam(required=false) @DateTimeFormat(iso=DateTimeFormat.ISO.DATE) LocalDate through,
                           @RequestParam(required=false) @DateTimeFormat(iso=DateTimeFormat.ISO.DATE_TIME) OffsetDateTime cutoff,
                           @RequestParam(defaultValue="0") int page,Locale locale,Model model) {
         var scope=context(actor,branch,model);
         scope.require(UserClaim.FINANCIAL_REPORTS_VIEW);
-        model.addAttribute("reportKinds",Arrays.stream(Kind.values()).filter(k -> scope.permits(ManagementReportService.viewClaim(k))).toList());
+        var reportKinds=Arrays.stream(Kind.values()).filter(k -> scope.permits(ManagementReportService.viewClaim(k))).toList();
+        model.addAttribute("reportKinds",reportKinds);
+        model.addAttribute("showMonthlyBreakdown",reportKinds.contains(Kind.MONTHLY_DISBURSEMENT_BY_AGE_GENDER));
         LocalDate today=clock.today();
         LocalDate start=from==null?today.withDayOfMonth(1):from;
         LocalDate end=through==null?today:through;
@@ -97,7 +101,8 @@ public class BranchOversightController {
         model.addAttribute("through",end);
         model.addAttribute("kind",kind);
         if(kind!=null) {
-            var report=reports.branchReport(scope,kind,new Parameters(start,end,cutoff==null?clock.now():cutoff,null,null,null,"",page));
+            var parameters=new Parameters(start,end,cutoff==null?clock.now():cutoff,null,null,null,"",page);
+            var report=reports.branchReport(scope,kind,parameters.withBreakdown(breakdown));
             model.addAttribute("report",report);
             if(report.isReferenceLayout()) {
                 java.util.function.Function<String,String> label=key -> messages.getMessage("management."+key,null,key,locale);

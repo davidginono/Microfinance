@@ -17,6 +17,7 @@
       <c:param name="from" value="${filter.from}" /><c:param name="through" value="${filter.through}" />
       <c:param name="startAccount" value="${filter.startAccount}" /><c:param name="endAccount" value="${filter.endAccount}" />
       <c:param name="clientId" value="${filter.clientId}" /><c:param name="product" value="${filter.product}" /><c:param name="productId" value="${filter.productId}" />
+      <c:if test="${kind.isMonthlyDisbursement()}"><c:param name="breakdown" value="${report.parameters.breakdown}" /></c:if>
       <c:if test="${not empty filter.registeredByStaffId}"><c:param name="registeredByStaffId" value="${filter.registeredByStaffId}" /></c:if>
     </c:url>
     <div class="report-page-actions" data-aws-action-pin="true">
@@ -26,6 +27,7 @@
           <c:url value="/reports/financial/operations/${reportName}/${output}" var="outputUrl">
             <c:param name="from" value="${filter.from}" /><c:param name="through" value="${filter.through}" />
             <c:param name="cutoff" value="${filter.cutoff}" />
+            <c:if test="${kind.isMonthlyDisbursement()}"><c:param name="breakdown" value="${report.parameters.breakdown}" /></c:if>
             <c:param name="startAccount" value="${filter.startAccount}" /><c:param name="endAccount" value="${filter.endAccount}" />
             <c:param name="clientId" value="${filter.clientId}" /><c:param name="product" value="${filter.product}" /><c:param name="productId" value="${filter.productId}" />
             <c:if test="${not empty filter.registeredByStaffId}"><c:param name="registeredByStaffId" value="${filter.registeredByStaffId}" /></c:if>
@@ -45,6 +47,10 @@
   <c:if test="${not empty formError}"><p class="coa-error" role="alert" tabindex="-1"><spring:message code="${formError}" /></p></c:if>
   <input type="hidden" name="run" value="true" />
   <div class="management-filter-grid">
+    <c:if test="${kind.isMonthlyDisbursement()}">
+      <c:set var="selectedBreakdown" value="${filter.breakdown}" />
+      <%@ include file="monthly-breakdown.jspf" %>
+    </c:if>
     <c:if test="${kind!='PORTFOLIO_RISK' and kind!='PORTFOLIO_ANALYSIS'}"><label><spring:message code="report.startDate" /><input class="aws-control" name="from" type="date" value="<c:out value='${filter.from}' />" max="${kind=='EXPECTED_REPAYMENTS'?today.plusDays(366):today}" required /></label></c:if>
     <label><spring:message code="${kind=='PORTFOLIO_RISK' or kind=='PORTFOLIO_ANALYSIS'?'management.asAt':'report.endDate'}" /><input class="aws-control" name="through" type="date" value="<c:out value='${filter.through}' />" max="${kind=='EXPECTED_REPAYMENTS'?today.plusDays(366):today}" required /></label>
     <c:if test="${kind=='DAILY_COLLECTIONS' or kind=='CASHBOOK'}">
@@ -98,7 +104,7 @@
 <c:if test="${!kind.isMonthlyDisbursement()}"><%@ include file="../report-preview-search.jspf" %></c:if>
 <section class="erp-table-wrap management-preview" data-aws-no-titlebar="true" data-report-preview-results data-ui-loading-region data-report-cutoff="<c:out value='${filter.cutoff}' />" data-report-from="<c:out value='${filter.from}' />" data-report-through="<c:out value='${filter.through}' />">
   <c:if test="${searchEmpty}"><p role="status"><spring:message code="report.noMatches" /></p></c:if>
-  <div class="management-canvas ${report.kind.isMonthlyDisbursement()?'management-canvas--monthly':report.isReferenceLayout()?'management-canvas--reference':''}" role="region" aria-label="<spring:message code='management.title.${report.kind}' />"<c:if test="${!report.kind.isMonthlyDisbursement()}"> tabindex="0"</c:if>>
+  <div class="management-canvas ${report.kind.isMonthlyDisbursement()?'management-canvas--monthly':report.isReferenceLayout()?'management-canvas--reference':''}" role="region" aria-label="<spring:message code='management.${report.getTitleKey()}' />"<c:if test="${!report.kind.isMonthlyDisbursement()}"> tabindex="0"</c:if>>
     <%@ include file="document.jspf" %>
   </div>
   <c:if test="${!report.kind.isMonthlyDisbursement() or filter.page gt 0 or report.hasNext}">
@@ -110,6 +116,7 @@
           <c:param name="run" value="true" /><c:param name="page" value="${filter.page+(move=='previous'?-1:1)}" />
           <c:if test="${not empty previewSearch}"><c:param name="previewSearch" value="${previewSearch}" /></c:if>
           <c:param name="from" value="${filter.from}" /><c:param name="through" value="${filter.through}" /><c:param name="cutoff" value="${filter.cutoff}" />
+          <c:if test="${kind.isMonthlyDisbursement()}"><c:param name="breakdown" value="${report.parameters.breakdown}" /></c:if>
           <c:param name="startAccount" value="${filter.startAccount}" /><c:param name="endAccount" value="${filter.endAccount}" />
           <c:param name="clientId" value="${filter.clientId}" /><c:param name="product" value="${filter.product}" /><c:param name="productId" value="${filter.productId}" />
           <c:if test="${not empty filter.registeredByStaffId}"><c:param name="registeredByStaffId" value="${filter.registeredByStaffId}" /></c:if>

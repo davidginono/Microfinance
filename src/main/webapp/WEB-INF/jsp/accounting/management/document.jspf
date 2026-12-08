@@ -12,7 +12,7 @@
     </header>
     <div class="reference-header-details"><c:forEach items="${referenceDetails}" var="detail"><p><c:out value="${detail}" /></p></c:forEach></div>
   </c:when><c:otherwise>
-  <header><h2><spring:message code="management.title.${report.kind}" /></h2><p><c:out value="${report.institution}" /> — <c:out value="${report.branch}" /></p>
+  <header><h2><spring:message code="management.${report.getTitleKey()}" /></h2><p><c:out value="${report.institution}" /> — <c:out value="${report.branch}" /></p>
   <p><spring:message code="${report.kind=='PORTFOLIO_RISK' or report.kind=='PORTFOLIO_ANALYSIS'?'management.asAt':'management.period'}" />: <c:if test="${report.kind!='PORTFOLIO_RISK' and report.kind!='PORTFOLIO_ANALYSIS'}"><c:out value="${appTime:display(report.parameters.from)}" /> — </c:if><c:out value="${appTime:display(report.parameters.through)}" /> · TZS</p>
   <p class="reference-stamp"><spring:message code="management.cutoff" />: <c:out value="${appTime:display(report.parameters.cutoff)}" /></p></header>
   </c:otherwise></c:choose>
@@ -29,7 +29,7 @@
   <fmt:parseDate value="${month.name}" pattern="yyyy-MM" timeZone="Africa/Dar_es_Salaam" var="periodMonth" />
   <table class="reference-table monthly-disbursement-table" data-table-sort-mode="none" data-table-sort-reason="document">
     <caption><spring:message code="management.disbursementMonth" /> <fmt:formatDate value="${periodMonth}" pattern="MMMM yyyy" timeZone="Africa/Dar_es_Salaam" /></caption>
-    <colgroup><c:forEach items="${report.columns}"><col /></c:forEach></colgroup>
+    <colgroup><c:forEach items="${report.columns}" var="column"><col style="width:${100*column.width/report.getColumnWidthTotal()}%" /></c:forEach></colgroup>
     <thead><tr><c:forEach items="${report.columns}" var="column"><th scope="col"><spring:message code="management.field.${column.labelKey}" /></th></c:forEach></tr></thead>
     <tbody>
       <c:forEach items="${report.rows}" var="row"><c:if test="${row.groupName eq month.name}">
@@ -40,6 +40,7 @@
             <c:when test="${column.key eq 'age' and empty row.ageStatus}"><c:out value="${row.age}" /></c:when>
             <c:when test="${column.key eq 'age'}"><spring:message code="management.demographic.${row.ageStatus}" /></c:when>
             <c:when test="${row[column.key] == null}">—</c:when>
+            <c:when test="${column.key eq 'loanCount'}"><fmt:formatNumber value="${row.loanCount}" maxFractionDigits="0" /></c:when>
             <c:when test="${column.money}"><fmt:formatNumber value="${row[column.key]}" minFractionDigits="2" maxFractionDigits="2" /></c:when>
             <c:otherwise><c:out value="${row[column.key]}" /></c:otherwise>
           </c:choose></td>
@@ -53,9 +54,12 @@
           <c:set var="amounts" value="${grand ? report.totals : month.totals}" />
           <tr class="reference-total">
             <th scope="row" colspan="2"><spring:message code="${grand ? 'management.total' : 'management.monthTotal'}" /></th>
-            <td><fmt:formatNumber value="${amounts.loanCount}" maxFractionDigits="0" /></td><td></td><td></td>
-            <c:forEach items="${report.columns}" var="column"><c:if test="${column.money}">
-              <td class="reference-money"><c:choose><c:when test="${amounts[column.key] == null}">—</c:when><c:otherwise><fmt:formatNumber value="${amounts[column.key]}" minFractionDigits="2" maxFractionDigits="2" /></c:otherwise></c:choose></td>
+            <c:forEach items="${report.columns}" var="column" varStatus="position"><c:if test="${position.index ge 2}">
+              <td class="${column.money?'reference-money':''}"><c:choose>
+                <c:when test="${column.key eq 'loanCount'}"><fmt:formatNumber value="${amounts.loanCount}" maxFractionDigits="0" /></c:when>
+                <c:when test="${column.money and amounts[column.key] == null}">—</c:when>
+                <c:when test="${column.money}"><fmt:formatNumber value="${amounts[column.key]}" minFractionDigits="2" maxFractionDigits="2" /></c:when>
+              </c:choose></td>
             </c:if></c:forEach>
           </tr>
         </c:if>

@@ -546,13 +546,19 @@ class SimpleGroupLoanPostgresTest {
         for(UUID member:clients)onboarding.creation(f.actor,member,UUID.randomUUID(),UUID.randomUUID(),"fixture",clock.now());
         var reports=new com.sacco.mvp.accounting.reports.ManagementReportRepository(named);var reportParameters=new com.sacco.mvp.accounting.management.dto.ManagementReports.Parameters(DAY,DAY.plusDays(2),clock.now(),null,null,null,"",0);
         var byRegistrar=new com.sacco.mvp.accounting.management.dto.ManagementReports.Parameters(DAY,DAY.plusDays(2),reportParameters.cutoff(),null,null,null,"",0,null,f.actor.getMemberId());
-        var monthly=reports.read(f.actor,com.sacco.mvp.accounting.management.dto.ManagementReports.Kind.MONTHLY_DISBURSEMENT_BY_AGE_GENDER,reportParameters,false);
+        var monthlyKind=com.sacco.mvp.accounting.management.dto.ManagementReports.Kind.MONTHLY_DISBURSEMENT_BY_AGE_GENDER;
+        var monthly=reports.read(f.actor,monthlyKind,reportParameters,false);
         assertThat(monthly.rows()).singleElement().satisfies(row->{
             assertThat(row).containsEntry("loanId",f.service.detail(f.actor,loan).loan().number())
-                .containsEntry("gender","NOT_APPLICABLE").containsEntry("ageStatus","NOT_APPLICABLE");
+                .containsEntry("ageStatus","NOT_APPLICABLE").doesNotContainKey("gender");
             assertThat((BigDecimal)row.get("loanCount")).isEqualByComparingTo("1");
             assertThat((BigDecimal)row.get("totalPrincipal")).isEqualByComparingTo("5000000.00");
         });
+        var genders=reports.read(f.actor,monthlyKind,reportParameters.withBreakdown(
+            com.sacco.mvp.accounting.management.dto.ManagementReports.DisbursementBreakdown.GENDER),false);
+        assertThat(genders.rows()).singleElement().satisfies(row->assertThat(row)
+            .containsEntry("gender","NOT_APPLICABLE").doesNotContainKey("loanId"));
+        assertThat(genders.totals()).isEqualTo(monthly.totals());
         for(var kind:List.of(com.sacco.mvp.accounting.management.dto.ManagementReports.Kind.DISBURSED_LOANS_AUDIT,com.sacco.mvp.accounting.management.dto.ManagementReports.Kind.LOAN_PORTFOLIO,com.sacco.mvp.accounting.management.dto.ManagementReports.Kind.LOAN_REPAYMENT_TRANSACTIONS)){
             assertThat(reports.read(f.actor,kind,byRegistrar,false).count()).as(kind.name()).isZero();
             var data=reports.read(f.actor,kind,reportParameters,false);assertThat(data.excluded()).isZero();

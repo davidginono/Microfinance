@@ -90,16 +90,19 @@ class ManagementReportTest {
     @Test void pdfAndPrintDefinitionsRetainAllReferenceColumnsAndBilingualTotals()throws Exception {
         var messages=new ResourceBundleMessageSource();messages.setBasename("messages");messages.setDefaultEncoding("UTF-8");
         var exporter=new ManagementReportPdf(messages,new ReportExportLimiter(1),new com.sacco.mvp.service.ApplicationClock("Africa/Dar_es_Salaam"));
-        for(var kind:Kind.values())for(var language:List.of("en","sw")){
-            var columns=ManagementReports.columns(kind);var rows=new ArrayList<Map<String,Object>>();var totals=new LinkedHashMap<String,BigDecimal>();
+        for(var kind:Kind.values())for(var language:List.of("en","sw"))
+            for(var breakdown:kind.isMonthlyDisbursement()?List.of(DisbursementBreakdown.AGE,DisbursementBreakdown.GENDER):List.of(DisbursementBreakdown.AGE)){
+            var columns=ManagementReports.columns(kind,breakdown);var rows=new ArrayList<Map<String,Object>>();var totals=new LinkedHashMap<String,BigDecimal>();
             for(int n=0;n<60;n++){
                 var row=new LinkedHashMap<String,Object>();row.put("groupName",kind==Kind.DAILY_COLLECTIONS?"2026-10-15 | Loan repayments":"Business loans");
                 for(var c:columns)if(c.money()){row.put(c.key(),new BigDecimal("99999999999999.99"));if(ManagementReports.totalFields(kind).contains(c.key()))totals.merge(c.key(),(BigDecimal)row.get(c.key()),BigDecimal::add);}else row.put(c.key(),c.key().equals("name")?"Synthetic client with a long readable name — sample "+n:c.key().equals("particulars")?"Long collection description ".repeat(2):"REF-"+n);
                 if(kind.isMonthlyDisbursement()){
                     row.put("groupName","2026-10");
-                    row.put("gender",n%2==0?"NOT_APPLICABLE":"FEMALE");
-                    row.put("age",n%2==0?null:26);
-                    row.put("ageStatus",n%2==0?"NOT_APPLICABLE":null);
+                    if(breakdown==DisbursementBreakdown.GENDER)row.put("gender",n%2==0?"NOT_APPLICABLE":"FEMALE");
+                    else {
+                        row.put("age",n%2==0?null:26);
+                        row.put("ageStatus",n%2==0?"NOT_APPLICABLE":null);
+                    }
                     row.put("loanCount",BigDecimal.ONE);
                     totals.merge("loanCount",BigDecimal.ONE,BigDecimal::add);
                 }
@@ -108,7 +111,7 @@ class ManagementReportTest {
                 rows.add(row);
             }
             var group=new Group(rows.getFirst().get("groupName").toString(),rows.size(),totals);
-            var result=new Result(kind,parameters(0),"Synthetic reference institution","Main branch",columns,rows,List.of(group),totals,60,0,false,"111000 Cash and bank","");
+            var result=new Result(kind,parameters(0).withBreakdown(breakdown),"Synthetic reference institution","Main branch",columns,rows,List.of(group),totals,60,0,false,"111000 Cash and bank","");
             byte[] bytes=exporter.build(result,Locale.forLanguageTag(language));
             try(var doc=Loader.loadPDF(bytes)){
                 if(kind==Kind.LOAN_REPAYMENT_TRANSACTIONS){assertThat(doc.getPage(0).getMediaBox().getWidth()).isEqualTo(792);assertThat(doc.getPage(0).getMediaBox().getHeight()).isEqualTo(612);}
@@ -116,9 +119,14 @@ class ManagementReportTest {
                 String text=new PDFTextStripper().getText(doc);
                 assertThat(text).contains("REF-59","15/10/2026").doesNotContain("2026-10-15");
                 if(kind.isMonthlyDisbursement()){
-                    assertThat(text.replaceAll("\\s+"," "))
-                        .contains("5,999,999,999,999,999.40",language.equals("en")?"Loan ID":"Namba ya mkopo","1 — —")
+                    Locale locale=Locale.forLanguageTag(language);
+                    var document=assertThat(text.replaceAll("\\s+"," "))
+                        .contains("5,999,999,999,999,999.40",exporter.message(result.getTitleKey(),locale))
                         .doesNotContain("Loan code","Msimbo wa mkopo","Not applicable","Haihusiki");
+                    if(breakdown==DisbursementBreakdown.GENDER){
+                        document.contains(exporter.message("demographic.FEMALE",locale),"— 1")
+                            .doesNotContain(exporter.message("field.loanId",locale));
+                    }else document.contains(exporter.message("field.loanId",locale),"1 —");
                 }else assertThat(text).contains("5,999,999,999,999,999.4").doesNotContain("5,999,999,999,999,999.40");
                 if(kind==Kind.LOAN_REPAYMENT_TRANSACTIONS)
                     assertThat(text.replaceAll("\\s+"," ")).doesNotContain(language.equals("sw")?"Marejesho ya mkopo":"Loan repayment");

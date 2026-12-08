@@ -111,7 +111,7 @@ public class ManagementReportService {
                     if(data.count()==0)emptyFacts.putAll(reports.soleRepaymentLoan(a,p));
                 }
             }
-            return new Result(kind,resolved,identity[0],identity[1],com.sacco.mvp.accounting.management.dto.ManagementReports.columns(kind),
+            return new Result(kind,resolved,identity[0],identity[1],com.sacco.mvp.accounting.management.dto.ManagementReports.columns(kind,resolved.breakdown()),
                 export?data.rows():data.rows().stream().limit(25).toList(),data.groups(),data.totals(),data.count(),data.excluded(),
                 !export && data.rows().size()>25,accountSelection,client==null?"":client.getLabel(),staff==null?"":staff.getLabel(),
                 Collections.unmodifiableMap(emptyFacts));
@@ -136,7 +136,7 @@ public class ManagementReportService {
             var data=reports.read(scope.institution(),scope.branch().id(),kind,p,false);
             check(data.groups().size()<=1000,"large");
             var identity=reports.identity(scope.institution(),scope.branch().id());
-            return new Result(kind,p,identity[0],identity[1],com.sacco.mvp.accounting.management.dto.ManagementReports.columns(kind),
+            return new Result(kind,p,identity[0],identity[1],com.sacco.mvp.accounting.management.dto.ManagementReports.columns(kind,p.breakdown()),
                 data.rows().stream().limit(25).toList(),data.groups(),data.totals(),data.count(),data.excluded(),data.rows().size()>25,"","");
         });
     }

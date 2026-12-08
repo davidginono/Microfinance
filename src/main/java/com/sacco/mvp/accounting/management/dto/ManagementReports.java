@@ -22,8 +22,18 @@ public final class ManagementReports {
             };
         }
     }
+    public enum DisbursementBreakdown { AGE, GENDER }
+
     public record Parameters(LocalDate from, LocalDate through, OffsetDateTime cutoff, UUID startAccount,
-            UUID endAccount, UUID clientId, String product, int page, UUID productId, UUID registeredByStaffId) {
+            UUID endAccount, UUID clientId, String product, int page, UUID productId, UUID registeredByStaffId,
+            DisbursementBreakdown breakdown) {
+        public Parameters {
+            if (breakdown == null) breakdown = DisbursementBreakdown.AGE;
+        }
+        public Parameters(LocalDate from, LocalDate through, OffsetDateTime cutoff, UUID startAccount,
+                UUID endAccount, UUID clientId, String product, int page, UUID productId, UUID registeredByStaffId) {
+            this(from,through,cutoff,startAccount,endAccount,clientId,product,page,productId,registeredByStaffId,DisbursementBreakdown.AGE);
+        }
         public Parameters(LocalDate from, LocalDate through, OffsetDateTime cutoff, UUID startAccount,
                 UUID endAccount, UUID clientId, String product, int page) {
             this(from,through,cutoff,startAccount,endAccount,clientId,product,page,null,null);
@@ -33,7 +43,10 @@ public final class ManagementReports {
             this(from,through,cutoff,startAccount,endAccount,clientId,product,page,productId,null);
         }
         public Parameters withProductName(String name) {
-            return new Parameters(from,through,cutoff,startAccount,endAccount,clientId,name,page,productId,registeredByStaffId);
+            return new Parameters(from,through,cutoff,startAccount,endAccount,clientId,name,page,productId,registeredByStaffId,breakdown);
+        }
+        public Parameters withBreakdown(DisbursementBreakdown selected) {
+            return new Parameters(from,through,cutoff,startAccount,endAccount,clientId,product,page,productId,registeredByStaffId,selected);
         }
     }
     public record Choice(UUID id, String code, String name, String label) {
@@ -64,6 +77,9 @@ public final class ManagementReports {
         }
         public List<String> getTotalFields(){return totalFields(kind);}
         public List<Column> getDocumentColumns(){return isReferenceLayout()?documentColumns(kind):columns;}
+        public String getTitleKey(){
+            return "title."+kind+(kind.isMonthlyDisbursement()?"."+parameters.breakdown():"");
+        }
         public boolean hasSpreadsheet(){return spreadsheetSupported(kind);}
         public boolean isReferenceLayout(){return Set.of(Kind.DISBURSED_LOANS_AUDIT,Kind.EXPECTED_REPAYMENTS,Kind.LOAN_REPAYMENT_TRANSACTIONS).contains(kind);}
         public String getEmptyKey() {
@@ -77,6 +93,7 @@ public final class ManagementReports {
             if(excluded>0) return kind==Kind.DAILY_COLLECTIONS?"unpostedTransactions":"exclusionBasis";
             if(count==0) return "";
             if(totals.values().stream().anyMatch(Objects::isNull)) return "unknownAmounts";
+            if(kind.isMonthlyDisbursement() && parameters.breakdown()==DisbursementBreakdown.GENDER) return "";
             return kind==Kind.CASHBOOK?"":"coverage."+kind;
         }
         public double getColumnWidthTotal(){return columns.stream().mapToDouble(Column::width).sum();}
@@ -142,6 +159,9 @@ public final class ManagementReports {
         };
     }
     public static List<Column> columns(Kind kind) {
+        return columns(kind,DisbursementBreakdown.AGE);
+    }
+    public static List<Column> columns(Kind kind,DisbursementBreakdown breakdown) {
         return switch(kind) {
             case DISBURSED_LOANS_AUDIT -> List.of(text("clientNumber",.8f),text("name",1.8f),text("loanId",.8f),money("disbursed"),
                 money("totalInterest"),money("instalment"),text("disbursementDate",1),text("maturity",1),text("reference",1.1f),text("periods",1),text("frequency",.8f));
@@ -150,9 +170,7 @@ public final class ManagementReports {
             case LOAN_REPAYMENT_TRANSACTIONS -> List.of(text("date",1.1f),text("reference",1.7f),money("openingPrincipal"),
                 money("principalDue"),money("interestDue"),money("principalPaid"),money("interestPaid"),money("payment"),
                 money("closingPrincipal"),money("closingInterest"));
-            case MONTHLY_DISBURSEMENT_BY_AGE_GENDER -> List.of(text("loanId",.8f),text("loanTypeName",1.65f),
-                text("loanCount",.65f),text("gender",.85f),text("age",.75f),money("netDisbursed"),
-                money("totalPrincipal"),money("totalInterest"),money("scheduledPrincipalInterest"));
+            case MONTHLY_DISBURSEMENT_BY_AGE_GENDER -> monthlyDisbursementColumns(breakdown);
             case DAILY_COLLECTIONS -> List.of(text("clientNumber",.8f),text("loanId",.9f),text("name",1.6f),text("documentNumber",1.25f),text("documentReference",1),
                 text("date",1),text("postingAccount",1.4f),text("transaction",1.65f),money("debit"),money("credit"),text("recordedBy",1));
             case CASHBOOK -> List.of(text("date",1),new Column("clientNumber",false,1.15f,"clientNumberOrAccount"),text("name",1.4f),text("particulars",2),text("reference",1.2f),
@@ -166,5 +184,16 @@ public final class ManagementReports {
             case PORTFOLIO_ANALYSIS -> List.of(text("clientNumber",.8f),text("name",1.7f),text("loanId",1),money("disbursed"),text("disbursementDate",1),money("totalPrincipal"),
                 money("principalPaid"),money("principalBalance"),money("principalArrears"),money("totalInterest"),money("interestPaid"),money("interestBalance"),money("interestArrears"),text("defaultRate",.7f));
         };
+    }
+    private static List<Column> monthlyDisbursementColumns(DisbursementBreakdown breakdown) {
+        boolean gender = breakdown==DisbursementBreakdown.GENDER;
+        var columns = new ArrayList<Column>();
+        if (!gender) columns.add(text("loanId",.8f));
+        columns.add(text("loanTypeName",1.65f));
+        if (gender) columns.add(text("gender",.85f));
+        columns.add(text("loanCount",.65f));
+        if (!gender) columns.add(text("age",.75f));
+        columns.addAll(List.of(money("netDisbursed"),money("totalPrincipal"),money("totalInterest"),money("scheduledPrincipalInterest")));
+        return List.copyOf(columns);
     }
 }

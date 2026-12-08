@@ -51,6 +51,29 @@ class ManagementControllerTest {
         mvc.perform(get("/reports/financial/operations/cashbook")).andExpect(status().isOk()).andExpect(view().name("accounting/management/report"));verify(reports,never()).report(any(),any(),any(),anyBoolean());
         mvc.perform(get("/reports/financial/operations/cashbook").param("run","true").param("from","invalid")).andExpect(status().isBadRequest()).andExpect(model().attribute("formError","management.error.parameters"));
     }
+    @Test void monthlyBreakdownDefaultsToAgeAndBindsGenderForPreviewPrintAndPdf()throws Exception{
+        String url="/reports/financial/operations/monthly-disbursement-by-age-gender";
+        var kind=Kind.MONTHLY_DISBURSEMENT_BY_AGE_GENDER;
+        var defaults=ManagementReportTest.parameters(0);
+        var gender=defaults.withBreakdown(DisbursementBreakdown.GENDER);
+        var result=new Result(kind,gender,"Institution","Branch",com.sacco.mvp.accounting.management.dto.ManagementReports
+            .columns(kind,gender.breakdown()),List.of(),List.of(),Map.of(),0,0,false,"","");
+        var parameters=mvc.perform(get(url)).andExpect(status().isOk()).andReturn().getModelAndView().getModel();
+        assertThat(((ManagementReportController.Filter)parameters.get("filter")).getBreakdown()).isEqualTo(DisbursementBreakdown.AGE);
+        when(reports.report(actor,kind,gender,false)).thenReturn(result);
+        when(reports.report(actor,kind,gender,true)).thenReturn(result);
+        when(pdf.build(result,Locale.ENGLISH)).thenReturn(new byte[]{1});
+        mvc.perform(get(url).param("run","true").param("breakdown","GENDER"))
+            .andExpect(status().isOk()).andExpect(model().attribute("report",result));
+        mvc.perform(get(url+"/print").param("breakdown","GENDER"))
+            .andExpect(status().isOk()).andExpect(model().attribute("report",result));
+        mvc.perform(get(url+"/pdf").param("breakdown","GENDER").locale(Locale.ENGLISH))
+            .andExpect(status().isOk()).andExpect(content().bytes(new byte[]{1}));
+        verify(reports,times(2)).report(actor,kind,gender,true);
+        mvc.perform(get(url).param("run","true").param("breakdown","BOTH"))
+            .andExpect(status().isBadRequest()).andExpect(model().attribute("formError","management.error.parameters"));
+        mvc.perform(get(url+"/pdf").param("breakdown","BOTH")).andExpect(status().isBadRequest());
+    }
     @Test void newLoanReportsKeepParameterAndExportPaths()throws Exception{
         for(var slug:List.of("disbursed-loans-audit","expected-repayments","loan-repayment-transactions")){
             var kind=ManagementReportController.kind(slug);
