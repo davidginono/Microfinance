@@ -15,7 +15,16 @@ public class ReceiptBatchWorker {
     private static final Logger log=LoggerFactory.getLogger(ReceiptBatchWorker.class);
     private final ReceiptBatchWorkerService worker;
     private final io.micrometer.core.instrument.MeterRegistry metrics;
-    @Bean public static ThreadPoolTaskScheduler receiptBatchScheduler(){var s=new ThreadPoolTaskScheduler();s.setPoolSize(1);s.setThreadNamePrefix("receipt-batch-");s.setWaitForTasksToCompleteOnShutdown(true);s.setAwaitTerminationSeconds(35);return s;}
+    @Bean
+    public static ThreadPoolTaskScheduler receiptBatchScheduler() {
+        var scheduler = new ThreadPoolTaskScheduler();
+        scheduler.setPoolSize(1);
+        scheduler.setThreadNamePrefix("receipt-batch-");
+        // Let Spring drain the active step during lifecycle shutdown, before its dependencies close.
+        scheduler.setExecuteExistingDelayedTasksAfterShutdownPolicy(false);
+        scheduler.setAwaitTerminationSeconds(35);
+        return scheduler;
+    }
     @Scheduled(fixedDelayString="${app.receipt-batches.worker-delay-ms:250}",scheduler="receiptBatchScheduler")
     public void tick(){
         var candidate=worker.claim();if(candidate.isEmpty())return;var batch=candidate.get();
