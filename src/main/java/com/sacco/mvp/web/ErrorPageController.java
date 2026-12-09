@@ -27,7 +27,7 @@ public class ErrorPageController implements ErrorController {
             model.addAttribute("errorTitle", denial.title());
             model.addAttribute("errorSummary", denial.message());
             model.addAttribute("errorMessage", "");
-            model.addAttribute("workspaceAccessDenied", true);
+            model.addAttribute("workspaceDenialCode", denial.code());
         }
         return view;
     }

@@ -30,6 +30,7 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.MessageSource;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.AuthenticationServiceException;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -106,12 +107,17 @@ public class SecurityConfig {
                 }
                 auth
                 .requestMatchers("/documents/reports/*.xlsx", "/documents/reports/*.csv").denyAll()
+                .requestMatchers(HttpMethod.GET, "/finance/loan-records/new").access((authentication, context) -> {
+                    Object principal = authentication.get().getPrincipal();
+                    return new AuthorizationDecision(principal instanceof AppUserPrincipal appUser
+                        && hasInstitutionBranchSession(appUser) && !appUser.isPlatformIdentity()
+                        && appUser.getMemberId() != null
+                        && accessControlService.requirePermissions(appUser, "LOAN_RECORDING_CREATE"));
+                })
                 .requestMatchers("/finance/**", "/reports/**").access((authentication, context) -> {
                     Object principal = authentication.get().getPrincipal();
                     return new AuthorizationDecision(principal instanceof AppUserPrincipal appUser
-                        && appUser.isStaffSession()
-                        && appUser.getSaccoId() != null && !appUser.getSaccoId().isBlank()
-                        && appUser.getStationId() != null && !appUser.getStationId().isBlank());
+                        && hasInstitutionBranchSession(appUser));
                 })
                 // Controllers and services enforce the permissions for each scoped workspace.
                 .requestMatchers("/admin/**").access((authentication, context) -> {
@@ -529,6 +535,12 @@ public class SecurityConfig {
             && !googleClientId.isBlank()
             && googleClientSecret != null
             && !googleClientSecret.isBlank();
+    }
+
+    private static boolean hasInstitutionBranchSession(AppUserPrincipal principal) {
+        return principal.isStaffSession()
+            && principal.getSaccoId() != null && !principal.getSaccoId().isBlank()
+            && principal.getStationId() != null && !principal.getStationId().isBlank();
     }
 
     private AccessDeniedHandler loginAwareAccessDeniedHandler(MessageSource messages) {

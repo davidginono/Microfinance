@@ -494,6 +494,27 @@ test('permission denials keep the workspace and form values with a notice and no
  }finally{dom.window.close();}
 });
 
+test('the new loan link preserves an HTML permission notice without loading the error page into the shell', async()=>{
+ const {dom,w,d,requests}=await setup();try{
+  const shell=d.querySelector('main');
+  const message='You need the Loan recording – Create permission to continue.';
+  w.showToast=()=>{throw new Error('The notification stack is unavailable');};
+  for(const status of [403,200]){
+   const visit=w.WorkspaceNavigation.visit('/card/finance/loan-records/new');
+   requests.filter(r=>r.url.pathname==='/card/finance/loan-records/new').at(-1).resolve(new Response(
+    '<p role="alert" data-workspace-denial="MISSING_PERMISSION">'+message+'</p>',
+    {status,headers:{'Content-Type':'text/html; charset=UTF-8'}}
+   ));
+   await visit;
+   const notice=shell.querySelector('#workspace-navigation-feedback');
+   assert.ok(notice.textContent.includes(message));
+   assert.equal(notice.querySelector('.btn-neutral'),null);
+   assert.equal(d.querySelector('main'),shell);
+   assert.equal(w.location.pathname,'/admin/dashboard');
+  }
+ }finally{dom.window.close();}
+});
+
 test('a denied repayment schedule shows the named permission inside the section or modal', async()=>{
  const {dom,w,d,requests}=await setup();
  try{

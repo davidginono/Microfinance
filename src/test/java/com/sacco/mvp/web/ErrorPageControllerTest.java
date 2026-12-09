@@ -19,7 +19,7 @@ class ErrorPageControllerTest {
             .perform(get("/error/403")
                 .requestAttr(WorkspaceDenial.RESPONSE_ATTRIBUTE, new WorkspaceDenial("MISSING_PERMISSION", "Access denied", message)))
             .andExpect(status().isForbidden())
-            .andExpect(model().attribute("workspaceAccessDenied", true))
+            .andExpect(model().attribute("workspaceDenialCode", "MISSING_PERMISSION"))
             .andExpect(model().attribute("errorSummary", message));
     }
 

@@ -73,6 +73,16 @@
         };
     }
     const denials=new WeakMap();
+    const denialCodes=new Set(['ACCESS_DENIED','MISSING_PERMISSION','FORM_EXPIRED','SESSION_EXPIRED']);
+    function isDenial(data){
+        return denialCodes.has(data?.code) && typeof data.message==='string' && data.message.trim();
+    }
+    function htmlDenial(page){
+        const notice=page.querySelector('[data-workspace-denial][role="alert"]');
+        if(!notice)return null;
+        const data={code:notice.dataset.workspaceDenial,message:notice.textContent.trim()};
+        return isDenial(data) ? data : null;
+    }
     function denial(response){
         if(response.status!==403 && response.status!==401)return null;
         if(response.url && new URL(response.url,location.href).origin!==location.origin)return null;
@@ -82,10 +92,15 @@
             : {code:'ACCESS_DENIED',message:labels?.denied || 'You do not have access to this page or action.'});
     }
     async function readDenial(response){
-        if(denial(response) && response.headers?.get?.('Content-Type')?.includes('application/problem+json')){
+        if(!denial(response))return null;
+        const type=response.headers?.get?.('Content-Type');
+        if(type?.includes('application/problem+json')){
             const data=await response.clone().json().catch(()=>null);
-            if(['ACCESS_DENIED','MISSING_PERMISSION','FORM_EXPIRED','SESSION_EXPIRED'].includes(data?.code)
-                && typeof data.message==='string' && data.message.trim())denials.set(response,data);
+            if(isDenial(data))denials.set(response,data);
+        }else if(type?.includes('text/html') && response.clone){
+            const html=await response.clone().text().catch(()=>null);
+            const data=html && htmlDenial(new DOMParser().parseFromString(html,'text/html'));
+            if(data)denials.set(response,data);
         }
         return denial(response);
     }
@@ -338,21 +353,20 @@
             if(!finalUrl.hash && url.hash && finalUrl.pathname===url.pathname && finalUrl.search===url.search)finalUrl.hash=url.hash;
             if(finalUrl.origin!==location.origin)throw new Error('Workspace origin');
             if(/\/(?:login|auth)(?:\/|$)/i.test(finalUrl.pathname)){location.assign(finalUrl.href);return true;}
-            const accessFailure=await readDenial(response);
+            let accessFailure=await readDenial(response);
+            let page;
+            if(!accessFailure && response.ok && response.headers.get('Content-Type')?.includes('text/html')){
+                page=new DOMParser().parseFromString(await response.text(),'text/html');
+                accessFailure=htmlDenial(page);
+            }
             if(version!==generation)return true;
             if(accessFailure){
                 if(options.pop)undoPop(options.previous,options.pop);
                 if(options.submission)formError(options.submission.form,accessFailure.message);
-                else{
-                    clearFeedback();
-                    if(!window.showToast?.('error',accessFailure.message,{placement:'workspace'})){
-                        feedback(true,url.href,{denial:accessFailure});
-                    }
-                }
+                else feedback(true,url.href,{denial:accessFailure});
                 return true;
             }
-            if(!response.ok || !response.headers.get('Content-Type')?.includes('text/html'))throw new Error('Workspace response');
-            const page=new DOMParser().parseFromString(await response.text(),'text/html');
+            if(!page)throw new Error('Workspace response');
             const sessionPrompt=page.getElementById('sessionInactivityPrompt');
             if(sessionPrompt)sessionPrompt.dataset.clientRequestStartedAt=String(requestStartedAt);
             if(version!==generation)return true;

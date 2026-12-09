@@ -19,8 +19,8 @@
         <div class="error-status">Status ${errorStatus}</div>
         <h1 class="error-title"><c:out value="${errorTitle}" /></h1>
         <c:choose>
-            <c:when test="${workspaceAccessDenied}">
-                <p class="console-message" role="alert" data-message-type="error"><c:out value="${errorSummary}" /></p>
+            <c:when test="${not empty workspaceDenialCode}">
+                <p class="console-message" role="alert" data-message-type="error" data-workspace-denial="<c:out value='${workspaceDenialCode}' />"><c:out value="${errorSummary}" /></p>
             </c:when>
             <c:otherwise><p class="error-summary"><c:out value="${errorSummary}" /></p></c:otherwise>
         </c:choose>

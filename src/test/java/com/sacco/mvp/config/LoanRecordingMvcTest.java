@@ -48,7 +48,6 @@ class LoanRecordingMvcTest {
     }
     @Test void accountantRoutesRejectMissingClaimsInsteadOfOpeningAnotherForm() throws Exception {
         var restricted=new AppUserPrincipal(Member.builder().id(UUID.randomUUID()).saccoId("I1").stationId("B1").position(Position.ACCOUNTANT).staffAccessStatus(StaffAccessStatus.ACTIVE).status(MemberStatus.ACTIVE).build(),EnumSet.of(UserClaim.CLIENT_ONBOARDING_VIEW,UserClaim.CLIENT_ONBOARDING_UPDATE));
-        doThrow(new MissingPermissionException(UserClaim.LOAN_RECORDING_CREATE)).when(service).authorize(restricted,"CREATE");
         when(service.list(eq(restricted),any())).thenThrow(new org.springframework.security.access.AccessDeniedException("Missing loan recording permission"));
         mvc.perform(get("/finance/loan-records/new").with(user(restricted))).andExpect(status().isForbidden())
             .andExpect(forwardedUrl("/error/403"))
@@ -61,7 +60,16 @@ class LoanRecordingMvcTest {
                 .with(user(restricted)).header(WorkspaceDenial.REQUEST_HEADER,"1"))
             .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("MISSING_PERMISSION"));
         mvc.perform(get("/finance/loan-records").with(user(restricted))).andExpect(status().isForbidden());
+        verify(service, never()).authorize(restricted, "CREATE");
         verifyNoInteractions(applications);
+    }
+
+    @Test void newLoanStillReportsThePermissionWhenTheSessionClaimHasBeenRevoked() throws Exception {
+        doThrow(new MissingPermissionException(UserClaim.LOAN_RECORDING_CREATE)).when(service).authorize(actor, "CREATE");
+        mvc.perform(get("/finance/loan-records/new").with(user(actor)).header(WorkspaceDenial.REQUEST_HEADER, "1"))
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("MISSING_PERMISSION"))
+            .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsStringIgnoringCase("loan recording – Create")));
+        verify(service).authorize(actor, "CREATE");
     }
 
     @Test void workspaceRequestsDistinguishAnExpiredSessionFromAnExpiredForm() throws Exception {
