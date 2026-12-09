@@ -24,6 +24,8 @@
             const finish = window.AppLoading?.action(trigger);
             try {
                 const response = await fetch(target.href, {credentials: 'same-origin', redirect: 'error', signal: request.signal});
+                if (controller !== request || !dialog.open) return;
+                if (window.WorkspaceNavigation?.showDenial?.(response)) return;
                 if (!response.ok) throw new Error('Print document unavailable');
                 const blob = await response.blob();
                 if (controller !== request || !dialog.open) return;

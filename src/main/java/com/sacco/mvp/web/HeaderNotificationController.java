@@ -20,7 +20,7 @@ public class HeaderNotificationController {
     private final AccessControlService access;
 
     @GetMapping("/header/notifications")
-    @PreAuthorize("@access.has(principal, 'NOTIFICATIONS_VIEW')")
+    @PreAuthorize("@access.requirePermissions(principal, 'NOTIFICATIONS_VIEW')")
     public HeaderNotificationPayload notifications(@AuthenticationPrincipal AppUserPrincipal principal) {
         boolean platformAdmin = principal.isPlatformIdentity();
         List<NotificationViewService.HeaderNotificationView> views = platformAdmin

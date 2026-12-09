@@ -14,6 +14,8 @@ if(typePicker){
   window.AppLoading?.end(rules);window.AppLoading?.begin(rules,{table:false,replace:true});rules.inert=true;
   try{
    const response=await fetch(url.href,{credentials:'same-origin',cache:'no-store',headers:{Accept:'text/html'},signal:controller.signal});
+   if(current!==version)return;
+   if(window.WorkspaceNavigation?.showDenial?.(response,rules))return;
    if(!response.ok||response.redirected||!response.headers.get('Content-Type')?.includes('text/html'))throw new Error('Rules unavailable');
    const page=new DOMParser().parseFromString(await response.text(),'text/html'),next=qs('[data-approval-rules]',page);
    if(!next||qs('[data-voucher-type-picker]',page)?.dataset.currentType!==selected||qs('input[name=type]',next)?.value!==selected)throw new Error('Rules unavailable');

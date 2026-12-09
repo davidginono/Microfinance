@@ -23,6 +23,9 @@
    ui.setError('');ui.setLoading(true);ui.more.disabled=true;
    try{
     const response=await fetch(endpoint,{headers:{Accept:'application/json'},credentials:'same-origin',cache:'no-store',signal:controller.signal});
+    if(token!==version || !select.isConnected)return;
+    const denial=window.WorkspaceNavigation?.denial?.(response);
+    if(denial){ui.setError(denial.message);ui.more.hidden=true;binding.cancel();return;}
     if(!response.ok || response.redirected)throw Error();const data=await response.json();if(token!==version || !select.isConnected)return;
     const current=select.value,selected=select.selectedOptions[0]?.cloneNode(true);
     const fixedChoices=initial();

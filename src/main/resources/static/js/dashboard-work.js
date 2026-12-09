@@ -57,19 +57,22 @@
         async function fetchWork(controller,days=0,amount=0){
             const url=new URL(root.dataset.workUrl,location.href);if(url.origin!==location.origin)throw new Error('scope');url.searchParams.set('days',days);url.searchParams.set('amount',amount);
             const response=await fetch(url,{credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'},signal:controller.signal});
+            const denial=window.WorkspaceNavigation?.denial?.(response);
+            if(denial)throw Object.assign(new Error(denial.message),{workspaceDenied:true});
             if(!response.ok||response.redirected)throw new Error('request');const result=await response.json();if(!Array.isArray(result.infolets))throw new Error('data');return result;
         }
         async function loadCard(e){
             e.request?.abort();const controller=new AbortController(),current=++e.version;e.request=controller;const timeout=setTimeout(()=>controller.abort(),20000);
             window.AppLoading?.begin(e.body,{replace:true,table:false,label:general.loading});
             try{const data=await fetchWork(controller,e.minimumDays,e.minimumAmount);if(e.version!==current||!root.isConnected)return;const item=data.infolets.find(item=>item.id===e.data.id);if(!item){e.widget.remove();entries.delete(e.data.id);return;}update(e,item);}
-            catch(error){if(e.version===current){status.textContent=general.loadError;status.setAttribute('role','alert');}}
+            catch(error){if(e.version===current){status.textContent=error.workspaceDenied ? error.message : general.loadError;status.setAttribute('role','alert');}}
             finally{clearTimeout(timeout);if(e.version===current){window.AppLoading?.end(e.body);e.request=null;}}
         }
         async function load(){
             if(!visible()||request)return;const controller=new AbortController(),current=++version;request=controller;const timeout=setTimeout(()=>controller.abort(),20000);root.setAttribute('aria-busy','true');
             // An empty result is loaded content too. Keep its message and height during polling.
             if(!loaded){status.textContent='';status.setAttribute('role','status');window.AppLoading?.begin(canvas,{table:false,label:general.loading,size:'large'});}
+            let denied=false;
             try{
                 const data=await fetchWork(controller);if(current!==version||!visible())return;
                 const ids=new Set(data.infolets.map(item=>item.id));for(const [id,e] of entries)if(!ids.has(id)){e.widget.remove();entries.delete(id);}
@@ -78,8 +81,8 @@
                 if(data.infolets.length)window.DashboardCharts?.render(chart,{type:'bar',height:240,title:l('chart'),integer:true,xLabel:l('title'),labels:data.infolets.map(item=>label(item.labelKey)),series:[{label:l('title'),values:data.infolets.map(item=>item.count)}]});else chart.replaceChildren();
                 const captured=new Date(data.capturedAt);if(!Number.isNaN(captured.getTime()))root.querySelector('[data-work-updated]').textContent=l('updated')+' '+new Intl.DateTimeFormat(document.documentElement.lang||'en',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit',timeZone:'Africa/Nairobi'}).format(captured);
                 for(const e of entries.values())if(e.minimumDays||Number(e.minimumAmount))void loadCard(e);
-            }catch(error){if(current===version){status.textContent=general.loadError;status.setAttribute('role','alert');}}
-            finally{clearTimeout(timeout);if(current===version){request=null;root.removeAttribute('aria-busy');window.AppLoading?.end(canvas);clearTimeout(timer);if(visible())timer=setTimeout(load,5000);}}
+            }catch(error){if(current===version){denied=error.workspaceDenied;status.textContent=denied ? error.message : general.loadError;status.setAttribute('role','alert');}}
+            finally{clearTimeout(timeout);if(current===version){request=null;root.removeAttribute('aria-busy');window.AppLoading?.end(canvas);clearTimeout(timer);if(visible()&&!denied)timer=setTimeout(load,5000);}}
         }
         const stop=()=>{version++;request?.abort();request=null;clearTimeout(timer);root.removeAttribute('aria-busy');window.AppLoading?.end(canvas);for(const e of entries.values()){e.version++;e.request?.abort();e.request=null;window.AppLoading?.end(e.body);}};
         root.addEventListener('dashboard:visibility',()=>{stop();if(visible())void load();},{signal:lifetime.signal});

@@ -265,7 +265,7 @@ public class AdminService {
     }
 
     private static void requireClaim(Set<UserClaim> claims,UserClaim claim) {
-        if(!claims.contains(claim)) throw new org.springframework.security.access.AccessDeniedException("Permission required");
+        if(!claims.contains(claim)) throw new com.sacco.mvp.security.MissingPermissionException(claim);
     }
 
     @Transactional

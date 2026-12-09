@@ -20,6 +20,9 @@
                     const url=new URL(root.dataset.activityUrl,location.href);if(url.origin!==location.origin)throw new Error('scope');
                     const response=await fetch(url,{credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'},signal:controller.signal});
                     if((response.status===403||response.status===401||response.redirected)&&current===version){blocked=true;end();targets.forEach(t=>t.textContent='—');}
+                    if(current!==version||!visible())return;
+                    const denial=window.WorkspaceNavigation?.denial?.(response);
+                    if(denial){status.setAttribute('role','alert');status.textContent=denial.message;return;}
                     if(!response.ok||response.redirected)throw new Error('request');
                     const payload=await response.json();
                     if(current!==version||!visible())return;

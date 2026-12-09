@@ -64,6 +64,8 @@
                 window.AppLoading?.begin(finder.querySelector('.erp-table-wrap'));
                 try {
                     const response = await fetch(url, {signal:controller.signal, credentials:'same-origin', cache:'no-store'});
+                    if (current !== version) return;
+                    if (window.WorkspaceNavigation?.showDenial?.(response,finder.querySelector('.erp-table-wrap'))) return;
                     if (!response.ok || response.redirected) throw new Error('Search unavailable');
                     const next = new DOMParser().parseFromString(await response.text(), 'text/html');
                     if (current !== version) return;

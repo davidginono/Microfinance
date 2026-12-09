@@ -35,6 +35,9 @@
                 if(csrf)body.set(csrf.name,csrf.value);
                 try {
                     const response=await fetch(form.dataset.contactCheckUrl,{method:'POST',credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'},body,signal:request.signal});
+                    if(current!==version || !input.isConnected || input.value.trim()!==value)return;
+                    const denial=window.WorkspaceNavigation?.denial?.(response);
+                    if(denial){show(denial.message,'WARNING');binding.cancel();return;}
                     if(!response.ok || !response.headers.get('content-type')?.includes('application/json'))throw new Error('Contact check unavailable');
                     const data=await response.json();
                     if(current!==version || !input.isConnected || input.value.trim()!==value)return;

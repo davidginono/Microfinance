@@ -78,7 +78,7 @@ public class BranchAdminController {
     }
 
     @GetMapping("/delegation")
-    @PreAuthorize("@authz.platformAdminIdentity(principal) and @access.has(principal,'SACCO_REGISTRY_UPDATE') and @access.has(principal,'USER_ACCESS_UPDATE')")
+    @PreAuthorize("@authz.platformAdminIdentity(principal) and @access.requirePermissions(principal, 'SACCO_REGISTRY_UPDATE', 'USER_ACCESS_UPDATE')")
     public String delegation(@RequestParam String institution,@RequestParam java.util.UUID user,Model model) {
         var target=admin.userAccess(institution,null,user);
         if(target.getLockedClaims().isEmpty() || target.isMemberAccess()) throw new org.springframework.security.access.AccessDeniedException("ICT Manager required");
@@ -89,7 +89,7 @@ public class BranchAdminController {
     }
 
     @PostMapping("/delegation")
-    @PreAuthorize("@authz.platformAdminIdentity(principal) and @access.has(principal,'SACCO_REGISTRY_UPDATE') and @access.has(principal,'USER_ACCESS_UPDATE')")
+    @PreAuthorize("@authz.platformAdminIdentity(principal) and @access.requirePermissions(principal, 'SACCO_REGISTRY_UPDATE', 'USER_ACCESS_UPDATE')")
     public String delegate(@AuthenticationPrincipal AppUserPrincipal actor,@RequestParam String institution,
                            @RequestParam java.util.UUID user,@RequestParam(defaultValue="false") boolean enabled,RedirectAttributes redirect) {
         try {

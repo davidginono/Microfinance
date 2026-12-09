@@ -486,6 +486,8 @@
             clearSelection(); errorRow.remove();window.AppLoading?.begin(region);
             try {
                 const response = await fetch(url.href,{credentials:'same-origin',cache:'no-store',headers:{Accept:'text/html'},signal:currentRequest.signal});
+                if(current !== version || !region.isConnected) return;
+                if(window.WorkspaceNavigation?.showDenial?.(response,region))return;
                 if (!response.ok || response.redirected) throw new Error('table');
                 const page = new DOMParser().parseFromString(await response.text(),'text/html');
                 if (current !== version || !region.isConnected) return;

@@ -912,6 +912,7 @@
                 signal: controller.signal
             });
             const redirectedPath = response.redirected ? new URL(response.url, window.location.href).pathname : '';
+            if (controller.signal.aborted || window.WorkspaceNavigation?.showDenial?.(response)) return;
             if (!response.ok || /^\/(?:login|auth)(?:\/|$)/.test(redirectedPath)) {
                 if (control?.hasAttribute('data-download-error-response') && response.headers.get('Content-Type')?.includes('text/html')) {
                     const page = new DOMParser().parseFromString(await response.text(), 'text/html');
@@ -958,6 +959,7 @@
                 redirect: 'error',
                 signal: controller.signal
             });
+            if (controller.signal.aborted || window.WorkspaceNavigation?.showDenial?.(response)) return;
             if (!response.ok) {
                 throw new Error('Print request failed');
             }

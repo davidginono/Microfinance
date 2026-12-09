@@ -38,6 +38,7 @@
         if (form.elements.applicationDate?.value) url.searchParams.set('date', form.elements.applicationDate.value);
         try {
           const response = await fetch(url, { credentials: 'same-origin', cache: 'no-store', signal: request.signal });
+          if (window.WorkspaceNavigation?.showDenial?.(response,form)) return;
           if (response.ok && !response.redirected) render(await response.json());
         } catch (error) {
           if (error.name !== 'AbortError') render({});

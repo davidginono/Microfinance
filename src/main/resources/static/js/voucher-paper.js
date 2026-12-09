@@ -25,6 +25,7 @@
         signal.addEventListener('abort', cancelRender, {once: true});
         try {
             const response = await fetch(url, {signal, redirect: 'error'});
+            if (signal.aborted || window.WorkspaceNavigation?.showDenial?.(response,strip)) return;
             if (!response.ok || !response.headers.get('Content-Type')?.includes('application/pdf')) throw Error();
             const data = await response.arrayBuffer();
             const {loadPdf} = await import(library.href);

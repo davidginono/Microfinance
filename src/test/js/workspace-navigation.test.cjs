@@ -459,6 +459,62 @@ test('rapid choices abort superseded navigation and never mount a stale destinat
  }finally{dom.window.close();}
 });
 
+test('permission denials keep the workspace and form values with a notice and no retry', async()=>{
+ const {dom,w,d,requests}=await setup({holdNavigation:true});try{
+  const message='You need the Loan recording – Create permission to continue.';
+  const denied=()=>new Response(JSON.stringify({code:'MISSING_PERMISSION',message}),{
+   status:403,headers:{'Content-Type':'application/problem+json'}
+  });
+  const input=d.querySelector('input[name=name]');
+  input.value='Unsaved loan';
+  const visit=w.WorkspaceNavigation.visit('/admin/users');
+  const get=requests.find(r=>r.url.pathname==='/admin/users');
+  assert.equal(get.options.headers['X-Workspace-Request'],'1');
+  get.resolve(denied());
+  await visit;
+  const notice=d.querySelector('[role=alert]');
+  assert.ok(notice.textContent.includes(message));
+  assert.equal(d.querySelectorAll('[role=alert]').length,1);
+  assert.equal(notice.querySelector('.workspace-navigation-actions .btn-neutral'),null);
+  assert.equal(w.location.pathname,'/admin/dashboard');
+  assert.equal(d.querySelector('input[name=name]'),input);
+  assert.equal(input.value,'Unsaved loan');
+  assert.equal(d.querySelector('main').hasAttribute('aria-busy'),false);
+
+  const form=input.form;
+  form.action='/admin/users';
+  form.method='post';
+  form.dataset.workspaceSubmit='recover';
+  form.requestSubmit();
+  requests.find(r=>r.options.method==='POST').resolve(denied());
+  await until(()=>form.querySelector('[data-workspace-form-error]')?.textContent===message);
+  assert.equal(input.value,'Unsaved loan');
+  assert.equal(form.querySelector('[data-workspace-form-error] button'),null);
+  assert.equal(requests.filter(r=>r.options.method==='POST').length,1);
+ }finally{dom.window.close();}
+});
+
+test('a denied in-page request restores the existing region without offering a retry', async()=>{
+ const {dom,w,d,requests}=await setup();try{
+  w.eval(read('ui-loading.js'));
+  const region=d.createElement('section');
+  region.dataset.uiLoadingRegion='';
+  region.innerHTML='<h2>Report</h2><p>Current results</p>';
+  d.querySelector('main').append(region);
+  const results=region.querySelector('p');
+  w.AppLoading.begin(region,{table:false,replace:true});
+  const pending=w.fetch('/card/report');
+  const request=requests.find(item=>item.url.pathname==='/card/report');
+  assert.equal(request.options.headers['X-Workspace-Request'],'1');
+  request.resolve(new Response(null,{status:403}));
+  assert.equal(w.WorkspaceNavigation.showDenial(await pending,region),true);
+  assert.equal(region.querySelector('p'),results);
+  assert.equal(region.querySelector('[role=alert]').textContent,'You do not have access to this page or action.');
+  assert.equal(region.querySelector('[role=alert] button'),null);
+  assert.equal(region.hasAttribute('aria-busy'),false);
+ }finally{dom.window.close();}
+});
+
 test('Back from a changed form restores the current URL on cancellation and preserves forward history after Discard',async()=>{
  const {dom,w,d,pages}=await setup();try{
   pages.set('/admin/users',html('Users',true));await w.WorkspaceNavigation.visit('/admin/users');d.querySelector('input[name=name]').value='Edited';

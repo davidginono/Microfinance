@@ -87,6 +87,8 @@
      credentials:'same-origin',cache:'no-store',headers:{'X-Statement-Fragment':'report'},
      signal:AbortSignal.any([request.signal,AbortSignal.timeout(20000)])
     });
+    if(request.signal.aborted)return;
+    if(window.WorkspaceNavigation?.showDenial?.(response,current))return;
     if(response.redirected||!response.ok)throw new Error('Statement unavailable');
     const parsed=new DOMParser().parseFromString(await response.text(),'text/html');
     const next=parsed.querySelector('[data-fs-report-section]');

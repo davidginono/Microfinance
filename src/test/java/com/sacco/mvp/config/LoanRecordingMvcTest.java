@@ -5,7 +5,9 @@ import com.sacco.mvp.accounting.loans.dto.LoanRecordingDtos.*;
 import com.sacco.mvp.accounting.loans.service.*;
 import com.sacco.mvp.domain.*;
 import com.sacco.mvp.security.AppUserPrincipal;
+import com.sacco.mvp.security.MissingPermissionException;
 import com.sacco.mvp.service.*;
+import com.sacco.mvp.web.WorkspaceDenial;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.*;
@@ -45,11 +47,28 @@ class LoanRecordingMvcTest {
     }
     @Test void accountantRoutesRejectMissingClaimsInsteadOfOpeningAnotherForm() throws Exception {
         var restricted=new AppUserPrincipal(Member.builder().id(UUID.randomUUID()).saccoId("I1").stationId("B1").position(Position.ACCOUNTANT).staffAccessStatus(StaffAccessStatus.ACTIVE).status(MemberStatus.ACTIVE).build(),EnumSet.of(UserClaim.CLIENT_ONBOARDING_VIEW,UserClaim.CLIENT_ONBOARDING_UPDATE));
-        doThrow(new org.springframework.security.access.AccessDeniedException("Missing loan recording permission")).when(service).authorize(restricted,"CREATE");
+        doThrow(new MissingPermissionException(UserClaim.LOAN_RECORDING_CREATE)).when(service).authorize(restricted,"CREATE");
         when(service.list(eq(restricted),any())).thenThrow(new org.springframework.security.access.AccessDeniedException("Missing loan recording permission"));
-        mvc.perform(get("/finance/loan-records/new").with(user(restricted))).andExpect(status().isForbidden());
+        mvc.perform(get("/finance/loan-records/new").with(user(restricted))).andExpect(status().isForbidden())
+            .andExpect(forwardedUrl("/error/403"))
+            .andExpect(request().attribute(WorkspaceDenial.RESPONSE_ATTRIBUTE,
+                org.hamcrest.Matchers.instanceOf(WorkspaceDenial.class)));
+        mvc.perform(get("/finance/loan-records/new").with(user(restricted)).header(WorkspaceDenial.REQUEST_HEADER,"1"))
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("MISSING_PERMISSION"))
+            .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsStringIgnoringCase("loan recording – Create")));
+        mvc.perform(get("/finance/loan-records/"+UUID.randomUUID()+"/interest-terms")
+                .with(user(restricted)).header(WorkspaceDenial.REQUEST_HEADER,"1"))
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("MISSING_PERMISSION"));
         mvc.perform(get("/finance/loan-records").with(user(restricted))).andExpect(status().isForbidden());
         verifyNoInteractions(applications);
+    }
+
+    @Test void workspaceRequestsDistinguishAnExpiredSessionFromAnExpiredForm() throws Exception {
+        mvc.perform(get("/finance/loan-records/new").header(WorkspaceDenial.REQUEST_HEADER,"1"))
+            .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("SESSION_EXPIRED"));
+        mvc.perform(get("/finance/loan-records/new")).andExpect(status().is3xxRedirection());
+        mvc.perform(post("/finance/loan-recording/quote").with(user(actor)).header(WorkspaceDenial.REQUEST_HEADER,"1"))
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("FORM_EXPIRED"));
     }
     @Test void cachedStaffFormCannotWriteThroughTheRetiredSaveEndpoint() throws Exception {
         for(var root:List.of("/finance/client-applications","/finance/loan-records/applications")){

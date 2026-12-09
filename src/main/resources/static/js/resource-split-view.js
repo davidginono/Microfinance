@@ -61,6 +61,15 @@
             try {
                 const signal=AbortSignal.any([pending.signal,AbortSignal.timeout(20000)]);
                 const response=await fetch(row.dataset.splitUrl,{signal,headers:{Accept:'text/html'}});
+                if(request!==pending || !region.isConnected)return;
+                const denial=window.WorkspaceNavigation?.denial?.(response);
+                if(denial){
+                    const notice=el('p','console-message',denial.message);
+                    notice.dataset.messageType='error';
+                    notice.setAttribute('role','alert');
+                    content.replaceChildren(notice);
+                    return;
+                }
                 if(!response.ok || response.redirected)throw new Error('Details unavailable');
                 const page=new DOMParser().parseFromString(await response.text(),'text/html');
                 const details=page.querySelector('[data-split-content]');

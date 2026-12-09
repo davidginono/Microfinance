@@ -48,6 +48,9 @@
           url.searchParams.set('date',date.value);
           url.searchParams.set('source',region.dataset.source);if(principal?.value)url.searchParams.set('additionalAmount',principal.value);
           const response=await fetch(url,{credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'},signal:controller.signal});
+          if(request!==version)return;
+          const denial=window.WorkspaceNavigation?.denial?.(response);
+          if(denial)throw new Error(denial.message);
           if(response.redirected)throw new Error(region.dataset.error);
           const q=await response.json();if(request!==version)return;
           if(!response.ok)throw new Error(q.error || region.dataset.error);

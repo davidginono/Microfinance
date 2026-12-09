@@ -22,7 +22,7 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 import java.util.*;
 
 @Controller @RequiredArgsConstructor @RequestMapping("/finance/batches/receipts")
-@PreAuthorize("@access.has(principal,'ACCOUNTING_BUSINESS_VIEW') and @access.has(principal,'LOAN_RECORDING_VIEW')")
+@PreAuthorize("@access.requirePermissions(principal, 'ACCOUNTING_BUSINESS_VIEW', 'LOAN_RECORDING_VIEW')")
 public class ReceiptBatchController {
     private final ReceiptBatchService batches;
     private final LoanReceiptService receipts;

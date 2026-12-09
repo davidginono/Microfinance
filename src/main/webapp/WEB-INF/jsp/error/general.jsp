@@ -1,11 +1,11 @@
 <%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib prefix="c" uri="jakarta.tags.core" %>
 <!DOCTYPE html>
-<html lang="en">
+<html lang="<c:out value='${pageContext.response.locale.language}' default='en' />">
 <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>${errorTitle}</title>
+    <title><c:out value="${errorTitle}" /></title>
     <link rel="icon" type="image/png" href="<c:url value='/images/computer-resources-mark-light-green.png?v=20260826-clean' />" />
     <link rel="preload" href="<c:url value='/fonts/amazon-ember/AmazonEmber_W_Rg.woff2' />" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="<c:url value='/fonts/amazon-ember/AmazonEmber_W_Bd.woff2' />" as="font" type="font/woff2" crossorigin />
@@ -17,13 +17,18 @@
 <div class="error-shell">
     <section class="error-card">
         <div class="error-status">Status ${errorStatus}</div>
-        <h1 class="error-title">${errorTitle}</h1>
-        <p class="error-summary">${errorSummary}</p>
-        <p class="error-message">${errorMessage}</p>
+        <h1 class="error-title"><c:out value="${errorTitle}" /></h1>
+        <c:choose>
+            <c:when test="${workspaceAccessDenied}">
+                <p class="console-message" role="alert" data-message-type="error"><c:out value="${errorSummary}" /></p>
+            </c:when>
+            <c:otherwise><p class="error-summary"><c:out value="${errorSummary}" /></p></c:otherwise>
+        </c:choose>
+        <c:if test="${not empty errorMessage}"><p class="error-message"><c:out value="${errorMessage}" /></p></c:if>
 
         <c:if test="${not empty errorPath}">
             <div class="error-meta">
-                Request path: <strong>${errorPath}</strong>
+                Request path: <strong><c:out value="${errorPath}" /></strong>
             </div>
         </c:if>
 

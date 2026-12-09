@@ -71,6 +71,8 @@ function initializeRepaymentTemplate() {
                 credentials:'same-origin', cache:'no-store',
                 signal:AbortSignal.any([request.signal, AbortSignal.timeout(20000)])
             });
+            if (pending !== request || !content.isConnected) return;
+            if (window.WorkspaceNavigation?.showDenial?.(response,content)) return;
             if (!response.ok || response.redirected) throw new Error('Template unavailable');
             const page = new DOMParser().parseFromString(await response.text(), 'text/html');
             if (pending !== request || !content.isConnected) return;
@@ -129,6 +131,8 @@ function initializeReceiptBatches() {
     async function api(url, method = 'GET', body, signal) {
         const headers = {Accept:'application/json'};if(csrf)headers[csrfHeader] = csrf;if(body !== undefined)headers['Content-Type'] = 'application/json';
         const response = await fetch(url, {method, headers, body:body === undefined ? undefined : JSON.stringify(body), cache:'no-store', credentials:'same-origin', signal});
+        const denial=window.WorkspaceNavigation?.denial?.(response);
+        if(denial)throw Object.assign(new Error(denial.message),{workspaceDenied:true,code:denial.code});
         if(response.redirected || !response.headers.get('Content-Type')?.includes('application/json'))throw new Error(t('error.failed'));
         const data = await response.json();if(!response.ok){const error = new Error(data.message || t('error.failed'));error.code = data.code;throw error;}return data;
     }
@@ -144,6 +148,9 @@ function initializeReceiptBatches() {
                 const params = new URLSearchParams({search:query,page:next});if(category === 'loans')params.set('clientId',client());
                 const choiceUrl = base + '/choices/' + category;
                 const response = await fetch(choiceUrl + '?' + params,{headers:{Accept:'application/json'},credentials:'same-origin',cache:'no-store',signal:controller.signal});
+                if(current !== sequence || !select.isConnected)return;
+                const denial=window.WorkspaceNavigation?.denial?.(response);
+                if(denial){issue(denial.message);return;}
                 if(!response.ok || response.redirected)throw new Error(t('lookupFailed'));const data = await response.json();
                 if(current !== sequence || !select.isConnected)return;
                 const value = select.value, selected = select.selectedOptions[0]?.cloneNode(true);
@@ -304,7 +311,7 @@ function initializeReceiptBatches() {
                     catch(error){if(generation === item.generation)showIssue(item,error.message,false,error.code);}
                 }
                 paintStatus(item);
-            }catch(error){dirty.add(item.id);if(generation === item.generation)showIssue(item,error.message,false,error.code);globalError(t('saveFailed'));}
+            }catch(error){dirty.add(item.id);if(generation === item.generation)showIssue(item,error.message,false,error.code);if(!error.workspaceDenied)globalError(t('saveFailed'));}
             finally {pending.delete(item.id);item.saving = null;if(!pending.size && !dirty.size && editor.querySelector('[data-batch-error]')?.textContent === t('saveFailed'))globalError('');saveStatus();controls();}
         })();await item.saving;
         if(dirty.has(item.id) && item.generation !== generation)return save(item);

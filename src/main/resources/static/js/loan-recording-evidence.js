@@ -67,6 +67,8 @@
                     signal:AbortSignal.any([signal, AbortSignal.timeout(20000)]),
                     headers:{Accept:'application/json'}, credentials:'same-origin', cache:'no-store'});
                 if (signal.aborted) return false;
+                const denial=window.WorkspaceNavigation?.denial?.(response);
+                if(denial){sectionError(index,denial.message);return false;}
                 if (response.status === 204 && !response.redirected) {
                     window.FormValidation?.applyServerErrors(form, [], panel);
                     return true;
@@ -394,6 +396,8 @@
                 }
                 try {
                     var response = await fetch(endpoint + '/product/' + encodeURIComponent(id),{credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'}});
+                    if(sequence !== productVersion)return;
+                    if(window.WorkspaceNavigation?.showDenial?.(response,root))return;
                     if (!response.ok || response.redirected) throw new Error();
                     var data = await response.json(); if (sequence !== productVersion) return;
                     form.dispatchEvent(new CustomEvent('recording:product',{detail:data.product}));

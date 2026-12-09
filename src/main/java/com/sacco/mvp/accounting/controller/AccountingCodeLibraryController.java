@@ -16,7 +16,7 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 import java.util.UUID;
 
 @Controller @RequiredArgsConstructor @RequestMapping("/finance/library")
-@PreAuthorize("@access.has(principal, 'ACCOUNTING_ACCOUNTS_VIEW')")
+@PreAuthorize("@access.requirePermissions(principal, 'ACCOUNTING_ACCOUNTS_VIEW')")
 public class AccountingCodeLibraryController {
     private final AccountingCodeLibraryService library;
     @InitBinder("codeForm") void bindCode(WebDataBinder binder) {binder.setAllowedFields("requestKey","name","nameSw","description");}
@@ -45,9 +45,9 @@ public class AccountingCodeLibraryController {
         library.activity(actor,id);redirect.addAttribute("activityId",id);redirect.addAttribute("search",search);redirect.addAttribute("state",state);redirect.addAttribute("page",page);
         return "redirect:/finance/library/transactions";
     }
-    @GetMapping("/activities/new") @PreAuthorize("@access.has(principal, 'ACCOUNTING_ACCOUNTS_CREATE')")
+    @GetMapping("/activities/new") @PreAuthorize("@access.requirePermissions(principal, 'ACCOUNTING_ACCOUNTS_CREATE')")
     String newActivity() {return "redirect:/finance/library?create=true";}
-    @GetMapping("/activities/{id}/edit") @PreAuthorize("@access.has(principal, 'ACCOUNTING_ACCOUNTS_UPDATE')")
+    @GetMapping("/activities/{id}/edit") @PreAuthorize("@access.requirePermissions(principal, 'ACCOUNTING_ACCOUNTS_UPDATE')")
     String editActivity(@AuthenticationPrincipal AppUserPrincipal actor,@PathVariable UUID id,Model model) {
         var activity=library.activity(actor,id);
         if(activity.systemManaged())throw new org.springframework.security.access.AccessDeniedException("Activity configuration unavailable");
@@ -56,23 +56,23 @@ public class AccountingCodeLibraryController {
         }
         model.addAttribute("activity",activity);return "accounting/library-activity-edit";
     }
-    @PostMapping("/activities/{id}/edit") @PreAuthorize("@access.has(principal, 'ACCOUNTING_ACCOUNTS_UPDATE')")
+    @PostMapping("/activities/{id}/edit") @PreAuthorize("@access.requirePermissions(principal, 'ACCOUNTING_ACCOUNTS_UPDATE')")
     String updateActivity(@AuthenticationPrincipal AppUserPrincipal actor,@PathVariable UUID id,@ModelAttribute("codeForm") CodeForm form,BindingResult errors,Model model,RedirectAttributes flash) {
         if(!errors.hasErrors())try {library.updateActivity(actor,id,form);success(flash);return "redirect:/finance/library";}
         catch(IllegalArgumentException failure){codeError(errors,key(failure));}
         return editActivity(actor,id,model);
     }
-    @GetMapping("/activities/{id}/transactions/new") @PreAuthorize("@access.has(principal, 'ACCOUNTING_ACCOUNTS_CREATE')")
+    @GetMapping("/activities/{id}/transactions/new") @PreAuthorize("@access.requirePermissions(principal, 'ACCOUNTING_ACCOUNTS_CREATE')")
     String newTransaction(@AuthenticationPrincipal AppUserPrincipal actor,@PathVariable UUID id,@ModelAttribute("codeForm") CodeForm form,Model model) {
         library.activity(actor,id);return "redirect:/finance/library/transactions?create=true&activityId="+id;
     }
-    @PostMapping("/activities") @PreAuthorize("@access.has(principal, 'ACCOUNTING_ACCOUNTS_CREATE')")
+    @PostMapping("/activities") @PreAuthorize("@access.requirePermissions(principal, 'ACCOUNTING_ACCOUNTS_CREATE')")
     String saveActivity(@AuthenticationPrincipal AppUserPrincipal actor,@ModelAttribute("codeForm") CodeForm form,BindingResult errors,Model model,RedirectAttributes flash) {
         if(!errors.hasErrors())try {library.createActivity(actor,form);created(flash,form);return "redirect:/finance/library";}
         catch(IllegalArgumentException failure){codeError(errors,key(failure));}catch(DataIntegrityViolationException failure){errors.reject("library.error.conflict");}
         model.addAttribute("modalOpen",true);return register(actor,false,null,"","",0,model);
     }
-    @PostMapping("/transactions") @PreAuthorize("@access.has(principal, 'ACCOUNTING_ACCOUNTS_CREATE') and @access.has(principal, 'ACCOUNTING_ACCOUNTS_UPDATE')")
+    @PostMapping("/transactions") @PreAuthorize("@access.requirePermissions(principal, 'ACCOUNTING_ACCOUNTS_CREATE', 'ACCOUNTING_ACCOUNTS_UPDATE')")
     String onboardTransaction(@AuthenticationPrincipal AppUserPrincipal actor,@ModelAttribute("transactionForm") TransactionForm form,
             BindingResult errors,Model model,RedirectAttributes flash) {
         if(!errors.hasErrors())try {library.onboardTransaction(actor,form);created(flash,form);return "redirect:/finance/library/transactions";}
@@ -87,7 +87,7 @@ public class AccountingCodeLibraryController {
     java.util.List<AccountChoice> accountChoices(@AuthenticationPrincipal AppUserPrincipal actor,@RequestParam(defaultValue="") String search,@RequestParam(defaultValue="0") int page) {
         return library.accountLookup(actor,search,page);
     }
-    @PostMapping("/activities/{id}/transactions") @PreAuthorize("@access.has(principal, 'ACCOUNTING_ACCOUNTS_CREATE')")
+    @PostMapping("/activities/{id}/transactions") @PreAuthorize("@access.requirePermissions(principal, 'ACCOUNTING_ACCOUNTS_CREATE')")
     String saveTransaction(@AuthenticationPrincipal AppUserPrincipal actor,@PathVariable UUID id,@ModelAttribute("codeForm") CodeForm form,BindingResult errors,Model model,RedirectAttributes flash) {
         form.setActivityId(id);
         if(!errors.hasErrors())try {UUID transaction=library.createTransaction(actor,form);success(flash);return "redirect:/finance/library/transactions/"+transaction;}
@@ -101,7 +101,7 @@ public class AccountingCodeLibraryController {
         model.addAttribute("isTransactions",true);
         return "accounting/library-transaction";
     }
-    @GetMapping("/transactions/{id}/template") @PreAuthorize("@access.has(principal, 'ACCOUNTING_ACCOUNTS_UPDATE')")
+    @GetMapping("/transactions/{id}/template") @PreAuthorize("@access.requirePermissions(principal, 'ACCOUNTING_ACCOUNTS_UPDATE')")
     String editTemplate(@AuthenticationPrincipal AppUserPrincipal actor,@PathVariable UUID id,
             @RequestParam(defaultValue="") String accountSearch,@RequestParam(defaultValue="0") int accountPage,Model model) {
         library.transaction(actor,id);var form=new TemplateForm();
@@ -111,18 +111,18 @@ public class AccountingCodeLibraryController {
         if(form.getRules().isEmpty())form.getRules().add(new RuleForm());
         model.addAttribute("templateForm",form);return templateForm(actor,id,accountSearch,accountPage,model);
     }
-    @PostMapping({"/transactions/{id}/template","/transactions/{id}/templates"}) @PreAuthorize("@access.has(principal, 'ACCOUNTING_ACCOUNTS_UPDATE')")
+    @PostMapping({"/transactions/{id}/template","/transactions/{id}/templates"}) @PreAuthorize("@access.requirePermissions(principal, 'ACCOUNTING_ACCOUNTS_UPDATE')")
     String saveTemplate(@AuthenticationPrincipal AppUserPrincipal actor,@PathVariable UUID id,@ModelAttribute("templateForm") TemplateForm form,
             BindingResult errors,Model model,RedirectAttributes flash) {
         if(!errors.hasErrors())try {library.saveTemplate(actor,id,form);success(flash);return "redirect:/finance/library/transactions/"+id;}
         catch(IllegalArgumentException failure){errors.reject(key(failure));}catch(DataIntegrityViolationException failure){errors.reject("library.error.conflict");}
         return templateForm(actor,id,"",0,model);
     }
-    @PostMapping("/activities/{id}/{action:deactivate|reactivate}") @PreAuthorize("@access.has(principal, 'ACCOUNTING_ACCOUNTS_UPDATE')")
+    @PostMapping("/activities/{id}/{action:deactivate|reactivate}") @PreAuthorize("@access.requirePermissions(principal, 'ACCOUNTING_ACCOUNTS_UPDATE')")
     String activityState(@AuthenticationPrincipal AppUserPrincipal actor,@PathVariable UUID id,@PathVariable String action,RedirectAttributes flash) {
         library.activityState(actor,id,action.equals("reactivate"));success(flash);return "redirect:/finance/library/activities/"+id;
     }
-    @PostMapping("/transactions/{id}/{action:deactivate|reactivate}") @PreAuthorize("@access.has(principal, 'ACCOUNTING_ACCOUNTS_UPDATE')")
+    @PostMapping("/transactions/{id}/{action:deactivate|reactivate}") @PreAuthorize("@access.requirePermissions(principal, 'ACCOUNTING_ACCOUNTS_UPDATE')")
     String transactionState(@AuthenticationPrincipal AppUserPrincipal actor,@PathVariable UUID id,@PathVariable String action,RedirectAttributes flash) {
         library.transactionState(actor,id,action.equals("reactivate"));success(flash);return "redirect:/finance/library/transactions/"+id;
     }

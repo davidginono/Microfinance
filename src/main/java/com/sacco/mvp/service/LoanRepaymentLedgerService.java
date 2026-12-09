@@ -594,9 +594,10 @@ public class LoanRepaymentLedgerService {
     }
 
     private void requireStaff(AppUserPrincipal actor, UserClaim claim) {
-        if (actor == null || !actor.isStaffSession() || !access.has(actor, claim)
+        if (actor == null || !actor.isStaffSession()
             || actor.getSaccoId() == null || actor.getSaccoId().isBlank()
             || actor.getStationId() == null || actor.getStationId().isBlank()) throw new AccessDeniedException("Forbidden");
+        if (!access.has(actor, claim)) throw new com.sacco.mvp.security.MissingPermissionException(claim);
     }
 
     private LoanLedger lockedLedger(UUID id, AppUserPrincipal actor) {

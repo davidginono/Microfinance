@@ -5,6 +5,8 @@ import com.sacco.mvp.domain.AccessFeature;
 import com.sacco.mvp.domain.Position;
 import com.sacco.mvp.domain.UserClaim;
 import com.sacco.mvp.security.AppUserPrincipal;
+import com.sacco.mvp.security.MissingPermissionException;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 
 import java.util.Arrays;
@@ -47,6 +49,22 @@ public class AccessControlService {
             return false;
         }
         return Arrays.stream(claimNames).anyMatch(claimName -> has(principal, claimName));
+    }
+
+    public boolean requirePermissions(AppUserPrincipal principal, String... claimNames) {
+        var missing = Arrays.stream(claimNames).filter(name -> !has(principal, name)).toList();
+        if (missing.isEmpty()) return true;
+        if (missing.stream().anyMatch(name -> UserClaim.fromStoredName(name).size() != 1)) {
+            throw new AccessDeniedException("Required permission missing");
+        }
+        throw new MissingPermissionException(missing.stream()
+            .flatMap(name -> UserClaim.fromStoredName(name).stream()).distinct().toList(), false);
+    }
+
+    public boolean requireAnyPermission(AppUserPrincipal principal, String... claimNames) {
+        if (hasAny(principal, claimNames)) return true;
+        throw new MissingPermissionException(Arrays.stream(claimNames)
+            .flatMap(name -> UserClaim.fromStoredName(name).stream()).distinct().toList(), true);
     }
 
     public boolean canDecide(AppUserPrincipal principal, Object decision, String approveClaimName, String rejectClaimName) {

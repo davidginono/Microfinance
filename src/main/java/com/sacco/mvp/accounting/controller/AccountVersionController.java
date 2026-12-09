@@ -16,7 +16,7 @@ import java.util.Set;
 import java.util.UUID;
 
 @Controller @RequiredArgsConstructor @RequestMapping("/finance/accounts")
-@PreAuthorize("@access.has(principal, 'ACCOUNTING_ACCOUNTS_VIEW')")
+@PreAuthorize("@access.requirePermissions(principal, 'ACCOUNTING_ACCOUNTS_VIEW')")
 public class AccountVersionController {
     private final GeneralLedgerService ledger;
     @InitBinder("versionForm") void bindVersion(WebDataBinder b) {b.setAllowedFields("name","description","reason","revision","cashSection","equityComponent");}
@@ -30,17 +30,17 @@ public class AccountVersionController {
     }
     @GetMapping("/{account}/history")
     String history(@AuthenticationPrincipal AppUserPrincipal a,@PathVariable UUID account) {return redirect(ledger.accountCurrent(a,account).id());}
-    @PostMapping("/{account}/{operation:deactivate|reactivate}") @PreAuthorize("@access.has(principal, 'ACCOUNTING_ACCOUNTS_UPDATE')")
+    @PostMapping("/{account}/{operation:deactivate|reactivate}") @PreAuthorize("@access.requirePermissions(principal, 'ACCOUNTING_ACCOUNTS_UPDATE')")
     String lifecycleEntry(@AuthenticationPrincipal AppUserPrincipal a,@PathVariable UUID account,@PathVariable String operation) {
         ledger.requireActor(a,"ACCOUNTING_ACCOUNTS_UPDATE");ledger.accountCurrent(a,account);
         return "redirect:/finance/accounts/"+account+"/versions/new?operation="+operation.toUpperCase(java.util.Locale.ROOT);
     }
-    @GetMapping("/{account}/versions/new") @PreAuthorize("@access.has(principal, 'ACCOUNTING_ACCOUNTS_UPDATE')")
+    @GetMapping("/{account}/versions/new") @PreAuthorize("@access.requirePermissions(principal, 'ACCOUNTING_ACCOUNTS_UPDATE')")
     String propose(@AuthenticationPrincipal AppUserPrincipal a,@PathVariable UUID account,@RequestParam(defaultValue="UPDATE") String operation,Model m) {
         if(!Set.of("UPDATE","DEACTIVATE","REACTIVATE").contains(operation))throw new IllegalArgumentException("accounting.error.versionInput");
         var v=ledger.accountCurrent(a,account);m.addAttribute("versionForm",GeneralLedgerService.metadataForm(v.proposed()));newContext(v,operation,UUID.randomUUID(),m);return "accounting/account-version-form";
     }
-    @PostMapping("/{account}/versions") @PreAuthorize("@access.has(principal, 'ACCOUNTING_ACCOUNTS_UPDATE')")
+    @PostMapping("/{account}/versions") @PreAuthorize("@access.requirePermissions(principal, 'ACCOUNTING_ACCOUNTS_UPDATE')")
     String create(@AuthenticationPrincipal AppUserPrincipal a,@PathVariable UUID account,@RequestParam UUID baseId,@RequestParam UUID requestKey,
             @RequestParam String operation,@RequestParam(defaultValue="SAVE") String command,@ModelAttribute("versionForm") EditForm form,BindingResult errors,Model m) {
         if(!errors.hasErrors())try {
@@ -79,11 +79,11 @@ public class AccountVersionController {
         if(!errors.hasErrors())try {requireCommand(command);return redirect(ledger.reviseAccountVersion(a,id,requestKey,f,command.equals("SAVE")));}catch(IllegalArgumentException e){errors.reject(key(e));}
         editContext(ledger.accountVersionDetails(a,id,0,0).version(),m);m.addAttribute("requestKey",requestKey);m.addAttribute("savePath","/finance/accounts/versions/"+id+"/revise");return "accounting/account-version-form";
     }
-    @GetMapping("/approval-configuration") @PreAuthorize("@access.has(principal, 'ACCOUNTING_ACCOUNT_RULES_VIEW')")
+    @GetMapping("/approval-configuration") @PreAuthorize("@access.requirePermissions(principal, 'ACCOUNTING_ACCOUNT_RULES_VIEW')")
     String configuration(@AuthenticationPrincipal AppUserPrincipal a,Model m) {
         var p=ledger.accountApprovalPolicy(a);var f=new PolicyForm();f.setVersion(p.version());f.setCreateAutomatic(p.createAutomatic());f.setUpdateAutomatic(p.updateAutomatic());f.setDeactivateAutomatic(p.deactivateAutomatic());f.setReactivateAutomatic(p.reactivateAutomatic());m.addAttribute("policyForm",f);return "accounting/account-approval-configuration";
     }
-    @PostMapping("/approval-configuration") @PreAuthorize("@access.has(principal, 'ACCOUNTING_ACCOUNT_RULES_VIEW') and @access.has(principal, 'ACCOUNTING_ACCOUNT_RULES_CONFIGURE')")
+    @PostMapping("/approval-configuration") @PreAuthorize("@access.requirePermissions(principal, 'ACCOUNTING_ACCOUNT_RULES_VIEW', 'ACCOUNTING_ACCOUNT_RULES_CONFIGURE')")
     String configure(@AuthenticationPrincipal AppUserPrincipal a,@ModelAttribute("policyForm") PolicyForm f,BindingResult errors,Model m,RedirectAttributes flash) {
         if(!errors.hasErrors())try {ledger.configureAccountApproval(a,f);flash.addFlashAttribute("accountingSuccess","coav.policySaved");return "redirect:/finance/accounts/approval-configuration";}
         catch(IllegalArgumentException e){errors.reject(key(e));}

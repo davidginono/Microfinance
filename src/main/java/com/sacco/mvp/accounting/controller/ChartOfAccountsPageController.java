@@ -45,7 +45,7 @@ public class ChartOfAccountsPageController {
         return "accounting/accounts";
     }
     @GetMapping({"/groups/new","/posting/new"})
-    @PreAuthorize("@access.has(principal, 'ACCOUNTING_ACCOUNTS_CREATE')")
+    @PreAuthorize("@access.requirePermissions(principal, 'ACCOUNTING_ACCOUNTS_CREATE')")
     String form(@AuthenticationPrincipal AppUserPrincipal actor,@ModelAttribute("accountForm") AccountOnboardingForm form,
             BindingResult errors,@RequestParam(defaultValue="") String parentSearch,@RequestParam(defaultValue="0") int parentPage,
             jakarta.servlet.http.HttpServletRequest request,Model model) {
@@ -65,7 +65,7 @@ public class ChartOfAccountsPageController {
         return "accounting/account-defaults";
     }
     @PostMapping("/defaults")
-    @PreAuthorize("@access.has(principal, 'ACCOUNTING_ACCOUNTS_VIEW')")
+    @PreAuthorize("@access.requirePermissions(principal, 'ACCOUNTING_ACCOUNTS_VIEW')")
     String defaults(@AuthenticationPrincipal AppUserPrincipal actor,@RequestParam String returnTo) {
         var destination=java.net.URI.create(returnTo);
         if(destination.isAbsolute() || destination.getRawAuthority()!=null || returnTo.contains("\\") || returnTo.contains("\r") || returnTo.contains("\n") ||
@@ -74,7 +74,7 @@ public class ChartOfAccountsPageController {
         ledger.provisionChartDefaults(actor);return "redirect:"+returnTo;
     }
     @GetMapping("/children")
-    @PreAuthorize("@access.has(principal, 'ACCOUNTING_ACCOUNTS_VIEW')")
+    @PreAuthorize("@access.requirePermissions(principal, 'ACCOUNTING_ACCOUNTS_VIEW')")
     String children(@AuthenticationPrincipal AppUserPrincipal actor,@RequestParam UUID parentId,
             @RequestParam(defaultValue="0") int page,@RequestParam(defaultValue="") String search,
             @RequestParam(defaultValue="") String type,@RequestParam(defaultValue="") String kind,
@@ -86,7 +86,7 @@ public class ChartOfAccountsPageController {
         return "accounting/account-rows";
     }
     @PostMapping({"/groups","/posting"})
-    @PreAuthorize("@access.has(principal, 'ACCOUNTING_ACCOUNTS_CREATE')")
+    @PreAuthorize("@access.requirePermissions(principal, 'ACCOUNTING_ACCOUNTS_CREATE')")
     String save(@AuthenticationPrincipal AppUserPrincipal actor,@ModelAttribute("accountForm") AccountOnboardingForm form,
             BindingResult errors,jakarta.servlet.http.HttpServletRequest request,Model model,RedirectAttributes flash,@RequestParam(defaultValue="SAVE") String command) {
         boolean group=request.getRequestURI().endsWith("/groups");

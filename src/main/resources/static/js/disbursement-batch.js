@@ -182,6 +182,9 @@
         try {
           const response = await fetch(url, { method: 'POST', body: data, credentials: 'same-origin',
             headers: { Accept: 'application/json' }, signal: controller.signal });
+          if (controller.signal.aborted) return;
+          const denial = window.WorkspaceNavigation?.denial?.(response);
+          if (denial) {showError(denial.message);return;}
           if (response.redirected || !response.headers.get('content-type')?.includes('application/json')) {
             showError(queue.dataset.retry);
             return;

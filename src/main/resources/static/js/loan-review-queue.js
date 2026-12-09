@@ -52,6 +52,8 @@
                 const signal=AbortSignal.any([pending.signal,AbortSignal.timeout(20000)]);
                 const response=await fetch(url,{signal,headers:{Accept:'text/html'}});
                 if(preview!==pending)return;
+                const denial=window.WorkspaceNavigation?.denial?.(response);
+                if(denial){feedback(denial.message);return;}
                 if(response.status===409 || response.status===403){
                     refreshOnClose=true;
                     feedback(region.dataset.reviewChanged,response.status===409);
@@ -143,6 +145,9 @@
                 const response=await fetch(target.path+'/decide',{
                     method:'POST',headers:{Accept:'application/json'},body:data,signal:AbortSignal.timeout(65000)
                 });
+                if(!region.isConnected)return;
+                const denial=window.WorkspaceNavigation?.denial?.(response);
+                if(denial){loaded=false;feedback(denial.message);return;}
                 const result=response.headers.get('Content-Type')?.includes('application/json')?await response.json():null;
                 if(!region.isConnected)return;
                 if(response.ok && !response.redirected && result?.message){

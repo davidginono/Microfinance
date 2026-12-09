@@ -22,7 +22,14 @@ public class ErrorPageController implements ErrorController {
     @ResponseStatus(HttpStatus.FORBIDDEN)
     public String forbidden(HttpServletRequest request, Model model) {
         String requestUri = originalRequestPath(request);
-        return renderError(model, 403, requestUri);
+        String view = renderError(model, 403, requestUri);
+        if (request.getAttribute(WorkspaceDenial.RESPONSE_ATTRIBUTE) instanceof WorkspaceDenial denial) {
+            model.addAttribute("errorTitle", denial.title());
+            model.addAttribute("errorSummary", denial.message());
+            model.addAttribute("errorMessage", "");
+            model.addAttribute("workspaceAccessDenied", true);
+        }
+        return view;
     }
 
     private String originalRequestPath(HttpServletRequest request) {

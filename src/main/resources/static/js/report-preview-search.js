@@ -23,6 +23,8 @@
                     credentials:'same-origin', cache:'no-store',
                     signal:AbortSignal.any([request.signal, AbortSignal.timeout(20000)])
                 });
+                if (request.signal.aborted || !current.isConnected) return;
+                if (window.WorkspaceNavigation?.showDenial?.(response,current)) return;
                 if (!response.ok || response.redirected) throw new Error('Report preview unavailable');
                 const next = new DOMParser().parseFromString(await response.text(), 'text/html').querySelector(selector);
                 if (!next) throw new Error('Report preview unavailable');

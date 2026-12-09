@@ -13,6 +13,7 @@
                 cache: 'no-store',
                 signal: AbortSignal.timeout(15000)
             });
+            if (window.WorkspaceNavigation?.showDenial?.(response,form)) return;
             if (response.status === 401 || response.redirected) throw new Error('Your session expired. Please sign in again.');
             if (response.status === 403) throw new Error('You do not have permission to delete this loan.');
             if (!response.ok) throw new Error('The loan check failed on the server. Please retry or contact support.');

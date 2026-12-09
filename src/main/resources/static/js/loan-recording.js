@@ -10,10 +10,10 @@
     const picker = window.NeoSelect.search(select), search = picker.input, more = picker.more;
     search.setAttribute('aria-label', error.dataset.searchLabel);
     let page = 0, request = 0, controller, loading = false, loadedSearch, failed = false;
-    function showError(active) {
+    function showError(active,message=error.dataset.error) {
       failed = active;
-      picker.setError(active ? error.dataset.error : '');
-      if (!lazy) error.textContent = active ? error.dataset.error : '';
+      picker.setError(active ? message : '');
+      if (!lazy) error.textContent = active ? message : '';
     }
     async function load(targetPage = 0) {
       if (!select.isConnected) return;
@@ -22,6 +22,9 @@
       loading = true; picker.setLoading(true); showError(false); more.disabled = true;
       try {
         const response = await fetch((box.dataset.choiceUrl || root + '/finance/loan-recording/choices/' + box.dataset.category) + ((box.dataset.choiceUrl || '').includes('?') ? '&' : '?') + new URLSearchParams({search: query, page: targetPage}), {headers: {Accept: 'application/json'}, signal:controller.signal, cache:'no-store', credentials:'same-origin'});
+        if(version !== request || controller.signal.aborted || !select.isConnected)return;
+        const denial=window.WorkspaceNavigation?.denial?.(response);
+        if(denial){showError(true,denial.message);more.hidden=true;binding.cancel();return;}
         if (!response.ok || response.redirected) throw new Error('Lookup failed');
         const choices = await response.json(); if (version !== request || controller.signal.aborted || !select.isConnected) return;
         const value = select.value, selected = select.selectedOptions[0]?.cloneNode(true);
@@ -49,9 +52,9 @@
     if(box.hasAttribute('data-hydrate-selection') && select.value){
       const value=select.value;
       fetch(box.dataset.choiceUrl+'?'+new URLSearchParams({selected:value}),{headers:{Accept:'application/json'},credentials:'same-origin',cache:'no-store'})
-        .then(response=>{if(!response.ok || response.redirected)throw new Error('Lookup failed');return response.json();})
+        .then(response=>{const denial=window.WorkspaceNavigation?.denial?.(response);if(denial)throw Object.assign(new Error(denial.message),{workspaceDenied:true});if(!response.ok || response.redirected)throw new Error('Lookup failed');return response.json();})
         .then(choices=>{if(select.value===value && select.isConnected){const choice=choices.find(c=>c.id===value);if(choice){select.selectedOptions[0].textContent=choice.label;window.refreshEnhancedSelects?.(box);}else error.textContent=error.dataset.error;}})
-        .catch(()=>{if(select.isConnected)error.textContent=error.dataset.error;});
+        .catch(failure=>{if(select.isConnected && select.value===value && failure.name!=='AbortError')error.textContent=failure.workspaceDenied ? failure.message : error.dataset.error;});
     }
     if (!lazy) load();
   });
@@ -100,7 +103,12 @@
   if(disbursementSelect){let sequence=0, controller;disbursementSelect.addEventListener('change',async()=>{
     controller?.abort();controller=new AbortController();const version=++sequence,form=disbursementSelect.form;
     form.elements.amount.value='';form.elements.firstPaymentDate.value='';if(!disbursementSelect.value)return;
-    try{const response=await fetch(root+'/finance/loan-recording/loans/'+encodeURIComponent(disbursementSelect.value),{headers:{Accept:'application/json'},credentials:'same-origin',cache:'no-store',signal:controller.signal});if(!response.ok || response.redirected)return;const data=await response.json();if(version!==sequence)return;form.elements.amount.value=data.amount;form.elements.firstPaymentDate.value=data.firstPaymentDate;}catch(error){if(error.name!=='AbortError')form.querySelector('[data-choice-error]').textContent=form.querySelector('[data-choice-error]').dataset.error;}
+    try{const response=await fetch(root+'/finance/loan-recording/loans/'+encodeURIComponent(disbursementSelect.value),{headers:{Accept:'application/json'},credentials:'same-origin',cache:'no-store',signal:controller.signal});
+      if(version!==sequence)return;
+      const denial=window.WorkspaceNavigation?.denial?.(response);
+      if(denial){form.querySelector('[data-choice-error]').textContent=denial.message;return;}
+      if(!response.ok || response.redirected)return;const data=await response.json();if(version!==sequence)return;form.elements.amount.value=data.amount;form.elements.firstPaymentDate.value=data.firstPaymentDate;
+    }catch(error){if(error.name!=='AbortError')form.querySelector('[data-choice-error]').textContent=form.querySelector('[data-choice-error]').dataset.error;}
   });}
   const recordForm = document.querySelector('form:has(#loanMode)');
   if (recordForm) {
@@ -180,6 +188,9 @@
         const data = new URLSearchParams();new FormData(recordForm).forEach((value,key) => {if(typeof value === 'string')data.append(key,value);});
         try {
           const response = await fetch(recordForm.dataset.quoteUrl || root + '/finance/loan-recording/quote', {method:'POST',body:data,headers:{Accept:'application/json'},signal:controller.signal,credentials:'same-origin',cache:'no-store'});
+          if(current !== version)return;
+          const denial=window.WorkspaceNavigation?.denial?.(response);
+          if(denial)throw new Error(denial.message);
           if(response.redirected)throw new Error(region.dataset.error);
           const quote = await response.json();if(current !== version)return;
           if(!response.ok)throw new Error(quote.error || region.dataset.error);
@@ -273,6 +284,9 @@ window.WorkspaceNavigation?.onReady(function () {
         else url.searchParams.set('productId', key);
         try {
             const response = await fetch(url, {signal: abort.signal, headers: {Accept: 'application/json'}});
+            if(abort.signal.aborted)return;
+            const denial=window.WorkspaceNavigation?.denial?.(response);
+            if(denial){next.textContent=denial.message;return;}
             if (!response.ok || response.redirected) throw new Error();
             const result = await response.json();
             if (abort.signal.aborted) return;

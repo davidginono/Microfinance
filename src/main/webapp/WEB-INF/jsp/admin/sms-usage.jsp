@@ -374,6 +374,8 @@
             if (stationField?.value) params.set('stationId', stationField.value);
             try {
                 const response = await fetch(searchUrl + '?' + params, {headers:{Accept:'application/json'}, signal:searchController.signal, cache:'no-store'});
+                if (version !== searchVersion) return;
+                if (window.WorkspaceNavigation?.showDenial?.(response)) {hideResults(); return;}
                 if (!response.ok) throw new Error('Lookup unavailable');
                 const items = await response.json();
                 if (version === searchVersion) renderResults(Array.isArray(items) ? items : []);

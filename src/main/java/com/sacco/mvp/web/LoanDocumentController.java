@@ -65,7 +65,7 @@ public class LoanDocumentController {
     private final com.sacco.mvp.grouplending.service.GroupOrganizationAgreementExportService organizationAgreements;
 
     @GetMapping("/documents/loan-applications/{loanId}/print")
-    @PreAuthorize("@authz.canViewLoan(#loanId, principal) and @access.has(principal, 'LOAN_DOCUMENTS_EXPORT')")
+    @PreAuthorize("@authz.canViewLoan(#loanId, principal) and @access.requirePermissions(principal, 'LOAN_DOCUMENTS_EXPORT')")
     public ResponseEntity<byte[]> downloadPrintable(@PathVariable UUID loanId,
                                                     @AuthenticationPrincipal AppUserPrincipal principal,
                                                     @RequestParam(name = "signatureMode", defaultValue = "signed") String signatureMode) {
@@ -210,7 +210,7 @@ public class LoanDocumentController {
     }
 
     @GetMapping("/documents/reports/staff-loan-analytics.pdf")
-    @PreAuthorize("@authz.staffAnalyticsAccess(principal) and @access.has(principal, 'STAFF_ANALYTICS_EXPORT')")
+    @PreAuthorize("@authz.staffAnalyticsAccess(principal) and @access.requirePermissions(principal, 'STAFF_ANALYTICS_EXPORT')")
     public ResponseEntity<byte[]> downloadStaffLoanAnalyticsPdf(@AuthenticationPrincipal AppUserPrincipal principal,
                                                                 @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fromDate,
                                                                 @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate toDate,
@@ -254,7 +254,7 @@ public class LoanDocumentController {
     }
 
     @GetMapping("/documents/reports/staff-loan-analytics.xlsx")
-    @PreAuthorize("@authz.staffAnalyticsAccess(principal) and @access.has(principal, 'STAFF_ANALYTICS_EXPORT')")
+    @PreAuthorize("@authz.staffAnalyticsAccess(principal) and @access.requirePermissions(principal, 'STAFF_ANALYTICS_EXPORT')")
     public ResponseEntity<byte[]> downloadStaffLoanAnalyticsExcel(@AuthenticationPrincipal AppUserPrincipal principal,
                                                                   @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fromDate,
                                                                   @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate toDate,
@@ -298,7 +298,7 @@ public class LoanDocumentController {
     }
 
     @GetMapping("/documents/reports/sms-usage.pdf")
-    @PreAuthorize("@access.canAccessAdminArea(principal) and @access.has(principal, 'SMS_USAGE_VIEW')")
+    @PreAuthorize("@access.canAccessAdminArea(principal) and @access.requirePermissions(principal, 'SMS_USAGE_VIEW')")
     public ResponseEntity<byte[]> downloadSmsUsagePdf(@AuthenticationPrincipal AppUserPrincipal principal,
                                                       @RequestParam(required = false) String saccoId,
                                                       @RequestParam(required = false) String stationId,
@@ -321,7 +321,7 @@ public class LoanDocumentController {
     }
 
     @GetMapping("/documents/reports/sms-usage.xlsx")
-    @PreAuthorize("@access.canAccessAdminArea(principal) and @access.has(principal, 'SMS_USAGE_VIEW')")
+    @PreAuthorize("@access.canAccessAdminArea(principal) and @access.requirePermissions(principal, 'SMS_USAGE_VIEW')")
     public ResponseEntity<byte[]> downloadSmsUsageExcel(@AuthenticationPrincipal AppUserPrincipal principal,
                                                         @RequestParam(required = false) String saccoId,
                                                         @RequestParam(required = false) String stationId,
@@ -344,7 +344,7 @@ public class LoanDocumentController {
     }
 
     @GetMapping("/documents/reports/disbursement-loans.pdf")
-    @PreAuthorize("@access.canAccessDisbursementArea(principal) and @access.has(principal, 'DISBURSEMENT_QUEUE_EXPORT')")
+    @PreAuthorize("@access.canAccessDisbursementArea(principal) and @access.requirePermissions(principal, 'DISBURSEMENT_QUEUE_EXPORT')")
     public ResponseEntity<byte[]> downloadDisbursementLoanReport(@AuthenticationPrincipal AppUserPrincipal principal,
                                                                  @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fromDate,
                                                                  @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate toDate) {

@@ -327,6 +327,9 @@ if(numberOutput){
   if(form.dataset.numberCsrfHeader&&form.dataset.numberCsrfToken)headers[form.dataset.numberCsrfHeader]=form.dataset.numberCsrfToken;
   try{
    const response=await fetch(url,{method:'POST',headers,body:new URLSearchParams({requestKey:key,effectiveDate:date.value}),credentials:'same-origin',cache:'no-store',signal:requestController.signal});
+   if(version!==requestVersion)return;
+   const denial=window.WorkspaceNavigation?.denial?.(response);
+   if(denial){finishNumber(denial.message);return;}
    if(!response.ok)throw new Error('Voucher number request failed');
    const result=await response.json();if(version!==requestVersion)return;
    if(typeof result.number!=='string')throw new Error('Voucher number was not returned');

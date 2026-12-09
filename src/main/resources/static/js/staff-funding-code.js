@@ -8,7 +8,12 @@
             button.addEventListener('click',async function () {
                 var form=button.form, token=form.querySelector('input[name="_csrf"]'),data=new URLSearchParams();
                 if(token)data.set(token.name,token.value);button.disabled=true;button.setAttribute('aria-busy','true');status.textContent='';
-                try{var response=await fetch(panel.dataset.url,{method:'POST',credentials:'same-origin',body:data,headers:{Accept:'application/json'}});if(!response.ok)throw new Error('delivery');status.textContent=panel.dataset.sent;}
+                try{
+                    var response=await fetch(panel.dataset.url,{method:'POST',credentials:'same-origin',body:data,headers:{Accept:'application/json'}});
+                    const denial=window.WorkspaceNavigation?.denial?.(response);
+                    if(denial){status.textContent=denial.message;return;}
+                    if(!response.ok)throw new Error('delivery');status.textContent=panel.dataset.sent;
+                }
                 catch(error){status.textContent=panel.dataset.error;}
                 finally{button.disabled=false;button.removeAttribute('aria-busy');}
             });

@@ -33,6 +33,8 @@
                     headers: {'X-Statement-Fragment': 'report'},
                     signal: AbortSignal.any([request.signal, AbortSignal.timeout(20000)])
                 });
+                if (request.signal.aborted || !workspace.isConnected) return;
+                if (window.WorkspaceNavigation?.showDenial?.(response,current)) return;
                 if (!response.ok || response.redirected) throw new Error('Report unavailable');
                 const html = new DOMParser().parseFromString(await response.text(), 'text/html');
                 const next = html.querySelector('[data-bank-preview]');

@@ -90,8 +90,10 @@ public class VoucherWorkflowController {
         var d=workflows.details(a,id);editor(a,d,item,itemVersion,m);return "accounting/approval/editor";
     }
     private Details editorDetails(AppUserPrincipal a,UUID id) {
-        if(a==null || !a.getClaims().contains("VOUCHER_WORKSPACE_VIEW"))
+        if(a==null)
             throw new org.springframework.security.access.AccessDeniedException("Voucher approval workspace access required");
+        if(!a.getClaims().contains("VOUCHER_WORKSPACE_VIEW"))
+            throw new com.sacco.mvp.security.MissingPermissionException(com.sacco.mvp.domain.UserClaim.VOUCHER_WORKSPACE_VIEW);
         var details=workflows.details(a,id);
         if(!details.canBrowseApprovals())
             throw new org.springframework.security.access.AccessDeniedException("Voucher approval workspace access required");

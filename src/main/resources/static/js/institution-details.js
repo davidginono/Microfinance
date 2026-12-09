@@ -46,6 +46,8 @@
                     credentials: 'same-origin', cache: 'no-store',
                     signal: AbortSignal.any([request.signal, AbortSignal.timeout(20000)])
                 });
+                if (request.signal.aborted || !root.isConnected) return;
+                if (window.WorkspaceNavigation?.showDenial?.(response,current)) return;
                 if (!response.ok || response.redirected || !response.headers.get('Content-Type')?.includes('text/html')) throw new Error('Section unavailable');
                 const page = new DOMParser().parseFromString(await response.text(), 'text/html');
                 const next = page.querySelector('[data-institution-section]');

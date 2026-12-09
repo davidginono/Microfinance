@@ -20,12 +20,15 @@ import com.sacco.mvp.service.StaffMfaService;
 import com.sacco.mvp.service.StationAccessService;
 import com.sacco.mvp.service.StationOtpSettingsService;
 import com.sacco.mvp.service.UserClaimService;
+import com.sacco.mvp.web.WorkspaceDenial;
 import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.MessageSource;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.authentication.AuthenticationServiceException;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
@@ -45,6 +48,7 @@ import org.springframework.security.web.access.AccessDeniedHandler;
 import org.springframework.security.web.access.AccessDeniedHandlerImpl;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.intercept.AuthorizationFilter;
+import org.springframework.security.web.authentication.LoginUrlAuthenticationEntryPoint;
 import org.springframework.security.web.csrf.CsrfException;
 import org.springframework.security.web.savedrequest.HttpSessionRequestCache;
 import org.springframework.security.web.savedrequest.SavedRequest;
@@ -52,12 +56,14 @@ import org.springframework.security.web.context.HttpSessionSecurityContextReposi
 import org.springframework.web.context.request.RequestAttributes;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.util.UUID;
 
 @Configuration(proxyBeanMethods = false)
 @EnableMethodSecurity
 public class SecurityConfig {
+    private static final JsonMapper WORKSPACE_JSON = JsonMapper.builder().build();
     @Value("${app.auth.local-dev-minor-admin-password-login-enabled:false}")
     private boolean localDevMinorAdminPasswordLoginEnabled;
 
@@ -87,7 +93,9 @@ public class SecurityConfig {
                                                    PlatformSessionSettingsService platformSessionSettingsService,
                                                    AuditService auditService,
                                                    AppUserDetailsService userDetailsService,
-                                                   PasswordEncoder passwordEncoder) throws Exception {
+                                                   PasswordEncoder passwordEncoder,
+                                                   @Qualifier("messageSource") MessageSource messages) throws Exception {
+        var loginEntryPoint = new LoginUrlAuthenticationEntryPoint("/login");
         http
             .authenticationProvider(authenticationProvider(userDetailsService, passwordEncoder))
             .authorizeHttpRequests(auth -> {
@@ -259,7 +267,14 @@ public class SecurityConfig {
                         && principal.isPlatformIdentity();
                     response.sendRedirect(platformAdmin ? "/system-admin/login?logout" : "/login?logout");
                 }))
-            .exceptionHandling(ex -> ex.accessDeniedHandler(loginAwareAccessDeniedHandler()))
+            .exceptionHandling(ex -> ex.accessDeniedHandler(loginAwareAccessDeniedHandler(messages))
+                .authenticationEntryPoint((request, response, failure) -> {
+                    if (isWorkspaceRequest(request)) {
+                        writeWorkspaceDenial(response, WorkspaceDenial.sessionExpired(request, messages));
+                    } else {
+                        loginEntryPoint.commence(request, response, failure);
+                    }
+                }))
             .csrf(Customizer.withDefaults())
             .addFilterBefore(new com.sacco.mvp.security.PlatformSetupFilter(), AuthorizationFilter.class)
             .addFilterBefore(saccoAccessFilter, AuthorizationFilter.class)
@@ -515,7 +530,7 @@ public class SecurityConfig {
             && !googleClientSecret.isBlank();
     }
 
-    private AccessDeniedHandler loginAwareAccessDeniedHandler() {
+    private AccessDeniedHandler loginAwareAccessDeniedHandler(MessageSource messages) {
         AccessDeniedHandlerImpl fallback = new AccessDeniedHandlerImpl();
         fallback.setErrorPage("/error/403");
         return (request, response, exception) -> {
@@ -541,8 +556,30 @@ public class SecurityConfig {
                 response.sendRedirect(response.encodeRedirectURL(request.getContextPath() + loginRedirectTarget(request)));
                 return;
             }
+            if (response.isCommitted()) return;
+            boolean authenticated = hasAuthenticatedSession();
+            WorkspaceDenial denial = WorkspaceDenial.describe(request, messages, exception, authenticated);
+            if (isWorkspaceRequest(request)) {
+                writeWorkspaceDenial(response, denial);
+                return;
+            }
+            request.setAttribute(WorkspaceDenial.RESPONSE_ATTRIBUTE, denial);
             fallback.handle(request, response, exception);
         };
+    }
+
+    private boolean isWorkspaceRequest(HttpServletRequest request) {
+        return "1".equals(request.getHeader(WorkspaceDenial.REQUEST_HEADER));
+    }
+
+    private static void writeWorkspaceDenial(HttpServletResponse response, WorkspaceDenial denial) throws java.io.IOException {
+        response.setStatus("SESSION_EXPIRED".equals(denial.code())
+            ? HttpServletResponse.SC_UNAUTHORIZED : HttpServletResponse.SC_FORBIDDEN);
+        response.setHeader("Cache-Control", "no-store");
+        response.addHeader("Vary", WorkspaceDenial.REQUEST_HEADER);
+        response.setContentType("application/problem+json");
+        response.setCharacterEncoding("UTF-8");
+        WORKSPACE_JSON.writeValue(response.getWriter(), denial);
     }
 
     private boolean hasAuthenticatedSession() {

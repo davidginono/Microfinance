@@ -58,11 +58,11 @@ public class StaffSettingsController {
             default -> "en";
         };
     }
-    @GetMapping("/notifications") @PreAuthorize("principal.staffSession and @access.has(principal,'NOTIFICATIONS_VIEW')")
+    @GetMapping("/notifications") @PreAuthorize("principal.staffSession and @access.requirePermissions(principal, 'NOTIFICATIONS_VIEW')")
     public String notifications(@AuthenticationPrincipal AppUserPrincipal a,@RequestParam(required=false) java.util.UUID highlight,Model m){m.addAttribute("notifications",notificationInboxService.allViews(a));m.addAttribute("highlightNotificationId",highlight);return "staff/notifications";}
-    @GetMapping("/notifications/{id}/open") @PreAuthorize("principal.staffSession and @access.has(principal,'NOTIFICATIONS_VIEW')")
+    @GetMapping("/notifications/{id}/open") @PreAuthorize("principal.staffSession and @access.requirePermissions(principal, 'NOTIFICATIONS_VIEW')")
     public String notification(@AuthenticationPrincipal AppUserPrincipal a,@org.springframework.web.bind.annotation.PathVariable java.util.UUID id){return "redirect:"+notificationInboxService.openForMember(id,a,"/staff/notifications");}
-    @PostMapping("/notifications/mark-all-read") @PreAuthorize("principal.staffSession and @access.has(principal,'NOTIFICATIONS_UPDATE')")
+    @PostMapping("/notifications/mark-all-read") @PreAuthorize("principal.staffSession and @access.requirePermissions(principal, 'NOTIFICATIONS_UPDATE')")
     public String readNotifications(@AuthenticationPrincipal AppUserPrincipal a){notificationInboxService.markAllAsRead(a.getMemberId());return "redirect:/staff/notifications";}
 
 }

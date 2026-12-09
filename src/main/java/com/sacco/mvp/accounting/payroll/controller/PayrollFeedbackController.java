@@ -22,7 +22,7 @@ import java.util.*;
 
 @Controller @RequiredArgsConstructor
 @RequestMapping("/finance/payroll/{batchId}/feedback")
-@PreAuthorize("@access.has(principal,'PAYROLL_DEDUCTIONS_VIEW')")
+@PreAuthorize("@access.requirePermissions(principal, 'PAYROLL_DEDUCTIONS_VIEW')")
 public class PayrollFeedbackController {
     private final PayrollFeedbackService feedback;
     private final PayrollService payroll;

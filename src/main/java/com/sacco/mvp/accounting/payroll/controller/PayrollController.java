@@ -23,7 +23,7 @@ import java.util.*;
 @Controller
 @RequiredArgsConstructor
 @RequestMapping("/finance/payroll")
-@PreAuthorize("@access.has(principal,'PAYROLL_DEDUCTIONS_VIEW')")
+@PreAuthorize("@access.requirePermissions(principal, 'PAYROLL_DEDUCTIONS_VIEW')")
 public class PayrollController {
     private final PayrollService payroll;
     private final PayrollPdfService pdf;
@@ -112,7 +112,7 @@ public class PayrollController {
             .header("X-Content-Type-Options","nosniff").header("X-Document-SHA256",saved.checksum()).body(saved.content());
     }
     @GetMapping("/{id}/xlsx")
-    @PreAuthorize("@access.has(principal,'PAYROLL_DEDUCTIONS_VIEW') and @access.has(principal,'PAYROLL_DEDUCTIONS_EXPORT')")
+    @PreAuthorize("@access.requirePermissions(principal, 'PAYROLL_DEDUCTIONS_VIEW', 'PAYROLL_DEDUCTIONS_EXPORT')")
     public ResponseEntity<byte[]> spreadsheet(@AuthenticationPrincipal AppUserPrincipal a,@PathVariable UUID id,Locale locale) {
         payroll.authorize(a,"EXPORT");String language=locale.getLanguage().equals("sw")?"sw":"en";
         var bytes=spreadsheet.render(payroll.batch(a,id),payroll.exportLines(a,id),Locale.forLanguageTag(language));

@@ -87,9 +87,17 @@
                 credentials: "same-origin",
                 signal: controller ? controller.signal : undefined
             })
-                .then((response) => response.json().then((payload) => ({ ok: response.ok, payload })))
-                .then(({ ok, payload }) => {
-                    if (!ok) {
+                .then(async (response) => {
+                    if (settled) {
+                        return;
+                    }
+                    const denial = window.WorkspaceNavigation?.denial?.(response);
+                    if (denial) {
+                        window.WorkspaceNavigation.showDenial(response);
+                        throw new Error(denial.message);
+                    }
+                    const payload = await response.json();
+                    if (!response.ok) {
                         throw new Error((payload && payload.message) || creditProfileUnavailable);
                     }
                     finish(payload);

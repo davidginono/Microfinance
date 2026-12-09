@@ -190,6 +190,8 @@
                 pending=new AbortController();panel.setAttribute('aria-busy','true');
                 try {
                     var response=await fetch(form.dataset.groupRoot+'/'+encodeURIComponent(select.value),{credentials:'same-origin',headers:{Accept:'application/json'},signal:pending.signal});
+                    if(sequence!==request)return;
+                    if(window.WorkspaceNavigation?.showDenial?.(response,panel))return;
                     if(!response.ok)throw new Error('group');var context=await response.json();if(sequence!==request)return;var data=context.setup;
                     form.elements['groupApplication.expectedVersion'].value=data.version;
                     if(isMemberLoan())renderPeople(data.people||[],preserve);

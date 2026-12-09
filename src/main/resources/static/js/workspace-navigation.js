@@ -72,9 +72,46 @@
             constructor(callback){const owner=scope;super((...args)=>{if(owner.alive)callback(...args);});owner.observers.add(this);}
         };
     }
+    const denials=new WeakMap();
+    function denial(response){
+        if(response.status!==403 && response.status!==401)return null;
+        if(response.url && new URL(response.url,location.href).origin!==location.origin)return null;
+        const labels=document.getElementById('workspace-access-labels')?.dataset;
+        return denials.get(response) || (response.status===401
+            ? {code:'SESSION_EXPIRED',message:labels?.sessionExpired || 'Your session has expired. Sign in again to continue.'}
+            : {code:'ACCESS_DENIED',message:labels?.denied || 'You do not have access to this page or action.'});
+    }
+    async function readDenial(response){
+        if(denial(response) && response.headers?.get?.('Content-Type')?.includes('application/problem+json')){
+            const data=await response.clone().json().catch(()=>null);
+            if(['ACCESS_DENIED','MISSING_PERMISSION','FORM_EXPIRED','SESSION_EXPIRED'].includes(data?.code)
+                && typeof data.message==='string' && data.message.trim())denials.set(response,data);
+        }
+        return denial(response);
+    }
+    function workspaceHeaders(headers){
+        if(!Array.isArray(headers) && typeof headers?.entries!=='function'){
+            return {...headers,'X-Workspace-Request':'1'};
+        }
+        const requestHeaders=new Headers(headers);
+        requestHeaders.set('X-Workspace-Request','1');
+        return requestHeaders;
+    }
+    function showDenial(response,region){
+        const failure=denial(response);
+        if(!failure)return false;
+        if(region && window.AppLoading?.fail)window.AppLoading.fail(region,{label:failure.message});
+        else window.showToast?.('error',failure.message);
+        return true;
+    }
     window.fetch=async(url,options={})=>{
         const owner=scope, signal=options.signal ? AbortSignal.any([options.signal,owner.controller.signal]) : owner.controller.signal;
+        const sameOrigin=new URL(url?.url || url,location.href).origin===location.origin;
+        if(sameOrigin && document.body?.matches('.aws-console')){
+            options={...options,headers:workspaceHeaders(options.headers ?? url?.headers)};
+        }
         const response=await native.fetch(url,{...options,signal});
+        if(sameOrigin)await readDenial(response);
         if(!owner.alive)throw new DOMException('Workspace changed','AbortError');return response;
     };
     const state=(value,key=viewKey,index=entry.index)=>({...value,workspaceNavigation:{key,index}});
@@ -139,7 +176,7 @@
             main.classList.add('is-workspace-pending');main.setAttribute('aria-busy','true');
         }else{
             box.className='workspace-navigation-feedback';box.setAttribute('role','alert');
-            const label=document.createElement('span');label.textContent=document.body.dataset.navigationError;
+            const label=document.createElement('span');label.textContent=options.denial?.message || document.body.dataset.navigationError;
             const actions=document.createElement('div');actions.className='workspace-navigation-actions';
             const retry=document.createElement('button');retry.type='button';retry.className='app-btn btn-neutral';retry.textContent=document.body.dataset.navigationRetry;
             retry.onclick=()=>{
@@ -156,7 +193,8 @@
                 clearFeedback();
                 heading.focus({preventScroll:true});
             };
-            actions.append(retry,dismiss);box.append(label,actions);
+            if(!options.denial)actions.append(retry);
+            actions.append(dismiss);box.append(label,actions);
         }
         const breadcrumb = failed && main.querySelector(':scope > .erp-page-path');
         if (breadcrumb) breadcrumb.after(box);
@@ -294,12 +332,25 @@
         if(!recover)feedback(false,url.href);
         try{
             const requestStartedAt=Date.now();
-            const response=await native.fetch(url.href,{...options.submission?.request,credentials:'same-origin',cache:'no-store',headers:{Accept:'text/html'},signal:controller.signal});
+            const response=await native.fetch(url.href,{...options.submission?.request,credentials:'same-origin',cache:'no-store',headers:workspaceHeaders({Accept:'text/html'}),signal:controller.signal});
             if(version!==generation)return true;
             const finalUrl=new URL(response.url || url.href,location.href);
             if(!finalUrl.hash && url.hash && finalUrl.pathname===url.pathname && finalUrl.search===url.search)finalUrl.hash=url.hash;
             if(finalUrl.origin!==location.origin)throw new Error('Workspace origin');
             if(/\/(?:login|auth)(?:\/|$)/i.test(finalUrl.pathname)){location.assign(finalUrl.href);return true;}
+            const accessFailure=await readDenial(response);
+            if(version!==generation)return true;
+            if(accessFailure){
+                if(options.pop)undoPop(options.previous,options.pop);
+                if(options.submission)formError(options.submission.form,accessFailure.message);
+                else{
+                    clearFeedback();
+                    if(!window.showToast?.('error',accessFailure.message,{placement:'workspace'})){
+                        feedback(true,url.href,{denial:accessFailure});
+                    }
+                }
+                return true;
+            }
             if(!response.ok || !response.headers.get('Content-Type')?.includes('text/html'))throw new Error('Workspace response');
             const page=new DOMParser().parseFromString(await response.text(),'text/html');
             const sessionPrompt=page.getElementById('sessionInactivityPrompt');
@@ -396,7 +447,7 @@
         }
         return true;
     }
-    window.WorkspaceNavigation={visit,navigate,handles,handlesForm,onReady,prepare,rememberSidebar(value){collapsed=value;},get sidebarCollapsed(){return collapsed;},get restoring(){return committing;}};
+    window.WorkspaceNavigation={visit,navigate,handles,handlesForm,onReady,prepare,denial,showDenial,rememberSidebar(value){collapsed=value;},get sidebarCollapsed(){return collapsed;},get restoring(){return committing;}};
     native.add.call(window,'click',event=>{
         if(event.defaultPrevented || event.button!==0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)return;
         const link=event.target.closest?.('a[href]');if(!handles(link))return;

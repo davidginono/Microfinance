@@ -126,7 +126,7 @@ public class AdminController {
     }
 
     @PostMapping("/settings-controls/custom-loan/approval")
-    @PreAuthorize("@authz.workspaceAdminOnly(principal) and @access.has(principal, 'APPROVAL_FLOW_VIEW') and @access.has(principal, 'APPROVAL_FLOW_CONFIGURE')")
+    @PreAuthorize("@authz.workspaceAdminOnly(principal) and @access.requirePermissions(principal, 'APPROVAL_FLOW_VIEW', 'APPROVAL_FLOW_CONFIGURE')")
     public String saveCustomApproval(@AuthenticationPrincipal AppUserPrincipal actor,
             @ModelAttribute("groupRuleForm") GroupRuleForm form, org.springframework.validation.BindingResult errors,
             RedirectAttributes flash) {
@@ -142,7 +142,7 @@ public class AdminController {
     }
 
     @PostMapping("/settings-controls/loan-products/{id}/approval")
-    @PreAuthorize("@authz.workspaceAdminOnly(principal) and @access.has(principal, 'APPROVAL_FLOW_VIEW') and @access.has(principal, 'APPROVAL_FLOW_CONFIGURE')")
+    @PreAuthorize("@authz.workspaceAdminOnly(principal) and @access.requirePermissions(principal, 'APPROVAL_FLOW_VIEW', 'APPROVAL_FLOW_CONFIGURE')")
     public String saveProductApproval(@AuthenticationPrincipal AppUserPrincipal actor, @PathVariable UUID id,
             @ModelAttribute("groupRuleForm") GroupRuleForm form, org.springframework.validation.BindingResult errors,
             RedirectAttributes flash) {
@@ -159,7 +159,7 @@ public class AdminController {
     }
 
     @GetMapping("/dashboard")
-    @PreAuthorize("@access.canAccessAdminArea(principal) and @access.has(principal, 'ADMIN_DASHBOARD_VIEW')")
+    @PreAuthorize("@access.canAccessAdminArea(principal) and @access.requirePermissions(principal, 'ADMIN_DASHBOARD_VIEW')")
     public String dashboard(@AuthenticationPrincipal AppUserPrincipal principal, Model model) {
         if (principal != null && principal.isPlatformIdentity()) {
             model.addAttribute("platformDashboard", platformAdminService.dashboard());
@@ -169,7 +169,7 @@ public class AdminController {
     }
 
     @GetMapping("/sms-usage")
-    @PreAuthorize("@access.canAccessAdminArea(principal) and @access.has(principal, 'SMS_USAGE_VIEW')")
+    @PreAuthorize("@access.canAccessAdminArea(principal) and @access.requirePermissions(principal, 'SMS_USAGE_VIEW')")
     public String smsUsage(@AuthenticationPrincipal AppUserPrincipal principal,
                            @RequestParam(required = false) String saccoId,
                            @RequestParam(required = false) String stationId,
@@ -258,7 +258,7 @@ public class AdminController {
 
     @GetMapping("/sms-usage/applicants/search")
     @ResponseBody
-    @PreAuthorize("@access.canAccessAdminArea(principal) and @access.has(principal, 'SMS_USAGE_VIEW')")
+    @PreAuthorize("@access.canAccessAdminArea(principal) and @access.requirePermissions(principal, 'SMS_USAGE_VIEW')")
     public List<SmsUsageManagementService.ApplicantFilterOption> searchSmsUsageApplicants(@AuthenticationPrincipal AppUserPrincipal principal,
                                                                                           @RequestParam(required = false) String q,
                                                                                           @RequestParam(required = false) String saccoId,
@@ -278,7 +278,7 @@ public class AdminController {
     }
 
     @PostMapping("/sms-usage/allocations")
-    @PreAuthorize("@authz.platformAdminIdentity(principal) and @access.has(principal, 'SMS_USAGE_ADD')")
+    @PreAuthorize("@authz.platformAdminIdentity(principal) and @access.requirePermissions(principal, 'SMS_USAGE_ADD')")
     public String allocateSmsUnits(@AuthenticationPrincipal AppUserPrincipal principal,
                                    @RequestParam String saccoId,
                                    @RequestParam String stationId,
@@ -296,7 +296,7 @@ public class AdminController {
     }
 
     @PostMapping("/sms-usage/thresholds")
-    @PreAuthorize("@authz.platformAdminIdentity(principal) and @access.has(principal, 'SMS_USAGE_CONFIGURE')")
+    @PreAuthorize("@authz.platformAdminIdentity(principal) and @access.requirePermissions(principal, 'SMS_USAGE_CONFIGURE')")
     public String updateSmsThresholds(@AuthenticationPrincipal AppUserPrincipal principal,
                                       @RequestParam int lowPercent,
                                       @RequestParam int criticalPercent,
@@ -311,7 +311,7 @@ public class AdminController {
     }
 
     @GetMapping("/platform-settings")
-    @PreAuthorize("@authz.platformAdminIdentity(principal) and @access.has(principal, 'PLATFORM_SETTINGS_VIEW')")
+    @PreAuthorize("@authz.platformAdminIdentity(principal) and @access.requirePermissions(principal, 'PLATFORM_SETTINGS_VIEW')")
     public String platformSettings(@RequestParam(required = false) String unchanged, Model model) {
         model.addAttribute("brandingSettings", platformBrandingSettingsService.settings());
         model.addAttribute("platformSessionSettings", platformSessionSettingsService.settings());
@@ -325,7 +325,7 @@ public class AdminController {
     }
 
     @GetMapping("/platform-settings/{section:session-timeout|support-contact|email|sms-gateway|logo-policy}/edit")
-    @PreAuthorize("@authz.platformAdminIdentity(principal) and @access.has(principal, 'PLATFORM_SETTINGS_VIEW') and @access.has(principal, 'PLATFORM_SETTINGS_UPDATE')")
+    @PreAuthorize("@authz.platformAdminIdentity(principal) and @access.requirePermissions(principal, 'PLATFORM_SETTINGS_VIEW', 'PLATFORM_SETTINGS_UPDATE')")
     public String editPlatformSettings(@PathVariable String section, Model model) {
         model.addAttribute("settingsSection", section);
         switch (section) {
@@ -344,14 +344,14 @@ public class AdminController {
     }
 
     @GetMapping("/platform-settings/{section:email|sms-gateway}/test")
-    @PreAuthorize("@authz.platformAdminIdentity(principal) and @access.has(principal, 'PLATFORM_SETTINGS_VIEW') and @access.has(principal, 'PLATFORM_SETTINGS_UPDATE')")
+    @PreAuthorize("@authz.platformAdminIdentity(principal) and @access.requirePermissions(principal, 'PLATFORM_SETTINGS_VIEW', 'PLATFORM_SETTINGS_UPDATE')")
     public String platformDeliveryTest(@PathVariable String section, Model model) {
         model.addAttribute("settingsSection", section);
         return "admin/platform-settings-test";
     }
 
     @GetMapping("/platform-settings/loan-top-up")
-    @PreAuthorize("@authz.platformAdminIdentity(principal) and @access.has(principal, 'PLATFORM_SETTINGS_VIEW')")
+    @PreAuthorize("@authz.platformAdminIdentity(principal) and @access.requirePermissions(principal, 'PLATFORM_SETTINGS_VIEW')")
     public String platformLoanTopUp(@AuthenticationPrincipal AppUserPrincipal principal,
                                    @RequestParam(defaultValue = "") String q,
                                    @RequestParam(defaultValue = "0") int page,
@@ -364,7 +364,7 @@ public class AdminController {
     }
 
     @GetMapping("/platform-settings/loan-top-up/{saccoId}/edit")
-    @PreAuthorize("@authz.platformAdminIdentity(principal) and @access.has(principal, 'PLATFORM_SETTINGS_VIEW') and @access.has(principal, 'PLATFORM_SETTINGS_UPDATE')")
+    @PreAuthorize("@authz.platformAdminIdentity(principal) and @access.requirePermissions(principal, 'PLATFORM_SETTINGS_VIEW', 'PLATFORM_SETTINGS_UPDATE')")
     public String editPlatformLoanTopUp(@AuthenticationPrincipal AppUserPrincipal principal, @PathVariable String saccoId, Model model) {
         model.addAttribute("topUpInstitution", saccoRegistryService.loanTopUpAccess(principal, saccoId)
             .orElseThrow(() -> new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.NOT_FOUND)));
@@ -373,7 +373,7 @@ public class AdminController {
     }
 
     @PostMapping("/platform-settings/session-timeout")
-    @PreAuthorize("@authz.platformAdminIdentity(principal) and @access.has(principal, 'PLATFORM_SETTINGS_UPDATE')")
+    @PreAuthorize("@authz.platformAdminIdentity(principal) and @access.requirePermissions(principal, 'PLATFORM_SETTINGS_UPDATE')")
     public String updateSessionTimeout(@AuthenticationPrincipal AppUserPrincipal principal,
                                        @RequestParam int timeoutMinutes,
                                        @RequestParam(defaultValue = "false") boolean warningEnabled,
@@ -388,7 +388,7 @@ public class AdminController {
     }
 
     @PostMapping("/platform-settings/logo-policy")
-    @PreAuthorize("@authz.platformAdminIdentity(principal) and @access.has(principal, 'PLATFORM_SETTINGS_UPDATE')")
+    @PreAuthorize("@authz.platformAdminIdentity(principal) and @access.requirePermissions(principal, 'PLATFORM_SETTINGS_UPDATE')")
     public String updateLogoPolicy(@AuthenticationPrincipal AppUserPrincipal principal,
                                    @RequestParam int minWidthPx,
                                    @RequestParam int minHeightPx,
@@ -413,7 +413,7 @@ public class AdminController {
     }
 
     @PostMapping("/platform-settings/support-contact")
-    @PreAuthorize("@authz.platformAdminIdentity(principal) and @access.has(principal, 'PLATFORM_SETTINGS_UPDATE')")
+    @PreAuthorize("@authz.platformAdminIdentity(principal) and @access.requirePermissions(principal, 'PLATFORM_SETTINGS_UPDATE')")
     public String updateSupportContact(@AuthenticationPrincipal AppUserPrincipal principal,
                                        @RequestParam(required = false) String displayName,
                                        @RequestParam(required = false) String displayRole,
@@ -440,7 +440,7 @@ public class AdminController {
     }
 
     @PostMapping("/platform-settings/email")
-    @PreAuthorize("@authz.platformAdminIdentity(principal) and @access.has(principal, 'PLATFORM_SETTINGS_UPDATE')")
+    @PreAuthorize("@authz.platformAdminIdentity(principal) and @access.requirePermissions(principal, 'PLATFORM_SETTINGS_UPDATE')")
     public String updateEmailSettings(@AuthenticationPrincipal AppUserPrincipal principal,
                                       @RequestParam(defaultValue = "false") boolean enabled,
                                       @RequestParam(required = false) String host,
@@ -479,7 +479,7 @@ public class AdminController {
     }
 
     @PostMapping("/platform-settings/email/test")
-    @PreAuthorize("@authz.platformAdminIdentity(principal) and @access.has(principal, 'PLATFORM_SETTINGS_UPDATE')")
+    @PreAuthorize("@authz.platformAdminIdentity(principal) and @access.requirePermissions(principal, 'PLATFORM_SETTINGS_UPDATE')")
     public String sendTestEmail(@AuthenticationPrincipal AppUserPrincipal principal,
                                 @RequestParam String testRecipient,
                                 HttpServletRequest request, RedirectAttributes ra) {
@@ -495,7 +495,7 @@ public class AdminController {
     }
 
     @PostMapping("/platform-settings/sms-gateway")
-    @PreAuthorize("@authz.platformAdminIdentity(principal) and @access.has(principal, 'PLATFORM_SETTINGS_UPDATE')")
+    @PreAuthorize("@authz.platformAdminIdentity(principal) and @access.requirePermissions(principal, 'PLATFORM_SETTINGS_UPDATE')")
     public String updateSmsGatewaySettings(@AuthenticationPrincipal AppUserPrincipal principal,
                                            @RequestParam(defaultValue = "false") boolean enabled,
                                            @RequestParam(required = false) String baseUrl,
@@ -526,7 +526,7 @@ public class AdminController {
     }
 
     @PostMapping("/platform-settings/sms-gateway/test")
-    @PreAuthorize("@authz.platformAdminIdentity(principal) and @access.has(principal, 'PLATFORM_SETTINGS_UPDATE')")
+    @PreAuthorize("@authz.platformAdminIdentity(principal) and @access.requirePermissions(principal, 'PLATFORM_SETTINGS_UPDATE')")
     public String sendTestSms(@AuthenticationPrincipal AppUserPrincipal principal,
                               @RequestParam String testPhone,
                               HttpServletRequest request, RedirectAttributes ra) {
@@ -542,7 +542,7 @@ public class AdminController {
     }
 
     @PostMapping("/platform-settings/sacco-loan-top-up")
-    @PreAuthorize("@authz.platformAdminIdentity(principal) and @access.has(principal, 'PLATFORM_SETTINGS_UPDATE')")
+    @PreAuthorize("@authz.platformAdminIdentity(principal) and @access.requirePermissions(principal, 'PLATFORM_SETTINGS_UPDATE')")
     public String updateSaccoLoanTopUp(@AuthenticationPrincipal AppUserPrincipal principal,
                                        @RequestParam String saccoId,
                                        @RequestParam(defaultValue = "false") boolean loanTopUpEnabled,
@@ -593,14 +593,14 @@ public class AdminController {
     }
 
     @GetMapping(value = "/dashboard/database-utilization", produces = MediaType.APPLICATION_JSON_VALUE)
-    @PreAuthorize("@authz.workspaceAdminOnly(principal) and @access.has(principal, 'ADMIN_DASHBOARD_VIEW')")
+    @PreAuthorize("@authz.workspaceAdminOnly(principal) and @access.requirePermissions(principal, 'ADMIN_DASHBOARD_VIEW')")
     @ResponseBody
     public DatabaseUtilizationService.DatabaseUtilizationPayload databaseUtilization(@AuthenticationPrincipal AppUserPrincipal principal) {
         return databaseUtilizationService.snapshot();
     }
 
     @GetMapping(value = "/dashboard/usage-activity", produces = MediaType.APPLICATION_JSON_VALUE)
-    @PreAuthorize("@access.canAccessAdminArea(principal) and @access.has(principal, 'ADMIN_DASHBOARD_VIEW')")
+    @PreAuthorize("@access.canAccessAdminArea(principal) and @access.requirePermissions(principal, 'ADMIN_DASHBOARD_VIEW')")
     @ResponseBody
     public AppUsageAnalyticsService.UsageDashboardPayload usageActivity(@AuthenticationPrincipal AppUserPrincipal principal,
                                                                         @RequestParam(defaultValue = "today") String range) {
@@ -613,7 +613,7 @@ public class AdminController {
     }
 
     @GetMapping("/messages")
-    @PreAuthorize("@authz.workspaceAdminOnly(principal) and @access.has(principal, 'SUPPORT_VIEW')")
+    @PreAuthorize("@authz.workspaceAdminOnly(principal) and @access.requirePermissions(principal, 'SUPPORT_VIEW')")
     public String messages(@AuthenticationPrincipal AppUserPrincipal principal,
                             @RequestParam(required = false) IncidentStatus status,
                             @RequestParam(required = false) UUID highlight,
@@ -641,7 +641,7 @@ public class AdminController {
     }
 
     @GetMapping("/messages/{id}/open")
-    @PreAuthorize("@authz.workspaceAdminOnly(principal) and @access.has(principal, 'SUPPORT_VIEW')")
+    @PreAuthorize("@authz.workspaceAdminOnly(principal) and @access.requirePermissions(principal, 'SUPPORT_VIEW')")
     public String openMessage(@PathVariable UUID id,
                               @AuthenticationPrincipal AppUserPrincipal principal,
                               RedirectAttributes ra) {
@@ -654,7 +654,7 @@ public class AdminController {
     }
 
     @GetMapping("/notifications")
-    @PreAuthorize("@access.canAccessAdminArea(principal) and @access.has(principal, 'NOTIFICATIONS_VIEW')")
+    @PreAuthorize("@access.canAccessAdminArea(principal) and @access.requirePermissions(principal, 'NOTIFICATIONS_VIEW')")
     public String notifications(@AuthenticationPrincipal AppUserPrincipal principal,
                                 @RequestParam(required = false) UUID highlight,
                                 Model model) {
@@ -664,7 +664,7 @@ public class AdminController {
     }
 
     @GetMapping("/notifications/{id}/open")
-    @PreAuthorize("@access.canAccessAdminArea(principal) and @access.has(principal, 'NOTIFICATIONS_VIEW')")
+    @PreAuthorize("@access.canAccessAdminArea(principal) and @access.requirePermissions(principal, 'NOTIFICATIONS_VIEW')")
     public String openAdminNotification(@PathVariable UUID id,
                                         @AuthenticationPrincipal AppUserPrincipal principal,
                                         RedirectAttributes ra) {
@@ -679,7 +679,7 @@ public class AdminController {
     }
 
     @PostMapping("/messages/mark-all-read")
-    @PreAuthorize("@authz.workspaceAdminOnly(principal) and @access.has(principal, 'NOTIFICATIONS_UPDATE') and @access.has(principal, 'SUPPORT_VIEW')")
+    @PreAuthorize("@authz.workspaceAdminOnly(principal) and @access.requirePermissions(principal, 'NOTIFICATIONS_UPDATE', 'SUPPORT_VIEW')")
     public String markAllMessagesRead(@AuthenticationPrincipal AppUserPrincipal principal,
                                       RedirectAttributes ra) {
         int updated = notificationInboxService.markAllAsRead(principal.getMemberId());
@@ -692,7 +692,7 @@ public class AdminController {
     }
 
     @PostMapping("/notifications/mark-all-read")
-    @PreAuthorize("@access.canAccessAdminArea(principal) and @access.has(principal, 'NOTIFICATIONS_UPDATE')")
+    @PreAuthorize("@access.canAccessAdminArea(principal) and @access.requirePermissions(principal, 'NOTIFICATIONS_UPDATE')")
     public String markAllAdminNotificationsRead(@AuthenticationPrincipal AppUserPrincipal principal,
                                                 RedirectAttributes ra) {
         int updated = notificationInboxService.markAllAsRead(principal.getMemberId());
@@ -705,7 +705,7 @@ public class AdminController {
     }
 
     @GetMapping("/incidents")
-    @PreAuthorize("@access.canAccessAdminArea(principal) and @access.has(principal, 'SUPPORT_VIEW')")
+    @PreAuthorize("@access.canAccessAdminArea(principal) and @access.requirePermissions(principal, 'SUPPORT_VIEW')")
     public String incidents(@AuthenticationPrincipal AppUserPrincipal principal,
                              @RequestParam(required = false) IncidentStatus status,
                              @RequestParam(required = false) String saccoId,
@@ -737,7 +737,7 @@ public class AdminController {
     }
 
     @GetMapping("/incidents/{id}")
-    @PreAuthorize("@access.canAccessAdminArea(principal) and @access.has(principal, 'SUPPORT_VIEW')")
+    @PreAuthorize("@access.canAccessAdminArea(principal) and @access.requirePermissions(principal, 'SUPPORT_VIEW')")
     public String incidentDetail(@PathVariable UUID id,
                                  @AuthenticationPrincipal AppUserPrincipal principal,
                                  @RequestParam(required = false) String saccoId,
@@ -774,7 +774,7 @@ public class AdminController {
     }
 
     @PostMapping("/incidents/{id}")
-    @PreAuthorize("@access.canAccessAdminArea(principal) and @access.has(principal, 'SUPPORT_UPDATE')")
+    @PreAuthorize("@access.canAccessAdminArea(principal) and @access.requirePermissions(principal, 'SUPPORT_UPDATE')")
     public String updateIncident(@PathVariable UUID id,
                                   @AuthenticationPrincipal AppUserPrincipal principal,
                                   @RequestParam IncidentStatus status,
@@ -797,7 +797,7 @@ public class AdminController {
     }
 
     @PostMapping("/incidents/{id}/reply")
-    @PreAuthorize("@access.canAccessAdminArea(principal) and @access.has(principal, 'SUPPORT_UPDATE')")
+    @PreAuthorize("@access.canAccessAdminArea(principal) and @access.requirePermissions(principal, 'SUPPORT_UPDATE')")
     public String replyToSupportReporter(@PathVariable UUID id,
                                          @AuthenticationPrincipal AppUserPrincipal principal,
                                          @RequestParam String subject,
@@ -822,7 +822,7 @@ public class AdminController {
     }
 
     @PostMapping("/incidents/broadcast-minor-admins")
-    @PreAuthorize("@authz.platformAdminIdentity(principal) and @access.has(principal, 'SUPPORT_UPDATE')")
+    @PreAuthorize("@authz.platformAdminIdentity(principal) and @access.requirePermissions(principal, 'SUPPORT_UPDATE')")
     public String broadcastToMinorAdmins(@AuthenticationPrincipal AppUserPrincipal principal,
                                          @RequestParam String subject,
                                          @RequestParam String message,
@@ -833,7 +833,7 @@ public class AdminController {
     }
 
     @PostMapping("/incidents/reply-minor-admin")
-    @PreAuthorize("@authz.platformAdminIdentity(principal) and @access.has(principal, 'SUPPORT_UPDATE')")
+    @PreAuthorize("@authz.platformAdminIdentity(principal) and @access.requirePermissions(principal, 'SUPPORT_UPDATE')")
     public String replyToMinorAdmin(@AuthenticationPrincipal AppUserPrincipal principal,
                                     @RequestParam UUID memberId,
                                     @RequestParam String subject,
@@ -845,13 +845,13 @@ public class AdminController {
     }
 
     @GetMapping("/support")
-    @PreAuthorize("@authz.workspaceAdminOnly(principal) and @access.has(principal, 'SUPPORT_VIEW')")
+    @PreAuthorize("@authz.workspaceAdminOnly(principal) and @access.requirePermissions(principal, 'SUPPORT_VIEW')")
     public String adminSupport() {
         return "admin/support";
     }
 
     @GetMapping("/support/archive")
-    @PreAuthorize("@authz.workspaceAdminOnly(principal) and @access.has(principal, 'SUPPORT_VIEW')")
+    @PreAuthorize("@authz.workspaceAdminOnly(principal) and @access.requirePermissions(principal, 'SUPPORT_VIEW')")
     public String adminSupportArchive(@AuthenticationPrincipal AppUserPrincipal principal,
                                       @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fromDate,
                                       @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate toDate,
@@ -868,7 +868,7 @@ public class AdminController {
     }
 
     @GetMapping("/support/replies")
-    @PreAuthorize("@authz.workspaceAdminOnly(principal) and @access.has(principal, 'SUPPORT_VIEW')")
+    @PreAuthorize("@authz.workspaceAdminOnly(principal) and @access.requirePermissions(principal, 'SUPPORT_VIEW')")
     public String adminSupportReplies(@AuthenticationPrincipal AppUserPrincipal principal,
                                       @RequestParam(required = false) UUID highlight,
                                       Model model) {
@@ -879,7 +879,7 @@ public class AdminController {
     }
 
     @GetMapping("/support/replies/{id}/open")
-    @PreAuthorize("@authz.workspaceAdminOnly(principal) and @access.has(principal, 'SUPPORT_VIEW')")
+    @PreAuthorize("@authz.workspaceAdminOnly(principal) and @access.requirePermissions(principal, 'SUPPORT_VIEW')")
     public String openAdminSupportReply(@PathVariable UUID id,
                                         @AuthenticationPrincipal AppUserPrincipal principal,
                                         RedirectAttributes ra) {
@@ -892,7 +892,7 @@ public class AdminController {
     }
 
     @PostMapping("/support/replies/mark-all-read")
-    @PreAuthorize("@authz.workspaceAdminOnly(principal) and @access.has(principal, 'NOTIFICATIONS_UPDATE') and @access.has(principal, 'SUPPORT_VIEW')")
+    @PreAuthorize("@authz.workspaceAdminOnly(principal) and @access.requirePermissions(principal, 'NOTIFICATIONS_UPDATE', 'SUPPORT_VIEW')")
     public String markAllAdminSupportRepliesRead(@AuthenticationPrincipal AppUserPrincipal principal,
                                                  RedirectAttributes ra) {
         int updated = notificationInboxService.markAllAsReadByTypes(
@@ -906,7 +906,7 @@ public class AdminController {
     }
 
     @PostMapping("/support")
-    @PreAuthorize("@authz.workspaceAdminOnly(principal) and @access.has(principal, 'SUPPORT_CREATE')")
+    @PreAuthorize("@authz.workspaceAdminOnly(principal) and @access.requirePermissions(principal, 'SUPPORT_CREATE')")
     public String sendAdminSupport(@AuthenticationPrincipal AppUserPrincipal principal,
                                    @RequestParam String subject,
                                    @RequestParam String message,
@@ -923,7 +923,7 @@ public class AdminController {
     }
 
     @PostMapping("/messages/reply")
-    @PreAuthorize("@authz.workspaceAdminOnly(principal) and @access.has(principal, 'SUPPORT_UPDATE')")
+    @PreAuthorize("@authz.workspaceAdminOnly(principal) and @access.requirePermissions(principal, 'SUPPORT_UPDATE')")
     public String reply(@AuthenticationPrincipal AppUserPrincipal principal,
                         @RequestParam UUID memberId,
                         @RequestParam String subject,
@@ -942,7 +942,7 @@ public class AdminController {
     }
 
     @PostMapping("/messages/broadcast")
-    @PreAuthorize("@authz.workspaceAdminOnly(principal) and @access.has(principal, 'SUPPORT_UPDATE')")
+    @PreAuthorize("@authz.workspaceAdminOnly(principal) and @access.requirePermissions(principal, 'SUPPORT_UPDATE')")
     public String broadcast(@AuthenticationPrincipal AppUserPrincipal principal,
                             @RequestParam String subject,
                             @RequestParam String message,
@@ -959,7 +959,7 @@ public class AdminController {
     }
 
     @GetMapping("/users")
-    @PreAuthorize("@authz.workspaceAdminOnly(principal) and @access.has(principal, 'USER_ACCESS_VIEW')")
+    @PreAuthorize("@authz.workspaceAdminOnly(principal) and @access.requirePermissions(principal, 'USER_ACCESS_VIEW')")
     public String users(@AuthenticationPrincipal AppUserPrincipal principal,
                         @RequestParam(required = false) String query,
                         @RequestParam(required = false) String branch,
@@ -993,7 +993,7 @@ public class AdminController {
     }
 
     @GetMapping("/users/{id}/edit")
-    @PreAuthorize("@authz.workspaceAdminOnly(principal) and @access.has(principal, 'USER_ACCESS_UPDATE')")
+    @PreAuthorize("@authz.workspaceAdminOnly(principal) and @access.requirePermissions(principal, 'USER_ACCESS_UPDATE')")
     public String editUser(@PathVariable UUID id,
                            @AuthenticationPrincipal AppUserPrincipal principal,
                            @RequestParam(required=false) String branch,
@@ -1028,7 +1028,7 @@ public class AdminController {
     }
 
     @PostMapping("/users")
-    @PreAuthorize("@authz.workspaceAdminOnly(principal) and @access.has(principal, 'USER_ACCESS_CREATE')")
+    @PreAuthorize("@authz.workspaceAdminOnly(principal) and @access.requirePermissions(principal, 'USER_ACCESS_CREATE')")
     public String createUser(@AuthenticationPrincipal AppUserPrincipal principal,
                              @RequestParam(required=false) String branch,
                              @RequestParam String fullName,
@@ -1055,7 +1055,7 @@ public class AdminController {
     }
 
     @PostMapping("/users/{id}")
-    @PreAuthorize("@authz.workspaceAdminOnly(principal) and @access.has(principal, 'USER_ACCESS_UPDATE')")
+    @PreAuthorize("@authz.workspaceAdminOnly(principal) and @access.requirePermissions(principal, 'USER_ACCESS_UPDATE')")
     public String updateUser(@PathVariable UUID id,
                              @AuthenticationPrincipal AppUserPrincipal principal,
                              @RequestParam(name = "positions", required = false) java.util.List<Position> positions,
@@ -1077,7 +1077,7 @@ public class AdminController {
     }
 
     @PostMapping("/users/{id}/cancel-invite")
-    @PreAuthorize("@authz.workspaceAdminOnly(principal) and @access.has(principal, 'USER_ACCESS_UPDATE')")
+    @PreAuthorize("@authz.workspaceAdminOnly(principal) and @access.requirePermissions(principal, 'USER_ACCESS_UPDATE')")
     public String cancelStaffInvite(@PathVariable UUID id,
                                     @AuthenticationPrincipal AppUserPrincipal principal,
                                     RedirectAttributes ra) {
@@ -1097,7 +1097,7 @@ public class AdminController {
     }
 
     @PostMapping("/users/{id}/resend-invite")
-    @PreAuthorize("@authz.workspaceAdminOnly(principal) and @access.has(principal, 'USER_ACCESS_UPDATE')")
+    @PreAuthorize("@authz.workspaceAdminOnly(principal) and @access.requirePermissions(principal, 'USER_ACCESS_UPDATE')")
     public String resendStaffInvite(@PathVariable UUID id,
                                     @AuthenticationPrincipal AppUserPrincipal principal,
                                     @RequestParam(defaultValue = "false") boolean returnToList,
@@ -1114,7 +1114,7 @@ public class AdminController {
     }
 
     @PostMapping("/users/{id}/delete")
-    @PreAuthorize("@authz.workspaceAdminOnly(principal) and @access.has(principal, 'USER_ACCESS_DELETE')")
+    @PreAuthorize("@authz.workspaceAdminOnly(principal) and @access.requirePermissions(principal, 'USER_ACCESS_DELETE')")
     public String deleteStaffUser(@PathVariable UUID id,
                                   @AuthenticationPrincipal AppUserPrincipal principal,
                                   @RequestParam String confirmation,
@@ -1137,7 +1137,7 @@ public class AdminController {
     }
 
     @GetMapping({"/loan-products", "/settings-controls"})
-    @PreAuthorize("@authz.workspaceAdminOnly(principal) and @access.hasAny(principal, 'WORKSPACE_SETTINGS_VIEW', 'LOAN_PRODUCTS_VIEW', 'APPROVAL_FLOW_VIEW')")
+    @PreAuthorize("@authz.workspaceAdminOnly(principal) and @access.requireAnyPermission(principal, 'WORKSPACE_SETTINGS_VIEW', 'LOAN_PRODUCTS_VIEW', 'APPROVAL_FLOW_VIEW')")
     public String loanProducts(@AuthenticationPrincipal AppUserPrincipal principal,
                                @RequestParam(required = false, defaultValue = "loan") String section,
                                @RequestParam(required = false) String modal,
@@ -1145,7 +1145,7 @@ public class AdminController {
                                @RequestParam(defaultValue = "") String task,
                                Model model) {
         if (custom) {
-            if (!principal.getClaims().contains(UserClaim.APPROVAL_FLOW_VIEW.name())) throw new org.springframework.security.access.AccessDeniedException("Approval view required");
+            if (!principal.getClaims().contains(UserClaim.APPROVAL_FLOW_VIEW.name())) throw new com.sacco.mvp.security.MissingPermissionException(UserClaim.APPROVAL_FLOW_VIEW);
             model.addAttribute("settingsSection","loan");
             var saved=groupApprovals.customRule(principal);
             if (!model.containsAttribute("groupRuleForm")) model.addAttribute("groupRuleForm",saved);
@@ -1189,7 +1189,7 @@ public class AdminController {
     }
 
     @GetMapping("/settings-controls/loan-product-accounts/{category}")
-    @PreAuthorize("@authz.workspaceAdminOnly(principal) and (@access.has(principal, 'LOAN_PRODUCTS_CREATE') or @access.has(principal, 'LOAN_PRODUCTS_UPDATE'))")
+    @PreAuthorize("@authz.workspaceAdminOnly(principal) and @access.requireAnyPermission(principal, 'LOAN_PRODUCTS_CREATE', 'LOAN_PRODUCTS_UPDATE')")
     @ResponseBody
     public Object loanProductAccounts(@AuthenticationPrincipal AppUserPrincipal principal,
         @PathVariable String category,@RequestParam(defaultValue="") String search,@RequestParam(defaultValue="0") int page,@RequestParam(required=false) UUID selected) {
@@ -1197,7 +1197,7 @@ public class AdminController {
     }
 
     @PostMapping({"/loan-products/{id}", "/settings-controls/{id}"})
-    @PreAuthorize("@authz.workspaceAdminOnly(principal) and @access.has(principal, 'LOAN_PRODUCTS_UPDATE')")
+    @PreAuthorize("@authz.workspaceAdminOnly(principal) and @access.requirePermissions(principal, 'LOAN_PRODUCTS_UPDATE')")
     public String updateLoanProduct(@PathVariable UUID id,
                                     @AuthenticationPrincipal AppUserPrincipal principal,
                                     @RequestParam(required = false) String productCode,
@@ -1275,7 +1275,7 @@ public class AdminController {
     }
 
     @PostMapping("/settings-controls/loan-products/{id}/delete")
-    @PreAuthorize("@authz.workspaceAdminOnly(principal) and @access.has(principal, 'LOAN_PRODUCTS_DELETE')")
+    @PreAuthorize("@authz.workspaceAdminOnly(principal) and @access.requirePermissions(principal, 'LOAN_PRODUCTS_DELETE')")
     public String deleteLoanProduct(@PathVariable UUID id,
                                     @AuthenticationPrincipal AppUserPrincipal principal,
                                     RedirectAttributes ra) {
@@ -1289,7 +1289,7 @@ public class AdminController {
     }
 
     @PostMapping({"/loan-products", "/settings-controls/loan-products"})
-    @PreAuthorize("@authz.workspaceAdminOnly(principal) and @access.has(principal, 'LOAN_PRODUCTS_CREATE')")
+    @PreAuthorize("@authz.workspaceAdminOnly(principal) and @access.requirePermissions(principal, 'LOAN_PRODUCTS_CREATE')")
     public String createLoanProduct(@AuthenticationPrincipal AppUserPrincipal principal,
                                               @ModelAttribute("groupRuleForm") GroupRuleForm groupRuleForm,
                                               org.springframework.validation.BindingResult groupErrors,
@@ -1374,7 +1374,7 @@ public class AdminController {
     }
 
     @PostMapping("/settings-controls/loan-rules")
-    @PreAuthorize("@authz.workspaceAdminOnly(principal) and @access.has(principal, 'WORKSPACE_SETTINGS_UPDATE')")
+    @PreAuthorize("@authz.workspaceAdminOnly(principal) and @access.requirePermissions(principal, 'WORKSPACE_SETTINGS_UPDATE')")
     public String updateLoanRules(@AuthenticationPrincipal AppUserPrincipal principal,
                                   @RequestParam BigDecimal applicationFee,
                                   @RequestParam(required = false) String modalKey,
@@ -1394,7 +1394,7 @@ public class AdminController {
     }
 
     @PostMapping("/settings-controls/otp-delivery")
-    @PreAuthorize("@authz.workspaceAdminOnly(principal) and @access.has(principal, 'WORKSPACE_SETTINGS_UPDATE')")
+    @PreAuthorize("@authz.workspaceAdminOnly(principal) and @access.requirePermissions(principal, 'WORKSPACE_SETTINGS_UPDATE')")
     public String updateOtpDelivery(@AuthenticationPrincipal AppUserPrincipal principal,
                                     @RequestParam OtpDeliveryChannel otpDeliveryChannel,
                                     @RequestParam(required = false) OtpSelectionPolicy otpSelectionPolicy,
@@ -1415,7 +1415,7 @@ public class AdminController {
     }
 
     @PostMapping("/settings-controls/qualification-policies")
-    @PreAuthorize("@authz.workspaceAdminOnly(principal) and @access.has(principal, 'WORKSPACE_SETTINGS_UPDATE')")
+    @PreAuthorize("@authz.workspaceAdminOnly(principal) and @access.requirePermissions(principal, 'WORKSPACE_SETTINGS_UPDATE')")
     public String updateQualificationPolicies(@AuthenticationPrincipal AppUserPrincipal principal,
                                               @RequestParam(required = false) Integer applicantMaxDefaultedLoans,
                                               @RequestParam(defaultValue = "false") boolean guarantorWithActiveLoanAllowed,
@@ -1444,7 +1444,7 @@ public class AdminController {
     }
 
     @PostMapping("/settings-controls/station-qualification-policies")
-    @PreAuthorize("@authz.workspaceAdminOnly(principal) and @access.has(principal, 'WORKSPACE_SETTINGS_UPDATE')")
+    @PreAuthorize("@authz.workspaceAdminOnly(principal) and @access.requirePermissions(principal, 'WORKSPACE_SETTINGS_UPDATE')")
     public String updateStationQualificationPolicies(@AuthenticationPrincipal AppUserPrincipal principal,
                                                      @RequestParam String stationId,
                                                      @RequestParam(required = false) Integer applicantMaxDefaultedLoans,
@@ -1740,13 +1740,13 @@ public class AdminController {
     }
 
     @GetMapping("/reports")
-    @PreAuthorize("@authz.platformAdminIdentity(principal) and @access.has(principal, 'LOAN_REPORTS_VIEW')")
+    @PreAuthorize("@authz.platformAdminIdentity(principal) and @access.requirePermissions(principal, 'LOAN_REPORTS_VIEW')")
     public String reports() {
         return "admin/reports";
     }
 
     @GetMapping("/outbox")
-    @PreAuthorize("@access.canAccessAdminArea(principal) and @access.has(principal, 'OUTBOX_VIEW')")
+    @PreAuthorize("@access.canAccessAdminArea(principal) and @access.requirePermissions(principal, 'OUTBOX_VIEW')")
     public String outbox(@RequestParam(required = false) String dateFrom,
                          @RequestParam(required = false) String dateTo,
                          @RequestParam(required = false) String loanApplicationId,
@@ -1787,7 +1787,7 @@ public class AdminController {
     }
 
     @PostMapping("/outbox/{id}/retry")
-    @PreAuthorize("@authz.workspaceAdminOnly(principal) and @access.has(principal, 'OUTBOX_UPDATE')")
+    @PreAuthorize("@authz.workspaceAdminOnly(principal) and @access.requirePermissions(principal, 'OUTBOX_UPDATE')")
     public String retryOutbox(@PathVariable UUID id,
                               @RequestParam(required = false) String dateFrom,
                               @RequestParam(required = false) String dateTo,
@@ -1806,7 +1806,7 @@ public class AdminController {
     }
 
     @GetMapping("/events")
-    @PreAuthorize("@access.canAccessAdminArea(principal) and @access.has(principal, 'ADMIN_DASHBOARD_VIEW')")
+    @PreAuthorize("@access.canAccessAdminArea(principal) and @access.requirePermissions(principal, 'ADMIN_DASHBOARD_VIEW')")
     public String events(@RequestParam(required = false) String dateFrom,
                          @RequestParam(required = false) String dateTo,
                          @RequestParam(required = false) String actorId,
@@ -1844,7 +1844,7 @@ public class AdminController {
     }
 
     @GetMapping("/saccos")
-    @PreAuthorize("@access.has(principal, 'SACCO_REGISTRY_VIEW')")
+    @PreAuthorize("@access.requirePermissions(principal, 'SACCO_REGISTRY_VIEW')")
     public String saccos(@AuthenticationPrincipal AppUserPrincipal principal,
                          Model model) {
         boolean superAdmin = principal != null && principal.isPlatformIdentity();
@@ -1860,7 +1860,7 @@ public class AdminController {
     }
 
     @GetMapping("/saccos/registry")
-    @PreAuthorize("@authz.platformAdminIdentity(principal) and @access.has(principal, 'SACCO_REGISTRY_VIEW')")
+    @PreAuthorize("@authz.platformAdminIdentity(principal) and @access.requirePermissions(principal, 'SACCO_REGISTRY_VIEW')")
     public String saccoRegistry(Model model) {
         model.addAttribute("registeredSaccos", sortInstitutions(saccoRegistryService.listRegisteredSaccos()));
         model.addAttribute("superAdmin", true);
@@ -1869,7 +1869,7 @@ public class AdminController {
     }
 
     @GetMapping("/saccos/new")
-    @PreAuthorize("@authz.platformAdminIdentity(principal) and @access.has(principal, 'SACCO_REGISTRY_CREATE') and @access.has(principal, 'SACCO_REGISTRY_VIEW')")
+    @PreAuthorize("@authz.platformAdminIdentity(principal) and @access.requirePermissions(principal, 'SACCO_REGISTRY_CREATE', 'SACCO_REGISTRY_VIEW')")
     public String newSacco(Model model) {
         model.addAttribute("superAdmin", true);
         model.addAttribute("createMode", true);
@@ -1878,7 +1878,7 @@ public class AdminController {
     }
 
     @GetMapping("/saccos/{saccoId}")
-    @PreAuthorize("@authz.platformAdminIdentity(principal) and @access.has(principal, 'SACCO_REGISTRY_VIEW')")
+    @PreAuthorize("@authz.platformAdminIdentity(principal) and @access.requirePermissions(principal, 'SACCO_REGISTRY_VIEW')")
     public String saccoDetail(@PathVariable String saccoId,
                               @RequestParam(required = false) String section,
                               @RequestParam(required = false) String stationId,
@@ -1937,7 +1937,7 @@ public class AdminController {
     }
 
     @PostMapping("/saccos/{saccoId}/language")
-    @PreAuthorize("@authz.platformAdminIdentity(principal) and @access.has(principal, 'WORKSPACE_SETTINGS_UPDATE')")
+    @PreAuthorize("@authz.platformAdminIdentity(principal) and @access.requirePermissions(principal, 'WORKSPACE_SETTINGS_UPDATE')")
     public String updatePlatformSaccoDefaultLanguage(@PathVariable String saccoId,
                                                      @RequestParam String defaultLanguage,
                                                      @RequestParam(required = false) String section,
@@ -1962,7 +1962,7 @@ public class AdminController {
     }
 
     @GetMapping("/saccos/minor-admins")
-    @PreAuthorize("@authz.platformAdminIdentity(principal) and @access.has(principal, 'USER_ACCESS_VIEW')")
+    @PreAuthorize("@authz.platformAdminIdentity(principal) and @access.requirePermissions(principal, 'USER_ACCESS_VIEW')")
     public String minorAdmins(Model model) {
         List<SaccoRegistryService.RegisteredSaccoView> registeredSaccos = saccoRegistryService.listRegisteredSaccosFresh();
         model.addAttribute("registeredSaccos", sortInstitutions(registeredSaccos));
@@ -1984,7 +1984,7 @@ public class AdminController {
     }
 
     @GetMapping("/saccos/minor-admins/new")
-    @PreAuthorize("@authz.platformAdminIdentity(principal) and @access.has(principal, 'USER_ACCESS_CREATE') and @access.has(principal, 'USER_ACCESS_VIEW')")
+    @PreAuthorize("@authz.platformAdminIdentity(principal) and @access.requirePermissions(principal, 'USER_ACCESS_CREATE', 'USER_ACCESS_VIEW')")
     public String newMinorAdmin(Model model) {
         model.addAttribute("registeredSaccos", sortInstitutions(saccoRegistryService.listRegisteredSaccosFresh()));
         if (!model.containsAttribute("registrationForm")) model.addAttribute("registrationForm", new MinorAdminRegistrationForm());
@@ -1994,14 +1994,14 @@ public class AdminController {
     }
 
     @GetMapping("/saccos/minor-admins/change")
-    @PreAuthorize("@authz.platformAdminIdentity(principal) and @access.has(principal, 'USER_ACCESS_VIEW') and @access.has(principal, 'USER_ACCESS_CREATE') and @access.has(principal, 'USER_ACCESS_UPDATE')")
+    @PreAuthorize("@authz.platformAdminIdentity(principal) and @access.requirePermissions(principal, 'USER_ACCESS_VIEW', 'USER_ACCESS_CREATE', 'USER_ACCESS_UPDATE')")
     public String changeMinorAdminForm(Model model) {
         model.addAttribute("changeAdmin", true);
         return newMinorAdmin(model);
     }
 
     @PostMapping("/saccos")
-    @PreAuthorize("@authz.platformAdminIdentity(principal) and @access.has(principal, 'SACCO_REGISTRY_CREATE')")
+    @PreAuthorize("@authz.platformAdminIdentity(principal) and @access.requirePermissions(principal, 'SACCO_REGISTRY_CREATE')")
     public String registerSacco(@RequestParam String saccoName,
                                 @RequestParam String stationIds,
                                 @RequestParam(name = "logoFile", required = false) MultipartFile logoFile,
@@ -2020,7 +2020,7 @@ public class AdminController {
     }
 
     @PostMapping("/saccos/minor-admins")
-    @PreAuthorize("@authz.platformAdminIdentity(principal) and @access.has(principal, 'USER_ACCESS_CREATE')")
+    @PreAuthorize("@authz.platformAdminIdentity(principal) and @access.requirePermissions(principal, 'USER_ACCESS_CREATE')")
     public String registerMinorAdmin(@AuthenticationPrincipal AppUserPrincipal principal,
                                      @ModelAttribute MinorAdminRegistrationForm registrationForm,
                                      RedirectAttributes ra) {
@@ -2048,7 +2048,7 @@ public class AdminController {
     }
 
     @PostMapping("/saccos/minor-admins/change")
-    @PreAuthorize("@authz.platformAdminIdentity(principal) and @access.has(principal, 'USER_ACCESS_UPDATE') and @access.has(principal, 'USER_ACCESS_CREATE')")
+    @PreAuthorize("@authz.platformAdminIdentity(principal) and @access.requirePermissions(principal, 'USER_ACCESS_UPDATE', 'USER_ACCESS_CREATE')")
     public String changeMinorAdmin(@AuthenticationPrincipal AppUserPrincipal principal,
                                    @ModelAttribute MinorAdminRegistrationForm registrationForm,
                                    RedirectAttributes ra) {
@@ -2076,7 +2076,7 @@ public class AdminController {
     }
 
     @PostMapping("/saccos/minor-admins/{accountId}")
-    @PreAuthorize("@authz.platformAdminIdentity(principal) and @access.has(principal, 'USER_ACCESS_UPDATE')")
+    @PreAuthorize("@authz.platformAdminIdentity(principal) and @access.requirePermissions(principal, 'USER_ACCESS_UPDATE')")
     public String updateMinorAdmin(@AuthenticationPrincipal AppUserPrincipal principal,
                                    @PathVariable UUID accountId,
                                    @RequestParam String saccoId,
@@ -2103,7 +2103,7 @@ public class AdminController {
     }
 
     @PostMapping("/saccos/minor-admins/{accountId}/resend-invite")
-    @PreAuthorize("@authz.platformAdminIdentity(principal) and @access.has(principal, 'USER_ACCESS_UPDATE')")
+    @PreAuthorize("@authz.platformAdminIdentity(principal) and @access.requirePermissions(principal, 'USER_ACCESS_UPDATE')")
     public String resendMinorAdminInvite(@AuthenticationPrincipal AppUserPrincipal principal,
                                          @PathVariable UUID accountId,
                                          RedirectAttributes ra) {
@@ -2117,7 +2117,7 @@ public class AdminController {
     }
 
     @PostMapping("/saccos/minor-admins/{accountId}/revoke-invite")
-    @PreAuthorize("@authz.platformAdminIdentity(principal) and @access.has(principal, 'USER_ACCESS_UPDATE')")
+    @PreAuthorize("@authz.platformAdminIdentity(principal) and @access.requirePermissions(principal, 'USER_ACCESS_UPDATE')")
     public String revokeMinorAdminInvite(@AuthenticationPrincipal AppUserPrincipal principal,
                                          @PathVariable UUID accountId,
                                          RedirectAttributes ra) {
@@ -2131,7 +2131,7 @@ public class AdminController {
     }
 
     @PostMapping("/saccos/minor-admins/{accountId}/deactivate")
-    @PreAuthorize("@authz.platformAdminIdentity(principal) and @access.has(principal, 'USER_ACCESS_UPDATE')")
+    @PreAuthorize("@authz.platformAdminIdentity(principal) and @access.requirePermissions(principal, 'USER_ACCESS_UPDATE')")
     public String deactivateMinorAdmin(@AuthenticationPrincipal AppUserPrincipal principal,
                                        @PathVariable UUID accountId,
                                        RedirectAttributes ra) {
@@ -2145,7 +2145,7 @@ public class AdminController {
     }
 
     @PostMapping("/saccos/minor-admins/{accountId}/reinvite")
-    @PreAuthorize("@authz.platformAdminIdentity(principal) and @access.has(principal, 'USER_ACCESS_UPDATE')")
+    @PreAuthorize("@authz.platformAdminIdentity(principal) and @access.requirePermissions(principal, 'USER_ACCESS_UPDATE')")
     public String reinviteMinorAdmin(@AuthenticationPrincipal AppUserPrincipal principal,
                                      @PathVariable UUID accountId,
                                      RedirectAttributes ra) {
@@ -2159,7 +2159,7 @@ public class AdminController {
     }
 
     @PostMapping("/saccos/minor-admins/{accountId}/delete")
-    @PreAuthorize("@authz.platformAdminIdentity(principal) and @access.has(principal, 'USER_ACCESS_DELETE')")
+    @PreAuthorize("@authz.platformAdminIdentity(principal) and @access.requirePermissions(principal, 'USER_ACCESS_DELETE')")
     public String deleteMinorAdmin(@PathVariable UUID accountId,
                                    @RequestParam String confirmation,
                                    RedirectAttributes ra) {
@@ -2173,7 +2173,7 @@ public class AdminController {
     }
 
     @PostMapping("/saccos/{saccoId}")
-    @PreAuthorize("@authz.platformAdminIdentity(principal) and @access.has(principal, 'SACCO_REGISTRY_UPDATE')")
+    @PreAuthorize("@authz.platformAdminIdentity(principal) and @access.requirePermissions(principal, 'SACCO_REGISTRY_UPDATE')")
     public String updateSacco(@PathVariable String saccoId,
                               @AuthenticationPrincipal AppUserPrincipal principal,
                               @RequestParam String saccoName,
@@ -2207,7 +2207,7 @@ public class AdminController {
     }
 
     @PostMapping("/saccos/{saccoId}/logo")
-    @PreAuthorize("@authz.workspaceAdminOnly(principal) and @access.has(principal, 'WORKSPACE_SETTINGS_UPDATE')")
+    @PreAuthorize("@authz.workspaceAdminOnly(principal) and @access.requirePermissions(principal, 'WORKSPACE_SETTINGS_UPDATE')")
     public String updateWorkspaceSaccoLogo(@PathVariable String saccoId,
                                            @AuthenticationPrincipal AppUserPrincipal principal,
                                            @RequestParam(name = "logoFile", required = false) MultipartFile logoFile,
@@ -2226,7 +2226,7 @@ public class AdminController {
     }
 
     @PostMapping("/saccos/{saccoId}/logo/delete")
-    @PreAuthorize("(@authz.platformAdminIdentity(principal) or @authz.workspaceAdminOnly(principal)) and @access.has(principal, 'WORKSPACE_SETTINGS_UPDATE')")
+    @PreAuthorize("(@authz.platformAdminIdentity(principal) or @authz.workspaceAdminOnly(principal)) and @access.requirePermissions(principal, 'WORKSPACE_SETTINGS_UPDATE')")
     public String deleteWorkspaceSaccoLogo(@PathVariable String saccoId,
                                            @AuthenticationPrincipal AppUserPrincipal principal,
                                            RedirectAttributes ra) {
@@ -2249,7 +2249,7 @@ public class AdminController {
     }
 
     @PostMapping("/saccos/{saccoId}/delete")
-    @PreAuthorize("@authz.platformAdminIdentity(principal) and @access.has(principal, 'SACCO_REGISTRY_DELETE')")
+    @PreAuthorize("@authz.platformAdminIdentity(principal) and @access.requirePermissions(principal, 'SACCO_REGISTRY_DELETE')")
     public String deleteSacco(@PathVariable String saccoId,
                               @RequestParam String confirmation,
                               RedirectAttributes ra) {
@@ -2263,7 +2263,7 @@ public class AdminController {
     }
 
     @PostMapping("/saccos/{saccoId}/access/suspend")
-    @PreAuthorize("@authz.platformAdminIdentity(principal) and @access.has(principal, 'SACCO_REGISTRY_UPDATE')")
+    @PreAuthorize("@authz.platformAdminIdentity(principal) and @access.requirePermissions(principal, 'SACCO_REGISTRY_UPDATE')")
     public String suspendStationAccess(@PathVariable String saccoId,
                                        @AuthenticationPrincipal AppUserPrincipal principal,
                                        @RequestParam String stationId,
@@ -2280,7 +2280,7 @@ public class AdminController {
     }
 
     @PostMapping("/saccos/{saccoId}/access/restore")
-    @PreAuthorize("@authz.platformAdminIdentity(principal) and @access.has(principal, 'SACCO_REGISTRY_UPDATE')")
+    @PreAuthorize("@authz.platformAdminIdentity(principal) and @access.requirePermissions(principal, 'SACCO_REGISTRY_UPDATE')")
     public String restoreStationAccess(@PathVariable String saccoId,
                                       @AuthenticationPrincipal AppUserPrincipal principal,
                                       @RequestParam String stationId,
@@ -2295,7 +2295,7 @@ public class AdminController {
     }
 
     @PostMapping("/saccos/{saccoId}/stations")
-    @PreAuthorize("@authz.platformAdminIdentity(principal) and @access.has(principal, 'SACCO_REGISTRY_UPDATE')")
+    @PreAuthorize("@authz.platformAdminIdentity(principal) and @access.requirePermissions(principal, 'SACCO_REGISTRY_UPDATE')")
     public String addStation(@PathVariable String saccoId,
                              @AuthenticationPrincipal AppUserPrincipal principal,
                              @RequestParam String stationId,

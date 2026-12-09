@@ -27,6 +27,9 @@
                         method: 'POST', body, signal: controller.signal, credentials: 'same-origin', cache: 'no-store',
                         headers: {Accept: 'application/json'}
                     });
+                    if (current !== version || !input.isConnected) return;
+                    const denial = window.WorkspaceNavigation?.denial?.(response);
+                    if (denial) {show(denial.message, true);binding.cancel();return;}
                     if (!response.ok || response.redirected) throw new Error('Contact check failed');
                     const result = await response.json();
                     if (current !== version || !input.isConnected) return;

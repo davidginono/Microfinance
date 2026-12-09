@@ -101,7 +101,7 @@ public class BranchService {
     }
 
     private static void require(Set<UserClaim> claims,UserClaim claim) {
-        if(!claims.contains(claim)) throw new AccessDeniedException("Permission required");
+        if(!claims.contains(claim)) throw new com.sacco.mvp.security.MissingPermissionException(claim);
     }
 
     public static final class ReadScope {
@@ -118,7 +118,8 @@ public class BranchService {
         public BranchSummary branch() { return branch; }
         public boolean permits(UserClaim claim) { return branch.active() && !branch.suspended() && claims.contains(claim); }
         public void require(UserClaim claim) {
-            if(!permits(claim)) throw new AccessDeniedException("Branch data unavailable");
+            if(!branch.active() || branch.suspended()) throw new AccessDeniedException("Branch data unavailable");
+            if(!claims.contains(claim)) throw new com.sacco.mvp.security.MissingPermissionException(claim);
         }
     }
 }

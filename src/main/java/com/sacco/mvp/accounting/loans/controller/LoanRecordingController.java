@@ -42,7 +42,7 @@ public class LoanRecordingController {
     @ExceptionHandler(IllegalArgumentException.class) @ResponseStatus(HttpStatus.BAD_REQUEST)
     public String invalidRequest(IllegalArgumentException exception,Model model){model.addAttribute("recordingError",error(exception));return "accounting/loans/error";}
     @GetMapping("/loan-records/{id}/interest-terms")
-    @PreAuthorize("@access.has(principal,'LOAN_INTEREST_TERMS_UPDATE')")
+    @PreAuthorize("@access.requirePermissions(principal, 'LOAN_INTEREST_TERMS_UPDATE')")
     public String interestTerms(@AuthenticationPrincipal AppUserPrincipal actor,@PathVariable UUID id,Model model) {
         model.addAttribute("interestTermsLoan",id);
         model.addAttribute("interestTermsDate",service.proposedInterestChange(actor,id).orElse(null));
@@ -51,7 +51,7 @@ public class LoanRecordingController {
     }
 
     @PostMapping("/loan-records/{id}/interest-terms")
-    @PreAuthorize("@access.has(principal,'LOAN_INTEREST_TERMS_UPDATE')")
+    @PreAuthorize("@access.requirePermissions(principal, 'LOAN_INTEREST_TERMS_UPDATE')")
     public String recordInterestTerms(@AuthenticationPrincipal AppUserPrincipal actor,@PathVariable UUID id,
             @RequestParam UUID requestKey,@RequestParam @DateTimeFormat(iso=DateTimeFormat.ISO.DATE) LocalDate effectiveDate,
             @RequestParam com.sacco.mvp.domain.EarlyPayoffInterest payoffInterest,@RequestParam String approvalReference,

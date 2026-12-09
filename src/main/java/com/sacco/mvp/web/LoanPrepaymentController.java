@@ -43,7 +43,7 @@ public class LoanPrepaymentController {
     }
 
     @GetMapping({"/finance/loan-records/{id}/interest-waivers","/repayments/loans/{id}/interest-waivers"})
-    @PreAuthorize("@access.hasAny(principal,'LOAN_RECORDING_VIEW','LOAN_REPAYMENTS_VIEW')")
+    @PreAuthorize("@access.requireAnyPermission(principal, 'LOAN_RECORDING_VIEW','LOAN_REPAYMENTS_VIEW')")
     public String page(@PathVariable UUID id,@AuthenticationPrincipal AppUserPrincipal actor,
                        @RequestParam(required=false) @DateTimeFormat(iso=DateTimeFormat.ISO.DATE) LocalDate date,
                        @RequestParam(defaultValue="0") int waiverPage,@RequestParam(required=false) UUID waiverId,
@@ -74,13 +74,13 @@ public class LoanPrepaymentController {
         return "repayments/interest-waivers";
     }
     @GetMapping({"/finance/loan-records/{id}/settlement","/repayments/loans/{id}/settlement"})
-    @PreAuthorize("@access.hasAny(principal,'LOAN_RECORDING_VIEW','LOAN_REPAYMENTS_VIEW')")
+    @PreAuthorize("@access.requireAnyPermission(principal, 'LOAN_RECORDING_VIEW','LOAN_REPAYMENTS_VIEW')")
     public String retiredSettlement(@PathVariable UUID id,@AuthenticationPrincipal AppUserPrincipal actor,jakarta.servlet.http.HttpServletRequest request){
         if(!actor.isStaffSession())throw new org.springframework.security.access.AccessDeniedException("Forbidden");
         return "redirect:"+loanDetails(id,request);
     }
     @GetMapping("/finance/loan-records/{id}/full-payoff")
-    @PreAuthorize("@access.has(principal,'LOAN_RECORDING_VIEW')")
+    @PreAuthorize("@access.requirePermissions(principal, 'LOAN_RECORDING_VIEW')")
     public String fullPayoff(@PathVariable UUID id,@AuthenticationPrincipal AppUserPrincipal actor,
             @RequestParam(required=false) @DateTimeFormat(iso=DateTimeFormat.ISO.DATE) LocalDate date,
             @RequestParam(defaultValue="") String moneySearch,@RequestParam(defaultValue="") String payableSearch,Model model) {
@@ -104,7 +104,7 @@ public class LoanPrepaymentController {
         return "repayments/full-payoff";
     }
     @PostMapping("/finance/loan-records/{id}/full-payoff")
-    @PreAuthorize("@access.has(principal,'LOAN_RECORDING_POST') and @access.has(principal,'ACCOUNTING_BUSINESS_CREATE')")
+    @PreAuthorize("@access.requirePermissions(principal, 'LOAN_RECORDING_POST', 'ACCOUNTING_BUSINESS_CREATE')")
     public String postPayoff(@PathVariable UUID id,@AuthenticationPrincipal AppUserPrincipal actor,@RequestParam UUID requestKey,
             @RequestParam @DateTimeFormat(iso=DateTimeFormat.ISO.DATE) LocalDate date,@RequestParam long sequence,
             @RequestParam BigDecimal cash,@RequestParam BigDecimal refund,@RequestParam(required=false) UUID moneyAccount,
@@ -125,7 +125,7 @@ public class LoanPrepaymentController {
         return "redirect:/finance/loan-records/"+id+"/full-payoff";
     }
     @PostMapping("/finance/loan-records/{id}/full-payoff/reverse")
-    @PreAuthorize("@access.has(principal,'LOAN_RECORDING_REVERSE') and @access.has(principal,'ACCOUNTING_BUSINESS_REVERSE')")
+    @PreAuthorize("@access.requirePermissions(principal, 'LOAN_RECORDING_REVERSE', 'ACCOUNTING_BUSINESS_REVERSE')")
     public String reversePayoff(@PathVariable UUID id,@AuthenticationPrincipal AppUserPrincipal actor,@RequestParam UUID original,
             @RequestParam UUID requestKey,@RequestParam @DateTimeFormat(iso=DateTimeFormat.ISO.DATE) LocalDate date,
             @RequestParam String reason,RedirectAttributes flash) {
@@ -146,7 +146,7 @@ public class LoanPrepaymentController {
         return "prepayment.error.conflict";
     }
     @PostMapping({"/repayments/loans/{id}/interest-waivers","/finance/loan-records/{id}/interest-waivers"})
-    @PreAuthorize("@access.has(principal,'LOAN_INTEREST_WAIVE')")
+    @PreAuthorize("@access.requirePermissions(principal, 'LOAN_INTEREST_WAIVE')")
     public String waiver(@PathVariable UUID id,@AuthenticationPrincipal AppUserPrincipal actor,@ModelAttribute("waiverForm") WaiverForm f,
         org.springframework.validation.BindingResult errors,@RequestParam(defaultValue="0") int waiverPage,
         Model model,RedirectAttributes redirect,jakarta.servlet.http.HttpServletRequest request){
@@ -178,7 +178,7 @@ public class LoanPrepaymentController {
         return "redirect:"+destination;
     }
     @PostMapping({"/repayments/loans/{id}/prepayment-terms","/finance/loan-records/{id}/prepayment-terms"})
-    @PreAuthorize("@access.has(principal,'LOAN_INTEREST_WAIVE')")
+    @PreAuthorize("@access.requirePermissions(principal, 'LOAN_INTEREST_WAIVE')")
     public String adopt(@PathVariable UUID id,@AuthenticationPrincipal AppUserPrincipal actor,@RequestParam String reason,@RequestParam(defaultValue="false") boolean confirmed,RedirectAttributes redirect,jakarta.servlet.http.HttpServletRequest request){
         try{if(!confirmed)throw new IllegalArgumentException("prepayment.error.confirmation");ledger.adoptPrepaymentTerms(id,actor,reason);redirect.addFlashAttribute("prepaymentSaved",true);}catch(IllegalArgumentException e){redirect.addFlashAttribute("prepaymentError",error(e));}
         return "redirect:"+loanDetails(id,request)+"/interest-waivers";

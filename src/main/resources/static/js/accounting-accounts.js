@@ -84,6 +84,11 @@
         try {
             const response = await fetch(url, {headers: {'X-Requested-With': 'XMLHttpRequest'}, signal: abort.signal});
             if(!parent.isConnected)return;
+            const denial = window.WorkspaceNavigation?.denial?.(response);
+            if (denial) {
+                anchor.replaceWith(branchMessage(parent, denial.message));
+                return;
+            }
             if (!response.ok || response.redirected || response.headers.get('X-COA-Children') !== 'true') throw new Error('children');
             const fragment = document.createElement('tbody'); fragment.innerHTML = await response.text();
             const ancestorIds = new Set([parent.dataset.id]);
