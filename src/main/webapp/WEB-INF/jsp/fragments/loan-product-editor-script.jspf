@@ -424,6 +424,18 @@
 
             workspace.classList.add('is-enhanced');
 
+            const activeLoanToggle = form.querySelector('[data-active-loan-toggle]');
+            const activeLoanLimit = form.querySelector('[data-active-loan-limit]');
+            const activeLoanField = activeLoanLimit?.closest('[data-active-loan-field]');
+            if (activeLoanToggle && activeLoanField) {
+                const renderActiveLoanLimit = () => {
+                    activeLoanField.hidden = activeLoanLimit.disabled = !activeLoanToggle.checked;
+                };
+                activeLoanToggle.addEventListener('change', renderActiveLoanLimit);
+                window.addEventListener('pageshow', renderActiveLoanLimit);
+                renderActiveLoanLimit();
+            }
+
             const topUp = form.querySelector('[data-loan-top-up-settings]');
             if (topUp) {
                 const {topUpAllowed, topUpFeesEnabled, topUpApplicationFee, topUpInsuranceFee,

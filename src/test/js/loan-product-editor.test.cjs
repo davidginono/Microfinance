@@ -82,6 +82,36 @@ test('top-up fee controls serialize independent choices and hide inactive settin
   }finally{w.close();}
 });
 
+test('the active loan limit follows the checkbox and retains its selection when re-enabled',()=>{
+  const fields=`<input type="checkbox" value="true" name="allowApplicationWithActiveLoan" data-active-loan-toggle checked>
+    <label data-active-loan-field><select name="maximumActiveLoans" data-active-loan-limit>
+      <option value="">No limit</option><option value="6" selected>6</option>
+    </select></label>`;
+  const dom=setup('',false,fields);
+  const w=dom.window,d=w.document,form=d.querySelector('[data-product-config-form]');
+  try{
+    const {allowApplicationWithActiveLoan,maximumActiveLoans}=form.elements;
+    const field=d.querySelector('[data-active-loan-field]');
+    assert.equal(field.hidden,false);
+    assert.equal(new w.FormData(form).get('maximumActiveLoans'),'6');
+    allowApplicationWithActiveLoan.click();
+    assert.equal(field.hidden,true);
+    assert.equal(maximumActiveLoans.disabled,true);
+    assert.equal(new w.FormData(form).has('maximumActiveLoans'),false);
+    allowApplicationWithActiveLoan.click();
+    assert.equal(field.hidden,false);
+    assert.equal(new w.FormData(form).get('maximumActiveLoans'),'6');
+  }finally{w.close();}
+
+  const restored=setup('',false,fields+`<div data-loan-product-form-draft>
+    <span data-loan-product-form-value="allowApplicationWithActiveLoan">false</span></div>`);
+  try{
+    const d=restored.window.document;
+    assert.equal(d.querySelector('[data-active-loan-field]').hidden,true);
+    assert.equal(d.querySelector('[data-active-loan-limit]').disabled,true);
+  }finally{restored.window.close();}
+});
+
 test('workflow guarantor count belongs to the product save, retains its bounds and reveals errors from another tab',()=>{
   const dom=setup(),w=dom.window,d=w.document;try{
     const product=d.querySelector('[data-product-config-form]'),approval=d.querySelector('[data-product-approval-form]'),count=product.elements.guarantorsRequired;

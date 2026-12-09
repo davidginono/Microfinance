@@ -1,12 +1,13 @@
+<c:set var="allowsExistingActiveLoans" value="${eligibilityProduct ne null and eligibilityProduct.applicationWithActiveLoanAllowed}" />
 <div class="product-eligibility-options">
     <div class="product-eligibility-option">
         <label class="settings-checkbox-card flex items-start gap-2 rounded border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700">
-            <input name="allowApplicationWithActiveLoan" type="checkbox" value="true" ${eligibilityProduct ne null and eligibilityProduct.applicationWithActiveLoanAllowed ? 'checked' : ''} data-active-loan-toggle />
+            <input name="allowApplicationWithActiveLoan" type="checkbox" value="true" ${allowsExistingActiveLoans ? 'checked' : ''} data-active-loan-toggle />
             <span><spring:message code="admin.settings.workflow.allowApplicationWithActiveLoan" /></span>
         </label>
-        <label class="product-eligibility-dependent block text-xs font-semibold uppercase tracking-wide text-slate-500" data-active-loan-field ${eligibilityProduct eq null or not eligibilityProduct.applicationWithActiveLoanAllowed ? 'hidden' : ''}>
+        <label class="product-eligibility-dependent block text-xs font-semibold uppercase tracking-wide text-slate-500" data-active-loan-field ${allowsExistingActiveLoans ? '' : 'hidden'}>
             <spring:message code="admin.settings.loanProducts.maximumActiveLoans" />
-            <select name="maximumActiveLoans" class="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm text-slate-800" data-active-loan-limit>
+            <select name="maximumActiveLoans" class="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm text-slate-800" data-active-loan-limit ${allowsExistingActiveLoans ? '' : 'disabled'}>
                 <option value="" ${eligibilityProduct ne null and eligibilityProduct.maximumActiveLoans eq null ? 'selected' : ''}><spring:message code="admin.settings.loanProducts.noActiveLoanLimit" /></option>
                 <c:forEach begin="1" end="10" var="activeLoanIndex">
                     <option value="${activeLoanIndex}" ${eligibilityProduct.maximumActiveLoans eq activeLoanIndex or (eligibilityProduct eq null and activeLoanIndex eq 1) ? 'selected' : ''}>${activeLoanIndex}</option>
