@@ -41,23 +41,28 @@
 }
 .aws-console [data-resource-table] > .erp-table-scroll { min-width:0; max-width:100%; overflow:auto; }
 .aws-console [data-resource-table] .erp-table { width:100%; }
-/* The empty label follows the visible canvas while the column headings scroll. */
+/* Keep table feedback centered in the visible canvas while the columns scroll. */
 @media screen {
-    .aws-console :is(.erp-table-scroll, .fs-paper-scroll, .management-canvas, .statement-transactions):has(.resource-table-empty-message) {
+    .aws-console :is(.erp-table-scroll, .fs-paper-scroll, .management-canvas, .statement-transactions):has(.resource-table-empty-message),
+    .aws-console .erp-table-scroll:has(.app-loading-row) {
         container-type: inline-size;
     }
     .aws-console .erp-table-scroll:has(tr:not([hidden]) .resource-table-empty-message) {
         scrollbar-gutter: auto;
     }
-    .aws-console :is(.erp-table-scroll, .fs-paper-scroll, .management-canvas, .statement-transactions) table td:has(> .resource-table-empty-message) {
+    .aws-console :is(.erp-table-scroll, .fs-paper-scroll, .management-canvas, .statement-transactions) table td:has(> .resource-table-empty-message),
+    .aws-console .erp-table-scroll .erp-table tbody tr.app-loading-row > td {
         padding-inline: 0 !important;
     }
-    .aws-console .resource-table-empty-message {
+    .aws-console .resource-table-empty-message,
+    .aws-console .erp-table-scroll .app-loading-row > td > .app-loading-status {
         position: sticky;
         inset-inline-start: var(--table-paper-inset, 0px);
-        display: block;
         box-sizing: border-box;
         inline-size: min(100%, calc(100cqi - 2 * var(--table-paper-inset, 0px)));
+    }
+    .aws-console .resource-table-empty-message {
+        display: block;
         padding-inline: 12px;
         text-align: center;
         white-space: normal;
