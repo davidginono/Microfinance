@@ -68,6 +68,7 @@ import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.model;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -190,8 +191,10 @@ class StaffAnalyticsControllerSecurityTest {
         AppUserPrincipal principal = principal(Position.MINOR_ADMIN, false);
         when(saccoStationRepository.findBySaccoIdAndStationId("SACCO-01", "AR704")).thenReturn(Optional.of(station(SaccoAccessStatus.ACTIVE)));
 
-        mockMvc.perform(get("/staff/analytics").with(authentication(authenticationFor(principal))))
-            .andExpect(status().isForbidden());
+        mockMvc.perform(get("/staff/analytics").with(authentication(authenticationFor(principal)))
+                .header(WorkspaceDenial.REQUEST_HEADER, "1"))
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("MISSING_PERMISSION"))
+            .andExpect(jsonPath("$.message").value("You need the Staff Analytics – View permission to continue."));
 
         verify(loanAnalyticsService, never()).forMember(any(UUID.class), any(), any());
     }
@@ -319,7 +322,7 @@ class StaffAnalyticsControllerSecurityTest {
             return new AuthzService(loanApplicationRepository,accessControlService());
         }
 
-        @Bean
+        @Bean("access")
         AccessControlService accessControlService() {
             return new AccessControlService();
         }

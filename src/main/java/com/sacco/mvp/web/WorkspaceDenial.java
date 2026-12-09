@@ -24,11 +24,15 @@ public record WorkspaceDenial(String code, String title, String message) {
                 ? message(messages, locale, "FORM_EXPIRED", "formExpired")
                 : message(messages, locale, "SESSION_EXPIRED", "sessionExpired");
         }
-        if (authenticated && failure instanceof MissingPermissionException missing && !missing.claims().isEmpty()) {
-            String permissions = missing.claims().stream()
-                .map(claim -> permissionLabel(messages, locale, claim))
-                .collect(Collectors.joining(", "));
-            String key = missing.claims().size() == 1 ? "permission" : missing.anyOf() ? "permissionAny" : "permissionAll";
+        if (authenticated && failure instanceof MissingPermissionException missing && !missing.options().isEmpty()) {
+            var options = missing.options();
+            var groups = options.stream().map(option -> option.stream()
+                .map(claim -> permissionLabel(messages, locale, claim)).collect(Collectors.joining(", "))).toList();
+            if (options.size() > 1 && options.stream().anyMatch(option -> option.size() > 1)) {
+                return message(messages, locale, "MISSING_PERMISSION", "permissionOptions", String.join(" / ", groups));
+            }
+            String permissions = String.join(", ", groups);
+            String key = options.size() > 1 ? "permissionAny" : options.getFirst().size() == 1 ? "permission" : "permissionAll";
             return message(messages, locale, "MISSING_PERMISSION", key, permissions);
         }
         return message(messages, locale, "ACCESS_DENIED", "denied");
@@ -61,6 +65,7 @@ public record WorkspaceDenial(String code, String title, String message) {
             case "permission" -> "You need the {0} permission to continue.";
             case "permissionAny" -> "You need any one of these permissions to continue: {0}.";
             case "permissionAll" -> "You need all of these permissions to continue: {0}.";
+            case "permissionOptions" -> "You need every permission in one of these groups. {0}.";
             default -> "You do not have access to this page or action.";
         };
         return new WorkspaceDenial(code, messages.getMessage("workspace.access." + titleKey, null, defaultTitle, locale),

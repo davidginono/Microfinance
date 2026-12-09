@@ -133,13 +133,12 @@
                     "X-Requested-With": "XMLHttpRequest"
                 }
             })
-                .then(function (response) {
+                .then(async function (response) {
+                    if (window.WorkspaceNavigation?.showDenial?.(response, loadingRegion)) return;
                     if (!response.ok) {
                         throw new Error("Repayment schedule could not load.");
                     }
-                    return response.json();
-                })
-                .then(function (payload) {
+                    const payload = await response.json();
                     applyPayloadToSection(section, payload);
                     section.setAttribute("data-repayment-schedule-ready", "true");
                 })
@@ -248,13 +247,16 @@
                     "X-Requested-With": "XMLHttpRequest"
                 }
             })
-                .then(function (response) {
+                .then(async function (response) {
+                    if (window.WorkspaceNavigation?.showDenial?.(response, loadingRegion)) {
+                        if (messageNode) messageNode.textContent = "";
+                        if (body) body.replaceChildren();
+                        return;
+                    }
                     if (!response.ok) {
                         throw new Error("Repayment schedule could not load.");
                     }
-                    return response.json();
-                })
-                .then(function (payload) {
+                    const payload = await response.json();
                     if (messageNode) {
                         messageNode.textContent = payload.message || "";
                     }

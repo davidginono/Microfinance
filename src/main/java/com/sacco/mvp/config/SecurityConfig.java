@@ -113,16 +113,17 @@ public class SecurityConfig {
                         && appUser.getSaccoId() != null && !appUser.getSaccoId().isBlank()
                         && appUser.getStationId() != null && !appUser.getStationId().isBlank());
                 })
+                // Controllers and services enforce the permissions for each scoped workspace.
                 .requestMatchers("/admin/**").access((authentication, context) -> {
                     Object principal = authentication.get().getPrincipal();
                     return new AuthorizationDecision(principal instanceof AppUserPrincipal appUser
-                        && accessControlService.canAccessAdminArea(appUser));
+                        && accessControlService.hasAdminAreaIdentity(appUser));
                 })
 
                 .requestMatchers("/disbursement/**").access((authentication, context) -> {
                     Object principal = authentication.get().getPrincipal();
                     return new AuthorizationDecision(principal instanceof AppUserPrincipal appUser
-                        && accessControlService.canAccessDisbursementArea(appUser));
+                        && accessControlService.hasDisbursementAreaIdentity(appUser));
                 })
 
                 .requestMatchers("/staff/dashboard").access((authentication, context) -> {

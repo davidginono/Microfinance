@@ -50,11 +50,9 @@ class StaffOfficeMvcTest {
     @Test void oldVoucherQueueUrlsUseTheLoanQueueAndNeverLoadVouchers()throws Exception {
         var voucherOnly=actor(Position.LOAN_OFFICER,"B1",UserClaim.VOUCHER_WORKSPACE_VIEW,UserClaim.ACCOUNTING_JOURNALS_VIEW);
         String url="/staff/offices/loan-officer/queue";
-        var empty=mvc.perform(get(url).with(user(voucherOnly)).param("source","voucher-reviews"))
-            .andExpect(status().isOk()).andExpect(view().name("staff/office")).andReturn();
-        var emptyQueue=(StaffOfficeService.View)empty.getModelAndView().getModel().get("officeView");
-        assertThat(emptyQueue.canReview()).isFalse();
-        assertThat(emptyQueue.work().rows()).isEmpty();
+        mvc.perform(get(url).with(user(voucherOnly)).param("source","voucher-reviews").header("X-Workspace-Request","1"))
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("MISSING_PERMISSION"))
+            .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsStringIgnoringCase("Loan recording")));
         verifyNoInteractions(reviews,vouchers);
 
         var reviewer=actor(Position.LOAN_OFFICER,"B1",UserClaim.VOUCHER_WORKSPACE_VIEW,UserClaim.ACCOUNTING_JOURNALS_VIEW,
@@ -64,13 +62,14 @@ class StaffOfficeMvcTest {
         var result=mvc.perform(get(url).with(user(reviewer)).param("source","voucher-reviews").param("search","LN-1").param("sort","oldest"))
             .andExpect(status().isOk()).andReturn();
         var queue=(StaffOfficeService.View)result.getModelAndView().getModel().get("officeView");
-        assertThat(queue.canReview()).isTrue();
         assertThat(queue.work().rows()).extracting(OfficeWork.Task::number).containsExactly("LN-1");
         verifyNoInteractions(vouchers);
     }
     @Test void assignedOfficesKeepQueuesAndRetireReportCatalogues()throws Exception {
         for(var office:StaffOffice.values()) {
-            var staff=actor(office.getGroup(),"B1");
+            var staff=actor(office.getGroup(),"B1",UserClaim.LOAN_RECORDING_VIEW,UserClaim.LOAN_RECORDING_APPROVE);
+            when(reviews.officeReviews(any(), eq(office.getGroup()), anyString(), anyString(), anyInt(), any()))
+                .thenReturn(OfficeWork.Page.empty(0));
             mvc.perform(get(office.getBase()+"/queue").with(user(staff)).param("stationId","FOREIGN").param("saccoId","FOREIGN"))
                 .andExpect(status().isOk()).andExpect(view().name("staff/office"))
                 .andExpect(header().string("Cache-Control","no-store"));

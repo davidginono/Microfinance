@@ -36,8 +36,8 @@ import java.util.UUID;
 @Controller
 @RequiredArgsConstructor
 @RequestMapping("/finance/batches/receipts/{id}/spreadsheet")
-@PreAuthorize("@access.has(principal,'ACCOUNTING_BUSINESS_VIEW') and @access.has(principal,'LOAN_RECORDING_VIEW')"
-    + " and @access.has(principal,'ACCOUNTING_BUSINESS_CREATE') and @access.has(principal,'LOAN_RECORDING_POST')")
+@PreAuthorize("@access.requirePermissions(principal, 'ACCOUNTING_BUSINESS_VIEW', 'LOAN_RECORDING_VIEW', "
+    + "'ACCOUNTING_BUSINESS_CREATE', 'LOAN_RECORDING_POST')")
 public class ReceiptBatchSpreadsheetController {
     private static final String VIEW = "accounting/batches/spreadsheet";
     private final ReceiptBatchService batches;

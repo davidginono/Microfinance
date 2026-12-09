@@ -11,11 +11,44 @@ import org.springframework.stereotype.Service;
 
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 
 @Service("access")
 public class AccessControlService {
+    private static final UserClaim[] ADMIN_AREA_PERMISSIONS = {
+        UserClaim.ADMIN_DASHBOARD_VIEW,
+        UserClaim.BRANCHES_VIEW,
+        UserClaim.USER_ACCESS_VIEW,
+        UserClaim.WORKSPACE_SETTINGS_VIEW,
+        UserClaim.WORKSPACE_SETTINGS_UPDATE,
+        UserClaim.WORKSPACE_SETTINGS_CONFIGURE,
+        UserClaim.LOAN_PRODUCTS_VIEW,
+        UserClaim.LOAN_PRODUCTS_CREATE,
+        UserClaim.LOAN_PRODUCTS_UPDATE,
+        UserClaim.LOAN_PRODUCTS_CONFIGURE,
+        UserClaim.LOAN_PRODUCTS_DELETE,
+        UserClaim.APPROVAL_FLOW_VIEW,
+        UserClaim.APPROVAL_FLOW_CONFIGURE,
+        UserClaim.SACCO_REGISTRY_VIEW,
+        UserClaim.SACCO_REGISTRY_CREATE,
+        UserClaim.SACCO_REGISTRY_UPDATE,
+        UserClaim.SACCO_REGISTRY_DELETE,
+        UserClaim.PLATFORM_SETTINGS_VIEW,
+        UserClaim.PLATFORM_SETTINGS_UPDATE,
+        UserClaim.SMS_USAGE_VIEW,
+        UserClaim.SMS_USAGE_ADD,
+        UserClaim.SMS_USAGE_CONFIGURE,
+        UserClaim.OUTBOX_VIEW,
+        UserClaim.OUTBOX_UPDATE,
+        UserClaim.SUPPORT_VIEW,
+        UserClaim.SUPPORT_CREATE,
+        UserClaim.SUPPORT_UPDATE,
+        UserClaim.NOTIFICATIONS_VIEW,
+        UserClaim.NOTIFICATIONS_UPDATE
+    };
+
     public boolean has(AppUserPrincipal principal, String claimName) {
         if (principal == null || claimName == null || claimName.isBlank()) {
             return false;
@@ -65,6 +98,15 @@ public class AccessControlService {
         if (hasAny(principal, claimNames)) return true;
         throw new MissingPermissionException(Arrays.stream(claimNames)
             .flatMap(name -> UserClaim.fromStoredName(name).stream()).distinct().toList(), true);
+    }
+
+    public boolean requirePermissionOptions(AppUserPrincipal principal, List<List<String>> options) {
+        var missing = options.stream().map(option -> option.stream()
+            .filter(name -> !has(principal, name)).map(UserClaim::valueOf).distinct().toList()).distinct().toList();
+        if (missing.stream().anyMatch(List::isEmpty)) return true;
+        var minimal = missing.stream().filter(option -> missing.stream().noneMatch(other ->
+            other.size() < option.size() && option.containsAll(other))).toList();
+        throw new MissingPermissionException(minimal);
     }
 
     public boolean canDecide(AppUserPrincipal principal, Object decision, String approveClaimName, String rejectClaimName) {
@@ -118,38 +160,27 @@ public class AccessControlService {
         return principal != null && !isAdminScope(principal);
     }
 
-    public boolean canAccessAdminArea(AppUserPrincipal principal) {
+    public boolean hasAdminAreaIdentity(AppUserPrincipal principal) {
         return isStaffSession(principal) && (isPlatformIdentity(principal)
-            || principal.getSaccoId()!=null&&!principal.getSaccoId().isBlank()&&principal.getStationId()!=null&&!principal.getStationId().isBlank()) && hasAny(principal,
-            UserClaim.ADMIN_DASHBOARD_VIEW,
-            UserClaim.BRANCHES_VIEW,
-            UserClaim.USER_ACCESS_VIEW,
-            UserClaim.WORKSPACE_SETTINGS_VIEW,
-            UserClaim.WORKSPACE_SETTINGS_UPDATE,
-            UserClaim.WORKSPACE_SETTINGS_CONFIGURE,
-            UserClaim.LOAN_PRODUCTS_VIEW,
-            UserClaim.LOAN_PRODUCTS_CREATE,
-            UserClaim.LOAN_PRODUCTS_UPDATE,
-            UserClaim.LOAN_PRODUCTS_CONFIGURE,
-            UserClaim.LOAN_PRODUCTS_DELETE,
-            UserClaim.APPROVAL_FLOW_VIEW,
-            UserClaim.APPROVAL_FLOW_CONFIGURE,
-            UserClaim.SACCO_REGISTRY_VIEW,
-            UserClaim.SACCO_REGISTRY_CREATE,
-            UserClaim.SACCO_REGISTRY_UPDATE,
-            UserClaim.SACCO_REGISTRY_DELETE,
-            UserClaim.PLATFORM_SETTINGS_VIEW,
-            UserClaim.PLATFORM_SETTINGS_UPDATE,
-            UserClaim.SMS_USAGE_VIEW,
-            UserClaim.SMS_USAGE_ADD,
-            UserClaim.SMS_USAGE_CONFIGURE,
-            UserClaim.OUTBOX_VIEW,
-            UserClaim.OUTBOX_UPDATE,
-            UserClaim.SUPPORT_VIEW,
-            UserClaim.SUPPORT_CREATE,
-            UserClaim.SUPPORT_UPDATE,
-            UserClaim.NOTIFICATIONS_VIEW,
-            UserClaim.NOTIFICATIONS_UPDATE);
+            || principal.getSaccoId() != null && !principal.getSaccoId().isBlank()
+                && principal.getStationId() != null && !principal.getStationId().isBlank());
+    }
+
+    public boolean canAccessAdminArea(AppUserPrincipal principal) {
+        return hasAdminAreaIdentity(principal) && hasAny(principal, ADMIN_AREA_PERMISSIONS);
+    }
+
+    public boolean requireAdminArea(AppUserPrincipal principal) {
+        if (!hasAdminAreaIdentity(principal)) return false;
+        if (!hasAny(principal, ADMIN_AREA_PERMISSIONS)) {
+            throw new MissingPermissionException(List.of(ADMIN_AREA_PERMISSIONS), true);
+        }
+        return true;
+    }
+
+    public boolean requireBranchAdminArea(AppUserPrincipal principal) {
+        return hasAdminAreaIdentity(principal) && notPlatformIdentity(principal) && (canAccessAdminArea(principal)
+            || requirePermissions(principal, "BRANCHES_VIEW"));
     }
 
     public boolean staffDashboardAccess(AppUserPrincipal principal) {
@@ -159,10 +190,28 @@ public class AccessControlService {
             && !com.sacco.mvp.staffoffice.model.StaffOffice.assigned(principal.getStaffRoles()).isEmpty();
     }
 
+    public boolean hasDisbursementAreaIdentity(AppUserPrincipal principal) {
+        return isStaffSession(principal) && notPlatformIdentity(principal);
+    }
+
     public boolean canAccessDisbursementArea(AppUserPrincipal principal) {
-        return isStaffSession(principal) && notPlatformIdentity(principal) && hasAny(principal,
-            UserClaim.DISBURSEMENT_QUEUE_VIEW,
-            UserClaim.DISBURSEMENT_QUEUE_DISBURSE);
+        return hasDisbursementAreaIdentity(principal)
+            && hasAny(principal, UserClaim.DISBURSEMENT_QUEUE_VIEW, UserClaim.DISBURSEMENT_QUEUE_DISBURSE);
+    }
+
+    public boolean requireDisbursementArea(AppUserPrincipal principal) {
+        return hasDisbursementAreaIdentity(principal)
+            && requireAnyPermission(principal, "DISBURSEMENT_QUEUE_VIEW", "DISBURSEMENT_QUEUE_DISBURSE");
+    }
+
+    public boolean requireDisbursementPermission(AppUserPrincipal principal, String permission) {
+        return hasDisbursementAreaIdentity(principal) && requirePermissionOptions(principal, List.of(
+            List.of("DISBURSEMENT_QUEUE_VIEW", permission), List.of("DISBURSEMENT_QUEUE_DISBURSE", permission)));
+    }
+
+    public boolean requireStaffAnalytics(AppUserPrincipal principal) {
+        return isStaffSession(principal) && notPlatformIdentity(principal)
+            && requirePermissions(principal, "STAFF_ANALYTICS_VIEW");
     }
 
     public boolean staffAnalyticsAccess(AppUserPrincipal principal) {

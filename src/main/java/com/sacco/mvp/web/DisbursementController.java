@@ -62,7 +62,7 @@ import java.util.stream.Collectors;
 @lombok.extern.slf4j.Slf4j
 @RequiredArgsConstructor
 @RequestMapping("/disbursement")
-@PreAuthorize("@access.canAccessDisbursementArea(principal)")
+@PreAuthorize("@access.requireDisbursementArea(principal)")
 public class DisbursementController {
     @GetMapping("/loan-applications/{id}/funding-quote")
     @PreAuthorize("@access.requirePermissions(principal, 'DISBURSEMENT_QUEUE_DISBURSE')")
@@ -277,7 +277,7 @@ public class DisbursementController {
     }
 
     @GetMapping("/reports")
-    @PreAuthorize("@access.canAccessDisbursementArea(principal) and @access.requirePermissions(principal, 'DISBURSEMENT_QUEUE_EXPORT')")
+    @PreAuthorize("@access.requireDisbursementPermission(principal, 'DISBURSEMENT_QUEUE_EXPORT')")
     public String reports(@AuthenticationPrincipal AppUserPrincipal principal,
                           @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fromDate,
                           @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate toDate,
@@ -479,7 +479,7 @@ public class DisbursementController {
     }
 
     @PostMapping("/loan-applications/{id}/finalize")
-    @PreAuthorize("@access.canAccessDisbursementArea(principal) and @access.requirePermissions(principal, 'DISBURSEMENT_QUEUE_DISBURSE')")
+    @PreAuthorize("@access.requirePermissions(principal, 'DISBURSEMENT_QUEUE_DISBURSE')")
     public String finalize(@PathVariable UUID id,
                            @AuthenticationPrincipal AppUserPrincipal principal,
                            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate disbursementDate,
@@ -559,7 +559,7 @@ public class DisbursementController {
     }
 
     @PostMapping("/loan-applications/{id}/request-disbursement-otp")
-    @PreAuthorize("@access.canAccessDisbursementArea(principal) and @access.requirePermissions(principal, 'DISBURSEMENT_QUEUE_DISBURSE')")
+    @PreAuthorize("@access.requirePermissions(principal, 'DISBURSEMENT_QUEUE_DISBURSE')")
     @ResponseBody
     public ResponseEntity<Map<String, Object>> requestDisbursementOtp(@PathVariable UUID id,
                                                                       @AuthenticationPrincipal AppUserPrincipal principal) {
@@ -594,7 +594,7 @@ public class DisbursementController {
     }
 
     @PostMapping("/loan-applications/{id}/verify-disbursement-otp")
-    @PreAuthorize("@access.canAccessDisbursementArea(principal) and @access.requirePermissions(principal, 'DISBURSEMENT_QUEUE_DISBURSE')")
+    @PreAuthorize("@access.requirePermissions(principal, 'DISBURSEMENT_QUEUE_DISBURSE')")
     @ResponseBody
     public ResponseEntity<Map<String, Object>> verifyDisbursementOtp(@PathVariable UUID id,
                                                                      @AuthenticationPrincipal AppUserPrincipal principal,
@@ -621,7 +621,7 @@ public class DisbursementController {
     }
 
     @GetMapping("/notifications")
-    @PreAuthorize("@access.canAccessDisbursementArea(principal) and @access.requirePermissions(principal, 'NOTIFICATIONS_VIEW')")
+    @PreAuthorize("@access.requireDisbursementPermission(principal, 'NOTIFICATIONS_VIEW')")
     public String notifications(@AuthenticationPrincipal AppUserPrincipal principal,
                                 @RequestParam(required = false) UUID highlight,
                                 Model model) {
@@ -631,7 +631,7 @@ public class DisbursementController {
     }
 
     @GetMapping("/notifications/{id}/open")
-    @PreAuthorize("@access.canAccessDisbursementArea(principal) and @access.requirePermissions(principal, 'NOTIFICATIONS_VIEW')")
+    @PreAuthorize("@access.requireDisbursementPermission(principal, 'NOTIFICATIONS_VIEW')")
     public String openNotification(@PathVariable UUID id,
                                    @AuthenticationPrincipal AppUserPrincipal principal,
                                    RedirectAttributes ra) {
@@ -644,7 +644,7 @@ public class DisbursementController {
     }
 
     @PostMapping("/notifications/mark-all-read")
-    @PreAuthorize("@access.canAccessDisbursementArea(principal) and @access.requirePermissions(principal, 'NOTIFICATIONS_UPDATE')")
+    @PreAuthorize("@access.requireDisbursementPermission(principal, 'NOTIFICATIONS_UPDATE')")
     public String markAllNotificationsRead(@AuthenticationPrincipal AppUserPrincipal principal,
                                            RedirectAttributes ra) {
         int updated = notificationInboxService.markAllAsRead(principal.getMemberId());

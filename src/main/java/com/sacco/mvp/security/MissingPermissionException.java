@@ -6,24 +6,22 @@ import org.springframework.security.access.AccessDeniedException;
 import java.util.List;
 
 public final class MissingPermissionException extends AccessDeniedException {
-    private final List<UserClaim> claims;
-    private final boolean anyOf;
+    private final List<List<UserClaim>> options;
 
     public MissingPermissionException(UserClaim claim) {
         this(List.of(claim), false);
     }
 
     public MissingPermissionException(List<UserClaim> claims, boolean anyOf) {
+        this(anyOf ? claims.stream().map(List::of).toList() : List.of(claims));
+    }
+
+    public MissingPermissionException(List<List<UserClaim>> options) {
         super("Required permission missing");
-        this.claims = List.copyOf(claims);
-        this.anyOf = anyOf;
+        this.options = options.stream().filter(option -> !option.isEmpty()).map(List::copyOf).toList();
     }
 
-    public List<UserClaim> claims() {
-        return claims;
-    }
-
-    public boolean anyOf() {
-        return anyOf;
+    public List<List<UserClaim>> options() {
+        return options;
     }
 }

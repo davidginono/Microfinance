@@ -8,7 +8,9 @@ import com.sacco.mvp.accounting.statements.dto.StatementSetupModels.Movement;
 import com.sacco.mvp.accounting.statements.dto.StatementSetupModels.MovementOption;
 import com.sacco.mvp.accounting.statements.dto.StatementSetupModels.Classification;
 import com.sacco.mvp.domain.AuditEventStatus;
+import com.sacco.mvp.domain.UserClaim;
 import com.sacco.mvp.security.AppUserPrincipal;
+import com.sacco.mvp.security.MissingPermissionException;
 import com.sacco.mvp.service.ApplicationClock;
 import com.sacco.mvp.service.AuditService;
 import lombok.RequiredArgsConstructor;
@@ -36,7 +38,20 @@ public class VoucherService {
         ledger.requireActor(actor,(type==Type.JOURNAL?"ACCOUNTING_JOURNALS_":"ACCOUNTING_BUSINESS_")+action);
     }
     public List<Type> creatableTypes(AppUserPrincipal actor){
-        return Arrays.stream(Type.values()).filter(type->{try{authorize(actor,type,"CREATE");return true;}catch(AccessDeniedException denied){return false;}}).toList();
+        var available = new ArrayList<Type>();
+        var missing = new LinkedHashSet<List<UserClaim>>();
+        for (Type type : Type.values()) {
+            try {
+                authorize(actor, type, "CREATE");
+                available.add(type);
+            } catch (MissingPermissionException denied) {
+                missing.addAll(denied.options());
+            } catch (AccessDeniedException denied) {
+                // Scope restrictions do not identify a missing permission.
+            }
+        }
+        if (available.isEmpty() && !missing.isEmpty()) throw new MissingPermissionException(List.copyOf(missing));
+        return List.copyOf(available);
     }
     @Transactional
     public NumberReservation reserveNumber(AppUserPrincipal actor,Type type,LocalDate date,UUID requestKey){

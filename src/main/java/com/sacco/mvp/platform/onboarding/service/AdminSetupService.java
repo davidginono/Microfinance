@@ -1,9 +1,11 @@
 package com.sacco.mvp.platform.onboarding.service;
 
 import com.sacco.mvp.domain.AuditEventStatus;
+import com.sacco.mvp.domain.UserClaim;
 import com.sacco.mvp.platform.onboarding.dto.AdminSetupForm;
 import com.sacco.mvp.platform.onboarding.repository.AdminSetupRepository;
 import com.sacco.mvp.security.AppUserPrincipal;
+import com.sacco.mvp.security.MissingPermissionException;
 import com.sacco.mvp.service.AuditService;
 import com.sacco.mvp.service.NameSignatureService;
 import com.sacco.mvp.service.TanzaniaPhoneNumber;
@@ -36,8 +38,11 @@ public class AdminSetupService {
     }
 
     public void authorize(AppUserPrincipal actor) {
-        if(actor==null||!actor.isPlatformIdentity()||!actor.isStaffSession()||!actor.isPlatformSetupRequired()
-            ||!actor.getClaims().contains("PLATFORM_SETTINGS_UPDATE"))throw new AccessDeniedException("Platform setup unavailable");
+        if(actor==null||!actor.isPlatformIdentity()||!actor.isStaffSession()||!actor.isPlatformSetupRequired())
+            throw new AccessDeniedException("Platform setup unavailable");
+        if (!actor.getClaims().contains(UserClaim.PLATFORM_SETTINGS_UPDATE.name())) {
+            throw new MissingPermissionException(UserClaim.PLATFORM_SETTINGS_UPDATE);
+        }
     }
 
     @Transactional(timeout=10)

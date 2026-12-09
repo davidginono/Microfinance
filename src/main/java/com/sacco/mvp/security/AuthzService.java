@@ -6,6 +6,7 @@ import com.sacco.mvp.service.AccessControlService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
+import java.util.List;
 import java.util.UUID;
 
 @Component("authz")
@@ -50,9 +51,24 @@ public class AuthzService {
     }
 
     public boolean canViewLoan(UUID loanId, AppUserPrincipal p) {
-        if(p==null||!p.isStaffSession()||access.isPlatformIdentity(p)||!access.has(p,UserClaim.LOAN_DOCUMENTS_VIEW)
-            || !access.hasAny(p,UserClaim.LOAN_RECORDING_VIEW,UserClaim.DISBURSEMENT_QUEUE_VIEW)
-            || p.getSaccoId()==null||p.getStationId()==null||p.getStationId().isBlank())return false;
+        return hasLoanScope(p) && access.has(p, UserClaim.LOAN_DOCUMENTS_VIEW)
+            && access.hasAny(p, UserClaim.LOAN_RECORDING_VIEW, UserClaim.DISBURSEMENT_QUEUE_VIEW)
+            && loanInScope(loanId, p);
+    }
+
+    public boolean requireLoanAccess(UUID loanId, AppUserPrincipal p) {
+        return hasLoanScope(p) && access.requirePermissionOptions(p, List.of(
+            List.of("LOAN_DOCUMENTS_VIEW", "LOAN_RECORDING_VIEW"),
+            List.of("LOAN_DOCUMENTS_VIEW", "DISBURSEMENT_QUEUE_VIEW")))
+            && loanInScope(loanId, p);
+    }
+
+    private boolean hasLoanScope(AppUserPrincipal p) {
+        return p != null && p.isStaffSession() && !access.isPlatformIdentity(p)
+            && p.getSaccoId() != null && p.getStationId() != null && !p.getStationId().isBlank();
+    }
+
+    private boolean loanInScope(UUID loanId, AppUserPrincipal p) {
         return loanApplicationRepository.findAccessRowById(loanId)
             .filter(l->p.getSaccoId().equals(l.getSaccoId())&&p.getStationId().equalsIgnoreCase(l.getStationId())).isPresent();
     }

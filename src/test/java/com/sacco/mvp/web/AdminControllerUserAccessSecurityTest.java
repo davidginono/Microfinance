@@ -72,6 +72,7 @@ import java.net.SocketTimeoutException;
 import java.time.OffsetDateTime;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -91,8 +92,11 @@ import static org.springframework.security.test.web.servlet.setup.SecurityMockMv
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.flash;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.forwardedUrl;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.model;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.view;
 
@@ -174,6 +178,32 @@ class AdminControllerUserAccessSecurityTest {
         Mockito.verifyNoInteractions(adminService);
         mockMvc.perform(get("/admin/dashboard").with(authentication(authenticationFor(principal(Set.of(UserClaim.USER_ACCESS_VIEW))))))
             .andExpect(status().isForbidden());
+    }
+
+    @Test void anAdminWithNoAreaClaimsGetsTheDestinationPermissionInBothResponseFormats() throws Exception {
+        var restricted = authentication(authenticationFor(principal(Set.of())));
+        mockMvc.perform(get("/admin/dashboard").with(restricted).locale(Locale.ENGLISH))
+            .andExpect(status().isForbidden()).andExpect(forwardedUrl("/error/403"))
+            .andExpect(request().attribute(WorkspaceDenial.RESPONSE_ATTRIBUTE,
+                new WorkspaceDenial("MISSING_PERMISSION", "Access denied", "You need the Admin Dashboard – View permission to continue.")));
+        mockMvc.perform(get("/admin/loan-products").param("custom", "true").with(restricted)
+                .header(WorkspaceDenial.REQUEST_HEADER, "1").locale(Locale.ENGLISH))
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("MISSING_PERMISSION"))
+            .andExpect(jsonPath("$.message").value("You need the Loan approval workflow setup – View permission to continue."));
+        mockMvc.perform(get("/admin/users").with(restricted).header(WorkspaceDenial.REQUEST_HEADER, "1")
+                .locale(Locale.forLanguageTag("sw")))
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("MISSING_PERMISSION"))
+            .andExpect(jsonPath("$.message").value("Unahitaji ruhusa ya Ruhusa za watumiaji – Tazama ili kuendelea."));
+        Mockito.verifyNoInteractions(adminService);
+    }
+
+    @Test void productEditShowsTheMissingGrantForAnAlternativePermissionSet() throws Exception {
+        var actor = principal(Set.of(UserClaim.LOAN_PRODUCTS_CONFIGURE));
+        mockMvc.perform(get("/admin/settings-controls/loan-products/{id}/edit", UUID.randomUUID())
+                .with(authentication(authenticationFor(actor))).header(WorkspaceDenial.REQUEST_HEADER, "1"))
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("MISSING_PERMISSION"))
+            .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("Chart of accounts – Edit")));
+        Mockito.verifyNoInteractions(adminService);
     }
 
     @Test void productAccountLookupRequiresProductConfigurationClaimsAndUsesSelectedInstitution() throws Exception {
@@ -1082,9 +1112,16 @@ class AdminControllerUserAccessSecurityTest {
                 platformSupportContactSettingsService,
                 platformEmailSettingsService,
                 platformSmsGatewaySettingsService,
-                new org.springframework.context.support.ResourceBundleMessageSource() {{setBasename("messages");setDefaultEncoding("UTF-8");}},
+                messageSource(),
                 groupApprovals()
             );
+        }
+
+        @Bean org.springframework.context.MessageSource messageSource() {
+            var source = new org.springframework.context.support.ResourceBundleMessageSource();
+            source.setBasename("messages");
+            source.setDefaultEncoding("UTF-8");
+            return source;
         }
 
         @Bean

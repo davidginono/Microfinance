@@ -19,6 +19,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -131,6 +132,11 @@ class AuthzServiceTest {
         assertThat(authzService.canViewLoan(loanId, both)).isTrue();
         assertThat(authzService.canViewLoan(loanId, processedOnly)).isFalse();
         assertThat(authzService.canViewLoan(loanId, otherStation)).isFalse();
+        assertThat(authzService.requireLoanAccess(loanId, both)).isTrue();
+        assertThat(authzService.requireLoanAccess(loanId, otherStation)).isFalse();
+        assertThatThrownBy(() -> authzService.requireLoanAccess(loanId, processedOnly))
+            .isInstanceOfSatisfying(MissingPermissionException.class, denied ->
+                assertThat(denied.options()).containsExactly(java.util.List.of(UserClaim.LOAN_DOCUMENTS_VIEW)));
     }
 
     private LoanApplicationRepository.LoanAccessRow accessRow(LoanApplication app) {

@@ -30,7 +30,7 @@ import java.util.Locale;
 @Controller
 @RequestMapping("/staff")
 @RequiredArgsConstructor
-@PreAuthorize("@authz.staffAnalyticsAccess(principal)")
+@PreAuthorize("@access.requireStaffAnalytics(principal)")
 public class StaffAnalyticsController {
     private final LoanAnalyticsService loanAnalyticsService;
     private final LoanReportService loanReportService;

@@ -10,6 +10,7 @@ import org.springframework.context.MessageSource;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.ResponseEntity;
 import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
@@ -17,6 +18,7 @@ import org.springframework.web.multipart.MultipartHttpServletRequest;
 
 @RestController
 @RequestMapping("/disbursement/batches")
+@PreAuthorize("@access.hasDisbursementAreaIdentity(principal) and @access.requirePermissions(principal, 'DISBURSEMENT_QUEUE_DISBURSE')")
 @RequiredArgsConstructor
 public class DisbursementBatchController {
     private final LoanRecordingService service;
@@ -53,6 +55,7 @@ public class DisbursementBatchController {
     }
 
     @PostMapping("/fees")
+    @PreAuthorize("@access.requireDisbursementArea(principal)")
     public Map<String,Object> fee(@AuthenticationPrincipal AppUserPrincipal actor,@RequestParam UUID loan,
             @RequestParam String fee,@RequestParam UUID key,@RequestParam UUID account,@RequestParam String reference,
             @RequestParam @DateTimeFormat(iso=DateTimeFormat.ISO.DATE) LocalDate feeDate) {

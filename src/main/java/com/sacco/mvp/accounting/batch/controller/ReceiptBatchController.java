@@ -41,8 +41,8 @@ public class ReceiptBatchController {
     }
 
     @PostMapping
-    @PreAuthorize("@access.has(principal,'ACCOUNTING_BUSINESS_VIEW') and @access.has(principal,'LOAN_RECORDING_VIEW')"
-        + " and @access.has(principal,'ACCOUNTING_BUSINESS_CREATE') and @access.has(principal,'LOAN_RECORDING_POST')")
+    @PreAuthorize("@access.requirePermissions(principal, 'ACCOUNTING_BUSINESS_VIEW', 'LOAN_RECORDING_VIEW', "
+    + "'ACCOUNTING_BUSINESS_CREATE', 'LOAN_RECORDING_POST')")
     public String create(@AuthenticationPrincipal AppUserPrincipal a, @RequestParam UUID requestKey, RedirectAttributes flash) {
         UUID id = batches.create(a, requestKey);
         flash.addFlashAttribute("successMessageCode", "batch.createSuccess");

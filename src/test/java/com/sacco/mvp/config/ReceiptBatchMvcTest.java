@@ -57,6 +57,12 @@ class ReceiptBatchMvcTest {
             .andExpect(status().isForbidden());
         mvc.perform(post(path).with(user(readOnly)).with(csrf()).param("requestKey", requestKey.toString()))
             .andExpect(status().isForbidden());
+        mvc.perform(get(path + "/" + batch + "/spreadsheet").with(user(readOnly)).header("X-Workspace-Request", "1"))
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("MISSING_PERMISSION"))
+            .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.allOf(
+                org.hamcrest.Matchers.containsString("You need all of these permissions"),
+                org.hamcrest.Matchers.containsString("vouchers – Create"),
+                org.hamcrest.Matchers.containsString("Loan recording – Add"))));
         mvc.perform(post(path).with(user(actor)).with(csrf()).param("requestKey", requestKey.toString())
                 .param("title", "Ignored manual title"))
             .andExpect(redirectedUrl(path + "/" + batch)).andExpect(flash().attribute("successMessageCode", "batch.createSuccess"));

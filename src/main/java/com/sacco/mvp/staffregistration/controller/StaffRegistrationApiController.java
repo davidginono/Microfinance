@@ -17,7 +17,7 @@ public class StaffRegistrationApiController {
     private final AdminService adminService;
 
     @PostMapping
-    @PreAuthorize("@authz.workspaceAdminOnly(principal) and @access.requirePermissions(principal, 'USER_ACCESS_CREATE')")
+    @PreAuthorize("@authz.workspaceAdminOnly(principal) and @access.requirePermissions(principal, 'USER_ACCESS_CREATE') and @access.requireAdminArea(principal)")
     public ResponseEntity<Map<String, Boolean>> check(@AuthenticationPrincipal AppUserPrincipal principal,
                                                      @RequestParam String field, @RequestParam String value) {
         try {

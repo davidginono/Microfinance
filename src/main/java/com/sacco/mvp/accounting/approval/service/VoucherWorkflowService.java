@@ -9,6 +9,7 @@ import com.sacco.mvp.accounting.service.VoucherService;
 import com.sacco.mvp.domain.AuditEventStatus;
 import com.sacco.mvp.domain.UserClaim;
 import com.sacco.mvp.security.AppUserPrincipal;
+import com.sacco.mvp.security.MissingPermissionException;
 import com.sacco.mvp.service.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.AccessDeniedException;
@@ -42,7 +43,7 @@ public class VoucherWorkflowService {
             .filter(c->a.getClaims().contains(c.name())).forEach(live::add);
         var effective=new AppUserPrincipal(member,live);
         var types=Arrays.stream(Type.values()).filter(t->a.getClaims().contains(t==Type.JOURNAL?"ACCOUNTING_JOURNALS_VIEW":"ACCOUNTING_BUSINESS_VIEW")).toList();
-        if(types.isEmpty())throw new AccessDeniedException("Voucher type unavailable");
+        if (types.isEmpty()) throw missingVoucherView(null);
         for(var type:types)vouchers.authorize(a,type,"VIEW");
         var roles=office.getAliases().stream().filter(member.getActiveStaffRolesResolved()::contains).map(Enum::name).toList();
         var rows=repository.officeWork(effective,types.stream().map(Enum::name).toList(),roles,review,search,sort,page);
@@ -59,7 +60,8 @@ public class VoucherWorkflowService {
     public Page register(AppUserPrincipal a,Type type,String search,String category,String sort,int days,int page,int size) {
         authorize(a,"VOUCHER_WORKSPACE_VIEW");require(search!=null && search.length()<=100 && page>=0 && page<=10000 && Set.of(10,30,50).contains(size) && Set.of(0,7,30,90).contains(days),"input");
         var types=Arrays.stream(Type.values()).filter(t->type==null||type==t).filter(t->a.getClaims().contains(t==Type.JOURNAL?"ACCOUNTING_JOURNALS_VIEW":"ACCOUNTING_BUSINESS_VIEW")).toList();
-        if(types.isEmpty())throw new AccessDeniedException("Voucher type unavailable");for(var t:types)vouchers.authorize(a,t,"VIEW");
+        if (types.isEmpty()) throw missingVoucherView(type);
+        for(var t:types)vouchers.authorize(a,t,"VIEW");
         require(category!=null && (category.isEmpty() || Set.of("AGE_0_7","AGE_8_14","AGE_15_PLUS","OTHERS","INCOMPLETE","NOT_VALIDATED","VALIDATED","ERROR","NOT_POSTED","FAILED","POSTED","RECENT_CREATED","RECENT_UPDATED","READY","ACCOUNT_ERRORS","MISSING_DETAILS","UNBALANCED").contains(category) || Arrays.stream(Approval.values()).anyMatch(v->v.name().equals(category))),"input");
         var rows=repository.register(a,types,search,category,sort,days,page,size,clock.now());var counts=repository.registerCounts(a,types,clock.now());counts.putAll(repository.warningCounts(a,types));return new Page(rows.stream().limit(size).toList(),page,size,rows.size()>size,counts);
     }
@@ -360,8 +362,18 @@ public class VoucherWorkflowService {
     private Workflow scoped(AppUserPrincipal a,UUID id,boolean lock) {
         return repository.find(a,id,lock).orElseThrow(()->new AccessDeniedException("Voucher workspace unavailable"));
     }
+    private static MissingPermissionException missingVoucherView(Type type) {
+        if (type == null) return new MissingPermissionException(
+            List.of(UserClaim.ACCOUNTING_BUSINESS_VIEW, UserClaim.ACCOUNTING_JOURNALS_VIEW), true);
+        return new MissingPermissionException(type == Type.JOURNAL
+            ? UserClaim.ACCOUNTING_JOURNALS_VIEW : UserClaim.ACCOUNTING_BUSINESS_VIEW);
+    }
     private boolean canBrowseApprovals(AppUserPrincipal a) {
-        if(a==null || !a.getClaims().contains("VOUCHER_WORKSPACE_VIEW"))return false;
+        if (!VoucherApprovalGate.canSendAnyIndividual(a)) {
+            authorize(a, "VOUCHER_WORKSPACE_VIEW");
+            return true;
+        }
+        if (!a.getClaims().contains("VOUCHER_WORKSPACE_VIEW")) return false;
         try {
             authorize(a,"VOUCHER_WORKSPACE_VIEW");
             return true;
@@ -373,7 +385,6 @@ public class VoucherWorkflowService {
         if(browse){
             var w=scoped(a,id,lock);vouchers.authorize(a,w.type(),"VIEW");return w;
         }
-        if(!VoucherApprovalGate.canSendAnyIndividual(a))throw new AccessDeniedException("Voucher workspace unavailable");
         var w=repository.findOwned(a,id,lock,true).orElseThrow(()->new AccessDeniedException("Voucher workspace unavailable"));
         vouchers.authorize(a,w.type(),"VIEW");vouchers.authorize(a,w.type(),"CREATE");return w;
     }

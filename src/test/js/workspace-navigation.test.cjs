@@ -494,6 +494,36 @@ test('permission denials keep the workspace and form values with a notice and no
  }finally{dom.window.close();}
 });
 
+test('a denied repayment schedule shows the named permission inside the section or modal', async()=>{
+ const {dom,w,d,requests}=await setup();
+ try{
+  w.eval(read('ui-loading.js'));
+  d.querySelector('main').insertAdjacentHTML('beforeend',
+   '<section data-repayment-schedule-section="true" data-repayment-schedule-url="/card/schedule">' +
+   '<button data-repayment-schedule-refresh>Refresh</button><div class="erp-table-wrap">' +
+   '<table><tbody data-repayment-schedule-body><tr><td>Existing schedule</td></tr></tbody></table></div></section>');
+  const fragment=fs.readFileSync('src/main/webapp/WEB-INF/jsp/fragments/repayment-schedule-hydration.jspf','utf8');
+  w.eval(fragment.trim().slice('<script>'.length,-'</script>'.length));
+  w.SaccosRepaymentSchedule.open('/card/schedule-modal','Repayment schedule');
+  const message='You need the Repayments – View permission to continue.';
+  for(const request of requests.filter(item=>item.url.pathname.startsWith('/card/schedule'))) {
+   request.resolve(new Response(JSON.stringify({code:'MISSING_PERMISSION',message}),{
+    status:403,headers:{'Content-Type':'application/problem+json'}
+   }));
+  }
+  await until(()=>d.querySelectorAll('.erp-table-wrap [role=alert]').length===2);
+  const section=d.querySelector('[data-repayment-schedule-section]');
+  const modal=d.querySelector('[data-repayment-schedule-modal]');
+  assert.equal(section.querySelector('[role=alert]').textContent,message);
+  assert.equal(section.querySelector('tbody').textContent,'Existing schedule');
+  assert.equal(section.querySelector('button').disabled,false);
+  assert.equal(modal.querySelector('[role=alert]').textContent,message);
+  assert.equal(modal.querySelector('[data-repayment-modal-message]').textContent,'');
+  assert.equal(modal.querySelector('tbody').textContent,'');
+  assert.equal(d.querySelectorAll('.app-loading-spinner').length,0);
+ }finally{dom.window.close();}
+});
+
 test('a denied in-page request restores the existing region without offering a retry', async()=>{
  const {dom,w,d,requests}=await setup();try{
   w.eval(read('ui-loading.js'));

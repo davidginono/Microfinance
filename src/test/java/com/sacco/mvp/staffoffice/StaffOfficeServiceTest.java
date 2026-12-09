@@ -41,12 +41,11 @@ class StaffOfficeServiceTest {
         when(institutions.findStation("I1","B1")).thenReturn(Optional.of(SaccoStation.builder().saccoId("I1").stationId("B1").active(true).accessStatus(SaccoAccessStatus.ACTIVE).build()));
         return new AppUserPrincipal(member,Set.of(permissions));
     }
-    @Test void allOfficesAcceptStaffWithNoProfileAndNoClaimsWithoutBusinessQueries() {
+    @Test void staffWithoutClaimsCanReachTheDashboardAndGetPermissionFeedbackForEveryOfficeQueue() {
         for(var office:StaffOffice.values()) {
             var a=actor(office);
-            var view=service.queue(a,office.getSlug(),"","",0);
-            assertThat(view.office()).isEqualTo(office);
-            assertThat(view.work().rows()).isEmpty();
+            assertThatThrownBy(() -> service.queue(a,office.getSlug(),"","",0))
+                .isInstanceOf(com.sacco.mvp.security.MissingPermissionException.class);
             assertThat(WorkspaceLanding.staffDashboard(a)).isEqualTo("/staff/dashboard");
         }
         verifyNoInteractions(reviews,loans,vouchers,accounts,clients,credit,administration,admin);
@@ -146,9 +145,10 @@ class StaffOfficeServiceTest {
         var a=actor(StaffOffice.LOAN_OFFICER,UserClaim.LOAN_RECORDING_VIEW);
         assertThat(service.dashboard(a).activities()).extracting(s->s.key()).doesNotContain("loan-reviews","loans");
         assertThatThrownBy(()->service.activity(a,"loan-reviews")).isInstanceOf(AccessDeniedException.class);
-        var queue=service.queue(a,"loan-officer","","",0);
-        assertThat(queue.canReview()).isFalse();
-        assertThat(queue.work().rows()).isEmpty();
+        assertThatThrownBy(() -> service.queue(a,"loan-officer","","",0))
+            .isInstanceOfSatisfying(com.sacco.mvp.security.MissingPermissionException.class, denied ->
+                assertThat(denied.options()).containsExactly(List.of(UserClaim.LOAN_RECORDING_APPROVE),
+                    List.of(UserClaim.LOAN_RECORDING_REJECT), List.of(UserClaim.LOAN_RECORDING_VERIFY)));
         verifyNoInteractions(reviews);
     }
     @Test void loanReviewCardIsIncludedBeforeOtherFinanceWorkAndOpensTheReviewerQueue() {
@@ -168,7 +168,6 @@ class StaffOfficeServiceTest {
             .findFirst().orElseThrow().destinations().getFirst().href()).isEqualTo("/finance/approval?category=INITIATED");
         assertThat(dashboard.activities().getFirst().destinations().getFirst().href()).isEqualTo("/staff/offices/finance-manager/queue");
         var queue=service.queue(a,"finance-manager","","",0);
-        assertThat(queue.canReview()).isTrue();
         assertThat(queue.work().rows().getFirst().href()).contains("office=finance-manager","officeSource=loan-reviews");
         verifyNoInteractions(vouchers,accounts);
     }

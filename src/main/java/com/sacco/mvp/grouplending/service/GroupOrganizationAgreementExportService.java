@@ -35,7 +35,7 @@ public class GroupOrganizationAgreementExportService {
         var permit=new java.util.concurrent.atomic.AtomicBoolean();
         try{var data=read.execute(tx->{
             staffAccess.requireActor(actor,"LOAN_DOCUMENTS_EXPORT");
-            if(!authz.canViewLoan(loan,actor))throw new AccessDeniedException("Loan document unavailable");
+            if(!authz.requireLoanAccess(loan,actor))throw new AccessDeniedException("Loan document unavailable");
             var row=agreements.staffLoan(actor,loan);if(row.isEmpty())return Optional.<ExportData>empty();
             staffAccess.requireActor(actor,"LOAN_DOCUMENTS_VIEW");
             if(!limiter.tryAcquire())throw ReportExportLimiter.busy();permit.set(true);
@@ -47,5 +47,5 @@ public class GroupOrganizationAgreementExportService {
         return Optional.of(result);
         }finally{if(permit.get())limiter.release();}
     }
-    private void staffScope(AppUserPrincipal a,UUID loan){staffAccess.requireActor(a,"LOAN_DOCUMENTS_VIEW");staffAccess.requireActor(a,"LOAN_DOCUMENTS_EXPORT");if(!authz.canViewLoan(loan,a))throw new AccessDeniedException("Loan document unavailable");}
+    private void staffScope(AppUserPrincipal a,UUID loan){staffAccess.requireActor(a,"LOAN_DOCUMENTS_VIEW");staffAccess.requireActor(a,"LOAN_DOCUMENTS_EXPORT");if(!authz.requireLoanAccess(loan,a))throw new AccessDeniedException("Loan document unavailable");}
 }

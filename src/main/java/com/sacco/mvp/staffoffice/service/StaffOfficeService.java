@@ -36,11 +36,7 @@ public class StaffOfficeService {
     private final AdminOfficeWorkService administration;
     private final AdminService admin;
 
-    public record View(StaffOffice office,boolean canReview,Page work,boolean canApprove,boolean canReject,boolean canVerify) {
-        public View(StaffOffice office,boolean canReview,Page work,boolean canApprove,boolean canReject) {
-            this(office,canReview,work,canApprove,canReject,false);
-        }
-    }
+    public record View(StaffOffice office,Page work,boolean canApprove,boolean canReject,boolean canVerify) {}
     public record ReviewPreview(QueueReview target,QueueReviewEvidence evidence,boolean canExportAgreement) {}
 
     /** Validate the live assignment even for staff with an explicitly empty permission set. */
@@ -120,13 +116,13 @@ public class StaffOfficeService {
         if(search==null || search.length()>100
             || page<0 || page>10000 || !OfficeWork.REVIEW_SORTS.contains(order))
             throw new IllegalArgumentException("office.invalidFilter");
-        if(!canReviewLoans(actor))return new View(office,false,Page.empty(0),false,false);
+        access.requirePermissionOptions(actor, LOAN_REVIEW_PERMISSIONS);
         var work=filter==null?reviews.officeReviews(actor,office.getGroup(),search,order,page):
             reviews.officeReviews(actor,office.getGroup(),search,order,page,filter);
         var navigation=new Navigation(office,search,order,page,filter==null?ReviewFilter.EMPTY:filter);
         var rows=work.rows().stream().map(t->new Task(t.number(),t.name(),t.stateKey(),t.amount(),
             t.href()==null?null:navigation.attach(t.href()),t.reviewGroup(),t.review())).toList();
-        return new View(office,true,new Page(rows,page,work.hasNext()),has(actor,"LOAN_RECORDING_APPROVE"),has(actor,"LOAN_RECORDING_REJECT"),has(actor,"LOAN_RECORDING_VERIFY"));
+        return new View(office,new Page(rows,page,work.hasNext()),has(actor,"LOAN_RECORDING_APPROVE"),has(actor,"LOAN_RECORDING_REJECT"),has(actor,"LOAN_RECORDING_VERIFY"));
     }
 
     private static StaffOffice assignedOffice(AppUserPrincipal actor,String slug) {
@@ -137,8 +133,9 @@ public class StaffOfficeService {
     @Transactional(readOnly=true,isolation=org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
     public ReviewPreview reviewPreview(AppUserPrincipal principal,String slug,UUID loan,String decision) {
         var actor=authorize(principal);
-        if(!canReviewLoans(actor))throw new AccessDeniedException("Loan review unavailable");
-        var target=reviews.queueReview(actor,assignedOffice(actor,slug).getGroup(),loan);
+        var office = assignedOffice(actor, slug);
+        access.requirePermissionOptions(actor, LOAN_REVIEW_PERMISSIONS);
+        var target=reviews.queueReview(actor,office.getGroup(),loan);
         if(decision!=null && !target.review().canDecide(decision))
             throw new AccessDeniedException("Loan decision unavailable");
         return new ReviewPreview(target,loans.queueReviewEvidence(actor,loan),
@@ -148,12 +145,18 @@ public class StaffOfficeService {
     @Transactional(timeout=60)
     public String decide(AppUserPrincipal principal,String slug,UUID loan,UUID request,int step,UUID key,String decision,String reason) {
         var actor=authorize(principal);
-        if(!canReviewLoans(actor))throw new AccessDeniedException("Loan review unavailable");
-        return reviews.decideFromQueue(actor,assignedOffice(actor,slug).getGroup(),loan,request,step,key,decision,reason);
+        var office = assignedOffice(actor, slug);
+        access.requirePermissionOptions(actor, LOAN_REVIEW_PERMISSIONS);
+        return reviews.decideFromQueue(actor,office.getGroup(),loan,request,step,key,decision,reason);
     }
 
+    private static final List<List<String>> LOAN_REVIEW_PERMISSIONS = List.of(
+        List.of("LOAN_RECORDING_VIEW", "LOAN_RECORDING_APPROVE"),
+        List.of("LOAN_RECORDING_VIEW", "LOAN_RECORDING_REJECT"),
+        List.of("LOAN_RECORDING_VIEW", "LOAN_RECORDING_VERIFY"));
+
     private static boolean canReviewLoans(AppUserPrincipal a) {
-        return has(a,"LOAN_RECORDING_VIEW") && hasAny(a,"LOAN_RECORDING_APPROVE","LOAN_RECORDING_REJECT","LOAN_RECORDING_VERIFY");
+        return LOAN_REVIEW_PERMISSIONS.stream().anyMatch(a.getClaims()::containsAll);
     }
     private Map<String,String> activityLinks(AppUserPrincipal a,StaffOffice office) {
         var links=new LinkedHashMap<String,String>();

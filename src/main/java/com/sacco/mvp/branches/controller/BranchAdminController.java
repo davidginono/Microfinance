@@ -15,6 +15,7 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 @Controller
 @RequestMapping("/admin/branches")
 @RequiredArgsConstructor
+@PreAuthorize("@access.requireBranchAdminArea(principal)")
 public class BranchAdminController {
     private final BranchService branches;
     private final AdminService admin;

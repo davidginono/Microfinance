@@ -1,6 +1,7 @@
 package com.sacco.mvp.config;
 
 import com.sacco.mvp.accounting.loans.controller.LoanRecordingController;
+import com.sacco.mvp.accounting.loans.controller.DisbursementBatchController;
 import com.sacco.mvp.accounting.loans.dto.LoanRecordingDtos.*;
 import com.sacco.mvp.accounting.loans.service.*;
 import com.sacco.mvp.domain.*;
@@ -69,6 +70,21 @@ class LoanRecordingMvcTest {
         mvc.perform(get("/finance/loan-records/new")).andExpect(status().is3xxRedirection());
         mvc.perform(post("/finance/loan-recording/quote").with(user(actor)).header(WorkspaceDenial.REQUEST_HEADER,"1"))
             .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("FORM_EXPIRED"));
+    }
+
+    @Test void aDisbursementRequestReportsItsExactPermissionBeforeCallingTheService() throws Exception {
+        var staff = Member.builder().id(UUID.randomUUID()).saccoId("I1").stationId("B1")
+            .position(Position.ACCOUNTANT).staffAccessStatus(StaffAccessStatus.ACTIVE).status(MemberStatus.ACTIVE).build();
+        var noClaims = new AppUserPrincipal(staff, Set.of());
+        var prepare = new AppUserPrincipal(staff, Set.of(UserClaim.DISBURSEMENT_QUEUE_DISBURSE));
+        var path = "/disbursement/batches/accounts";
+        mvc.perform(get(path).with(user(noClaims)).header(WorkspaceDenial.REQUEST_HEADER, "1"))
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("MISSING_PERMISSION"))
+            .andExpect(jsonPath("$.message").value("You need the Disbursement Queue – Disburse permission to continue."));
+        verifyNoInteractions(service);
+        when(service.batchAccounts(prepare, "", 0)).thenReturn(List.of());
+        mvc.perform(get(path).with(user(prepare))).andExpect(status().isOk());
+        verify(service).batchAccounts(prepare, "", 0);
     }
     @Test void cachedStaffFormCannotWriteThroughTheRetiredSaveEndpoint() throws Exception {
         for(var root:List.of("/finance/client-applications","/finance/loan-records/applications")){
@@ -390,6 +406,9 @@ class LoanRecordingMvcTest {
         @Bean com.sacco.mvp.clients.applications.controller.ClientApplicationController historyController(com.sacco.mvp.clients.applications.service.ClientApplicationService applications){return new com.sacco.mvp.clients.applications.controller.ClientApplicationController(applications,new org.springframework.context.support.StaticMessageSource());}
         @Bean com.sacco.mvp.grouplending.service.SimpleGroupLoanService simpleGroups(){return mock(com.sacco.mvp.grouplending.service.SimpleGroupLoanService.class);}
         @Bean LoanRecordingService service(){return mock(LoanRecordingService.class);}
+        @Bean DisbursementBatchController disbursementBatches(LoanRecordingService service) {
+            return new DisbursementBatchController(service, new org.springframework.context.support.StaticMessageSource());
+        }
         @Bean com.sacco.mvp.accounting.loans.service.LoanGroupApprovalService approvals(){return mock(com.sacco.mvp.accounting.loans.service.LoanGroupApprovalService.class);}
         @Bean LoanRecordingController controller(LoanRecordingService service,com.sacco.mvp.accounting.loans.service.LoanGroupApprovalService approvals,com.sacco.mvp.grouplending.service.SimpleGroupLoanService simpleGroups){
             var messages=new org.springframework.context.support.ResourceBundleMessageSource();messages.setBasename("messages");messages.setDefaultEncoding("UTF-8");
