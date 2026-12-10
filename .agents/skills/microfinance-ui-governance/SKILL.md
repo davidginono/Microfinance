@@ -1,6 +1,6 @@
 ---
 name: microfinance-ui-governance
-description: Design, edit, or review Microfinance JSP navigation, resource creation and details, accounting onboarding, lending reviews, and financial-action states. Use for domain-specific interface work, not standalone backend changes.
+description: Design, edit, or review Microfinance JSP navigation, resource tables and selection, creation and details, accounting onboarding, lending reviews, and financial-action states.
 ---
 
 # Microfinance UI Governance
@@ -39,6 +39,15 @@ Use the [shared Cloudscape dashboard and visualization contract](../microfinance
 - On lending review screens, group income and expenses, existing debt, affordability, business/employment evidence, repayment history, guarantors, collateral, and documents around the current loan.
 - Distinguish declared values from verified values and identify missing or stale evidence. A missing record is not a zero balance, a positive credit result, or verified identity.
 - Guarantor views must explain the specific liability and approval state without exposing unrelated client finances or full credit records.
+
+## Table behavior and data scope
+
+Apply the [Cloudscape column interactions](../microfinance-table-standard/SKILL.md#cloudscape-column-interactions) to shared registers and embedded resource tables. Choose the sorting and selection rules from the actual dataset and permitted task.
+
+- Use server sorting before pagination for a bounded register. Enable local multi-column sorting only for a complete, authorized dataset. Give each table one sorting owner. Keep the existing order of documents, financial statements, editors and evidence where the sequence has meaning.
+- Treat column size, visibility, order and pinning as display preferences. Save only layout values under a stable, non-sensitive table key. Keep record identifiers, selected rows, filter values, client details and financial data out of browser storage. Hidden columns still require server authorization.
+- Resizing must leave selection, entered values, command eligibility and the open preview intact. A change of sort, filter or page clears stale selection and dependent commands. Preserve authorized ID links, single-record workflows and explicit batch selection rules.
+- Match each applicable Cloudscape behavior to a working JSP control and data source. Keep unsupported actions unavailable. Adding new editing, bulk operations, exports or server query options requires the corresponding workflow and permission checks. Report any gaps in coverage when assessing parity.
 
 ## Selection preview
 

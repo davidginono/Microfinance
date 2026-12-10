@@ -2,7 +2,7 @@
 
 Use the AWS Billing and Cost Management **Payments due** screenshot as the visual reference for authenticated Microfinance workspaces. These checks describe the reference without requiring the original chat attachment. Compare the rendered screen after fonts, feature styles and workspace controls are ready.
 
-For a standalone list use the [EC2 register and pane checks](../../microfinance-table-standard/SKILL.md#single-table-workspaces). The card and table measurements below apply to embedded sections.
+For a standalone list use the [EC2 register and pane checks](../../microfinance-table-standard/SKILL.md#single-table-workspaces). The card and table measurements below apply to embedded sections. Use the [column interaction checks](#column-interaction-checks) for both layouts.
 
 ## Compare the layout
 
@@ -25,6 +25,16 @@ Check computed styles and bounding boxes if a screen differs. Inspect the owning
 3. Inspect desktop and mobile renders, including below the fold. Follow the [responsive checks](../SKILL.md#responsive-and-accessible-checks). Include long English and Kiswahili text. Compare the document and `.shell-main` scroll widths with their client widths. Scroll wide data locally and verify the first and last values remain reachable.
 4. Revisit the changed state through a fresh load and in-place navigation. Check Back, refresh, validation or retry where applicable. For shell changes exercise zero, one and multiple notices, expand and dismiss them, and reopen the sidebar. With the workspace at the top, the first visible notice must start at or below the bottom of the wrapped breadcrumb. Check again during animation and after navigation.
 5. After each fix, repeat the original steps with the same role, state and width and confirm the defect is gone. Record the JSP or route, role, data state, viewport and result. Distinguish live routes, test-only previews and unverified pages. Report blockers explicitly. Keep private screenshots, test credentials, diagnostic routes and temporary fixture files out of commits.
+
+## Column interaction checks
+
+Use the [Cloudscape column interactions](../../microfinance-table-standard/SKILL.md#cloudscape-column-interactions) on an eligible standalone register and an embedded table when changing shared controls. Check the CSS and JavaScript loaded by the authenticated page, including versioned asset URLs.
+
+1. Drag the divider beside a sortable heading. Measure the header and body cell before and after. Away from the minimum and the flexible last column, both should move by the drag distance. Cancel a second drag and confirm the previous width returns. Check that sorting, selection and the details pane stay unchanged.
+2. Use keyboard focus, arrow keys, step controls and Escape. On a touch-enabled browser, drag and then tap the same divider. A tap should open the controls once, including when the browser synthesizes a click after pointer release. Test the adjacent sort caret separately.
+3. Pin columns on both sides, reorder and hide a resized column, then show it again. Check alignment at both scroll extremes with wrapping, stripes, both densities and a resized details pane. Check saved widths after row refresh, sorting, paging, reload and a language change. Verify both Cancel and Confirm when resetting widths.
+4. On complete data, use repeated primary values and distinct secondary amounts. Verify priority badges, tie-breakers, removal, clearing and stable totals. On a paged register, verify ordering across a page boundary with filters and scope preserved. Keep missing amounts distinct from zero.
+5. Check 360px, 768px, 1366px and 1920px with long English and Kiswahili labels. Verify usable scrolling between pinned columns, reachable values, visible focus, and no document overflow or white backing on standalone tables.
 
 ## Regression tests
 
