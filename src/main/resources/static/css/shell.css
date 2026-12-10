@@ -782,12 +782,12 @@ button:active {
 :root {
     --sacco-topbar: #232f3e;
     --sacco-sidebar: #ffffff;
-    --sacco-canvas: #f9f9fa;
-    --card-line: #e3e4e6;
+    --sacco-canvas: #f9f9f9;
+    --card-line: #e8e7e4;
     --card-inset: clamp(14px, 2.5vw, 20px);
     --card-title-size: 20px;
     --card-title-height: 26px;
-    --selection-blue: #315eff;
+    --selection-blue: #295eff;
     --sacco-panel: #ffffff;
     --sacco-panel-muted: #f7f8f8;
     --sacco-line: #d5dbdb;
@@ -1593,7 +1593,7 @@ body.aws-console {
 
 .erp-table td {
     min-height: 29px;
-    border-color: #eaeded !important;
+    border-color: var(--table-row-line, #eaeded) !important;
     background: #ffffff;
     padding: 8px 12px !important;
     font-size: 14px !important;

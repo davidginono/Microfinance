@@ -161,8 +161,13 @@
         if (!search || !sidebar) return;
         const results = document.createElement('div');
         results.className = 'app-navigation-search-results'; results.id = 'navigation-search-results'; results.hidden = true;
-        search.parentElement.append(results); search.setAttribute('aria-controls', results.id);
-        const hide = () => {results.hidden = true; search.setAttribute('aria-expanded', 'false');};
+        // Keep the search results as native links and announce the number of matches.
+        const status = document.createElement('span');
+        status.className = 'sr-only';
+        status.setAttribute('role', 'status');
+        search.parentElement.append(results, status);
+        search.setAttribute('aria-controls', results.id);
+        const hide = () => {results.hidden = true; status.textContent = '';};
         const matches = () => {
             const query = search.value.trim().toLocaleLowerCase();
             return query ? Array.from(sidebar.querySelectorAll('a[href]')).filter(link =>
@@ -174,8 +179,14 @@
             matches().forEach(link => {
                 const option = document.createElement('a'); option.href = link.href; option.textContent = link.textContent.trim(); results.append(option);
             });
-            if (!results.childElementCount) {const empty = document.createElement('p'); empty.setAttribute('role', 'status'); empty.textContent = document.body.dataset.shellNoOptions; results.append(empty);}
-            results.hidden = false; search.setAttribute('aria-expanded', 'true');
+            const count = results.childElementCount;
+            if (!count) {
+                const empty = document.createElement('p');
+                empty.textContent = document.body.dataset.shellNoOptions;
+                results.append(empty);
+            }
+            results.hidden = false;
+            status.textContent = count ? document.body.dataset.shellResults + ' ' + count : document.body.dataset.shellNoOptions;
         };
         const binding = window.AppSearch.bind(search, render, hide);
         search.addEventListener('keydown', event => {
@@ -713,7 +724,7 @@
 
     const resolveToastState = function (options) {
         const modal = resolveToastModal(options);
-        if(options?.placement==='workspace' || (!modal && options?.placement!=='page' && options?.forcePage!==true)){
+        if (!modal) {
             let container = document.querySelector('[data-workspace-flashbar]');
             if (!container && workspaceBreadcrumb) {
                 container = document.createElement('div');
@@ -725,8 +736,6 @@
                 if(!container.toastState)container.toastState={container,queue:[],visible:[]};
                 return container.toastState;
             }
-        }
-        if (!modal) {
             return pageToastState;
         }
         const container = ensureModalToastContainer(modal);
@@ -2230,11 +2239,23 @@
     }
 
     function closePanels() {
+        notificationPanel.inert = true;
+        profilePanel.inert = true;
         notificationPanel.classList.remove('is-open');
         profilePanel.classList.remove('is-open');
         notificationToggle.setAttribute('aria-expanded', 'false');
         profileToggle.setAttribute('aria-expanded', 'false');
     }
+
+    document.addEventListener('keydown', function (event) {
+        if (event.key !== 'Escape' || event.defaultPrevented) return;
+        const trigger = notificationPanel.classList.contains('is-open') ? notificationToggle
+            : profilePanel.classList.contains('is-open') ? profileToggle : null;
+        if (!trigger) return;
+        event.preventDefault();
+        closePanels();
+        trigger.focus();
+    });
 
     let notificationsLoading = false;
     let notificationSessionExpired = false;
@@ -2350,6 +2371,7 @@
         closePanels();
         if (willOpen) {
             loadHeaderNotifications();
+            notificationPanel.inert = false;
             notificationPanel.classList.add('is-open');
             notificationToggle.setAttribute('aria-expanded', 'true');
         }
@@ -2360,6 +2382,7 @@
         const willOpen = !profilePanel.classList.contains('is-open');
         closePanels();
         if (willOpen) {
+            profilePanel.inert = false;
             profilePanel.classList.add('is-open');
             profileToggle.setAttribute('aria-expanded', 'true');
         }

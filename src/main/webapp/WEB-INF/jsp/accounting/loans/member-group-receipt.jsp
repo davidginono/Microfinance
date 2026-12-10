@@ -11,7 +11,7 @@
             <div><button class="app-btn btn-neutral"><spring:message code="common.search"/></button></div>
         </form>
         <c:forEach items="${groups}" var="group"><c:url var="optionUrl" value="${receiptUrl}"><c:param name="groupId" value="${group.id}"/></c:url>
-            <p><a class="resource-table-id-link" href="${optionUrl}"><c:out value="${group.name}"/></a></p>
+            <p><a class="resource-table-id-link" href="${optionUrl}"><c:out value="${group.label}"/></a></p>
         </c:forEach>
         <c:if test="${empty groups}"><p><spring:message code="memberGroup.noGroups"/></p></c:if>
         <c:if test="${page>0}"><c:url var="previous" value="${receiptUrl}"><c:param name="search" value="${search}"/><c:param name="page" value="${page-1}"/></c:url><a href="${previous}"><spring:message code="common.previous"/></a></c:if>

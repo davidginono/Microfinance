@@ -41,16 +41,16 @@
         <form action="/admin/incidents/${incident.id}" method="post" class="mt-4 space-y-4">
             <input type="hidden" name="${_csrf.parameterName}" value="${_csrf.token}" />
             <div>
-                <label class="mb-1 block text-sm font-semibold text-slate-700">Resolution Status</label>
-                <select name="status" class="w-full border border-slate-300 px-3 py-3 focus:border-sacco-blue focus:outline-none">
+                <label for="incident-detail-status" class="mb-1 block text-sm font-semibold text-slate-700">Resolution Status</label>
+                <select id="incident-detail-status" name="status" class="w-full border border-slate-300 px-3 py-3 focus:border-sacco-blue focus:outline-none">
                     <c:forEach items="${incidentStatuses}" var="item">
                         <option value="${item}" ${incident.status eq item ? 'selected' : ''}>${item}</option>
                     </c:forEach>
                 </select>
             </div>
             <div>
-                <label class="mb-1 block text-sm font-semibold text-slate-700">Resolution Note</label>
-                <textarea name="resolutionNote" rows="7" class="w-full border border-slate-300 px-3 py-3 focus:border-sacco-blue focus:outline-none"><c:out value="${incident.resolutionNote}" /></textarea>
+                <label for="incident-detail-resolutionNote" class="mb-1 block text-sm font-semibold text-slate-700">Resolution Note</label>
+                <textarea id="incident-detail-resolutionNote" name="resolutionNote" rows="7" class="w-full border border-slate-300 px-3 py-3 focus:border-sacco-blue focus:outline-none"><c:out value="${incident.resolutionNote}" /></textarea>
             </div>
             <button type="submit" class="app-btn btn-launch">Save Incident</button>
         </form>
@@ -64,12 +64,12 @@
             <form action="/admin/incidents/${incident.id}/reply" method="post" class="mt-4 space-y-4">
                 <input type="hidden" name="${_csrf.parameterName}" value="${_csrf.token}" />
                 <div>
-                    <label class="mb-1 block text-sm font-semibold text-slate-700">Subject</label>
-                    <input name="subject" value="Re: <c:out value='${incident.subject}' />" class="w-full border border-slate-300 px-3 py-3 focus:border-sacco-blue focus:outline-none" required />
+                    <label for="incident-detail-subject" class="mb-1 block text-sm font-semibold text-slate-700">Subject</label>
+                    <input id="incident-detail-subject" name="subject" value="Re: <c:out value='${incident.subject}' />" class="w-full border border-slate-300 px-3 py-3 focus:border-sacco-blue focus:outline-none" required />
                 </div>
                 <div>
-                    <label class="mb-1 block text-sm font-semibold text-slate-700">Message</label>
-                    <textarea name="message" rows="6" class="w-full border border-slate-300 px-3 py-3 focus:border-sacco-blue focus:outline-none" required></textarea>
+                    <label for="incident-detail-message" class="mb-1 block text-sm font-semibold text-slate-700">Message</label>
+                    <textarea id="incident-detail-message" name="message" rows="6" class="w-full border border-slate-300 px-3 py-3 focus:border-sacco-blue focus:outline-none" required></textarea>
                 </div>
                 <button type="submit" class="app-btn btn-launch">Send Reply</button>
             </form>
@@ -81,12 +81,12 @@
             <form action="/admin/incidents/broadcast-minor-admins" method="post" class="mt-4 space-y-4">
                 <input type="hidden" name="${_csrf.parameterName}" value="${_csrf.token}" />
                 <div>
-                    <label class="mb-1 block text-sm font-semibold text-slate-700">Subject</label>
-                    <input name="subject" class="w-full border border-slate-300 px-3 py-3 focus:border-sacco-blue focus:outline-none" required />
+                    <label for="incident-detail-subject-broadcast" class="mb-1 block text-sm font-semibold text-slate-700">Subject</label>
+                    <input id="incident-detail-subject-broadcast" name="subject" class="w-full border border-slate-300 px-3 py-3 focus:border-sacco-blue focus:outline-none" required />
                 </div>
                 <div>
-                    <label class="mb-1 block text-sm font-semibold text-slate-700">Message</label>
-                    <textarea name="message" rows="6" class="w-full border border-slate-300 px-3 py-3 focus:border-sacco-blue focus:outline-none" required></textarea>
+                    <label for="incident-detail-message-broadcast" class="mb-1 block text-sm font-semibold text-slate-700">Message</label>
+                    <textarea id="incident-detail-message-broadcast" name="message" rows="6" class="w-full border border-slate-300 px-3 py-3 focus:border-sacco-blue focus:outline-none" required></textarea>
                 </div>
                 <button type="submit" class="app-btn btn-launch">Send Broadcast</button>
             </form>

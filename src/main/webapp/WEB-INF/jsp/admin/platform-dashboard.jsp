@@ -30,7 +30,7 @@
  <%@ include file="../fragments/dashboard-usage-widget.jspf" %>
  <section class="erp-panel" data-dashboard-widget="events" data-widget-width="1" data-widget-height="480">
   <div class="erp-panel-header"><h2 class="erp-panel-title"><spring:message code="admin.dashboard.recentEvents" /></h2></div>
-  <div class="erp-panel-body"><ul class="dashboard-event-list"><c:forEach items="${platformDashboard.recentAuditEntries}" var="entry" end="4"><li><c:out value="${entry.actionLabel}" /><small><c:out value="${entry.sourceLabel}" /></small><time><c:out value="${appTime:format(entry.createdAtLabel)}" /></time></li></c:forEach></ul><c:if test="${empty platformDashboard.recentAuditEntries}"><p class="dashboard-data-status"><spring:message code="admin.dashboard.noRecentEvents" /></p></c:if></div>
+  <div class="erp-panel-body" tabindex="0" role="region" aria-label="<spring:message code='admin.dashboard.recentEvents' />"><ul class="dashboard-event-list"><c:forEach items="${platformDashboard.recentAuditEntries}" var="entry" end="4"><li><c:out value="${entry.actionLabel}" /><small><c:out value="${entry.sourceLabel}" /></small><time><c:out value="${appTime:format(entry.createdAtLabel)}" /></time></li></c:forEach></ul><c:if test="${empty platformDashboard.recentAuditEntries}"><p class="dashboard-data-status"><spring:message code="admin.dashboard.noRecentEvents" /></p></c:if></div>
  </section>
 </div>
 <%@ include file="../fragments/footer.jspf" %>

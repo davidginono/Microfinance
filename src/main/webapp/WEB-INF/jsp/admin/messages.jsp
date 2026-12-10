@@ -12,8 +12,8 @@
 <section class="erp-table-wrap" data-aws-table-region data-loading-label="Loading results..." data-resource-table="admin-messages-1" data-table-workspace data-resource-split data-table-title-id="admin-messages-title">
     <form action="/admin/messages" method="get" class="admin-filter-form grid gap-3 md:grid-cols-2 aws-filter-toolbar" data-aws-filter-toolbar data-table-filter-for="admin-messages-1">
         <div>
-            <label class="mb-1 block text-sm font-semibold text-slate-700"><spring:message code="common.status" text="Status" /></label>
-            <select name="status" class="w-full border border-slate-300 px-3 py-3 focus:border-sacco-blue focus:outline-none">
+            <label for="messages-status" class="mb-1 block text-sm font-semibold text-slate-700"><spring:message code="common.status" text="Status" /></label>
+            <select id="messages-status" name="status" class="w-full border border-slate-300 px-3 py-3 focus:border-sacco-blue focus:outline-none">
                 <option value=""><spring:message code="common.allStatuses" text="All statuses" /></option>
                 <c:forEach items="${incidentStatuses}" var="item">
                     <option value="${item}" ${selectedStatus eq item.name() ? 'selected' : ''}>${item}</option>
@@ -58,8 +58,8 @@
         <form action="/admin/messages/reply" method="post" class="space-y-3">
             <input type="hidden" name="${_csrf.parameterName}" value="${_csrf.token}" />
             <div>
-                <label class="mb-1 block text-sm font-semibold text-slate-700">Recipient</label>
-                <select name="memberId" class="w-full border border-slate-300 px-3 py-3 focus:border-sacco-blue focus:outline-none" required>
+                <label for="messages-memberId" class="mb-1 block text-sm font-semibold text-slate-700">Recipient</label>
+                <select id="messages-memberId" name="memberId" class="w-full border border-slate-300 px-3 py-3 focus:border-sacco-blue focus:outline-none" required>
                     <option value="">Select Client</option>
                     <c:forEach items="${Members}" var="Member">
                         <option value="${Member.id}"><c:out value="${Member.fullName}" /></option>
@@ -67,12 +67,12 @@
                 </select>
             </div>
             <div>
-                <label class="mb-1 block text-sm font-semibold text-slate-700">Subject</label>
-                <input name="subject" class="w-full border border-slate-300 px-3 py-3 focus:border-sacco-blue focus:outline-none" required />
+                <label for="messages-subject" class="mb-1 block text-sm font-semibold text-slate-700">Subject</label>
+                <input id="messages-subject" name="subject" class="w-full border border-slate-300 px-3 py-3 focus:border-sacco-blue focus:outline-none" required />
             </div>
             <div>
-                <label class="mb-1 block text-sm font-semibold text-slate-700">Message</label>
-                <textarea name="message" rows="5" class="w-full border border-slate-300 px-3 py-3 focus:border-sacco-blue focus:outline-none" required></textarea>
+                <label for="messages-message" class="mb-1 block text-sm font-semibold text-slate-700">Message</label>
+                <textarea id="messages-message" name="message" rows="5" class="w-full border border-slate-300 px-3 py-3 focus:border-sacco-blue focus:outline-none" required></textarea>
     </div>
             <button type="submit" class="app-btn btn-launch">Send Reply</button>
         </form>
@@ -83,12 +83,12 @@
         <form action="/admin/messages/broadcast" method="post" class="space-y-3">
             <input type="hidden" name="${_csrf.parameterName}" value="${_csrf.token}" />
             <div>
-                <label class="mb-1 block text-sm font-semibold text-slate-700">Subject</label>
-                <input name="subject" class="w-full border border-slate-300 px-3 py-3 focus:border-sacco-blue focus:outline-none" required />
+                <label for="messages-subject-broadcast" class="mb-1 block text-sm font-semibold text-slate-700">Subject</label>
+                <input id="messages-subject-broadcast" name="subject" class="w-full border border-slate-300 px-3 py-3 focus:border-sacco-blue focus:outline-none" required />
             </div>
             <div>
-                <label class="mb-1 block text-sm font-semibold text-slate-700">Message</label>
-                <textarea name="message" rows="6" class="w-full border border-slate-300 px-3 py-3 focus:border-sacco-blue focus:outline-none" required></textarea>
+                <label for="messages-message-broadcast" class="mb-1 block text-sm font-semibold text-slate-700">Message</label>
+                <textarea id="messages-message-broadcast" name="message" rows="6" class="w-full border border-slate-300 px-3 py-3 focus:border-sacco-blue focus:outline-none" required></textarea>
     </div>
             <button type="submit" class="app-btn btn-launch">Send Broadcast</button>
         </form>

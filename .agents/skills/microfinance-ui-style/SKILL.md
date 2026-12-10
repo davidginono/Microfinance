@@ -51,6 +51,8 @@ The current interface is a compact operational ERP, not a lending marketing site
 
 ## Messages and notifications
 
+- Keep page feedback in the workspace flashbar immediately below the breadcrumb, including callers that set `placement: 'page'` or `forcePage`. Keep dialog feedback in its own open dialog. Check two stacked messages at desktop and mobile widths and verify that the first message starts at or below the bottom of the breadcrumb.
+
 Every authenticated JSP workspace must render **sticky breadcrumb → workspace notifications → page title or register** below the top bar. This includes staff and platform dashboards, forms, detail and error pages, and registers without a standalone page header. Keep this order in the DOM and on screen for every severity.
 
 - Keep one workspace breadcrumb at `.shell-main > .erp-page-path`. Preserve authored paths and office return links. When there is no path, let `shell.js` derive the current label from the localized page or table title, excluding counts and controls. Use only an authorized dashboard ancestor and avoid self-links. Supply an explicit localized path on pages without a usable title.
@@ -84,8 +86,8 @@ Do not stack routine information banners below a page heading or use success not
 ## Surfaces And Typography
 
 - Use informal, very simple English ("baby English") and equally simple Kiswahili for page titles, headings, buttons and field labels. Use one workspace title (inside the table header for registers) and only necessary section headings. Follow the [governance copy guidance](../microfinance-ui-governance/SKILL.md#localization-and-privacy) for tone and required wording. Omit optional helper copy, subtitles and repetition. Keep essential facts and labels for icons that would be unclear on their own. Essential errors and financial notices use at least 14px text, readable contrast and natural mobile wrapping. Keep simple forms and compact actions; do not shrink explanations into small-print footers.
-- Use bundled Amazon Ember on the shared `--sacco-canvas` (#f9f9fa) across staff and platform workspaces.
-- Use one flat white card per section across forms, details, dashboard widgets, configuration panels and embedded tables. Reuse the 1px `--card-line` (#e3e4e6) border and 2px corners. Keep the heading and body on a continuous white surface without a shaded title strip, bottom rule, colored side accent or resting shadow. Preserve distinct dialog elevation, focus, selection and severity styling. Standalone registers carry the workspace canvas through their sticky headings, rows and details pane.
+- Use bundled Amazon Ember on the shared `--sacco-canvas` (#f9f9f9) across staff and platform workspaces.
+- Use one flat white card per section across forms, details, dashboard widgets, configuration panels and embedded tables. Reuse the 1px `--card-line` (#e8e7e4) border and 2px corners. Keep the heading and body on a continuous white surface without a shaded title strip, bottom rule, colored side accent or resting shadow. Preserve distinct dialog elevation, focus, selection and severity styling. Standalone registers carry the workspace canvas through their sticky headings, rows and details pane.
 - Align the title and content to `--card-inset` (14–20px responsive). Use a 12px top inset for titled sections and bold sentence-case `--card-title-size` / `--card-title-height` (20px / 26px) for primary card headings. Keep compact metric labels subordinate. Let headings wrap and keep header actions compact.
 - Keep form fields and record facts inside their named sections. Leave breadcrumbs, distinct page titles and bottom form actions outside. Avoid a second frame around the workspace or individual facts. Preserve the separate layout of financial report previews, print and PDF output.
 - Use `.erp-page-header[data-aws-page-header]` with a localized `h1.erp-page-title` for a standalone task, including error and confirmation pages. A single recovery message needs no enclosing title card. For forms, keep the footer unframed, with no extra top rule. For record summaries, put related values in one `dl.erp-detail-facts` and reserve dashboard widgets for dashboards.
@@ -184,6 +186,9 @@ Same-origin workspace links, Create/Record/detail toolbar actions and GET report
 For Submit, Save, downloads and print preparation, keep the visible text beside the spinner. Use the cleanup function returned by `AppLoading.action(control)` when the request settles. Keep icon-only spinners centered. Preserve the existing disabled state, accessible name and retry behavior. Avoid document-wide overlays and interaction locks. Keep report filters with Report controls above KPI cards.
 
 ## Responsive And Accessible Checks
+
+- Keep closed profile and notification panels inert. Test opening each panel by keyboard, tabbing into it and returning focus to its trigger with Escape. Give scrollable regions a localized name and keyboard access when their contents cannot be reached otherwise.
+- Compare matching states at a recorded viewport, browser scale, language and data set. Distinguish exact color samples from a full screenshot diff. For screen-reader reviews, record the reader, browser, tasks and actual announcements separately from automated accessibility checks. Identify isolated templates and PDF responses separately from live JSPs.
 
 - Check representative widths of 360px, 768px, 1366px and 1920px with long institution/client names and both languages. At 320px check wrapped actions, Refresh with its timestamp and reachable table columns.
 - Contain horizontal scrolling inside the table viewport, wide report sheet or zoomed document viewer. The document, workspace, tabs, menus, dialogs and toolbars must fit without clipped labels or overlapping actions. Check positioned screen-reader labels as well as visible children before changing overflow rules.

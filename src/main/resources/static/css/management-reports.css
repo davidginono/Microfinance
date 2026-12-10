@@ -20,6 +20,7 @@
 .monthly-disbursement-table caption {margin-block-end:.75rem;text-align:left;font:700 13px/1.4 'Times New Roman',serif;}
 .branch-report-filters:not(:has(select[name="kind"] option[value="MONTHLY_DISBURSEMENT_BY_AGE_GENDER"]:checked)) .monthly-breakdown-field {display:none!important;}
 @media screen {
+  .management-print-preview {max-width:100%;overflow-x:auto;}
   .management-canvas--monthly {max-height:none; overflow:visible;}
   .management-canvas--monthly > .reference-document {
     min-width:0;

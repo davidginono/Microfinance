@@ -180,6 +180,15 @@
         return {l,options,style,trackBy,columns};
     }
     const headerGroups = new WeakMap(), columnByHeader=new WeakMap();
+    // Name the column separately from the sort menu and resize controls it contains.
+    const generatedNames = new WeakSet();
+    function nameColumn(header, name) {
+        if (!name || header.hasAttribute('aria-labelledby')) return;
+        if (!header.hasAttribute('aria-label') || generatedNames.has(header)) {
+            header.setAttribute('aria-label',name);
+            generatedNames.add(header);
+        }
+    }
     function styleHeader(table,header,index,descending) {
         const state=lifetimes.get(table.closest('[data-resource-table]'));
         if (!state) return;
@@ -422,6 +431,7 @@
         headers.forEach(header => {
             if (fixed(header) || !header.textContent.trim()) return;
             const name = header.textContent.trim();
+            nameColumn(header,name);
             const label = (l.resizerTooltipText || l.resizeColumn || '') + ' ' + name;
             if (header.dataset.tableMinWidth) header.style.setProperty('--column-minimum',minimum(header)+'px');
             const handle = node('button','resource-column-handle');
@@ -1319,6 +1329,14 @@
                     const source = freshHeaders[index], link = header.querySelector('[data-table-sort]'), freshLink = source?.querySelector('[data-table-sort]');
                     if(header.hasAttribute('data-table-order') && source?.hasAttribute('data-table-order')) {
                         header.dataset.tableOrder=source.dataset.tableOrder;
+                        const name=source.textContent.trim();
+                        nameColumn(header,name);
+                        const handle=header.querySelector('.resource-column-handle');
+                        if (handle) {
+                            handle.title=(l.resizerTooltipText || l.resizeColumn || '')+' '+name;
+                            handle.setAttribute('aria-label',handle.title);
+                            header.querySelector('[role=slider]')?.setAttribute('aria-label',handle.title);
+                        }
                         link?.querySelector(':scope > span')?.replaceChildren(...[...source.childNodes].map(child=>document.importNode(child,true)));
                     }
                     if (link && freshLink) {link.href=new URL(freshLink.getAttribute('href'),url).href;header.setAttribute('aria-sort',source.getAttribute('aria-sort') || 'none');}

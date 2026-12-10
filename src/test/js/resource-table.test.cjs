@@ -1025,7 +1025,11 @@ test('a server response can change a conditional reference heading without leavi
     const markup=table('conditional',row).replace('<th>Reference</th>','<th data-table-order="number">Application number</th>');
     const {dom,window:w,document:d}=await setup(markup,loadingSource);
     const requests=[];w.fetch=async url=>{requests.push(new URL(url));return {ok:true,redirected:false,text:async()=>markup.replace('data-table-order="number"','data-table-order="loan"').replace('Application number','Loan ID')};};
-    const header=d.querySelector('th');header.querySelector('a').click();await settle();await settle();
+    const header=d.querySelector('th');
+    assert.equal(header.getAttribute('aria-label'),'Application number');
+    header.querySelector('a').click();await settle();await settle();
+    assert.equal(header.getAttribute('aria-label'),'Loan ID');
+    assert.match(header.querySelector('.resource-column-handle').getAttribute('aria-label'),/Loan ID$/);
     assert.equal(header.dataset.tableOrder,'loan');assert.equal(header.textContent,'Loan ID');assert.equal(header.getAttribute('aria-sort'),'none');
     header.querySelector('a').click();await settle();await settle();
     assert.equal(requests[1].searchParams.get('tableSort[conditional]'),'loan');

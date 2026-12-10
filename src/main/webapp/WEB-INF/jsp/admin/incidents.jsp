@@ -14,7 +14,7 @@
     <form action="/admin/incidents" method="get" class="admin-filter-form admin-filter-bar aws-filter-toolbar" data-aws-filter-toolbar data-table-filter-for="admin-incidents-1">
         <c:if test="${superAdminScopeFilters}">
             <div class="admin-filter-field min-w-0">
-                <label class="mb-1 block text-sm font-semibold text-slate-700">Institution</label>
+                <label for="incidentSaccoFilter" class="mb-1 block text-sm font-semibold text-slate-700">Institution</label>
                 <select id="incidentSaccoFilter" name="saccoId" class="w-full border border-slate-300 px-3 py-2.5 focus:border-sacco-blue focus:outline-none">
                     <option value="">All Institutions</option>
                     <c:forEach items="${registeredSaccos}" var="Sacco">
@@ -23,7 +23,7 @@
                 </select>
             </div>
             <div class="admin-filter-field min-w-0">
-                <label class="mb-1 block text-sm font-semibold text-slate-700">Branch</label>
+                <label for="incidentStationFilter" class="mb-1 block text-sm font-semibold text-slate-700">Branch</label>
                 <select id="incidentStationFilter" name="stationId" data-selected-station="${selectedStationId}" class="w-full border border-slate-300 px-3 py-2.5 focus:border-sacco-blue focus:outline-none">
                     <option value="">All Branches</option>
                     <c:forEach items="${selectedStationOptions}" var="Station">
@@ -40,8 +40,8 @@
             </div>
         </c:if>
         <div class="admin-filter-field min-w-0">
-            <label class="mb-1 block text-sm font-semibold text-slate-700">Status</label>
-            <select name="status" class="w-full border border-slate-300 px-3 py-2.5 focus:border-sacco-blue focus:outline-none">
+            <label for="incidents-status" class="mb-1 block text-sm font-semibold text-slate-700">Status</label>
+            <select id="incidents-status" name="status" class="w-full border border-slate-300 px-3 py-2.5 focus:border-sacco-blue focus:outline-none">
                 <option value="">All statuses</option>
                 <c:forEach items="${incidentStatuses}" var="item">
                     <option value="${item}" ${selectedStatus eq item.name() ? 'selected' : ''}>${item}</option>
@@ -86,8 +86,8 @@
             <form action="/admin/incidents/reply-minor-admin" method="post" class="mt-4 space-y-4">
                 <input type="hidden" name="${_csrf.parameterName}" value="${_csrf.token}" />
                 <div>
-                    <label class="mb-1 block text-sm font-semibold text-slate-700">Recipient</label>
-                    <select name="memberId" class="w-full border border-slate-300 px-3 py-3 focus:border-sacco-blue focus:outline-none" required>
+                    <label for="incidents-memberId" class="mb-1 block text-sm font-semibold text-slate-700">Recipient</label>
+                    <select id="incidents-memberId" name="memberId" class="w-full border border-slate-300 px-3 py-3 focus:border-sacco-blue focus:outline-none" required>
                         <option value="">Select Institution Admin</option>
                         <c:forEach items="${minorAdmins}" var="admin">
                             <option value="${admin.accountId}"><c:out value="${admin.fullName}" /></option>
@@ -95,12 +95,12 @@
                     </select>
                 </div>
                 <div>
-                    <label class="mb-1 block text-sm font-semibold text-slate-700">Subject</label>
-                    <input name="subject" class="w-full border border-slate-300 px-3 py-3 focus:border-sacco-blue focus:outline-none" required />
+                    <label for="incidents-subject" class="mb-1 block text-sm font-semibold text-slate-700">Subject</label>
+                    <input id="incidents-subject" name="subject" class="w-full border border-slate-300 px-3 py-3 focus:border-sacco-blue focus:outline-none" required />
                 </div>
                 <div>
-                    <label class="mb-1 block text-sm font-semibold text-slate-700">Message</label>
-                    <textarea name="message" rows="5" class="w-full border border-slate-300 px-3 py-3 focus:border-sacco-blue focus:outline-none" required></textarea>
+                    <label for="incidents-message" class="mb-1 block text-sm font-semibold text-slate-700">Message</label>
+                    <textarea id="incidents-message" name="message" rows="5" class="w-full border border-slate-300 px-3 py-3 focus:border-sacco-blue focus:outline-none" required></textarea>
         </div>
                 <button type="submit" class="app-btn btn-launch">Send Reply</button>
             </form>
@@ -111,12 +111,12 @@
             <form action="/admin/incidents/broadcast-minor-admins" method="post" class="mt-4 space-y-4">
                 <input type="hidden" name="${_csrf.parameterName}" value="${_csrf.token}" />
                 <div>
-                    <label class="mb-1 block text-sm font-semibold text-slate-700">Subject</label>
-                    <input name="subject" class="w-full border border-slate-300 px-3 py-3 focus:border-sacco-blue focus:outline-none" required />
+                    <label for="incidents-subject-broadcast" class="mb-1 block text-sm font-semibold text-slate-700">Subject</label>
+                    <input id="incidents-subject-broadcast" name="subject" class="w-full border border-slate-300 px-3 py-3 focus:border-sacco-blue focus:outline-none" required />
                 </div>
                 <div>
-                    <label class="mb-1 block text-sm font-semibold text-slate-700">Message</label>
-                    <textarea name="message" rows="6" class="w-full border border-slate-300 px-3 py-3 focus:border-sacco-blue focus:outline-none" required></textarea>
+                    <label for="incidents-message-broadcast" class="mb-1 block text-sm font-semibold text-slate-700">Message</label>
+                    <textarea id="incidents-message-broadcast" name="message" rows="6" class="w-full border border-slate-300 px-3 py-3 focus:border-sacco-blue focus:outline-none" required></textarea>
         </div>
                 <button type="submit" class="app-btn btn-launch">Send Broadcast</button>
             </form>

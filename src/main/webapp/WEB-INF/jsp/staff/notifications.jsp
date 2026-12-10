@@ -42,7 +42,7 @@
                 <td class="px-3 py-3 align-top">
                     <div class="notification-message"><c:out value="${n.message}" /></div>
                     <c:if test="${not empty n.detailItems}">
-                        <ul class="notification-details mt-2 space-y-1 text-sm text-slate-500">
+                        <ul tabindex="0" aria-label="<c:out value='${n.subject}'/>" class="notification-details mt-2 space-y-1 text-sm text-slate-500">
                             <c:forEach items="${n.detailItems}" var="detail">
                                 <li><c:out value="${detail}" /></li>
                             </c:forEach>

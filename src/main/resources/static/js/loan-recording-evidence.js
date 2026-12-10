@@ -138,7 +138,7 @@
         }
 
         function updateSteps() {
-            root.querySelectorAll('[data-guarantor-label]').forEach(label => {
+            root.querySelectorAll('[data-guarantor-label][data-individual-label][data-group-label]').forEach(label => {
                 label.textContent = form.elements.loanFor?.value === 'GROUP' ? label.dataset.groupLabel : label.dataset.individualLabel;
             });
             show(active, false);

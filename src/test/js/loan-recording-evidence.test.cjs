@@ -22,6 +22,27 @@ function recordingForm(model = 'SHARED', borrower = 'GROUP') {
         {runScripts:'outside-only', url:'http://localhost/loan-records/new'});
 }
 
+test('switching borrower labels preserves the group allocation fields', () => {
+    const dom = recordingForm();
+    const {window} = dom;
+    try {
+        const root = window.document.querySelector('[data-recording-evidence]');
+        root.insertAdjacentHTML('beforeend', `<span data-guarantor-label data-individual-label="Guarantors" data-group-label="Members"></span>
+            <div data-guarantor-label="Guarantors"><input data-member-amounts value="1200"></div>`);
+        const amounts = root.querySelector('[data-member-amounts]');
+        window.DataTransfer = class {constructor() {this.files = root.querySelector('[name=attachments]').files;}};
+        window.WorkspaceNavigation = {onReady: initialise => initialise()};
+        window.eval(script('loan-recording-evidence'));
+        assert.equal(root.querySelector('[data-group-label]').textContent, 'Members');
+        const borrower = root.querySelector('[name=loanFor]');
+        borrower.value = 'INDIVIDUAL';
+        borrower.dispatchEvent(new window.Event('change', {bubbles:true}));
+        assert.equal(root.querySelector('[data-group-label]').textContent, 'Guarantors');
+        assert.equal(root.querySelector('[data-member-amounts]'), amounts);
+        assert.equal(amounts.value, '1200');
+    } finally { dom.window.close(); }
+});
+
 test('Next keeps a rejected guarantor row in view and a correction allows recording', async () => {
     const dom = recordingForm();
     const {window} = dom;

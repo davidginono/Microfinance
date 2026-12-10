@@ -26,14 +26,35 @@ test('notification lists render message fields and details as text inside the ro
     }
 });
 
-function setup(){
- const dom=new JSDOM(`<body class="aws-console" data-dismiss-notification="Funga">${summaryTemplate}${liveRegion}<div id="appToastContainer"></div><main class="shell-main"><div data-workspace-flashbar></div><h1>Users</h1></main><div id="modal" class="app-modal-overlay" aria-hidden="false"><section class="app-modal-panel"><header class="app-modal-header">Edit</header><form><input value="keep"><button id="save">Save</button></form></section></div></body>`,{url:'http://localhost/admin/users',runScripts:'outside-only',pretendToBeVisual:true});
+function setup(controls = ""){
+ const dom=new JSDOM(`<body class="aws-console" data-dismiss-notification="Funga">${controls}${summaryTemplate}${liveRegion}<div id="appToastContainer"></div><main class="shell-main"><div data-workspace-flashbar></div><h1>Users</h1></main><div id="modal" class="app-modal-overlay" aria-hidden="false"><section class="app-modal-panel"><header class="app-modal-header">Edit</header><form><input value="keep"><button id="save">Save</button></form></section></div></body>`,{url:'http://localhost/admin/users',runScripts:'outside-only',pretendToBeVisual:true});
  const w=dom.window,d=w.document,ready=[];
  w.matchMedia=()=>({matches:false,addEventListener(){}});
  w.WorkspaceNavigation={onReady:callback=>ready.push(callback)};
+ if (controls) w.fetch = () => new Promise(() => {});
  w.eval(read('shell.js'));w.eval(read('console-resource-details.js'));
  return {dom,w,d,ready};
 }
+
+test('closed header panels are inert and Escape restores focus to the trigger',()=>{
+ const {dom,w,d}=setup(['notification','profile'].map(id=>
+  `<button id="${id}Toggle"></button><div id="${id}Panel" inert><a href="/profile">Details</a></div>`).join(''));
+ try {
+  d.getElementById('modal').remove();
+  for (const id of ['notification','profile']) {
+   assert.match(header,new RegExp('id="'+id+'Panel"[^>]*\\binert\\b'));
+   const button=d.getElementById(id+'Toggle'),panel=d.getElementById(id+'Panel');
+   button.click();
+   assert.equal(panel.inert,false);
+   assert.equal(button.getAttribute('aria-expanded'),'true');
+   panel.querySelector('a').focus();
+   d.activeElement.dispatchEvent(new w.KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
+   assert.equal(d.activeElement,button);
+   assert.equal(button.getAttribute('aria-expanded'),'false');
+   assert.equal(panel.inert,true);
+  }
+ } finally {dom.window.close();}
+});
 test('every severity uses the shared surface, semantic icon, accessible role and localized dismissal',()=>{
  const {dom,w,d}=setup();
  try{
@@ -47,6 +68,16 @@ test('every severity uses the shared surface, semantic icon, accessible role and
    assert.equal(element.querySelector('.console-message-icon').outerHTML.includes(w.ConsoleResourceDetails.icon(icon).innerHTML),true);
   }
  }finally{dom.window.close();}
+});
+test('page feedback uses the breadcrumb flashbar even when a dialog is open',()=>{
+ const {dom,w,d}=setup();
+ try {
+  for (const options of [{placement:'page'}, {forcePage:true}]) {
+   const {element}=w.showToast('info','Saved',options);
+   assert.equal(element.parentElement,d.querySelector('[data-workspace-flashbar]'));
+  }
+  assert.equal(d.getElementById('appToastContainer').childElementCount,0);
+ } finally {dom.window.close();}
 });
 test('default saved feedback stays in the workspace and message text is escaped',()=>{
  const {dom,w,d}=setup();

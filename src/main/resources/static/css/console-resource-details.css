@@ -134,8 +134,8 @@
 [data-workspace-flashbar]:empty {display:none;}
 [data-workspace-flashbar] {display:grid;gap:8px;min-width:0;margin-bottom:16px;scroll-margin-top:calc(var(--shell-nav-height,56px) + 56px);}
 .aws-console [data-workspace-flashbar] > .console-message[data-message-type="info"] {
-    --message-color:var(--selection-blue,#315eff);
-    --message-background:#e9effc;
+    --message-color:var(--selection-blue,#295eff);
+    --message-background:#eaeffc;
 }
 .aws-console [data-workspace-flashbar] > .console-message[data-app-toast] {
     min-height:44px;
@@ -168,8 +168,8 @@
     position:absolute;
     inset:11px 10px auto;
     height:8px;
-    border-left:2px solid var(--selection-blue,#315eff);
-    background:#e9effc;
+    border-left:2px solid var(--selection-blue,#295eff);
+    background:#eaeffc;
     box-shadow:0 2px 4px rgb(0 0 0 / 16%);
     pointer-events:none;
 }

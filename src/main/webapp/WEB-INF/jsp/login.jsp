@@ -108,7 +108,7 @@
                                     <input id="staffLoginIdentifier" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="254" required class="auth-input w-full px-4 py-3.5 text-slate-900" />
                                 </div>
                                 <div>
-                                    <label class="mb-2 block auth-section-label"><spring:message code="login.password" /></label>
+                                    <label for="staffLoginPassword" class="mb-2 block auth-section-label"><spring:message code="login.password" /></label>
                                     <div class="auth-password-control"><input id="staffLoginPassword" type="password" name="password" autocomplete="current-password" required class="auth-input w-full px-4 py-3.5 text-slate-900" /><button type="button" class="password-visibility-toggle" data-password-visibility aria-controls="staffLoginPassword" aria-pressed="false" data-show-label="<spring:message code='password.show' />" data-hide-label="<spring:message code='password.hide' />"><spring:message code="password.show" /></button></div>
                                 </div>
                                 <div class="flex flex-wrap items-center justify-end gap-2 text-xs">
