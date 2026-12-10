@@ -97,7 +97,7 @@
 .aws-console :is(.erp-form-wrap,.erp-panel-body,.loan-flow-panel-body) label {font-size:14px;line-height:20px;letter-spacing:normal;text-transform:none;}
 .aws-console .erp-table {font-family:"Amazon Ember",Helvetica,Arial,sans-serif;font-size:14px!important;line-height:20px;}
 .aws-console .erp-table thead th {letter-spacing:normal;}
-.aws-console .erp-table thead th:not(:last-child)::after {content:"";position:absolute;right:0;top:50%;height:20px;transform:translateY(-50%);border-right:1px solid var(--card-line);pointer-events:none;}
+.aws-console .erp-table thead th:not(:last-child):not(:has(.resource-column-handle))::after {content:"";position:absolute;right:0;top:50%;height:20px;transform:translateY(-50%);border-right:1px solid var(--card-line);pointer-events:none;}
 .aws-console :is(.erp-form-wrap,.erp-panel-body,.loan-flow-panel-body) :is(label,fieldset,.neo-select) {min-width:0;max-width:100%;}
 .aws-console :is(.erp-form-wrap,.erp-panel-body,.loan-flow-panel-body) :is(input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=file]),select,textarea,.neo-select-button) {
     border-color:#aab7b8;border-radius:2px!important;box-shadow:none;

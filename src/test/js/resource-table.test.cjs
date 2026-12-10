@@ -412,6 +412,110 @@ test('selected loan View, PDF, Print and top-up commands share one menu and reta
     assert.equal(menu.hidden,true);assert.equal(trigger.disabled,true);assert.equal(view.disabled,true);
     dom.window.close();
 });
+test('resizing follows original column identity across preferences, row replacement and reload',async()=>{
+    const markup=table('widths',row,'data-table-workspace').replace('<th>Amount','<th data-table-order="amount">Amount');
+    const {dom,window:w,document:d}=await setup(markup);
+    const region=d.querySelector('[data-resource-table]'), key='resource-table:v2:widths:widths';
+    const handle=d.querySelector('th[data-table-order] .resource-column-handle');
+    const column=handle.closest('th'), body=d.querySelector('tbody');
+    const press=(element,key)=>element.dispatchEvent(new w.KeyboardEvent('keydown',{key,bubbles:true,cancelable:true}));
+    const open=()=>d.querySelector('.resource-table-preferences-button').click();
+    const save=()=>d.querySelector('dialog form').dispatchEvent(new w.Event('submit',{cancelable:true}));
+    try {
+        assert.equal(d.querySelectorAll('.resource-column-handle').length,3);
+        assert.equal(d.querySelector('.resource-table-selection .resource-column-handle'),null);
+        body.querySelector('input').click();
+        const events=[];region.addEventListener('resource-table:column-widths-change',e=>events.push([...e.detail.widths]));
+        handle.click();const slider=column.querySelector('[role=slider]');
+        assert.equal(d.activeElement,slider);
+        press(slider,'ArrowRight');assert.equal(slider.getAttribute('aria-valuenow'),'130');
+        column.querySelector('.resource-column-controls button:last-child').click();
+        assert.equal(slider.getAttribute('aria-valuenow'),'150');
+        press(slider,'Escape');assert.equal(d.activeElement,handle);
+        assert.equal(column.style.getPropertyValue('--column-width'),'150px');
+        assert.equal(column.getAttribute('aria-sort'),'none');assert.equal(body.querySelector('input').checked,true);
+        assert.deepEqual(events.at(-1),[40,120,150,120]);
+        assert.deepEqual(JSON.parse(w.localStorage.getItem(key)),events.at(-1));
+        open();press(d.querySelector('[data-column="2"] button'),'ArrowDown');save();
+        assert.equal(column.cellIndex,3);assert.equal(column.style.getPropertyValue('--column-width'),'auto');
+        open();d.querySelector('[data-column="2"] input').click();save();assert.equal(column.hidden,true);
+        body.innerHTML=row.replace('100.00','55.00');await settle();
+        assert.equal(body.rows[0].cells[3].hidden,true);
+        open();d.querySelector('[data-column="2"] input').click();press(d.querySelector('[data-column="2"] button'),'ArrowUp');save();
+        assert.equal(column.style.getPropertyValue('--column-width'),'150px');
+        assert.equal(body.rows[0].cells[column.cellIndex].textContent,'55.00');
+        const restored=await setup(markup,'localStorage.setItem("'+key+'","'+w.localStorage.getItem(key)+'")');
+        try {assert.equal(restored.document.querySelector('th[data-table-order]').style.getPropertyValue('--column-width'),'150px');}
+        finally {restored.dom.window.close();}
+        open();d.querySelector('[data-reset-widths]').click();save();
+        assert.equal(w.localStorage.getItem(key),null);
+        assert.equal(d.querySelector('.resource-table-sized'),null);
+        assert.equal(column.style.getPropertyValue('--column-width'),'');
+    } finally {dom.window.close();}
+});
+test('column dragging respects minimum widths and cancellation, and stores no row values',async()=>{
+    const {dom,window:w,document:d}=await setup(table('pointer',row).replace('<th>Amount','<th data-table-min-width="145">Amount'));
+    const column=d.querySelector('th:nth-child(2)'), handle=column.querySelector('.resource-column-handle');
+    handle.setPointerCapture=()=>{};
+    const fire=(type,clientX)=>handle.dispatchEvent(new w.MouseEvent(type,{button:0,clientX,bubbles:true}));
+    const key='resource-table:v1:pointer:widths';
+    try {
+        fire('pointerdown',100);fire('pointermove',164);fire('pointerup',164);
+        assert.equal(column.style.getPropertyValue('--column-width'),'209px');
+        fire('pointerdown',164);fire('pointermove',90);await new Promise(resolve=>w.requestAnimationFrame(resolve));fire('pointercancel',90);
+        assert.equal(column.style.getPropertyValue('--column-width'),'209px');
+        assert.equal(d.querySelector('.resource-column-tracker'),null);
+        fire('pointerdown',164);fire('pointermove',5);fire('pointerup',5);
+        assert.deepEqual(JSON.parse(w.localStorage.getItem(key)),[120,145,120]);
+        for (const type of ['pointerdown','pointerup']) {
+            const tap=new w.MouseEvent(type,{button:0,clientX:10,bubbles:true,cancelable:true});
+            Object.defineProperty(tap,'pointerType',{value:'touch'});
+            handle.dispatchEvent(tap);
+        }
+        assert.equal(handle.getAttribute('aria-expanded'),'true');
+        const compatibilityClick=new w.MouseEvent('click',{detail:0,bubbles:true});
+        Object.defineProperty(compatibilityClick,'pointerType',{value:'touch'});
+        handle.dispatchEvent(compatibilityClick);
+        assert.equal(handle.getAttribute('aria-expanded'),'true');
+        w.ResourceTable.init();assert.equal(d.querySelectorAll('.resource-column-handle').length,3);
+    } finally {dom.window.close();}
+});
+test('end pinning and keyboard navigation track visible columns without hijacking inputs',async()=>{
+    const {dom,window:w,document:d}=await setup(table('pinned',row));
+    try {
+        d.querySelector('.resource-table-preferences-button').click();
+        d.querySelector('input[name=stickyEnd][value="1"]').click();
+        d.querySelector('[data-column="1"] input').click();
+        d.querySelector('dialog form').dispatchEvent(new w.Event('submit',{cancelable:true}));
+        assert.equal(d.querySelector('tbody .resource-table-sticky-end').textContent,'Posted');
+        const scroll=d.querySelector('.erp-table-scroll');scroll.focus();
+        const press=key=>d.activeElement.dispatchEvent(new w.KeyboardEvent('keydown',{key,bubbles:true,cancelable:true}));
+        press('ArrowDown');press('ArrowRight');press('ArrowDown');
+        assert.equal(d.activeElement.textContent,'Posted');
+        press('Home');assert.equal(d.activeElement.textContent,'V001');
+        const search=d.querySelector('input[name=search]');search.focus();press('ArrowDown');assert.equal(d.activeElement,search);
+    } finally {dom.window.close();}
+});
+test('complete tables use ordered tiebreakers and restore server order without moving totals',async()=>{
+    const rows=[['A','2','X'],['B','4','Y'],['C','5','X'],['D','1','X']].map(cells=>'<tr>'+cells.map(value=>'<td>'+value+'</td>').join('')+'</tr>').join('')+'<tr><td colspan="3">Total</td></tr>';
+    const {dom,window:w,document:d}=await setup(table('multi',rows).replace('<table class="erp-table"','<table data-table-sort-mode="local" class="erp-table"'));
+    try {
+        const order=()=>[...d.querySelectorAll('tbody tr')].map(r=>r.cells[0].textContent);
+        const sort=[...d.querySelectorAll('[data-table-local-sort]')];
+        const option=(index,action)=>{
+            d.querySelectorAll('.resource-table-sort-trigger')[index].click();
+            d.querySelectorAll('.resource-table-sort-options button')[action].click();
+        };
+        sort[2].click();option(1,3);
+        assert.deepEqual(order(),['C','A','D','B','Total']);
+        assert.equal(sort[2].dataset.priority,'1');assert.equal(sort[1].dataset.priority,'2');
+        option(1,4);assert.deepEqual(order(),['A','C','D','B','Total']);
+        sort[1].dispatchEvent(new w.MouseEvent('click',{shiftKey:true}));
+        assert.deepEqual(order(),['D','A','C','B','Total']);
+        option(2,5);assert.deepEqual(order(),['A','B','C','D','Total']);
+        assert.equal(d.querySelector('[data-priority]'),null);
+    } finally {dom.window.close();}
+});
 test('preferences cancel does not change columns; confirm persists display settings', async () => {
     const {dom, window:w, document:d} = await setup(table('prefs',row));
     const gear=d.querySelector('[aria-label="Preferences"]'); gear.click();

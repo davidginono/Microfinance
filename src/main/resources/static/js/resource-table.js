@@ -92,14 +92,212 @@
         button.type = 'button'; button.title = label; button.setAttribute('aria-label', label); button.append(icon(name));
         return button;
     };
+    // Keep widths in original column order. Only the last visible column absorbs spare space.
+    function resizableColumns(table, headers, storageKey, onLayout, signal) {
+        const scroller = table.closest('.erp-table-scroll'), l = labels();
+        if (!scroller || table.tHead.rows.length !== 1 || table.querySelector('colgroup') ||
+            headers.some(cell => cell.colSpan !== 1 || cell.rowSpan !== 1) ||
+            table.matches('[data-table-resizable="false"],[data-chart-source]') ||
+            table.closest('[data-access-matrix],[data-dashboard-chart]')) return;
+        const fixed = header => header.matches('.resource-table-selection,[data-table-fixed]') || header.querySelector('input,select,textarea');
+        const minimum = header => fixed(header) ? 40 : Number(header.dataset.tableMinWidth) || 120;
+        const key = storageKey && storageKey + ':widths';
+        let widths, drag, frame;
+        try {
+            const saved = key && JSON.parse(localStorage.getItem(key));
+            if (Array.isArray(saved) && saved.length === headers.length && saved.every(n => Number.isFinite(n) && n >= 0 && n <= 100000)) widths = saved;
+        } catch { /* Storage is optional. */ }
+        const visible = () => [...table.tHead.rows[0].cells].filter(header => !header.hidden);
+        const measure = header => Math.round(header.getBoundingClientRect().width) || widths?.[headers.indexOf(header)] || minimum(header);
+        // Preserve native controls and links. Reveal clipped values without changing the cell's contents.
+        table.addEventListener('pointerover',event=>{
+            const cell = event.target.closest('td,.resource-table-sort>span,.resource-column-caption');
+            if (!cell || cell.hasAttribute('title') || !widths || cell.scrollWidth <= cell.clientWidth) return;
+            cell.title = cell.textContent.trim();
+            cell.addEventListener('pointerleave',()=>cell.removeAttribute('title'),{once:true});
+        });
+        scroller.addEventListener('keydown', event => {
+            const source = event.target;
+            if (source !== scroller && !source.matches('td,th') || event.altKey || event.metaKey || event.shiftKey) return;
+            if (!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End'].includes(event.key)) return;
+            const rows = [...table.rows].filter(row => !row.hidden && !row.classList.contains('hidden') && row.cells.length === headers.length);
+            const columns = visible().map(cell=>cell.cellIndex);
+            let row = rows.indexOf(source.parentElement), column = columns.indexOf(source.cellIndex);
+            if (source === scroller) {
+                if (event.key !== 'ArrowDown') return;
+                row = column = 0;
+            } else if (row < 0 || column < 0) return;
+            else if (event.key === 'Home' || event.key === 'End') {
+                column = event.key === 'Home' ? 0 : columns.length - 1;
+                if (event.ctrlKey) row = event.key === 'Home' ? 0 : rows.length - 1;
+            } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') row += event.key === 'ArrowDown' ? 1 : -1;
+            else column += event.key === 'ArrowRight' ? 1 : -1;
+            const target = rows[row]?.cells[columns[column]];
+            if (!target) return;
+            event.preventDefault();
+            target.tabIndex = -1;
+            target.focus({preventScroll:true});
+            target.scrollIntoView?.({block:'nearest',inline:'nearest'});
+        },{signal});
+        const layout = () => {
+            const shown = visible(), last = shown.at(-1);
+            table.classList.toggle('resource-table-sized', !!widths);
+            let total = 0;
+            for (const header of shown) {
+                header.classList.toggle('resource-column-last', header === last);
+                if (!widths) { header.style.removeProperty('--column-width'); continue; }
+                const size = Math.max(minimum(header), widths[headers.indexOf(header)]);
+                total += size;
+                header.style.setProperty('--column-width', header === last ? 'auto' : size + 'px');
+            }
+            if (widths) table.style.setProperty('--columns-width', total + 'px');
+            else table.style.removeProperty('--columns-width');
+        };
+        const commit = () => {
+            try {
+                if (key && widths) localStorage.setItem(key, JSON.stringify(widths));
+                else if (key) localStorage.removeItem(key);
+            } catch { /* Resizing also works with storage blocked. */ }
+            table.dispatchEvent(new CustomEvent('resource-table:column-widths-change', {bubbles:true, detail:{widths:widths?.slice() || []}}));
+        };
+        const resize = (header, width) => {
+            if (!widths) {
+                const last = visible().at(-1);
+                widths = headers.map(cell => cell.hidden || cell === last ? minimum(cell) : measure(cell));
+            }
+            widths[headers.indexOf(header)] = Math.max(minimum(header), Math.round(width));
+            layout();
+            onLayout();
+        };
+        const stop = cancel => {
+            if (!drag) return;
+            const {handle, before, moved, tracker} = drag;
+            if (frame) cancelAnimationFrame(frame);
+            frame = null;
+            drag = null;
+            tracker.remove();
+            handle.closest('th').classList.remove('resource-column-dragging');
+            if (cancel) { widths = before; layout(); onLayout(); }
+            else if (moved) commit();
+        };
+        signal?.addEventListener('abort', () => stop(true), {once:true});
+        headers.forEach(header => {
+            if (fixed(header) || !header.textContent.trim()) return;
+            const name = header.textContent.trim();
+            const label = (l.resizeColumn || '') + ' ' + name;
+            if (header.dataset.tableMinWidth) header.style.setProperty('--column-minimum',minimum(header)+'px');
+            const handle = node('button','resource-column-handle');
+            handle.type = 'button'; handle.title = label;
+            handle.setAttribute('aria-label', label);
+            handle.setAttribute('aria-expanded','false');
+            const controls = node('span','resource-column-controls'), slider = node('span');
+            controls.hidden = true;
+            slider.tabIndex = -1;
+            slider.setAttribute('role','slider');
+            slider.setAttribute('aria-label',label);
+            slider.setAttribute('aria-valuemin',minimum(header));
+            slider.setAttribute('aria-valuemax',Number.MAX_SAFE_INTEGER);
+            const smaller = node('button'), larger = node('button');
+            smaller.type = larger.type = 'button';
+            smaller.setAttribute('aria-label', l.narrowColumn);
+            larger.setAttribute('aria-label', l.widenColumn);
+            controls.append(smaller, slider, larger);
+            const update = () => {
+                const width = measure(header);
+                slider.setAttribute('aria-valuenow',width);
+                slider.setAttribute('aria-valuetext',width + ' px');
+                smaller.disabled = width <= minimum(header);
+            };
+            const toggle = open => {
+                controls.hidden = !open;
+                handle.setAttribute('aria-expanded',String(open));
+                header.classList.toggle('resource-column-active',open);
+                if (open) { update(); slider.focus({preventScroll:true}); }
+            };
+            const step = delta => {
+                resize(header, measure(header) + delta);
+                update(); commit();
+                handle.scrollIntoView?.({block:'nearest',inline:'nearest'});
+            };
+            smaller.addEventListener('click', () => step(-20));
+            larger.addEventListener('click', () => step(20));
+            header.addEventListener('focusout', event => {
+                if (!controls.contains(event.relatedTarget) && event.relatedTarget !== handle) toggle(false);
+            });
+            const keyboard = event => {
+                if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+                    event.preventDefault(); event.stopPropagation();
+                    if (controls.hidden) toggle(true);
+                    step(event.key === 'ArrowLeft' ? -10 : 10);
+                } else if (event.key === 'Escape' || (event.target === slider && ['Enter',' '].includes(event.key))) {
+                    event.preventDefault(); event.stopPropagation();
+                    stop(true); toggle(false); handle.focus({preventScroll:true});
+                }
+            };
+            handle.addEventListener('keydown',keyboard);
+            controls.addEventListener('keydown',keyboard);
+            let suppressClick = false;
+            handle.addEventListener('click',event => {
+                event.stopPropagation();
+                if (!suppressClick || (!event.pointerType && event.detail === 0)) toggle(controls.hidden);
+                suppressClick = false;
+            });
+            handle.addEventListener('pointerdown',event => {
+                if (event.button !== 0 || drag || event.isPrimary === false) return;
+                suppressClick = false;
+                if (event.pointerType === 'touch') event.preventDefault();
+                handle.setPointerCapture(event.pointerId);
+                drag = {handle,id:event.pointerId,x:event.clientX,start:measure(header),before:widths?.slice(),tracker:node('span','resource-column-tracker')};
+            });
+            const move = () => {
+                frame = null;
+                resize(header, drag.start + drag.delta);
+                const edge = header.getBoundingClientRect(), box = scroller.getBoundingClientRect();
+                Object.assign(drag.tracker.style,{left:edge.right-1+'px',top:edge.bottom+'px',height:Math.max(0,box.top+scroller.clientHeight-edge.bottom)+'px'});
+            };
+            handle.addEventListener('pointermove',event => {
+                if (drag?.handle !== handle || drag.id !== event.pointerId) return;
+                drag.delta = event.clientX - drag.x;
+                if (!drag.moved && Math.abs(drag.delta) < 3) return;
+                if (!drag.moved) {
+                    toggle(false);
+                    suppressClick = drag.moved = true;
+                    header.classList.add('resource-column-dragging');
+                    document.body.append(drag.tracker);
+                }
+                if (!frame) frame = requestAnimationFrame(move);
+            });
+            handle.addEventListener('pointerup',event => {
+                if (drag?.handle !== handle || drag.id !== event.pointerId) return;
+                if (frame) { cancelAnimationFrame(frame); move(); }
+                // A touch tap after dragging may never synthesize a click.
+                if (!drag.moved && event.pointerType === 'touch') {
+                    suppressClick = true;
+                    toggle(controls.hidden);
+                }
+                stop(false);
+            });
+            for (const type of ['pointercancel','lostpointercapture']) handle.addEventListener(type,event => {
+                if (drag?.handle === handle && drag.id === event.pointerId) stop(true);
+            });
+            if (!header.querySelector('.resource-table-sort,button,a')) {
+                const caption = node('span','resource-column-caption');
+                caption.append(...header.childNodes); header.append(caption);
+            }
+            header.append(handle,controls);
+        });
+        layout();
+        return {layout, get resized() {return !!widths;}, reset() { widths = undefined; layout(); onLayout(); commit(); }};
+    }
     // Only complete, read-only detail/report datasets opt in. Registers keep server sorting.
     function localSort(table) {
         if (localSorts.has(table) || !table.tHead) return;
         const headers=[...table.tHead.rows[0].cells], l=labels();
         const collator=new Intl.Collator(document.documentElement.lang || 'en',{numeric:true,sensitivity:'base'});
-        let active, descending=false;
+        let order = [], sequence = 0;
+        const original = new WeakMap();
         const value=cell=>cell?.dataset.tableSortValue ?? cell?.textContent.trim() ?? '';
-        const compare=(a,b)=>{
+        const compare=(a,b,descending)=>{
             const missing=value=>!value || /^[-–—]$/.test(value);
             if (missing(a) || missing(b)) return missing(a)===missing(b)?0:missing(a)?1:-1;
             const date=value=>{
@@ -119,28 +317,108 @@
             return collator.compare(a,b)*(descending?-1:1);
         };
         const apply=()=>{
-            if(active===undefined)return;
             for(const body of table.tBodies){
                 const rows=[...body.rows].filter(row=>row.cells.length===headers.length && [...row.cells].every(cell=>cell.colSpan===1) && !row.matches('.app-loading-row,.resource-table-load-error,.resource-table-no-matches'));
-                const sorted=[...rows].sort((a,b)=>compare(value(a.cells[headers[active].cellIndex]),value(b.cells[headers[active].cellIndex])));
-                if(sorted.some((row,index)=>row!==rows[index]))body.append(...sorted);
+                for (const row of rows) if (!original.has(row)) original.set(row,sequence++);
+                const sorted=[...rows].sort((a,b)=>{
+                    for (const {header,descending} of order) {
+                        const result = compare(value(a.cells[header.cellIndex]),value(b.cells[header.cellIndex]),descending);
+                        if (result) return result;
+                    }
+                    return original.get(a)-original.get(b);
+                });
+                if(sorted.some((row,index)=>row!==rows[index])) {
+                    const data = new Set(rows);
+                    let next=0;
+                    body.append(...[...body.rows].map(row=>data.has(row)?sorted[next++]:row));
+                }
             }
         };
-        headers.forEach((header,index)=>{
+        const sort = next => {
+            const region=table.closest('[data-resource-table]'), clear=lifetimes.get(region)?.clearSelection;
+            if(clear)clear();else region?.dispatchEvent(new Event('resource-table:reset'));
+            order = next;
+            for (const header of headers) {
+                const button = header.querySelector('[data-table-local-sort]');
+                if (!button) continue;
+                const index = order.findIndex(item=>item.header === header);
+                const direction = index < 0 ? 'none' : order[index].descending ? 'descending' : 'ascending';
+                header.setAttribute('aria-sort',direction);
+                const priority = index >= 0 && order.length > 1 ? String(index + 1) : '';
+                if (priority) button.dataset.priority = priority;
+                else delete button.dataset.priority;
+                const action = direction === 'ascending' ? l.sortDescending : l.sortAscending;
+                if (action) button.setAttribute('aria-label',[header.textContent.trim(),priority,action].filter(Boolean).join(', '));
+            }
+            apply();
+        };
+        const openSortMenu = (trigger,header) => {
+            const menu = node('div','resource-table-sort-options');
+            menu.setAttribute('role','menu');
+            menu.setAttribute('aria-label',trigger.getAttribute('aria-label'));
+            menu.setAttribute('popover','auto');
+            const close = () => {
+                // Removing a focused popover dispatches focusout synchronously in Chrome.
+                if (trigger.getAttribute('aria-expanded') !== 'true') return;
+                trigger.setAttribute('aria-expanded','false');
+                menu.remove();
+            };
+            const finish = () => { close(); trigger.focus({preventScroll:true}); };
+            const option = (text, next, disabled=false) => {
+                const item = node('button','',text); item.type='button';item.disabled=disabled;
+                item.setAttribute('role','menuitem');
+                item.addEventListener('click',()=>{finish();sort(next);});
+                menu.append(item);
+            };
+            const others = order.filter(item=>item.header!==header);
+            const active = others.length < order.length;
+            option(l.sortAscending,[{header,descending:false}]);
+            option(l.sortDescending,[{header,descending:true}]);
+            option(l.addAscending,[...order,{header,descending:false}],active || !order.length);
+            option(l.addDescending,[...order,{header,descending:true}],active || !order.length);
+            option(l.removeSort,others,!active);
+            option(l.clearSort,[],!order.length);
+            menu.addEventListener('keydown',event=>{
+                if (event.key==='Escape') {event.preventDefault();finish();return;}
+                if (!['Home','End','ArrowDown','ArrowUp'].includes(event.key)) return;
+                event.preventDefault();
+                const choices=[...menu.querySelectorAll('button:enabled')], pos=choices.indexOf(document.activeElement);
+                choices[event.key==='Home'?0:event.key==='End'?choices.length-1:(pos+(event.key==='ArrowUp'?-1:1)+choices.length)%choices.length].focus();
+            });
+            menu.addEventListener('focusout',event=>{if (!menu.contains(event.relatedTarget)) close();});
+            menu.addEventListener('toggle',event=>{if (event.newState==='closed') close();});
+            table.before(menu);
+            menu.showPopover?.();
+            const box = trigger.getBoundingClientRect();
+            menu.style.left = Math.max(4,Math.min(box.right-menu.offsetWidth,window.innerWidth-menu.offsetWidth-4))+'px';
+            menu.style.top = (box.bottom+menu.offsetHeight > window.innerHeight && box.top > menu.offsetHeight ? box.top-menu.offsetHeight : box.bottom)+'px';
+            trigger.setAttribute('aria-expanded','true');
+            menu.firstElementChild.focus({preventScroll:true});
+        };
+        headers.forEach(header=>{
             if(header.colSpan!==1 || header.classList.contains('resource-table-selection') || header.querySelector('input,button,a') || header.hasAttribute('data-table-actions-header') || header.hasAttribute('data-table-sort-disabled') || !header.textContent.trim())return;
             const button=node('button','resource-table-sort');button.type='button';button.dataset.tableLocalSort='';
-            const label=node('span');label.append(...header.childNodes);button.append(label,icon('sort'));header.append(button);header.scope='col';header.setAttribute('aria-sort','none');
-            button.addEventListener('click',()=>{
-                const region=table.closest('[data-resource-table]'), clear=lifetimes.get(region)?.clearSelection;
-                if(clear)clear();else region?.dispatchEvent(new Event('resource-table:reset'));
-                descending=active===index?!descending:false;active=index;
-                headers.forEach((heading,i)=>{if(heading.querySelector('[data-table-local-sort]'))heading.setAttribute('aria-sort',i===active?descending?'descending':'ascending':'none');});
-                apply();
-                headers.forEach(heading=>{const control=heading.querySelector('[data-table-local-sort]');const action=heading.getAttribute('aria-sort')==='ascending'?l.sortDescending:l.sortAscending;if(control && action)control.setAttribute('aria-label',heading.textContent.trim()+': '+action);});
+            const label=node('span');label.append(...header.childNodes);button.append(label);
+            const group=node('span','resource-table-sort-group'), trigger=node('button','resource-table-sort-trigger');
+            trigger.type='button';trigger.append(icon('sort'));trigger.setAttribute('aria-haspopup','menu');trigger.setAttribute('aria-expanded','false');
+            trigger.setAttribute('aria-label',l.sortOptions+' '+label.textContent.trim());
+            trigger.addEventListener('click',()=>openSortMenu(trigger,header));
+            group.append(button,trigger);header.append(group);header.scope='col';header.setAttribute('aria-sort','none');
+            button.addEventListener('click',event=>{
+                const current=order.find(item=>item.header===header);
+                const item={header,descending:current?!current.descending:false};
+                sort(!event.shiftKey ? [item] : current ? order.map(key=>key===current?item:key) : [...order,item]);
             });
             if(l.sortAscending)button.setAttribute('aria-label',header.textContent.trim()+': '+l.sortAscending);
         });
-        const observer=new MutationObserver(apply);observer.observe(table,{childList:true,subtree:true});localSorts.set(table,observer);
+        const observer=new MutationObserver(()=>{
+            if (!order.length) return;
+            if (order.some(item=>item.header.hidden)) sort(order.filter(item=>!item.header.hidden));
+            else apply();
+        });
+        observer.observe(table,{childList:true,subtree:true});
+        headers.forEach(header=>observer.observe(header,{attributes:true,attributeFilter:['hidden']}));
+        localSorts.set(table,observer);
     }
     function actionMenu(container, initial, key, region, l) {
         const signal = lifetimes.get(region).controller.signal;
@@ -703,30 +981,45 @@
         };
         const key = (previewOnly ? 'resource-table:v2:' : 'resource-table:v1:') + (region.dataset.resourceTable || scroller.dataset.viewPositionKey || location.pathname + ':' + [...document.querySelectorAll('[data-resource-table]')].indexOf(region));
         const defaultOrder = headers.map((_, index) => index);
-        let settings = {hidden: [], compact: true, wrap: false, striped: false, sticky: 0, order: defaultOrder};
+        let settings = {hidden: [], compact: true, wrap: false, striped: false, sticky: 0, stickyEnd: 0, order: defaultOrder};
         try {
             const stored = showTools ? JSON.parse(localStorage.getItem(key)) : null;
             if (stored && Array.isArray(stored.hidden)) settings = {...settings, ...stored,
                 hidden: stored.hidden.filter(n => Number.isInteger(n) && n >= 0 && n < headers.length),
                 sticky: [0,1,2].includes(stored.sticky) ? stored.sticky : 0,
+                stickyEnd: [0,1,2].includes(stored.stickyEnd) ? stored.stickyEnd : 0,
                 order: Array.isArray(stored.order) && stored.order.length === headers.length && new Set(stored.order).size === headers.length && stored.order.every(n => defaultOrder.includes(n)) ? stored.order : defaultOrder};
         } catch { /* Storage may be disabled. */ }
         const stickyOffsets = () => {
-            let left=0, count=0;
-            const offsets=[...head.cells].map(cell=>{
-                const sticky=!cell.hidden && count < settings.sticky + (settings.sticky && selectable ? 1 : 0);
-                const offset=left;
-                if(!cell.hidden){left+=cell.getBoundingClientRect().width;count++;}
-                return {sticky,left:offset};
-            });
+            if (!settings.sticky && !settings.stickyEnd && !head.querySelector('.resource-table-sticky')) return;
+            const visible = [...head.cells].filter(cell => !cell.hidden);
+            const offsets = new Map();
+            // Leave room to scroll the unpinned columns, even with the details pane open.
+            let room = scroller.clientWidth ? scroller.clientWidth - 96 : Infinity;
+            const pin = (list,count,side) => {
+                let offset = 0;
+                for (const cell of list.slice(0,count)) {
+                    const width = cell.getBoundingClientRect().width;
+                    if (width > room || offsets.has(cell)) break;
+                    offsets.set(cell,{side,offset});
+                    offset += width; room -= width;
+                }
+            };
+            pin(visible,settings.sticky && settings.sticky + (selectable || batch ? 1 : 0),'left');
+            pin(visible.reverse(),settings.stickyEnd,'right');
             [...table.rows].forEach(row => {
                 [...row.cells].forEach((cell,index) => {
-                    const {sticky,left}=row.cells.length===headers.length && cell.colSpan===1 ? offsets[index] : {sticky:false,left:0};
-                    cell.classList.toggle('resource-table-sticky', sticky);
-                    cell.style.setProperty('--sticky-left', left + 'px');
+                    const pin = row.cells.length===headers.length && cell.colSpan===1 && offsets.get(head.cells[index]);
+                    if (!pin && !cell.classList.contains('resource-table-sticky')) return;
+                    cell.classList.toggle('resource-table-sticky', !!pin);
+                    cell.classList.toggle('resource-table-sticky-end', pin?.side === 'right');
+                    if (pin) cell.style.setProperty('--sticky-offset', pin.offset + 'px');
+                    else cell.style.removeProperty('--sticky-offset');
                 });
             });
         };
+        if (table.dataset.tableSortMode === 'local') localSort(table);
+        const columnsLayout = resizableColumns(table, headers, showTools && key, stickyOffsets, signal);
         const apply = () => {
             const locked = lockedColumns();
             settings.hidden = settings.hidden.filter(index => !locked.has(index));
@@ -741,6 +1034,7 @@
                 originals.forEach((cell, index) => { cell.hidden = settings.hidden.includes(index); });
                 if (ordered.some((cell, index) => row.cells[index] !== cell)) row.append(...ordered);
             });
+            columnsLayout?.layout();
             stickyOffsets();
         };
         apply();
@@ -770,6 +1064,9 @@
             const pageSize = region.dataset.tablePageSize ? radioGroup(l.pageSize, sizes.map(size => [size, size + ' ' + l.records.toLocaleLowerCase()]), Number(region.dataset.tablePageSize), 'pageSize') : [];
             const wrap = check(display, l.wrap, settings.wrap), striped = check(display, l.striped, settings.striped), compact = check(display, l.compact, settings.compact);
             const sticky = radioGroup(l.sticky, [[0,l.none],[1,l.firstColumn],[2,l.firstTwoColumns]], settings.sticky, 'sticky');
+            const stickyEnd = radioGroup(l.stickyEnd, [[0,l.none],[1,l.lastColumn],[2,l.lastTwoColumns]], settings.stickyEnd, 'stickyEnd');
+            const resetWidths = columnsLayout?.resized && check(display, l.resetWidths, false);
+            if (resetWidths) resetWidths.dataset.resetWidths = '';
             const locked = lockedColumns();
             const columns = locked.size < headers.length ? node('fieldset', 'resource-table-column-options') : null;
             const choices = [], order = [...settings.order];
@@ -822,7 +1119,8 @@
             dialog.addEventListener('close', () => { document.body.style.overflow = oldBodyOverflow; document.documentElement.style.overflow = oldRootOverflow; dialog.remove(); preferences.focus(); });
             close.addEventListener('click', () => dialog.close()); cancel.addEventListener('click', () => dialog.close());
             form.addEventListener('submit', event => {
-                event.preventDefault(); settings = {compact:compact.checked, wrap:wrap.checked, striped:striped.checked, sticky:Number(sticky.find(input => input.checked).value), order, hidden:choices.flatMap((choice,index) => choice && !choice.checked ? [index] : [])};
+                event.preventDefault(); settings = {compact:compact.checked, wrap:wrap.checked, striped:striped.checked, sticky:Number(sticky.find(input => input.checked).value), stickyEnd:Number(stickyEnd.find(input => input.checked).value), order, hidden:choices.flatMap((choice,index) => choice && !choice.checked ? [index] : [])};
+                if (resetWidths?.checked) columnsLayout.reset();
                 clearSelection(); apply(); try { localStorage.setItem(key, JSON.stringify(settings)); } catch { /* Preferences still apply for this view. */ }
                 dialog.close();
                 const size = pageSize.find(input => input.checked)?.value;
@@ -850,7 +1148,11 @@
         }
         (root || document).querySelectorAll('[data-resource-table]').forEach(init);
         (root || document).querySelectorAll('.erp-table-wrap:not([data-resource-table]),[data-dashboard-widget]').forEach(initSummaryCount);
-        (root || document).querySelectorAll('table[data-table-sort-mode="local"]').forEach(localSort);
+        (root || document).querySelectorAll('table[data-table-sort-mode="local"]').forEach(table => {
+            if (localSorts.has(table) || !table.tHead?.rows.length) return;
+            localSort(table);
+            resizableColumns(table, [...table.tHead.rows[0].cells], null, () => {});
+        });
         document.querySelectorAll('[data-table-pagination-used]').forEach(pager => pager.remove());
         document.querySelectorAll('[data-table-pagination-shell]').forEach(shell => {
             if (!shell.querySelector('[data-table-pagination]')) shell.remove();
