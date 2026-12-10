@@ -41,16 +41,17 @@ public class OnboardingRepository {
     public List<RegistryClient> registry(AppUserPrincipal actor,String search,String status,UUID groupId,int page,String order,LocalDate day) {
         String matching=pattern(search);
         return jdbc.query("""
-            select m.id,m.member_no,m.full_name,case when m.status='ACTIVE' then 'ACTIVE' else 'INACTIVE' end client_status,
+            select m.id,m.member_no,m.full_name,coalesce(nullif(e.state,'CANCELLED'),
+                case when m.status='ACTIVE' then 'ACTIVE' else 'INACTIVE' end) client_status,
                 (select string_agg(g.name, ', ' order by g.name,g.id)
                  from lending_group_member gm join lending_group g
                    on g.id=gm.group_id and g.sacco_id=gm.sacco_id and g.station_id=gm.station_id
                  where gm.sacco_id=m.sacco_id and gm.station_id=m.station_id and gm.client_id=m.id
                    and gm.ends_on is null and gm.starts_on<=?) group_names
-            from members m
+            from members m left join client_exit_current e on e.client_id=m.id and e.sacco_id=m.sacco_id
             where m.sacco_id=? and m.station_id=? and (m.is_member or (m.is_member is null and m.position='MEMBER'))
               and (m.member_no ilike ? escape '!' or m.full_name ilike ? escape '!')
-              and (?='' or (m.status='ACTIVE')=(?='ACTIVE'))
+              and (?='' or coalesce(nullif(e.state,'CANCELLED'),case when m.status='ACTIVE' then 'ACTIVE' else 'INACTIVE' end)=?)
               and (?::uuid is null or exists (
                   select 1 from lending_group_member gm
                   where gm.group_id=? and gm.sacco_id=m.sacco_id and gm.station_id=m.station_id and gm.client_id=m.id
@@ -60,6 +61,13 @@ public class OnboardingRepository {
             """.formatted(order),(r,n)->new RegistryClient(r.getObject("id",UUID.class),r.getString("member_no"),
                 r.getString("full_name"),r.getString("client_status"),r.getString("group_names")),
             day,actor.getSaccoId(),actor.getStationId(),matching,matching,status,status,groupId,groupId,day,page*25);
+    }
+    public String exitState(AppUserPrincipal actor,UUID client) {
+        return jdbc.query("""
+            select nullif(e.state,'CANCELLED') from client_exit_current e join members m on m.id=e.client_id
+            where e.client_id=? and m.sacco_id=? and m.station_id=? and m.sacco_id=e.sacco_id and m.is_member
+            """, (r,n)->r.getString(1),client,actor.getSaccoId(),actor.getStationId()).stream()
+            .filter(Objects::nonNull).findFirst().orElse(null);
     }
     private static final String CLIENT_SELECT="""
         select m.id,m.member_no,m.full_name,m.phone,m.email,(m.position<>'MEMBER' or exists(select 1 from member_staff_roles sr where sr.member_id=m.id)) staff_user,c.id revision_id,coalesce((select max(sequence) from client_onboarding_revision r where r.client_id=m.id),0) sequence,c.review_due,

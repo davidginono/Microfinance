@@ -1,0 +1,17 @@
+<%@ page pageEncoding="UTF-8" %>
+<form method="post" action="${yearUrl}/evidence" enctype="multipart/form-data" class="erp-resource-section">
+    <input type="hidden" name="${_csrf.parameterName}" value="${_csrf.token}"/>
+    <input type="hidden" name="requestKey" value="${branchKeys[branch.id]}"/>
+    <input type="hidden" name="expected" value="${details.year.revision}"/>
+    <input type="hidden" name="branch" value="<c:out value='${branch.id}'/>"/>
+    <c:set var="entered" value="${input.branch==branch.id}"/>
+    <div class="erp-form-field"><label><spring:message code="financialYear.checked.cash"/> <input class="aws-control" name="cash" type="number" step="0.01" value="<c:out value='${entered ? input.cash : branch.checkedCash}'/>" required/></label></div>
+    <div class="erp-form-field"><label><spring:message code="financialYear.checked.bank"/> <input class="aws-control" name="bank" type="number" step="0.01" value="<c:out value='${entered ? input.bank : branch.checkedBank}'/>" required/></label></div>
+    <div class="erp-form-field"><label><spring:message code="financialYear.checked.mobile"/> <input class="aws-control" name="mobile" type="number" step="0.01" value="<c:out value='${entered ? input.mobile : branch.checkedMobile}'/>" required/></label></div>
+    <div class="erp-form-field"><label><spring:message code="financialYear.checked.principal"/> <input class="aws-control" name="principal" type="number" step="0.01" value="<c:out value='${entered ? input.principal : branch.checkedPrincipal}'/>" required/></label></div>
+    <div class="erp-form-field"><label><spring:message code="financialYear.reference"/> <input class="aws-control" name="reference" maxlength="500" value="<c:out value='${entered ? input.reference : branch.reference}'/>" required/></label></div>
+    <div class="erp-form-field"><label><spring:message code="financialYear.document"/> <input class="aws-control" name="document" type="file" accept="application/pdf"/></label></div>
+    <div class="erp-form-field"><label><spring:message code="financialYear.adjustment"/> <input class="aws-control" name="adjustment" maxlength="36" value="<c:out value='${entered ? input.adjustment : branch.adjustment}'/>"/></label></div>
+    <c:if test="${not empty details.policy.earningsAccount}"><div class="erp-form-field"><label><spring:message code="financialYear.earnings"/> <input class="aws-control" name="earnings" maxlength="36" value="<c:out value='${entered ? input.earnings : branch.earnings}'/>"/></label></div></c:if>
+    <button class="app-btn btn-neutral" type="submit"><spring:message code="financialYear.saveEvidence"/></button>
+</form>

@@ -72,6 +72,11 @@
                                 Platform Settings
                             </a>
                         </sec:authorize>
+                        <sec:authorize access="@access.has(principal, 'INSTITUTION_RECOVERY_VIEW')">
+                            <a href="<c:url value='/admin/institution-recovery'/>" class="shell-sidebar-subitem ${requestUri eq '/admin/institution-recovery'?'shell-nav-active':''}">
+                                <spring:message code="institutionRecovery.title"/>
+                            </a>
+                        </sec:authorize>
                         <a href="/admin/events" class="shell-sidebar-subitem ${requestUri eq '/admin/events' ? 'shell-nav-active' : ''}">
                             Event Log
                         </a>

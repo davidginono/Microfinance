@@ -808,6 +808,7 @@ public class LoanRecordingRepository {
     }
     public List<Choice> clients(AppUserPrincipal a,String search,int page){return jdbc.query("""
         select id,member_no||' - '||full_name label,case when client_portal_enabled then 'BORROWER' else 'PROVISIONAL' end client_kind from members where sacco_id=? and station_id=? and status='ACTIVE' and is_member
+        and not exists(select 1 from client_exit_current x where x.client_id=members.id and x.sacco_id=members.sacco_id and x.state in ('EXIT_REQUESTED','CLOSED'))
         and strpos(lower(member_no||' '||full_name),?)>0 order by member_no,id limit 26 offset ?
         """,(r,n)->new Choice(r.getObject("id",UUID.class),r.getString("label"),r.getString("client_kind")),a.getSaccoId(),a.getStationId(),search.toLowerCase(Locale.ROOT),page*25);}
     public Map<UUID,String> evidenceClients(AppUserPrincipal actor, Collection<UUID> ids) {

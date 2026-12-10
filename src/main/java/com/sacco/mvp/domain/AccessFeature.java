@@ -2,6 +2,9 @@ package com.sacco.mvp.domain;
 
 public enum AccessFeature {
     CLIENT_ONBOARDING("Client onboarding"),
+    CLIENT_EXIT("Client exit"),
+    FINANCIAL_YEARS("Financial years"),
+    INSTITUTION_RECOVERY("Backup and restore"),
     CREDIT_CONTROLS("Branch credit controls"),
     GUARANTOR_CAPACITY("Guarantor capacity"),
     COLLATERAL("Collateral"),

@@ -30,6 +30,7 @@ import static org.mockito.Mockito.*;
 @EnabledIfEnvironmentVariable(named="MICROFINANCE_STATEMENTS_TEST_URL",matches="jdbc:postgresql://127\\.0\\.0\\.1:[0-9]+/microfinance_statement_workspace_test")
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class StatementWorkspacePostgresTest {
+    @org.junit.jupiter.api.io.TempDir java.nio.file.Path recoveryFiles;
     JdbcTemplate jdbc;DataSourceTransactionManager manager;StatementService statements;VoucherService vouchers;GeneralLedgerService guard;ApplicationClock clock;
     AppUserPrincipal actor;String institution,staffNumber;UUID bank,capital,investments,income;
     final LocalDate from=LocalDate.of(2026,1,1),through=LocalDate.of(2026,1,31);
@@ -54,6 +55,210 @@ class StatementWorkspacePostgresTest {
         post(bank,capital,"1000.00","Capital funding");post(investments,bank,"100.00","Investments");post(bank,income,"416.67","Interest receipt");
     }
     @SuppressWarnings("unchecked") <T>T proxy(T service){var factory=new ProxyFactory(service);factory.setProxyTargetClass(true);factory.addAdvice(new TransactionInterceptor(manager,new AnnotationTransactionAttributeSource()));return (T)factory.getProxy();}
+    @Test void clientExitBlocksNewCommitmentsAndRetainsTheDecisionChain() {
+        UUID client=UUID.randomUUID(),application=UUID.randomUUID();
+        jdbc.update("""
+            insert into members(id,sacco_id,station_id,member_no,full_name,status,position,created_at,is_member,password_hash)
+            values(?,?,'B1',?,'Exit fixture','ACTIVE','MEMBER',now(),true,'test')
+            """,client,institution,client.toString());
+        String draft="""
+            insert into loan_applications(id,sacco_id,station_id,applicant_member_id,amount,status,loan_type,tenor_months,
+                required_guarantors,version,form_data,policy_snapshot,created_at,updated_at,application_number)
+            values(?,?,'B1',?,100,'DRAFT','CUSTOMIZED_LOAN',1,0,0,'{}','{}',now(),now(),?)
+            """;
+        jdbc.update(draft,application,institution,client,Math.abs(application.getMostSignificantBits()));
+        var guards=mock(com.sacco.mvp.clients.onboarding.service.OnboardingService.class);
+        var repository=new com.sacco.mvp.clients.exit.repository.ClientExitRepository(jdbc);
+        var exits=proxy(new com.sacco.mvp.clients.exit.service.ClientExitService(repository,guards,guard));
+        var request=new com.sacco.mvp.clients.exit.dto.ClientExitModels.Command(UUID.randomUUID(),null,
+            com.sacco.mvp.clients.exit.dto.ClientExitModels.Action.REQUEST,"Client requested exit","Client letter");
+        exits.change(actor,client,request);
+        exits.change(actor,client,request);
+        assertThat(exits.view(actor,client,0).blockers()).singleElement()
+            .extracting(com.sacco.mvp.clients.exit.dto.ClientExitModels.Blocker::kind).isEqualTo("APPLICATION");
+        var confirm=new com.sacco.mvp.clients.exit.dto.ClientExitModels.Command(UUID.randomUUID(),request.requestKey(),
+            com.sacco.mvp.clients.exit.dto.ClientExitModels.Action.CONFIRM,"Checked all obligations","");
+        assertThatThrownBy(()->exits.change(actor,client,confirm)).hasMessage("clientExit.error.blocked");
+        UUID newLoan=UUID.randomUUID();
+        assertThatThrownBy(()->jdbc.update(draft,newLoan,institution,client,Math.abs(newLoan.getMostSignificantBits())))
+            .hasMessageContaining("clientExit.error.lending");
+        jdbc.update("update loan_applications set status='REJECTED' where id=?",application);
+        exits.change(actor,client,confirm);
+        assertThat(exits.view(actor,client,0).state()).isEqualTo("CLOSED");
+        assertThat(exits.view(actor,client,0).history()).hasSize(2);
+        assertThat(jdbc.queryForObject("select status from members where id=?",String.class,client)).isEqualTo("ACTIVE");
+        assertThatThrownBy(()->jdbc.update(draft,newLoan,institution,client,Math.abs(newLoan.getMostSignificantBits())))
+            .hasMessageContaining("clientExit.error.lending");
+    }
+    @Test
+    @EnabledIfEnvironmentVariable(named="MICROFINANCE_RECOVERY_TEST_TARGET",matches="jdbc:postgresql://127\\.0\\.0\\.1:[0-9]+/postgres\\?sslmode=disable")
+    void encryptedRecoveryPreservesOneInstitutionsLedgerArchivedEvidenceAndFiles() throws Exception {
+        String other="OTHER-"+UUID.randomUUID(),source=System.getenv("MICROFINANCE_STATEMENTS_TEST_URL");
+        String target=System.getenv("MICROFINANCE_RECOVERY_TEST_TARGET");
+        var pg=java.nio.file.Path.of(System.getenv("MICROFINANCE_RECOVERY_TEST_PG_BIN"));
+        var local=recoveryFiles.resolve("live");
+        java.nio.file.Files.createDirectories(local.resolve("MEMBER"));
+        byte[] body="synthetic institution file".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        String checksum=java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(body));
+        java.nio.file.Files.write(local.resolve("MEMBER/source.pdf"),body);
+        jdbc.update("""
+            insert into stored_uploads(id,owner_type,owner_id,category,original_name,content_type,size_bytes,sha256,created_at,
+                 updated_at,storage_backend,storage_key) values(?,'MEMBER',?,'TEST','source.pdf','application/pdf',?,?,now(),now(),'LOCAL_FILE','MEMBER/source.pdf')
+            """,UUID.randomUUID(),actor.getMemberId().toString(),body.length,checksum);
+        jdbc.update("insert into registered_saccos(sacco_id,sacco_name,active,created_at,updated_at) values(?,'Other institution',true,now(),now())",other);
+        UUID format=UUID.randomUUID(),outsideActor=UUID.randomUUID();
+        jdbc.update("""
+            insert into members(id,sacco_id,member_no,full_name,status,position,created_at,is_member,password_hash)
+            values(?,?,?,'Private actor from another institution','INACTIVE','ACCOUNTANT',now(),false,'unusable fixture')
+            """,outsideActor,other,outsideActor.toString());
+        new org.springframework.transaction.support.TransactionTemplate(manager).executeWithoutResult(tx->{
+            // This fixture represents rows already present when the archive migration moved their tables.
+            jdbc.execute("alter table accounting_archive.reconciliation_format disable trigger user");
+            jdbc.update("insert into accounting_archive.reconciliation_format(id,sacco_id,name,version,maker_id,checker_id,evidence) values(?,?,'Synthetic bank format','TZS_CSV_V1',?,?,'Approved file')",
+                format,institution,actor.getMemberId(),outsideActor);
+            jdbc.execute("alter table accounting_archive.reconciliation_format enable trigger user");
+        });
+        String version=jdbc.queryForObject("select version from flyway_schema_history where success order by installed_rank desc limit 1",String.class);
+        var templateDir=java.nio.file.Files.createDirectory(recoveryFiles.resolve("schema"));
+        String targetId=new JdbcTemplate(new DriverManagerDataSource(target,"microfinance_test",""))
+            .queryForObject("select system_identifier::text from pg_control_system()",String.class);
+        var dump=new ProcessBuilder(pg.resolve(System.getProperty("os.name").startsWith("Windows")?"pg_dump.exe":"pg_dump").toString(),"-Fc",
+            "--schema-only","--no-owner","--no-privileges","--dbname="+source.substring(5)+"?user=microfinance_test",
+            "--file="+templateDir.resolve(version+".dump")).redirectErrorStream(true).start();
+        assertThat(dump.waitFor()).as(new String(dump.getInputStream().readAllBytes(),java.nio.charset.StandardCharsets.UTF_8)).isZero();
+        var config=new org.springframework.mock.env.MockEnvironment()
+            .withProperty("app.uploads.files-root",local.toString())
+            .withProperty("app.saccos.files-root",recoveryFiles.resolve("logo-source").toString())
+            .withProperty("app.recovery.work-root",java.nio.file.Files.createDirectory(recoveryFiles.resolve("work")).toString())
+            .withProperty("app.recovery.stores.disk.type","filesystem")
+            .withProperty("app.recovery.stores.disk.root",recoveryFiles.resolve("archive").toString())
+            .withProperty("app.recovery.write-store","disk").withProperty("app.recovery.write-key","a")
+            .withProperty("app.recovery.keys.a",Base64.getEncoder().encodeToString(new byte[32]))
+            .withProperty("app.recovery.source.url",source).withProperty("app.recovery.source.user","microfinance_test")
+            .withProperty("app.recovery.target.url",target).withProperty("app.recovery.target.user","microfinance_test")
+            .withProperty("app.recovery.target.system-id",targetId)
+            .withProperty("app.recovery.schema-root",templateDir.toString())
+            .withProperty("app.recovery.target.files-root",java.nio.file.Files.createDirectory(recoveryFiles.resolve("recovered")).toString())
+            .withProperty("app.recovery.pg-restore",pg.resolve(System.getProperty("os.name").startsWith("Windows")?"pg_restore.exe":"pg_restore").toString());
+        var settings=new com.sacco.mvp.platform.recovery.service.RecoverySettings(config);
+        var repository=new com.sacco.mvp.platform.recovery.repository.RecoveryOperationRepository(jdbc);
+        var service=new com.sacco.mvp.platform.recovery.service.InstitutionTransferService(settings,
+            new com.sacco.mvp.platform.recovery.service.RecoveryArchiveStore(settings),
+            new com.sacco.mvp.platform.recovery.repository.RecoveryInventory(),
+            new com.sacco.mvp.platform.recovery.repository.RecoveryTransferRepository(),config,JsonMapper.builder().findAndAddModules().build());
+        UUID backup=UUID.randomUUID(),restore=UUID.randomUUID(),platform=UUID.randomUUID();
+        jdbc.update("""
+            insert into members(id,member_no,full_name,status,position,staff_access_status,created_at,is_member,password_hash)
+            values(?,?,'Recovery platform administrator','ACTIVE','ADMIN','ACTIVE',now(),false,'unusable fixture')
+            """,platform,platform.toString());
+        for (String claim:List.of("INSTITUTION_RECOVERY_VIEW","INSTITUTION_RECOVERY_BACKUP","INSTITUTION_RECOVERY_RESTORE")) {
+            jdbc.update("insert into member_access_claims(member_id,claim_name) values(?,?)",platform,claim);
+        }
+        var worker=new com.sacco.mvp.platform.recovery.service.RecoveryWorker(repository,service);
+        var type=com.sacco.mvp.platform.recovery.dto.RecoveryModels.Kind.BACKUP;
+        repository.enqueue(institution,backup,type,platform,null,"");
+        assertThat(worker.runNext()).isTrue();
+        var recoveredFrom=repository.find(institution,backup);
+        assertThat(recoveredFrom.result()).isEqualTo("CHECKSUM");
+        var encrypted=recoveryFiles.resolve("archive").resolve(recoveredFrom.archive());
+        assertThat(java.nio.file.Files.readString(encrypted,java.nio.charset.StandardCharsets.ISO_8859_1)).doesNotContain("synthetic institution file");
+        var restoreType=com.sacco.mvp.platform.recovery.dto.RecoveryModels.Kind.RESTORE;
+        repository.enqueue(institution,restore,restoreType,platform,backup,"Synthetic recovery");
+        assertThat(worker.runNext()).isTrue();
+        var restored=repository.find(institution,restore);
+        assertThat(restored.result()).isEqualTo("VERIFIED");
+        String reference=restored.recoveryReference();
+        var result=new JdbcTemplate(new DriverManagerDataSource(target.replace("/postgres?","/"+reference+"?"),"microfinance_test",""));
+        assertThat(result.queryForList("select sacco_id from registered_saccos",String.class)).containsExactly(institution);
+        assertThat(result.queryForObject("select count(*) from gl_journal where state='POSTED'",Integer.class)).isEqualTo(3);
+        assertThat(result.queryForObject("select count(*) from accounting_archive.reconciliation_format where id=?",Integer.class,format)).isEqualTo(1);
+        assertThat(result.queryForList("select distinct password_hash from members",String.class)).containsExactly("RECOVERY_DISABLED");
+        assertThat(result.queryForObject("select full_name from members where id=? and sacco_id is null",String.class,outsideActor)).isEqualTo("Historical actor");
+        assertThat(java.nio.file.Files.readAllBytes(recoveryFiles.resolve("recovered").resolve(reference).resolve("uploads/MEMBER/source.pdf"))).isEqualTo(body);
+        byte[] corrupted=java.nio.file.Files.readAllBytes(encrypted);
+        corrupted[corrupted.length/2]^=1;
+        java.nio.file.Files.write(encrypted,corrupted);
+        UUID corruptAttempt=UUID.randomUUID();
+        repository.enqueue(institution,corruptAttempt,restoreType,platform,backup,"Verify tampering failure");
+        assertThat(worker.runNext()).isTrue();
+        assertThat(repository.find(institution,corruptAttempt).state()).isEqualTo("FAILED");
+        java.nio.file.Files.delete(local.resolve("MEMBER/source.pdf"));
+        UUID missingFileAttempt=UUID.randomUUID();
+        repository.enqueue(institution,missingFileAttempt,type,platform,null,"");
+        assertThat(worker.runNext()).isTrue();
+        assertThat(repository.find(institution,missingFileAttempt).state()).isEqualTo("FAILED");
+        UUID revokedAttempt=UUID.randomUUID();
+        repository.enqueue(institution,revokedAttempt,type,platform,null,"");
+        jdbc.update("delete from member_access_claims where member_id=? and claim_name='INSTITUTION_RECOVERY_BACKUP'",platform);
+        assertThat(worker.runNext()).isTrue();
+        assertThat(repository.find(institution,revokedAttempt).result()).isEqualTo("PERMISSION");
+    }
+    @Test void financialYearRequiresFreshIndependentReviewAndFencesPosting() throws Exception {
+        var repository=new com.sacco.mvp.accounting.year.repository.FinancialYearRepository(jdbc);
+        var years=proxy(new com.sacco.mvp.accounting.year.service.FinancialYearService(repository,guard,clock,JsonMapper.builder().findAndAddModules().build()));
+        var reviewerId=UUID.randomUUID();
+        jdbc.update("""
+            insert into members(id,sacco_id,station_id,member_no,full_name,status,position,staff_access_status,created_at,is_member,password_hash)
+            values(?,?,'B1',?,'Close reviewer','ACTIVE','ACCOUNTANT','ACTIVE',now(),false,'test')
+            """,reviewerId,institution,reviewerId.toString());
+        var reviewer=new AppUserPrincipal(Member.builder().id(reviewerId).saccoId(institution).stationId("B1")
+            .position(Position.ACCOUNTANT).status(MemberStatus.ACTIVE).staffAccessStatus(StaffAccessStatus.ACTIVE).build(),EnumSet.allOf(UserClaim.class));
+        when(clock.today()).thenReturn(LocalDate.of(2027,1,3));
+        years.change(actor,2026,new com.sacco.mvp.accounting.year.dto.FinancialYearModels.Command(UUID.randomUUID(),null,
+            com.sacco.mvp.accounting.year.dto.FinancialYearModels.Action.OPEN,"Approved close policy",null));
+        years.change(actor,2027,new com.sacco.mvp.accounting.year.dto.FinancialYearModels.Command(UUID.randomUUID(),null,
+            com.sacco.mvp.accounting.year.dto.FinancialYearModels.Action.OPEN,"Next year",null));
+        var prepare=new com.sacco.mvp.accounting.year.dto.FinancialYearModels.Command(UUID.randomUUID(),0,
+            com.sacco.mvp.accounting.year.dto.FinancialYearModels.Action.PREPARE,"Reviewed at year end",null);
+        assertThatThrownBy(()->years.change(actor,2026,prepare)).hasMessage("financialYear.error.blocked");
+        for (String branch:List.of("B1","B2")) {
+            years.evidence(actor,2026,new com.sacco.mvp.accounting.year.dto.FinancialYearModels.Evidence(
+                UUID.randomUUID(),0,branch,BigDecimal.ZERO,branch.equals("B1")?new BigDecimal("1316.67"):BigDecimal.ZERO,
+                BigDecimal.ZERO,BigDecimal.ZERO,"Signed year-end reconciliation",null,null,null));
+        }
+        years.change(actor,2026,prepare);
+        years.change(actor,2026,prepare);
+        var close=new com.sacco.mvp.accounting.year.dto.FinancialYearModels.Command(UUID.randomUUID(),1,
+            com.sacco.mvp.accounting.year.dto.FinancialYearModels.Action.CLOSE,"Close approval",null);
+        assertThatThrownBy(()->years.change(actor,2026,close)).hasMessage("financialYear.error.independent");
+        post(bank,capital,"1.00","Posted after close review");
+        assertThatThrownBy(()->years.change(reviewer,2026,close)).hasMessage("financialYear.error.blocked");
+        years.evidence(actor,2026,new com.sacco.mvp.accounting.year.dto.FinancialYearModels.Evidence(
+            UUID.randomUUID(),1,"B1",BigDecimal.ZERO,new BigDecimal("1317.67"),BigDecimal.ZERO,BigDecimal.ZERO,
+            "Updated reconciliation",null,null,null));
+        assertThatThrownBy(()->years.change(reviewer,2026,close)).hasMessage("financialYear.error.stale");
+        var refreshed=new com.sacco.mvp.accounting.year.dto.FinancialYearModels.Command(UUID.randomUUID(),1,
+            com.sacco.mvp.accounting.year.dto.FinancialYearModels.Action.PREPARE,"Updated review",null);
+        years.change(actor,2026,refreshed);
+        var finalClose=new com.sacco.mvp.accounting.year.dto.FinancialYearModels.Command(UUID.randomUUID(),2,
+            com.sacco.mvp.accounting.year.dto.FinancialYearModels.Action.CLOSE,"Close approval",null);
+        var pool=java.util.concurrent.Executors.newSingleThreadExecutor();
+        try {
+            new org.springframework.transaction.support.TransactionTemplate(manager).executeWithoutResult(status->{
+                repository.lock(institution,2026);
+                var attempted=new java.util.concurrent.CountDownLatch(1);
+                var posting=pool.submit(()->{attempted.countDown();return post(bank,capital,"1.00","Concurrent backdated posting");});
+                try {
+                    assertThat(attempted.await(5,java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+                    years.change(reviewer,2026,finalClose);
+                    assertThat(posting).isNotDone();
+                } catch (InterruptedException interrupted) {throw new AssertionError(interrupted);}
+            });
+            assertThat(pool.submit(()->repository.year(institution,2026).state()).get(10,java.util.concurrent.TimeUnit.SECONDS)).isEqualTo("CLOSED");
+        } finally {pool.shutdownNow();}
+        years.change(reviewer,2026,finalClose);
+        assertThatThrownBy(()->post(bank,capital,"1.00","After close")).isInstanceOf(VoucherDtos.Invalid.class);
+        assertThat(years.reviewed(actor,2026,refreshed.key()).trial()).hasSize(4);
+        assertThat(repository.trial(institution,2027)).anySatisfy(row->{
+            if (!row.code().equals("111001")) throw new AssertionError("Bank account");
+            assertThat(row.opening()).isEqualByComparingTo("1317.67");
+            assertThat(row.debit()).isZero();
+        });
+        years.change(reviewer,2026,new com.sacco.mvp.accounting.year.dto.FinancialYearModels.Command(UUID.randomUUID(),3,
+            com.sacco.mvp.accounting.year.dto.FinancialYearModels.Action.REOPEN,"Late audit correction",null));
+        assertThat(repository.year(institution,2026).state()).isEqualTo("OPEN");
+        assertThat(years.reviewed(actor,2026,refreshed.key()).trial()).hasSize(4);
+    }
     UUID group(String code,String name,String type,UUID parent) {UUID id=UUID.randomUUID();jdbc.update("insert into gl_account(id,sacco_id,code,name,type,normal_balance,kind,purpose,parent_id,maker_id,created_at) values(?,?,?,?,?,?,'HEADING','OTHER',?,?,now())",id,institution,code,name,type,Set.of("ASSET","EXPENSE").contains(type)?"DEBIT":"CREDIT",parent,actor.getMemberId());return id;}
     UUID account(String code,String name,String type,String purpose){UUID id=UUID.randomUUID();UUID parent=jdbc.queryForObject("select id from gl_account where sacco_id=? and code=?",UUID.class,institution,code.substring(0,3)+"000");jdbc.update("insert into gl_account(id,sacco_id,code,name,type,normal_balance,kind,purpose,parent_id,maker_id,created_at) values(?,?,?,?,?,?,'POSTING',?,?,?,now())",id,institution,code,name,type,Set.of("ASSET","EXPENSE").contains(type)?"DEBIT":"CREDIT",purpose,parent,actor.getMemberId());return id;}
     // Historical mappings remain read-only compatibility for cash-flow/notes; their line and section no longer govern reports.

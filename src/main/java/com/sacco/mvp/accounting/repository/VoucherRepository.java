@@ -181,6 +181,8 @@ public class VoucherRepository {
                 new Activity(r.getObject("activity_id",UUID.class),r.getString("activity_name"),r.getString("activity_name_sw"))),args.toArray());
     }
     public UUID period(String institution,LocalDate date,UUID actor,OffsetDateTime now){
+        if(!Boolean.TRUE.equals(jdbc.queryForObject("select require_financial_year_posting(?,?)",Boolean.class,institution,date)))
+            throw new Invalid("effectiveDate","period");
         var existing=jdbc.queryForList("select id,state from accounting_period where sacco_id=? and starts_on<=? and ends_on>=? for share",institution,date,date);
         if(!existing.isEmpty()){
             if(existing.size()!=1 || !"OPEN".equals(existing.getFirst().get("state")))throw new Invalid("effectiveDate","period");

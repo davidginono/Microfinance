@@ -152,7 +152,7 @@ public class LoanRecordingController {
             if("recording.error.groupModelChanged".equals(e.getMessage()))model.addAttribute("groupModelChanged",true);
             rejectRecordField(errors,recordForm,error(e));
         }
-        catch(DataIntegrityViolationException e){errors.reject("recording.error.duplicate");}
+        catch(DataIntegrityViolationException e){errors.reject(clientExitReason(e,"recording.error.duplicate"));}
         if(recordForm.getTopUpSourceLoanId()!=null)try{model.addAttribute("topUpQuote",service.topUpQuote(a,recordForm.getTopUpSourceLoanId(),recordForm.getApplicationDate(),null));}catch(IllegalArgumentException ex){model.addAttribute("topUpError",error(ex));}
         recordProductContext(a,recordForm,model);
         return "accounting/loans/record-form";
@@ -172,7 +172,7 @@ public class LoanRecordingController {
         }catch(LoanRecordingEvidenceService.FieldValidation e){errors.rejectValue(e.field(),e.getMessage());}
         catch(IllegalArgumentException|IllegalStateException e){rejectRecordField(errors,recordForm,error(e));}
         catch(org.springframework.dao.OptimisticLockingFailureException e){errors.reject("loanGroups.error.changed");}
-        catch(DataIntegrityViolationException e){errors.reject("loanGroups.error.changed");}
+        catch(DataIntegrityViolationException e){errors.reject(clientExitReason(e,"loanGroups.error.changed"));}
         editContext(a,id,recordForm,model);return "accounting/loans/record-form";
     }
     private void editContext(AppUserPrincipal a,UUID id,RecordForm form,Model model){
@@ -811,7 +811,15 @@ public class LoanRecordingController {
     private String label(String key,Locale locale){return messages.getMessage(key,null,locale);}
     private String kind(jakarta.servlet.http.HttpServletRequest r){return r.getRequestURI().contains("loan-disbursements")?"DISBURSEMENT":r.getRequestURI().contains("loan-repayments")?"PAYMENT":"LOAN";}
     private void context(String kind,Model model){model.addAttribute("kind",kind);model.addAttribute("createClaim",kind.equals("LOAN")?"LOAN_RECORDING_CREATE":kind.equals("PAYMENT")?"LOAN_RECORDING_POST":null);model.addAttribute("base",kind.equals("LOAN")?"/finance/loan-records":kind.equals("DISBURSEMENT")?"/finance/loan-disbursements":"/finance/loan-repayments");}
-    private String error(RuntimeException e){return e.getMessage()!=null && (e.getMessage().startsWith("penalty.error.") || e.getMessage().startsWith("simpleGroup.error.") || e.getMessage().startsWith("loanGroups.error.") || e.getMessage().startsWith("applications.error.") || e.getMessage().startsWith("kyc.error.") || e.getMessage().startsWith("credit.error.") || e.getMessage().startsWith("recording.error.") || e.getMessage().startsWith("repayment.error.") || e.getMessage().startsWith("voucher.error.") || e.getMessage().startsWith("charges.error.") || e.getMessage().startsWith("prepayment.error."))?e.getMessage():"recording.error.terms";}
+    private String error(RuntimeException e){return e.getMessage()!=null && (e.getMessage().startsWith("penalty.error.") || e.getMessage().startsWith("simpleGroup.error.") || e.getMessage().startsWith("loanGroups.error.") || e.getMessage().startsWith("applications.error.") || e.getMessage().startsWith("kyc.error.") || e.getMessage().startsWith("credit.error.") || e.getMessage().startsWith("recording.error.") || e.getMessage().startsWith("repayment.error.") || e.getMessage().startsWith("voucher.error.") || e.getMessage().startsWith("charges.error.") || e.getMessage().startsWith("prepayment.error."))?e.getMessage():clientExitReason(e,"recording.error.terms");}
+
+    private static String clientExitReason(RuntimeException failure,String fallback) {
+        for (Throwable cause=failure;cause!=null;cause=cause.getCause()) {
+            if (cause instanceof org.postgresql.util.PSQLException pg && pg.getServerErrorMessage()!=null
+                && "client_exit_lending".equals(pg.getServerErrorMessage().getConstraint())) return "clientExit.error.lending";
+        }
+        return fallback;
+    }
 
     @PostMapping("/loan-records/{id}/submit-for-review") public String submitForReview(@AuthenticationPrincipal AppUserPrincipal a,@PathVariable UUID id,@RequestParam UUID requestKey,RedirectAttributes flash){
         try{groupApprovals.submit(a,id,requestKey);flash.addFlashAttribute("reviewSubmitted",true);}catch(IllegalArgumentException e){

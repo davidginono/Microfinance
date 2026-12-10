@@ -14,7 +14,7 @@
         </label>
         <label>
             <span><spring:message code="kyc.field.state"/></span>
-            <select class="aws-control" name="status"><option value=""><spring:message code="kyc.allStates"/></option><c:forEach items="${['ACTIVE','INACTIVE']}" var="s"><option value="${s}" ${status==s?'selected':''}><spring:message code="kyc.clientStatus.${s}"/></option></c:forEach></select>
+            <select class="aws-control" name="status"><option value=""><spring:message code="kyc.allStates"/></option><c:forEach items="${['ACTIVE','INACTIVE','EXIT_REQUESTED','CLOSED']}" var="s"><option value="${s}" ${status==s?'selected':''}><spring:message code="kyc.clientStatus.${s}"/></option></c:forEach></select>
         </label>
         <label data-loan-choice data-lazy-choice data-choice-url="${registerUrl}/group-filter-choices">
             <span><spring:message code="simpleGroup.group"/></span>

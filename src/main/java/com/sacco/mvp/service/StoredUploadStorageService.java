@@ -37,6 +37,12 @@ public class StoredUploadStorageService {
 
     @Value("${app.uploads.files-root:stored-uploads}")
     private String uploadsRoot;
+    private RecoveryMediaFence recoveryFence;
+
+    @org.springframework.beans.factory.annotation.Autowired(required=false)
+    void recoveryFence(RecoveryMediaFence recoveryFence) {
+        this.recoveryFence=recoveryFence;
+    }
 
     @Transactional
     public StoredUpload store(UUID id,
@@ -209,6 +215,11 @@ public class StoredUploadStorageService {
     }
 
     private void writeLocalFile(String storageKey, byte[] content) {
+        if (recoveryFence!=null) recoveryFence.write("uploads/"+storageKey,()->writeUpload(storageKey,content));
+        else writeUpload(storageKey,content);
+    }
+
+    private void writeUpload(String storageKey, byte[] content) {
         Path target = resolveStorageKey(storageKey);
         Path tempFile = null;
         try {
@@ -282,6 +293,11 @@ public class StoredUploadStorageService {
     }
 
     private void deleteLocalFile(String storageKey) {
+        if (recoveryFence!=null) recoveryFence.write("uploads/"+storageKey,()->deleteUpload(storageKey));
+        else deleteUpload(storageKey);
+    }
+
+    private void deleteUpload(String storageKey) {
         try {
             Files.deleteIfExists(resolveStorageKey(storageKey));
         } catch (IOException ex) {

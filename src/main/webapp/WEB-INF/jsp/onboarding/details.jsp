@@ -4,15 +4,17 @@
 <%@ include file="../fragments/alerts.jspf" %>
 <div class="erp-page-header erp-detail-header" data-aws-page-header>
 <h1 class="erp-page-title"><spring:message code="kyc.details"/></h1>
-<c:if test="${not historical}"><sec:authorize access="@access.hasAny(principal,'LOAN_RECORDING_CREATE','CLIENT_ONBOARDING_UPDATE')"><details class="page-action-menu" data-page-action-menu data-aws-action-pin="true">
+<c:if test="${not historical}"><details class="page-action-menu" data-page-action-menu data-aws-action-pin="true">
         <summary class="app-btn btn-neutral"><spring:message code="common.actions" /></summary>
         <div class="page-action-options">
-    <sec:authorize access="@access.has(principal,'LOAN_RECORDING_CREATE')"><a href="<c:url value='/finance/loan-records/new'><c:param name='clientId' value='${client.id}'/></c:url>"><spring:message code="applications.create"/></a></sec:authorize>
+    <c:if test="${empty exitState}"><sec:authorize access="@access.has(principal,'LOAN_RECORDING_CREATE')"><a href="<c:url value='/finance/loan-records/new'><c:param name='clientId' value='${client.id}'/></c:url>"><spring:message code="applications.create"/></a></sec:authorize></c:if>
     <sec:authorize access="@access.has(principal,'CLIENT_ONBOARDING_UPDATE')"><a href="<c:url value='/finance/clients/onboarding/${client.id}/edit'/>"><spring:message code="kyc.edit"/></a><c:if test="${client.state=='DRAFT' or client.state=='RECORDED'}"><a href="<c:url value='/finance/clients/onboarding/${client.id}/documents/new'/>"><spring:message code="kyc.addDocument"/></a></c:if></sec:authorize>
-</div></details></sec:authorize></c:if>
+    <a href="<c:url value='/finance/clients/onboarding/${client.id}/exit'/>"><spring:message code="clientExit.title"/></a>
+</div></details></c:if>
 </div>
 <c:if test="${duplicate}"><p class="console-message" data-message-type="warning" role="status"><spring:message code="kyc.error.duplicate"/></p></c:if>
 <%@ include file="facts.jspf" %>
+<c:if test="${not empty exitState}"><p><spring:message code="clientExit.title"/> · <spring:message code="kyc.clientStatus.${exitState}"/></p></c:if>
 <c:if test="${not empty revision}">
     <div id="client-profile" class="kyc-detail-group" data-detail-panel>
     <h2 class="sr-only"><spring:message code="kyc.tab.profile"/></h2>

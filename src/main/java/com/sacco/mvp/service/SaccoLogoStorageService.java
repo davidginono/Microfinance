@@ -33,6 +33,12 @@ public class SaccoLogoStorageService {
 
     private final Path saccoFilesRoot;
     private final PlatformBrandingSettingsService platformBrandingSettingsService;
+    private RecoveryMediaFence recoveryFence;
+
+    @org.springframework.beans.factory.annotation.Autowired(required=false)
+    void recoveryFence(RecoveryMediaFence recoveryFence) {
+        this.recoveryFence=recoveryFence;
+    }
 
     public SaccoLogoStorageService(@Value("${app.saccos.files-root:registered-saccos}") String saccoFilesRoot,
                                    PlatformBrandingSettingsService platformBrandingSettingsService) {
@@ -58,8 +64,10 @@ public class SaccoLogoStorageService {
         validateImageDimensions(bytes, policy);
         Path imagesDirectory = imagesDirectory(normalizedSaccoId);
         Path target = imagesDirectory.resolve("logo." + extension);
-        writeLogo(target, bytes);
-        deleteStaleLogoFiles(imagesDirectory, target);
+        writeMedia(normalizedSaccoId,()->{
+            writeLogo(target, bytes);
+            deleteStaleLogoFiles(imagesDirectory, target);
+        });
     }
 
     public boolean hasLogo(String saccoId) {
@@ -67,11 +75,22 @@ public class SaccoLogoStorageService {
     }
 
     public void delete(String saccoId) {
-        deleteLogoFiles(imagesDirectory(requireSaccoId(saccoId)));
+        String institution=requireSaccoId(saccoId);
+        writeMedia(institution,()->deleteLogoFiles(imagesDirectory(institution)));
     }
 
     public void deleteSaccoFiles(String saccoId) {
-        Path saccoDirectory = saccoDirectory(requireSaccoId(saccoId));
+        String institution=requireSaccoId(saccoId);
+        writeMedia(institution,()->deleteDirectory(institution));
+    }
+
+    private void writeMedia(String institution,Runnable work) {
+        if (recoveryFence!=null) recoveryFence.write("logo/"+institution,work);
+        else work.run();
+    }
+
+    private void deleteDirectory(String institution) {
+        Path saccoDirectory = saccoDirectory(institution);
         if (!saccoDirectory.startsWith(saccoFilesRoot)) {
             throw new IllegalStateException("SACCO logo storage path is invalid.");
         }
