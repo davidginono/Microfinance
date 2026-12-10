@@ -135,7 +135,8 @@ public final class ThermalVoucherPdf {
             if (!reference.equals(loan.header().reference())) field("voucher.print.reference", reference);
             strip.rule();
             if (row.sharedBenefits().isEmpty()) {
-                allocation(row.principal(), row.interest(), row.charges());
+                allocation(row.principal(), row.interest(), row.getOrdinaryFees());
+                if (row.penalties().signum()!=0) amount("penalty.title",row.penalties());
             } else for (var b : row.sharedBenefits()) {
                 field("group.paidFor", b.clientNumber() + " - " + b.clientName());
                 allocation(b.principal(), b.interest(), b.charges());

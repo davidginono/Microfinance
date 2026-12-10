@@ -1,0 +1,14 @@
+<%@ page pageEncoding="UTF-8" %>
+<div data-table-pagination data-page="${records.page}" class="voucher-pagination">
+    <spring:message code="voucher.page" /> ${records.page+1}
+    <div class="accounting-actions"><c:forEach items="${[-1,1]}" var="step">
+        <c:if test="${step lt 0 ? records.page gt 0 : records.more}">
+            <c:url value="${base}" var="pageUrl">
+                <c:param name="page" value="${records.page+step}" />
+                <c:if test="${not empty tab}"><c:param name="tab" value="${tab}" /><c:param name="search" value="${search}" /></c:if>
+                <c:if test="${not empty item.request}"><c:param name="requestId" value="${item.request.id}" /></c:if>
+            </c:url>
+            <a class="app-btn btn-neutral" href="<c:out value='${pageUrl}' />"><spring:message code="${step lt 0 ? 'common.previous' : 'common.next'}" /></a>
+        </c:if>
+    </c:forEach></div>
+</div>

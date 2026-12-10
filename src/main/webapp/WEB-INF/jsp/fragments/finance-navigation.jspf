@@ -19,7 +19,7 @@
             </sec:authorize>
         </div>
     </sec:authorize>
-    <sec:authorize access="@access.has(principal, 'LOAN_RECORDING_VIEW')">
+    <sec:authorize access="@access.hasAny(principal, 'LOAN_RECORDING_VIEW', 'LOAN_PENALTIES_VIEW')">
         <h2 class="shell-sidebar-nav-heading" id="loanAccountingHeading"><spring:message code="finance.nav.loanAccounting" /></h2>
         <div class="shell-sidebar-group" role="group" aria-labelledby="loanAccountingHeading">
             <sec:authorize access="@access.has(principal, 'LOAN_RECORDING_VIEW')">
@@ -30,6 +30,9 @@
             </sec:authorize>
             <sec:authorize access="@access.has(principal, 'LOAN_RECORDING_VIEW')">
                 <a href="<c:url value='/finance/client-ledgers' />" class="shell-sidebar-subitem ${fn:startsWith(requestUri, '/finance/client-ledgers') ? 'shell-nav-active' : ''}"><spring:message code="recording.clientLedgers" /></a>
+            </sec:authorize>
+            <sec:authorize access="@access.has(principal,'LOAN_PENALTIES_VIEW')">
+                <a href="<c:url value='/finance/overdue-penalties' />" class="shell-sidebar-subitem ${fn:startsWith(requestUri,'/finance/overdue-penalties')?'shell-nav-active':''}"><spring:message code="penalty.title" /></a>
             </sec:authorize>
         </div>
     </sec:authorize>
@@ -76,6 +79,9 @@
     <sec:authorize access="@access.has(principal, 'FINANCIAL_REPORTS_VIEW')">
         <h2 class="shell-sidebar-nav-heading" id="financeReportsHeading"><spring:message code="finance.nav.reports" /></h2>
         <div class="shell-sidebar-group" role="group" aria-labelledby="financeReportsHeading">
+            <sec:authorize access="@access.has(principal,'LOAN_REPORTS_VIEW')">
+                <a href="<c:url value='/reports/financial/operations/penalty-stoppage' />" class="shell-sidebar-subitem ${fn:startsWith(requestUri,'/reports/financial/operations/penalty-stoppage')?'shell-nav-active':''}"><spring:message code="penalty.report" /></a>
+            </sec:authorize>
             <sec:authorize access="@access.has(principal, 'LOAN_REPORTS_VIEW') and @access.has(principal, 'ACCOUNTING_RECONCILIATION_VIEW')">
                 <a href="<c:url value='/reports/financial/bank-disbursements' />" class="shell-sidebar-subitem ${fn:startsWith(requestUri, '/reports/financial/bank-disbursements')?'shell-nav-active':''}"><spring:message code="bankRecon.title" /></a>
             </sec:authorize>

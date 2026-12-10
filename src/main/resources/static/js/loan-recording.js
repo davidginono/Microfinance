@@ -228,6 +228,32 @@
         finally {if(current === version){controller=null;quoteLoading(false);recordForm.dispatchEvent(new CustomEvent('loan:quote-settled'));}}
       }, 150);
     }
+    const agreement = recordForm.querySelector('[data-penalty-agreement]');
+    if (agreement) {
+      const {penaltyAgreed, penaltyPolicy, penaltyReference, penaltyClause, penaltyPdf} = recordForm.elements;
+      const showEvidence = () => {
+        const hide = penaltyAgreed.value !== 'true';
+        agreement.querySelector('#penaltyEvidence').hidden = hide;
+        penaltyReference.disabled = penaltyClause.disabled = penaltyPdf.disabled = hide;
+        agreement.querySelector('[data-penalty-upload]').hidden = hide || !penaltyPdf.checked;
+      };
+      const hideAgreement = () => { agreement.hidden = agreement.disabled = true; };
+      penaltyAgreed.addEventListener('change', showEvidence);
+      penaltyPdf.addEventListener('change', showEvidence);
+      for (const event of ['loan:quote-reset','loan:quote-error','loan:quote-pending']) recordForm.addEventListener(event, hideAgreement);
+      recordForm.addEventListener('loan:quote', event => {
+        const terms = event.detail.penalty;
+        if (!terms) { hideAgreement(); return; }
+        if (penaltyPolicy.value !== terms.policy) {
+          penaltyAgreed.value = penaltyReference.value = penaltyClause.value = '';
+          penaltyPdf.checked = false;
+        }
+        penaltyPolicy.value = terms.policy;
+        agreement.querySelector('[data-penalty-summary]').textContent = terms.summary;
+        agreement.hidden = agreement.disabled = false;
+        showEvidence();
+      });
+    }
     const pricing = new Set(['loanMode','productId','principal','topUpAdditionalAmount','tenureUnit','tenureValue','interestEntry','interestBasis','interestPercent','interestAmount','customFrequency','customMethod','applicationDate','customApplicationCharge','customProcessingCharge','insurancePremium','customProcessingPercent','customInsurancePercent','evidence']);
     const changed = event => {if(pricing.has(event.target.name))refresh();};
     recordForm.addEventListener('input', changed); recordForm.addEventListener('change', changed);

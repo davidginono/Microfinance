@@ -1,0 +1,15 @@
+<%@ page pageEncoding="UTF-8" %>
+<c:if test="${penaltyEditor}">
+    <c:forEach items="${['receivable','income']}" var="accountKey">
+        <c:set var="penaltyAccount" value="${penaltySetup[accountKey]}" />
+        <div class="min-w-0" data-penalty-if="enabled" hidden data-loan-choice data-category="PENALTY_${accountKey}" data-choice-url="<c:url value='/admin/settings-controls/loan-product-accounts/PENALTY_${accountKey}' />" data-hydrate-selection>
+            <label class="block min-w-0"><spring:message code="penalty.${accountKey}" />
+                <select name="penalty.${accountKey}" class="aws-control min-w-0 max-w-full" data-choice-select data-searchable="true" required>
+                    <option value=""><spring:message code="recording.choose" /></option>
+                    <c:if test="${not empty penaltyAccount}"><option value="${penaltyAccount}" selected data-choice-pinned="true"><spring:message code="productAccounts.linked" /></option></c:if>
+                </select>
+            </label>
+            <%@ include file="../accounting/loans/choice-search.jspf" %>
+        </div>
+    </c:forEach>
+</c:if>

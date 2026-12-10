@@ -7,6 +7,7 @@ import lombok.Data;
 
 @Data
 public class LoanProductRepaymentForm {
+    private com.sacco.mvp.accounting.penalties.dto.Penalties.Setup penalty = new com.sacco.mvp.accounting.penalties.dto.Penalties.Setup();
     private boolean topUpSettingsPresent;
     private boolean topUpAllowed;
     private boolean topUpFeesEnabled;

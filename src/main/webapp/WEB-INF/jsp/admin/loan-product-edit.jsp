@@ -117,6 +117,7 @@
                     <sec:authorize access="@access.has(principal,'APPROVAL_FLOW_CONFIGURE')"><div class="accounting-actions product-approval-actions"><button class="app-btn btn-launch"><spring:message code="common.save" /></button></div></sec:authorize>
                 </form>
                 </sec:authorize>
+                <%@ include file="../fragments/penalty-workflow.jspf" %>
             </div>
         </section>
 </div>

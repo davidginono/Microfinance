@@ -1,0 +1,28 @@
+<%@ page pageEncoding="UTF-8" %>
+<c:if test="${penaltyEditor}">
+    <c:set var="penaltyFormId" value="${creatingLoanProduct ? 'loanProductCreateForm' : 'loanProductConfigForm'}" />
+    <div data-penalty-if="enabled" class="md:col-span-2 min-w-0" hidden>
+        <c:forEach items="${['posting','resume']}" var="routeKey">
+            <fieldset class="mt-4 min-w-0" data-penalty-route="${routeKey}">
+                <legend class="font-semibold"><spring:message code="penalty.route.${routeKey}" /></legend>
+                <c:set var="penaltySteps" value="${penaltySetup[routeKey]}" />
+                <c:forEach begin="0" end="${empty penaltySteps ? 0 : fn:length(penaltySteps)-1}" var="idx">
+                    <div class="flex flex-wrap items-end gap-3 mt-2" data-penalty-step>
+                        <label class="min-w-0"><spring:message code="penalty.group" /> <span data-step-number>${idx+1}</span>
+                            <select class="aws-control" data-part="group" name="penalty.${routeKey}[${idx}].group" form="${penaltyFormId}" required>
+                                <option value="">—</option>
+                                <c:forEach items="${userGroups}" var="g"><option value="${g}" ${penaltySteps[idx].group eq g ? 'selected' : ''}><spring:message code="userGroup.${g}" /></option></c:forEach>
+                            </select>
+                        </label>
+                        <label><spring:message code="penalty.count" /><input class="aws-control" name="penalty.${routeKey}[${idx}].count" form="${penaltyFormId}" data-part="count" type="number" min="1" max="10" required value="${empty penaltySteps ? 1 : penaltySteps[idx].count}" /></label>
+                        <button type="button" class="app-btn" data-step-remove><spring:message code="penalty.remove" /></button>
+                    </div>
+                </c:forEach>
+                <button class="app-btn mt-2" type="button" data-step-add><spring:message code="penalty.add" /></button>
+            </fieldset>
+        </c:forEach>
+        <c:if test="${not creatingLoanProduct}"><sec:authorize access="@access.has(principal,'LOAN_PRODUCTS_UPDATE')">
+            <div class="accounting-actions product-approval-actions"><button class="app-btn btn-launch" type="submit" form="loanProductConfigForm"><spring:message code="admin.workspace.saveProduct" /></button></div>
+        </sec:authorize></c:if>
+    </div>
+</c:if>

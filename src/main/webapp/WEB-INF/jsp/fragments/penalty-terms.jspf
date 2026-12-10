@@ -1,0 +1,23 @@
+<%@ page pageEncoding="UTF-8" %>
+<c:if test="${not empty agreement}">
+    <div class="mt-3 min-w-0">
+        <h3><spring:message code="penalty.title" /></h3>
+        <c:choose><c:when test="${agreement.agreed}">
+            <c:set var="pTerms" value="${agreement.terms}" />
+            <dl class="erp-detail-facts">
+                <div><dt><spring:message code="penalty.scope" /></dt><dd><spring:message code="penalty.${pTerms.scope}" /></dd></div>
+                <div><dt><spring:message code="penalty.amount" /></dt><dd><c:choose><c:when test="${pTerms.method eq 'FIXED'}">TZS <fmt:formatNumber value="${pTerms.value}" minFractionDigits="2" maxFractionDigits="2" /></c:when><c:otherwise><fmt:formatNumber value="${pTerms.value}" maxFractionDigits="4" />% · <spring:message code="penalty.${pTerms.basis}" /></c:otherwise></c:choose></dd></div>
+                <div><dt><spring:message code="penalty.days" /></dt><dd>${pTerms.graceDays}</dd></div>
+                <div><dt><spring:message code="penalty.frequency" /></dt><dd><c:choose><c:when test="${pTerms.repeat}"><spring:message code="recording.frequency.${agreement.frequency}" /></c:when><c:otherwise><spring:message code="penalty.once" /></c:otherwise></c:choose></dd></div>
+                <c:if test="${not empty pTerms.cap}"><div><dt><spring:message code="penalty.cap" /> (TZS)</dt><dd><fmt:formatNumber value="${pTerms.cap}" minFractionDigits="2" maxFractionDigits="2" /></dd></div></c:if>
+                <div><dt><spring:message code="penalty.reference" /></dt><dd class="break-words"><c:choose>
+                    <c:when test="${not empty agreement.attachment and not empty penaltyLoanId}">
+                        <a class="resource-table-id-link" href="<c:url value='/finance/loan-records/${penaltyLoanId}/attachments/${agreement.attachment}' />" download><c:out value="${agreement.reference}" /></a>
+                    </c:when>
+                    <c:otherwise><c:out value="${agreement.reference}" /></c:otherwise>
+                </c:choose></dd></div>
+                <div><dt><spring:message code="penalty.clause" /></dt><dd class="break-words"><c:out value="${agreement.clause}" /></dd></div>
+            </dl>
+        </c:when><c:otherwise><p><spring:message code="penalty.notAgreed" /></p></c:otherwise></c:choose>
+    </div>
+</c:if>

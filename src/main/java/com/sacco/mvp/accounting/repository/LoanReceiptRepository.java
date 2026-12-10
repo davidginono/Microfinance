@@ -33,7 +33,7 @@ public class LoanReceiptRepository {
         coalesce(linked_v.number,linked_t.receipt_reference) linked_number,
         i.sacco_name institution_name,coalesce(nullif(s.address_location,''),p.station_id) branch_name,
         p.id posting_id,p.loan_id,a.borrower_party_id,a.loan_id loan_number,p.amount,p.principal_amount,p.interest_amount,p.principal_balance,
-        p.money_account_name,p.principal_account_name,p.interest_account_name,coalesce((select t1.receivable_account_name from loan_charge_event e join loan_charge_term t1 on t1.id=e.term_id where e.posting_id=p.id limit 1),'') charge_account,1 line_no
+        p.money_account_name,p.principal_account_name,p.interest_account_name,coalesce((select t1.receivable_account_name from loan_charge_event e join loan_charge_term t1 on t1.id=e.term_id where e.posting_id=p.id limit 1),'') charge_account,coalesce((select amount from loan_penalty_collection where posting_id=p.id),0) penalties,1 line_no
         from accountant_loan_post p left join loan_repayment_transactions t on t.id=p.transaction_id and t.sacco_id=p.sacco_id and t.station_id=p.station_id
         join gl_journal j on j.id=p.journal_id and j.sacco_id=p.sacco_id and j.station_id=p.station_id
         left join accounting_system_voucher v on v.journal_id=p.journal_id and v.sacco_id=p.sacco_id and v.station_id=p.station_id
@@ -69,7 +69,7 @@ public class LoanReceiptRepository {
     public List<LoanReceiptRow> rows(AppUserPrincipal a,UUID id){return jdbc.query("""
         select x.line_no,x.description,p.*,p.id posting_id,l.loan_id loan_number,
         case when %s is null then p.reference else (%s)||' / '||x.line_no end display_reference,
-        coalesce((select t.receivable_account_name from loan_charge_event e join loan_charge_term t on t.id=e.term_id where e.posting_id=p.id limit 1),'') charge_account from accountant_loan_receipt_row x
+        coalesce((select t.receivable_account_name from loan_charge_event e join loan_charge_term t on t.id=e.term_id where e.posting_id=p.id limit 1),'') charge_account,coalesce((select amount from loan_penalty_collection where posting_id=p.id),0) penalties from accountant_loan_receipt_row x
         join accountant_loan_post p on p.id=x.posting_id join loan_applications l on l.id=p.loan_id
         join accountant_loan_receipt r on r.id=x.receipt_id and r.sacco_id=x.sacco_id and r.station_id=x.station_id
         %s
@@ -127,7 +127,7 @@ public class LoanReceiptRepository {
             institution,branch,includeLoans,institution,branch,includeGroups));
     }
     private LoanReceiptRow row(ResultSet r,String referenceColumn)throws SQLException{return row(r,referenceColumn,r.getString("description"));}
-    private LoanReceiptRow row(ResultSet r,String referenceColumn,String description)throws SQLException{return new LoanReceiptRow(r.getInt("line_no"),r.getObject("posting_id",UUID.class),r.getObject("loan_id",UUID.class),r.getString("loan_number"),description,r.getBigDecimal("amount"),r.getBigDecimal("principal_amount"),r.getBigDecimal("interest_amount"),r.getBigDecimal("principal_balance"),r.getString("money_account_name"),r.getString("principal_account_name"),r.getString("interest_account_name"),r.getString(referenceColumn),r.getBigDecimal("amount").subtract(r.getBigDecimal("principal_amount")).subtract(r.getBigDecimal("interest_amount")).signum()>0?r.getString("charge_account"):"");}
+    private LoanReceiptRow row(ResultSet r,String referenceColumn,String description)throws SQLException{return new LoanReceiptRow(r.getInt("line_no"),r.getObject("posting_id",UUID.class),r.getObject("loan_id",UUID.class),r.getString("loan_number"),description,r.getBigDecimal("amount"),r.getBigDecimal("principal_amount"),r.getBigDecimal("interest_amount"),r.getBigDecimal("principal_balance"),r.getString("money_account_name"),r.getString("principal_account_name"),r.getString("interest_account_name"),r.getString(referenceColumn),r.getBigDecimal("amount").subtract(r.getBigDecimal("principal_amount")).subtract(r.getBigDecimal("interest_amount")).signum()>0?r.getString("charge_account"):"").withPenalties(r.getBigDecimal("penalties"));}
     private Voucher header(ResultSet r,String referenceColumn)throws SQLException{return header(r,referenceColumn,r.getString("description"));}
     private Voucher header(ResultSet r,String referenceColumn,String description)throws SQLException{return new Voucher(r.getObject("id",UUID.class),r.getString("number"),Type.RECEIPT,r.getObject("effective_date",LocalDate.class),r.getString("party"),r.getString(referenceColumn),description,r.getString("evidence"),r.getObject("money_account_id",UUID.class),r.getBigDecimal("total"),r.getInt("transaction_count"),r.getObject("journal_id",UUID.class),r.getObject("posted_by",UUID.class),r.getString("posted_by_name"),r.getObject("posted_at",OffsetDateTime.class),r.getObject("reverses_id",UUID.class),r.getObject("reversed_by",UUID.class),r.getString("institution_name"),r.getString("branch_name"),List.of(),r.getObject("borrower_party_id",UUID.class),r.getString("client_number"));}
 }

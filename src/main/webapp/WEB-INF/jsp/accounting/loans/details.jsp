@@ -12,6 +12,21 @@
         <c:if test="${canReplaceFunding}"><a href="<c:url value='/finance/loan-records/returned/${detail.loan.id}' />"><spring:message code="funding.correct" /></a></c:if>
     </div>
 </c:if>
+<c:if test="${not empty agreement}">
+    <section class="erp-panel"><div class="erp-panel-body">
+<sec:authorize access="@access.has(principal,'LOAN_DOCUMENTS_VIEW') and @access.has(principal,'LOAN_RECORDING_VIEW')"><c:set var="penaltyLoanId" value="${detail.loan.id}" /></sec:authorize>
+        <%@ include file="../../fragments/penalty-terms.jspf" %>
+        <c:if test="${agreement.agreed}"><dl class="erp-detail-facts">
+            <div><dt><spring:message code="penalty.fees" /> (TZS)</dt><dd><fmt:formatNumber value="${detail.loan.ordinaryFees}" minFractionDigits="2" /></dd></div>
+            <div><dt><spring:message code="penalty.due" /> (TZS)</dt><dd><fmt:formatNumber value="${detail.loan.penalties}" minFractionDigits="2" /></dd></div>
+        </dl></c:if>
+        <c:if test="${agreement.agreed and not empty detail.firstPaymentDate}">
+            <sec:authorize access="@access.has(principal,'LOAN_PENALTIES_VIEW')">
+                <a class="resource-table-id-link" href="<c:url value='/finance/overdue-penalties/${detail.loan.id}' />"><spring:message code="penalty.history" /></a>
+            </sec:authorize>
+        </c:if>
+    </div></section>
+</c:if>
 <c:if test="${not empty approvedCollectionMethods}">
     <section class="erp-panel"><div class="erp-panel-body">
         <h2><spring:message code="funding.collection" /></h2>

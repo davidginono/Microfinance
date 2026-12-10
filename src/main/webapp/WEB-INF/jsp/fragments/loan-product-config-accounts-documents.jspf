@@ -19,6 +19,7 @@
                                 </sec:authorize>
                             </c:otherwise>
                         </c:choose>
+                        <%@ include file="penalty-accounts.jspf" %>
                     </div>
                 </section>
 

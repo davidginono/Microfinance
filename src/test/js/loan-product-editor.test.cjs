@@ -189,3 +189,44 @@ test('charge account errors reopen the COA tab and retain the other product fiel
   const dom=setup('?tab=pricing','charge-account');
   try{const d=dom.window.document;assert.equal(d.querySelector('[aria-selected="true"]').dataset.productConfigNav,'accounts');assert.equal(d.querySelector('[name="pricing"]').value,'retained');}finally{dom.window.close();}
 });
+
+test('penalties disclose only applicable inputs and serialize ordered steps',()=>{
+  const dom=setup('',false,`<fieldset data-penalty-settings>
+      <input name="penalty.enabled" type="checkbox" value="true">
+      <div data-penalty-if="enabled">
+        <select name="penalty.method"><option>FIXED</option><option>PERCENT</option></select>
+        <label data-penalty-if="FIXED"><input name="penalty.amount" value="5"></label>
+        <label data-penalty-if="PERCENT"><input name="penalty.rate" value="2"></label>
+        <input name="penalty.limit" type="checkbox">
+        <label data-penalty-if="limit"><input name="penalty.cap" value="100"></label>
+      </div></fieldset>
+      <div data-penalty-if="enabled"><fieldset data-penalty-route="posting">
+        <div data-penalty-step><span data-step-number></span>
+          <select data-part="group"><option value=""></option><option selected>ACCOUNTANT</option></select>
+          <input data-part="count" value="2"><button type="button" data-step-remove></button>
+        </div><button type="button" data-step-add></button></fieldset></div>`);
+  const w=dom.window,d=w.document,form=d.querySelector('[data-product-config-form]');
+  const data=()=>new w.FormData(form);
+  const field=name=>form.elements.namedItem('penalty.'+name);
+  try{
+    assert.equal(data().has('penalty.amount'),false);
+    field('enabled').click();
+    assert.equal(data().get('penalty.amount'),'5');
+    assert.equal(data().has('penalty.rate'),false);
+    field('method').value='PERCENT';
+    field('method').dispatchEvent(new w.Event('change',{bubbles:true}));
+    assert.equal(data().get('penalty.rate'),'2');
+    assert.equal(data().has('penalty.amount'),false);
+    assert.equal(data().has('penalty.cap'),false);
+    field('limit').click();
+    assert.equal(data().get('penalty.cap'),'100');
+    d.querySelector('[data-step-add]').click();
+    assert.equal(data().get('penalty.posting[0].count'),'2');
+    assert.equal(data().get('penalty.posting[1].count'),'1');
+    d.querySelector('[data-step-remove]').click();
+    assert.equal(data().get('penalty.posting[0].count'),'1');
+    assert.equal(data().has('penalty.posting[1].count'),false);
+    field('enabled').click();
+    assert.equal([...data().keys()].some(key=>key.startsWith('penalty.')),false);
+  }finally{w.close();}
+});

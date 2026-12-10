@@ -80,6 +80,11 @@ public class AdminService {
     private final com.sacco.mvp.accounting.loans.service.LoanProductAccountService productAccounts;
     private final com.sacco.mvp.accounting.charges.service.LoanChargeService loanCharges;
     private final com.sacco.mvp.accounting.loans.service.LoanGroupApprovalService groupApprovals;
+    private final com.sacco.mvp.accounting.penalties.service.PenaltyPolicyService penalties;
+
+    public com.sacco.mvp.accounting.penalties.dto.Penalties.Setup penaltySetup(com.sacco.mvp.security.AppUserPrincipal actor,UUID product) {
+        return penalties.editor(actor,product);
+    }
 
     public AdminDashboard dashboard(String saccoId, UUID adminId) {
         return dashboard(saccoId, null, adminId);
@@ -2993,7 +2998,7 @@ public class AdminService {
 
     @Transactional
     public void updateLoanProductTenure(String saccoId,
-                                  UUID adminId,
+                                  com.sacco.mvp.security.AppUserPrincipal actor,
                                   UUID productId,
                                   String productCode,
                                   String productName,
@@ -3021,6 +3026,7 @@ public class AdminService {
         var minimum = new LoanTenure(tenureUnit,minRepaymentMonths);
         var maximum = new LoanTenure(tenureUnit,maxRepaymentMonths);
         if(minimum.months().compareTo(maximum.months())>0)throw new IllegalArgumentException("recording.error.terms");
+        var adminId=actor.getMemberId();
         var current=loanProduct(saccoId,productId);
         BigDecimal coverage=collateralCoverage(collateralRequired,collateralCoveragePercent);
         boolean applicationChanged=increasedOrChangedPositive(normalizeApplicationFee(applicationFee),
@@ -3038,6 +3044,10 @@ public class AdminService {
             setProductCollateral(product,adminId,collateralRequired,coverage);
         configureProductRepayment(product, adminId, repaymentForm);
         loanProductSettingRepository.save(product);
+        if(repaymentForm!=null && repaymentForm.getPenalty()!=null && repaymentForm.getPenalty().isPresent()) {
+            loanProductSettingRepository.flush();
+            penalties.save(actor,product.getId(),repaymentForm.getPenalty());
+        }
         if(applicantAttachmentRequired)productDocuments.replaceForProduct(product.getId(),documents);
 
     }
@@ -3087,6 +3097,10 @@ public class AdminService {
         product.setInterestAccrualMode(com.sacco.mvp.domain.InterestAccrualMode.DAILY);
         configureProductRepayment(product, adminId, repaymentForm);
         loanProductSettingRepository.save(product);
+        if(repaymentForm!=null && repaymentForm.getPenalty()!=null && repaymentForm.getPenalty().isPresent()) {
+            loanProductSettingRepository.flush();
+            penalties.save(actor,product.getId(),repaymentForm.getPenalty());
+        }
         if (approval != null && (approval.getRoute()!=null || approval.getGroups().stream().anyMatch(java.util.Objects::nonNull))) {
             loanProductSettingRepository.flush();
             approval.setProductId(product.getId());

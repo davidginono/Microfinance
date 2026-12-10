@@ -159,7 +159,10 @@ public class LoanRepaymentLedgerService {
 
     public record SettlementQuote(UUID loanId,String loanNumber,LocalDate date,long sequence,BigDecimal principal,
         BigDecimal interest,BigDecimal futureInterest,BigDecimal charges,BigDecimal total,LoanPrepaymentTerms terms,boolean legacy,
-        BigDecimal interestCredit,BigDecimal refundDue,boolean monthly) {}
+        BigDecimal interestCredit,BigDecimal refundDue,boolean monthly,BigDecimal penalties) {
+        public BigDecimal ordinaryFees(){return charges.subtract(penalties);}
+        public BigDecimal getOrdinaryFees(){return ordinaryFees();}
+    }
     @Transactional(readOnly=true)
     public SettlementQuote settlementQuote(UUID id,AppUserPrincipal actor,LocalDate date){
         LoanLedger l=readableLedger(id,actor);
@@ -175,11 +178,11 @@ public class LoanRepaymentLedgerService {
             var payoff=monthly.get();
             return new SettlementQuote(id,l.getLoanId(),date,l.getNextSequence(),principal,payoff.interestDue(),
                 payoff.cancelledInterest(),fees,payoff.cashDue(),policy.map(p->p.rules()).orElse(null),false,
-                payoff.appliedCredit(),payoff.refundDue(),true);
+                payoff.appliedCredit(),payoff.refundDue(),true,prepayments.penalties(l));
         }
         var due=totals(rows,date);
         return new SettlementQuote(id,l.getLoanId(),date,l.getNextSequence(),principal,due.dueInterest(),due.futureInterest(),fees,
-            principal.add(due.dueInterest()).add(fees),policy.map(p->p.rules()).orElse(null),policy.isEmpty(),ZERO,ZERO,false);
+            principal.add(due.dueInterest()).add(fees),policy.map(p->p.rules()).orElse(null),policy.isEmpty(),ZERO,ZERO,false,prepayments.penalties(l));
     }
     @Transactional
     public void adoptPrepaymentTerms(UUID id,AppUserPrincipal actor,String reason){

@@ -35,7 +35,8 @@
                 <div><dt><spring:message code="loan.loanId" /></dt><dd><c:out value="${payoff.loanNumber}" /></dd></div>
                 <div><dt><spring:message code="recording.principal" /> (TZS)</dt><dd><fmt:formatNumber value="${payoff.principal}" minFractionDigits="2" maxFractionDigits="2" /></dd></div>
                 <div><dt><spring:message code="prepayment.payoffInterestDue" /> (TZS)</dt><dd><fmt:formatNumber value="${payoff.interest}" minFractionDigits="2" maxFractionDigits="2" /></dd></div>
-                <div><dt><spring:message code="prepayment.payoffCharges" /> (TZS)</dt><dd><fmt:formatNumber value="${payoff.charges}" minFractionDigits="2" maxFractionDigits="2" /></dd></div>
+                <div><dt><spring:message code="penalty.fees" /> (TZS)</dt><dd><fmt:formatNumber value="${payoff.ordinaryFees}" minFractionDigits="2" maxFractionDigits="2" /></dd></div>
+                <div><dt><spring:message code="penalty.due" /> (TZS)</dt><dd><fmt:formatNumber value="${payoff.penalties}" minFractionDigits="2" maxFractionDigits="2" /></dd></div>
                 <div><dt><spring:message code="prepayment.payoffInterestCancelled" /> (TZS)</dt><dd><fmt:formatNumber value="${payoff.futureInterest}" minFractionDigits="2" maxFractionDigits="2" /></dd></div>
                 <div><dt><spring:message code="prepayment.payoffCredit" /> (TZS)</dt><dd><fmt:formatNumber value="${payoff.interestCredit}" minFractionDigits="2" maxFractionDigits="2" /></dd></div>
                 <div><dt><spring:message code="prepayment.payoffCashDue" /> (TZS)</dt><dd><fmt:formatNumber value="${payoff.total}" minFractionDigits="2" maxFractionDigits="2" /></dd></div>

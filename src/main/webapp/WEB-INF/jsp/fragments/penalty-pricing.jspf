@@ -1,0 +1,41 @@
+<%@ page pageEncoding="UTF-8" %>
+<sec:authorize access="@access.has(principal,'LOAN_PENALTIES_CONFIGURE') and @access.has(principal,'LOAN_PRODUCTS_CONFIGURE') and @access.has(principal,'ACCOUNTING_ACCOUNTS_UPDATE') and @access.has(principal,'APPROVAL_FLOW_CONFIGURE') and @access.has(principal,'APPROVAL_FLOW_VIEW')" var="penaltyEditor" />
+<c:if test="${penaltyEditor}">
+    <c:if test="${not empty penaltyError}"><div role="alert" class="md:col-span-2"><spring:message code="${penaltyError}" /></div></c:if>
+    <fieldset class="md:col-span-2 min-w-0" data-penalty-settings>
+        <input type="hidden" name="penalty.present" value="true" />
+        <input type="hidden" name="penalty.policy" value="${empty penaltySetup ? 0 : penaltySetup.policy}" />
+        <input type="hidden" name="penalty.revision" value="${empty penaltySetup ? 0 : penaltySetup.revision}" />
+        <label class="flex items-center gap-2"><input class="admin-cloud-checkbox" type="checkbox" name="penalty.enabled" value="true" ${penaltySetup.enabled ? 'checked' : ''} aria-controls="penaltyPricing" /><spring:message code="penalty.enable" /></label>
+        <div id="penaltyPricing" data-penalty-if="enabled" class="product-builder-grid two-up mt-3" hidden>
+            <label><spring:message code="penalty.scope" /><select class="aws-control" name="penalty.scope" required>
+                <option value="">—</option>
+                <option value="INSTALMENT" ${penaltySetup.scope eq 'INSTALMENT' ? 'selected' : ''}><spring:message code="penalty.INSTALMENT" /></option>
+                <option value="LOAN" ${penaltySetup.scope eq 'LOAN' ? 'selected' : ''}><spring:message code="penalty.LOAN" /></option>
+            </select></label>
+            <label><spring:message code="penalty.method" /><select class="aws-control" name="penalty.method" required>
+                <option value="">—</option>
+                <option value="FIXED" ${penaltySetup.method eq 'FIXED' ? 'selected' : ''}><spring:message code="penalty.FIXED" /></option>
+                <option value="PERCENT" ${penaltySetup.method eq 'PERCENT' ? 'selected' : ''}><spring:message code="penalty.PERCENT" /></option>
+            </select></label>
+            <label data-penalty-if="FIXED" hidden><spring:message code="penalty.amount" /> (TZS)<input name="penalty.amount" type="number" min="0.01" step="0.01" class="aws-control" value="${penaltySetup.amount}" required /></label>
+            <label data-penalty-if="PERCENT" hidden><spring:message code="penalty.rate" /> (%)<input name="penalty.rate" type="number" min="0.0001" max="100" step="0.0001" class="aws-control" value="${penaltySetup.rate}" required /></label>
+            <label data-penalty-if="PERCENT" hidden><spring:message code="penalty.basis" /><select class="aws-control" name="penalty.basis" required>
+                <option value="">—</option>
+                <option value="PRINCIPAL" ${penaltySetup.basis eq 'PRINCIPAL' ? 'selected' : ''}><spring:message code="penalty.PRINCIPAL" /></option>
+                <option value="PRINCIPAL_INTEREST" ${penaltySetup.basis eq 'PRINCIPAL_INTEREST' ? 'selected' : ''}><spring:message code="penalty.PRINCIPAL_INTEREST" /></option>
+            </select></label>
+            <div><label class="flex items-center gap-2"><input type="checkbox" class="admin-cloud-checkbox" name="penalty.grace" value="true" ${penaltySetup.grace ? 'checked' : ''} /><spring:message code="penalty.grace" /></label>
+                <label data-penalty-if="grace" hidden><spring:message code="penalty.days" /><input class="aws-control" name="penalty.graceDays" type="number" min="1" max="36500" value="${penaltySetup.grace ? penaltySetup.graceDays : ''}" required /></label></div>
+            <div><label class="flex items-center gap-2"><input type="checkbox" class="admin-cloud-checkbox" name="penalty.limit" value="true" ${penaltySetup.limit ? 'checked' : ''} /><spring:message code="penalty.limit" /></label>
+                <label data-penalty-if="limit" hidden><spring:message code="penalty.cap" /> (TZS)<input class="aws-control" name="penalty.cap" type="number" min="0.01" step="0.01" value="${penaltySetup.cap}" required /></label></div>
+            <div><label class="flex items-center gap-2"><input type="checkbox" class="admin-cloud-checkbox" name="penalty.repeat" value="true" ${penaltySetup.repeat ? 'checked' : ''} /><spring:message code="penalty.repeat" /></label>
+                <p data-penalty-if="repeat" hidden><spring:message code="penalty.frequency" />
+                    <output data-penalty-frequency data-weekly="<spring:message code='recording.frequency.WEEKLY' />"
+                        data-monthly="<spring:message code='recording.frequency.MONTHLY' />"
+                        data-current="${product.resolvedRepaymentFrequency}" data-unit="${product.resolvedTenureUnit}"></output>
+                </p></div>
+            <p class="md:col-span-2 text-sm"><spring:message code="penalty.configure" /></p>
+        </div>
+    </fieldset>
+</c:if>

@@ -111,6 +111,7 @@ public class LoanPrepaymentService {
     }
     public record PayoffPlan(MonthlyInterestCalculator.Payoff totals,Map<UUID,MonthlyInterestCalculator.InterestPart> parts) {}
     public LocalDate latestWaiverDate(UUID loan){return repository.latestDate(loan);}
+    public BigDecimal penalties(LoanLedger l){return repository.penalties(l);}
     public BigDecimal charges(LoanLedger l){return repository.charges(l);}
     @Transactional(propagation=Propagation.MANDATORY)
     public void adopt(LoanLedger ledger,AppUserPrincipal actor,InterestMethod method,String reason){

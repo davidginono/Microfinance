@@ -29,6 +29,8 @@ public class LoanReceiptPdfService {
             String reference=receipt.lineReference(r);
             if(r.sharedBenefits().isEmpty()){
                 String description=receipt.displayDescription(r.description(),locale)+"\n"+label("loan.loanId",locale)+": "+r.loanNumber();
+                if(r.penalties().signum()>0)description+="\n"+label("penalty.fees",locale)+" "+money(r.getOrdinaryFees(),locale)
+                    +" / "+label("penalty.paid",locale)+" "+money(r.penalties(),locale);
                 rows.add(List.of(Integer.toString(rows.size()+1),description,reference,money(r.amount(),locale)));
             }else for(var b:r.sharedBenefits()){
                 String description=label("sharedReceipt.title",locale)+"\n"+label("group.paidFor",locale)+": "+b.clientNumber()+" - "+b.clientName()+"\n"+label("loan.loanId",locale)+": "+r.loanNumber()+"\n"+receipt.displayDescription(r.description(),locale)+"\n"+label("recording.principal",locale)+": "+money(b.principal(),locale)+"; "+label("recording.interest",locale)+": "+money(b.interest(),locale)+"; "+label("charges.title",locale)+": "+money(b.charges(),locale);

@@ -450,6 +450,49 @@ public class LoanChargeService {
         repository.post(a,journal,now);event(a,id,"LOAN_CHARGES_ASSESSED");return id;
     }
     @Transactional(propagation=Propagation.MANDATORY) public void assessAtFunding(AppUserPrincipal a,UUID loan,LocalDate date,String evidence){accounting.requireActor(a,"DISBURSEMENT_QUEUE_DISBURSE");var p=repository.frozen(loan);if(p.terms().isEmpty() || repository.assessed(loan))return;var f=new AssessmentForm();f.setRequestKey(UUID.nameUUIDFromBytes(("CHARGE_ASSESS/"+loan+"/"+repository.sequence(loan)).getBytes(java.nio.charset.StandardCharsets.UTF_8)));f.setDate(date);f.setEvidence(evidence);f.setReason("");assessment(a,loan,f);}
+    @Transactional(readOnly=true)
+    public List<Choice> penaltyAccounts(AppUserPrincipal actor,String kind,String search,int page,UUID selected) {
+        accounting.requireActor(actor,"LOAN_PENALTIES_CONFIGURE");
+        accounting.requireActor(actor,"ACCOUNTING_ACCOUNTS_UPDATE");
+        require(Set.of("RECEIVABLE","APPLICATION").contains(kind) && page>=0 && page<=10000 && search.length()<=100,"account");
+        if(selected!=null)return Optional.ofNullable(repository.selectedAccount(actor.getSaccoId(),selected,kind)).stream().toList();
+        return repository.accounts(actor.getSaccoId(),kind,search,page);
+    }
+
+    @Transactional(propagation=Propagation.MANDATORY)
+    public void checkPenaltyAccounts(AppUserPrincipal actor,UUID receivable,UUID income) {
+        repository.account(actor.getSaccoId(),receivable,"RECEIVABLE");
+        repository.account(actor.getSaccoId(),income,"APPLICATION");
+    }
+
+    @Transactional(propagation=Propagation.MANDATORY)
+    public void postPenalty(AppUserPrincipal a,UUID loan,UUID key,String hash,UUID journal,UUID original,
+                            BigDecimal amount,String evidence,String reason,java.time.OffsetDateTime now,LocalDate date) {
+        accounting.requireActor(a,original==null?"LOAN_PENALTIES_VERIFY":"LOAN_PENALTIES_REVERSE");
+        readable(a,loan,true);
+        dated(loan,date);
+        repository.ensurePenaltyTerm(a,loan);
+        var term=repository.frozen(loan,true).terms().stream().filter(t->"PENALTY".equals(t.kind())).findFirst().orElseThrow();
+        checkPenaltyAccounts(a,term.receivableAccountId(),term.liabilityAccountId());
+        UUID prior=null, reversed=null;
+        if(original!=null) {
+            var source=repository.assessmentCommand(original);
+            require(loan.equals(source.get("loan_id")) && !a.getMemberId().equals(source.get("actor_id")),"independent");
+            prior=(UUID)source.get("id");
+            var movement=repository.journalEvents(original).getFirst();
+            require(term.id().equals(movement.termId()) && amount.compareTo(movement.amount())==0,"amount");
+            reversed=movement.id();
+        }
+        String kind=original==null?"ASSESS":"ASSESS_UNDO";
+        var period=periods.period(a.getSaccoId(),date,a.getMemberId(),now);
+        var id=repository.command(a,loan,key,hash,date,kind,evidence,reason,prior,journal,now);
+        repository.journal(a,journal,id,key,hash,date,period,original,evidence,reason,now);
+        repository.event(a,loan,term,kind,amount,date,journal,null,id,reversed,evidence,reason,now);
+        repository.line(a,journal,original==null?term.receivableAccountId():term.liabilityAccountId(),amount,ZERO);
+        repository.line(a,journal,original==null?term.liabilityAccountId():term.receivableAccountId(),ZERO,amount);
+        repository.post(a,journal,now);
+    }
+
     private void dated(UUID loan,LocalDate date){var b=repository.balance(loan,LocalDate.MAX);require(b.lastDate()==null || !date.isBefore(b.lastDate()),"date");}
     /** A funding election collects an existing fee; it never rewrites its frozen amount or timing. */
     public BigDecimal fundingDeductions(Plan plan,List<UUID> selected){
@@ -464,7 +507,7 @@ public class LoanChargeService {
         require(selected!=null,"selection");
         if(total.signum()==0 && selected.isEmpty())return List.of();
         var l=readable(a,loan,true);
-        var plan=repository.frozen(loan);
+        var plan=repository.frozen(loan,!kind.equals("DEDUCT"));
         if(kind.equals("DEDUCT"))require(total.compareTo(fundingDeductions(plan,selected))==0,"amount");
         else require(selected.isEmpty(),"selection");
         dated(loan,date);require(Set.of("COLLECT","DEDUCT","SETTLE").contains(kind),"input");if(kind.equals("COLLECT"))require(Set.of("DISBURSED","PAR","DEFAULTED").contains(l.status()),"state");var remaining=total;var lines=new ArrayList<Object[]>();
@@ -472,10 +515,10 @@ public class LoanChargeService {
         require(remaining.signum()==0,"amount");return lines;
     }
     @Transactional(propagation=Propagation.MANDATORY) public void undoCollections(AppUserPrincipal a,UUID originalJournal,UUID reversalJournal,UUID posting,LocalDate date,String evidence,String reason){
-        for(var e:repository.journalEvents(originalJournal)){if(!Set.of("COLLECT","DEDUCT","SETTLE").contains(e.kind()))continue;readable(a,e.loanId(),true);dated(e.loanId(),date);require(!e.actorId().equals(a.getMemberId()),"independent");var t=repository.frozen(e.loanId()).terms().stream().filter(v->v.id().equals(e.termId())).findFirst().orElseThrow();repository.event(a,e.loanId(),t,e.kind()+"_UNDO",e.amount(),date,reversalJournal,posting,null,e.id(),evidence,reason,clock.now());}
+        for(var e:repository.journalEvents(originalJournal)){if(!Set.of("COLLECT","DEDUCT","SETTLE").contains(e.kind()))continue;readable(a,e.loanId(),true);dated(e.loanId(),date);require(!e.actorId().equals(a.getMemberId()),"independent");var t=repository.frozen(e.loanId(),true).terms().stream().filter(v->v.id().equals(e.termId())).findFirst().orElseThrow();repository.event(a,e.loanId(),t,e.kind()+"_UNDO",e.amount(),date,reversalJournal,posting,null,e.id(),evidence,reason,clock.now());}
     }
     @Transactional(readOnly=true) public boolean hasCollections(UUID journal){return !repository.journalEvents(journal).isEmpty();}
-    @Transactional(propagation=Propagation.MANDATORY) public void beforeCorrection(AppUserPrincipal a,UUID loan,UUID original,LocalDate date){readable(a,loan,true);if(repository.frozen(loan).terms().isEmpty())return;require(!repository.includedInRecoveryReview(loan,original),"dependent");require(!repository.laterPayment(loan,original,date),"dependent");dated(loan,date);}
+    @Transactional(propagation=Propagation.MANDATORY) public void beforeCorrection(AppUserPrincipal a,UUID loan,UUID original,LocalDate date){readable(a,loan,true);if(repository.frozen(loan,true).terms().isEmpty())return;require(!repository.includedInRecoveryReview(loan,original),"dependent");require(!repository.laterPayment(loan,original,date),"dependent");dated(loan,date);}
     @Transactional(propagation=Propagation.MANDATORY) public void checkFundingCorrection(AppUserPrincipal a,UUID loan){readable(a,loan,true);require(!repository.fundingDependencies(loan),"dependent");
         require(repository.recoveryReview(a,loan,null,false).stream().noneMatch(RecoveryReview::approved),"recoveryClose");}
     @Transactional(propagation=Propagation.MANDATORY) public List<Object[]> correctFunding(AppUserPrincipal a,UUID loan,UUID original,UUID journal,UUID key,LocalDate date,String evidence,String reason){checkFundingCorrection(a,loan);undoCollections(a,original,journal,repository.fundingPosting(loan),date,evidence,reason);reverseAssessmentsForFunding(a,loan,key,date,evidence,reason);reverseRecovery(a,original,journal,"FUND","UNDO_FUND");return repository.reversalLines(original);}

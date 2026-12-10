@@ -82,6 +82,11 @@ function fixture(withCharges=false) {
     <div data-interest-preview data-error="Check the loan terms" data-days="Days" data-weeks="Weeks" data-months="Months" data-years="Years"><span data-interest-spinner hidden><span class="app-loading-spinner" data-loading-size="small"></span></span><output data-interest-value></output><p data-interest-description></p></div>
     <section data-schedule-preview hidden><span data-schedule-summary data-monthly="Monthly" data-weekly="Weekly" data-monthly-period="Month {0}" data-weekly-period="Week {0}"></span><table><tbody data-schedule-rows></tbody><tfoot><tr><td data-schedule-principal-total></td><td data-schedule-interest-total></td></tr></tfoot></table></section>
     ${withCharges ? '<section data-charge-preview data-custom-allowed="true"><h2>Charges<span data-charge-loading data-ui-loading-region hidden></span></h2><div data-charge-kind="APPLICATION"><input name="customApplicationCharge" data-charge-amount></div></section><p data-charge-error hidden></p>' : ''}
+    <fieldset data-penalty-agreement disabled hidden><input name="penaltyPolicy"><p data-penalty-summary></p>
+      <select name="penaltyAgreed"><option></option><option>true</option><option>false</option></select>
+      <div id="penaltyEvidence"><input name="penaltyReference"><input name="penaltyClause">
+        <input type="checkbox" name="penaltyPdf"><p data-penalty-upload hidden></p></div>
+    </fieldset>
     <button name="action" value="save">Save</button><button disabled>Restricted</button>
   </form></html>`, {runScripts:'outside-only',url:'http://localhost/finance/loan-records/new'});
   const w=dom.window, timers=new Map(), requests=[];let next=0;
@@ -469,4 +474,27 @@ test('typed guarantor names label photos and survive item reindexing', () => {
     assert.equal(files.files.length,0);
     assert.equal(d.querySelector('[data-field=fullName]').name,'');
   } finally {dom.window.close();}
+});
+
+test('a penalty agreement follows the selected product and omits unused evidence',()=>{
+  const {dom}=fixture(true);
+  const w=dom.window,d=w.document,form=d.querySelector('form');
+  const quote=policy=>form.dispatchEvent(new w.CustomEvent('loan:quote',{detail:{penalty:policy?{policy,summary:'TZS 10'}:null}}));
+  const {penaltyAgreed,penaltyReference,penaltyPdf}=form.elements;
+  const fields=()=>new w.FormData(form);
+  try{
+    assert.equal(fields().has('penaltyPolicy'),false);
+    quote('10');
+    assert.equal(fields().get('penaltyPolicy'),'10');
+    assert.equal(d.querySelector('#penaltyEvidence').hidden,true);
+    penaltyAgreed.value='true';penaltyAgreed.dispatchEvent(new w.Event('change'));
+    penaltyReference.value='file.pdf';penaltyPdf.click();
+    assert.equal(d.querySelector('[data-penalty-upload]').hidden,false);
+    assert.equal(fields().get('penaltyReference'),'file.pdf');
+    quote('10');assert.equal(penaltyReference.value,'file.pdf');
+    penaltyAgreed.value='false';penaltyAgreed.dispatchEvent(new w.Event('change'));
+    assert.equal(fields().has('penaltyReference'),false);
+    quote('11');assert.equal(penaltyAgreed.value,'');assert.equal(penaltyReference.value,'');
+    quote(null);assert.equal(fields().has('penaltyAgreed'),false);
+  }finally{w.close();}
 });

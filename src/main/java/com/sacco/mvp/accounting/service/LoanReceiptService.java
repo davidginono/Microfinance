@@ -78,7 +78,7 @@ public class LoanReceiptService {
             String reference=f.getReference().isBlank()?"":rowReference(f.getReference().strip(),line);
             rows.add(new LoanReceiptRow(line,null,row.getLoanId(),selection.labels().get(row.getLoanId()),
                 row.getDescription(),row.getAmount(),allocation.principal(),allocation.interest(),allocation.principalBalance(),
-                "","","",reference).withRecoveredFees(allocation.feesRecovered()));
+                "","","",reference).withRecoveredFees(allocation.feesRecovered()).withPenalties(allocation.penalties()));
         }
         return loans.sharedReceiptRows(a,rows,true,f.getLoanPayer());
     }
@@ -94,7 +94,7 @@ public class LoanReceiptService {
         String number=ordinary.reserveNumber(a,Type.RECEIPT,f.getEffectiveDate(),f.getRequestKey()).number();
         String reference=f.postingReference(number);
         boolean sharedBorrower="JOINT_GROUP".equals(borrowerKind);
-        for(var row:f.getRows()){var request=command(f,row,++n,reference);if(sharedBorrower)request.setSharedPayer(f.getLoanPayer());var p=loans.repay(a,request);result.add(new LoanReceiptRow(n,p.id(),p.loanId(),p.loanNumber(),row.getDescription(),p.amount(),p.principal(),p.interest(),p.principalBalance(),p.moneyAccount(),p.principalAccount(),p.interestAccount(),p.reference()));}
+        for(var row:f.getRows()){var request=command(f,row,++n,reference);if(sharedBorrower)request.setSharedPayer(f.getLoanPayer());var p=loans.repay(a,request);result.add(new LoanReceiptRow(n,p.id(),p.loanId(),p.loanNumber(),row.getDescription(),p.amount(),p.principal(),p.interest(),p.principalBalance(),p.moneyAccount(),p.principalAccount(),p.interestAccount(),p.reference()).withPenalties(p.penalties()));}
         var v=header(a,f,number,client.client(),total(result),null);receipts.insert(a,v,f.getRequestKey(),f.getClientId(),client.clientNumber(),hash,result,f.getLoanPayer());ordinary.consumeNumber(a,Type.RECEIPT,f.getRequestKey());event(a,v);return find(a,v.id()).orElseThrow();
     }
     @Transactional
@@ -113,7 +113,7 @@ public class LoanReceiptService {
         String hash=hash(List.of(id,key,date,reason));var prior=receipts.retry(a,key,hash);if(prior.isPresent())return find(a,prior.get()).orElseThrow();
         check(original.reversesId()==null && original.reversedBy()==null && !date.isBefore(original.effectiveDate()),"","reversal");
         var rows=receipts.rows(a,id);loans.lockReceiptLoans(a,rows.stream().map(LoanReceiptRow::loanId).sorted().toList(),null);
-        var reversed=new ArrayList<LoanReceiptRow>();for(var r:rows){var p=loans.reverseReceiptRow(a,id,r.postingId(),rowKey(key,r.lineNo()),date,reason);reversed.add(new LoanReceiptRow(r.lineNo(),p.id(),r.loanId(),r.loanNumber(),r.description(),p.amount(),p.principal(),p.interest(),p.principalBalance(),p.moneyAccount(),p.principalAccount(),p.interestAccount(),p.reference()));}
+        var reversed=new ArrayList<LoanReceiptRow>();for(var r:rows){var p=loans.reverseReceiptRow(a,id,r.postingId(),rowKey(key,r.lineNo()),date,reason);reversed.add(new LoanReceiptRow(r.lineNo(),p.id(),r.loanId(),r.loanNumber(),r.description(),p.amount(),p.principal(),p.interest(),p.principalBalance(),p.moneyAccount(),p.principalAccount(),p.interestAccount(),p.reference()).withPenalties(p.penalties()));}
         var f=new Form();f.setRequestKey(key);f.setEffectiveDate(date);f.setMoneyAccountId(original.moneyAccountId());f.setReference(original.reference());f.setDescription(reason);f.setEvidence(original.evidence());
         String number=vouchers.number(Type.RECEIPT,date);
         var v=header(a,f,number,original.party(),original.total(),id);var client=loans.receiptLoan(a,rows.getFirst().loanId());receipts.insert(a,v,key,client.clientId(),source.clientNumber(),hash,reversed,source.payer());event(a,v);return find(a,v.id()).orElseThrow();

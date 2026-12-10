@@ -88,7 +88,7 @@ public final class LoanRecordingDtos {
         String method,Integer tenure,String tenureUnit,String frequency,BigDecimal installment,
         Boolean collateralRequired,ReviewDocuments documents,List<Map<String,Object>> files,
         List<ReviewCharge> fees,BigDecimal deductions,BigDecimal payout,
-        com.sacco.mvp.grouplending.dto.SimpleGroupLoanDtos.Contract sharedGroup) {}
+        com.sacco.mvp.grouplending.dto.SimpleGroupLoanDtos.Contract sharedGroup, Object penalty) {}
     public record ReviewCharge(String kind,BigDecimal amount,String collection) {}
     public record ChargeField(String code,String percentage,String amount) {}
     public record ChargeQuote(com.sacco.mvp.accounting.charges.dto.LoanChargeDtos.Plan plan,List<ChargeField> fields) {}
@@ -130,6 +130,10 @@ public final class LoanRecordingDtos {
         private BigDecimal requestedPrincipal;
         private BigDecimal principal;
         private Integer months;
+        private Long penaltyPolicy;
+        private Boolean penaltyAgreed;
+        private boolean penaltyPdf;
+        private String penaltyReference, penaltyClause;
         private String loanMode = "CONFIGURED";
         private String tenureUnit;
         private Integer tenureValue;
@@ -223,8 +227,8 @@ public final class LoanRecordingDtos {
             this(id,clientId,number,client,clientNumber,product,disbursed,instalmentDate,instalmentAmount,false);
         }
     }
-    public record ReceiptLoan(UUID id,UUID clientId,String number,String client,String clientNumber,BigDecimal duePrincipal,BigDecimal dueInterest,BigDecimal outstandingPrincipal,LocalDate disbursed,LocalDate lastPayment,String status,BigDecimal charges,String product,UUID principalAccountId,String principalAccount,UUID interestAccountId,String interestAccount) {
-        public ReceiptLoan(UUID id,UUID client,String number,String name,String clientNo,BigDecimal principal,BigDecimal interest,BigDecimal balance,LocalDate disbursed,LocalDate last,String status){this(id,client,number,name,clientNo,principal,interest,balance,disbursed,last,status,new BigDecimal("0.00"),"",null,null,null,null);}
+    public record ReceiptLoan(UUID id,UUID clientId,String number,String client,String clientNumber,BigDecimal duePrincipal,BigDecimal dueInterest,BigDecimal outstandingPrincipal,LocalDate disbursed,LocalDate lastPayment,String status,BigDecimal charges,String product,UUID principalAccountId,String principalAccount,UUID interestAccountId,String interestAccount,BigDecimal penalties) {
+        public ReceiptLoan(UUID id,UUID client,String number,String name,String clientNo,BigDecimal principal,BigDecimal interest,BigDecimal balance,LocalDate disbursed,LocalDate last,String status){this(id,client,number,name,clientNo,principal,interest,balance,disbursed,last,status,new BigDecimal("0.00"),"",null,null,null,null,BigDecimal.ZERO);}
     }
     public record TopUpQuote(UUID sourceId,String sourceNumber,UUID clientId,String client,LocalDate date,
         BigDecimal principal,BigDecimal interest,BigDecimal excludedInterest,long sequence,BigDecimal charges,long chargeSequence) {
@@ -248,8 +252,10 @@ public final class LoanRecordingDtos {
         String product, LocalDate applicationDate, BigDecimal requestedPrincipal, BigDecimal principal,
         String status, BigDecimal outstandingPrincipal, BigDecimal dueInterest, BigDecimal arrears,
         BigDecimal futureInterest, BigDecimal principalPaid, BigDecimal interestPaid, boolean topUpEligible,BigDecimal charges,boolean cancelEligible,String loanFor,String reviewGroup,
-        BigDecimal accruedInterest) {
-        public LoanRow(UUID id,String number,UUID clientId,String client,String clientNumber,String product,LocalDate applicationDate,BigDecimal requestedPrincipal,BigDecimal principal,String status,BigDecimal outstandingPrincipal,BigDecimal dueInterest,BigDecimal arrears,BigDecimal futureInterest,BigDecimal principalPaid,BigDecimal interestPaid,boolean topUpEligible,BigDecimal charges,boolean cancelEligible){this(id,number,clientId,client,clientNumber,product,applicationDate,requestedPrincipal,principal,status,outstandingPrincipal,dueInterest,arrears,futureInterest,principalPaid,interestPaid,topUpEligible,charges,cancelEligible,null,null,dueInterest);}
+        BigDecimal accruedInterest,BigDecimal penalties) {
+        public BigDecimal ordinaryFees(){return charges.subtract(penalties);}
+        public BigDecimal getOrdinaryFees(){return ordinaryFees();}
+        public LoanRow(UUID id,String number,UUID clientId,String client,String clientNumber,String product,LocalDate applicationDate,BigDecimal requestedPrincipal,BigDecimal principal,String status,BigDecimal outstandingPrincipal,BigDecimal dueInterest,BigDecimal arrears,BigDecimal futureInterest,BigDecimal principalPaid,BigDecimal interestPaid,boolean topUpEligible,BigDecimal charges,boolean cancelEligible){this(id,number,clientId,client,clientNumber,product,applicationDate,requestedPrincipal,principal,status,outstandingPrincipal,dueInterest,arrears,futureInterest,principalPaid,interestPaid,topUpEligible,charges,cancelEligible,null,null,dueInterest,BigDecimal.ZERO);}
         public LoanRow(UUID id,String number,UUID clientId,String client,String clientNumber,String product,LocalDate applicationDate,BigDecimal requestedPrincipal,BigDecimal principal,String status,BigDecimal outstandingPrincipal,BigDecimal dueInterest,BigDecimal arrears,BigDecimal futureInterest,BigDecimal principalPaid,BigDecimal interestPaid,boolean topUpEligible,BigDecimal charges){this(id,number,clientId,client,clientNumber,product,applicationDate,requestedPrincipal,principal,status,outstandingPrincipal,dueInterest,arrears,futureInterest,principalPaid,interestPaid,topUpEligible,charges,false);}
         public LoanRow(UUID id,String number,UUID clientId,String client,String clientNumber,String product,LocalDate applicationDate,BigDecimal requestedPrincipal,BigDecimal principal,String status,BigDecimal outstandingPrincipal,BigDecimal dueInterest,BigDecimal arrears,BigDecimal futureInterest,BigDecimal principalPaid,BigDecimal interestPaid,boolean topUpEligible){this(id,number,clientId,client,clientNumber,product,applicationDate,requestedPrincipal,principal,status,outstandingPrincipal,dueInterest,arrears,futureInterest,principalPaid,interestPaid,topUpEligible,BigDecimal.ZERO);}
         public LoanRow(UUID id,String number,UUID clientId,String client,String clientNumber,String product,LocalDate applicationDate,
@@ -263,8 +269,10 @@ public final class LoanRecordingDtos {
         String kind, LocalDate date, String reference, BigDecimal amount, BigDecimal principal, BigDecimal interest,
         String moneyAccount, String principalAccount, String interestAccount, String evidence, String notes,
         UUID actorId, String actor, OffsetDateTime recordedAt, UUID journalId, UUID transactionId,
-        UUID reversesId, UUID reversedBy, BigDecimal principalBalance, String product, String loanFor) {
-        public Posting(UUID id,UUID loanId,String loanNumber,String client,String clientNumber,String kind,LocalDate date,String reference,BigDecimal amount,BigDecimal principal,BigDecimal interest,String moneyAccount,String principalAccount,String interestAccount,String evidence,String notes,UUID actorId,String actor,OffsetDateTime recordedAt,UUID journalId,UUID transactionId,UUID reversesId,UUID reversedBy,BigDecimal principalBalance,String product){this(id,loanId,loanNumber,client,clientNumber,kind,date,reference,amount,principal,interest,moneyAccount,principalAccount,interestAccount,evidence,notes,actorId,actor,recordedAt,journalId,transactionId,reversesId,reversedBy,principalBalance,product,null);}
+        UUID reversesId, UUID reversedBy, BigDecimal principalBalance, String product, String loanFor,BigDecimal penalties) {
+        public BigDecimal ordinaryFees(){return charges().subtract(penalties);}
+        public BigDecimal getOrdinaryFees(){return ordinaryFees();}
+        public Posting(UUID id,UUID loanId,String loanNumber,String client,String clientNumber,String kind,LocalDate date,String reference,BigDecimal amount,BigDecimal principal,BigDecimal interest,String moneyAccount,String principalAccount,String interestAccount,String evidence,String notes,UUID actorId,String actor,OffsetDateTime recordedAt,UUID journalId,UUID transactionId,UUID reversesId,UUID reversedBy,BigDecimal principalBalance,String product){this(id,loanId,loanNumber,client,clientNumber,kind,date,reference,amount,principal,interest,moneyAccount,principalAccount,interestAccount,evidence,notes,actorId,actor,recordedAt,journalId,transactionId,reversesId,reversedBy,principalBalance,product,null,BigDecimal.ZERO);}
         public BigDecimal charges(){return Set.of("PAYMENT","REVERSAL").contains(kind)?amount.subtract(principal).subtract(interest):new BigDecimal("0.00");}
         public BigDecimal getCharges(){return charges();}
     }
@@ -297,7 +305,10 @@ public final class LoanRecordingDtos {
         }
     }
     public record CollectionAmount(UUID loanId,UUID clientId,BigDecimal amount) {}
-    public record AllocationPreview(BigDecimal principal,BigDecimal interest,BigDecimal principalBalance,BigDecimal charges,BigDecimal feesRecovered) {
+    public record AllocationPreview(BigDecimal principal,BigDecimal interest,BigDecimal principalBalance,BigDecimal charges,BigDecimal feesRecovered,BigDecimal penalties) {
+        public AllocationPreview(BigDecimal principal,BigDecimal interest,BigDecimal balance,BigDecimal charges,BigDecimal recovered){
+            this(principal,interest,balance,charges,recovered,BigDecimal.ZERO);
+        }
         public AllocationPreview(BigDecimal principal,BigDecimal interest,BigDecimal balance,BigDecimal charges){this(principal,interest,balance,charges,new BigDecimal("0.00"));}
         public AllocationPreview(BigDecimal principal,BigDecimal interest,BigDecimal balance){this(principal,interest,balance,new BigDecimal("0.00"));}
     }

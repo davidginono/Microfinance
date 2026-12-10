@@ -28,6 +28,10 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.EnableTransactionManagement;
 import tools.jackson.databind.ObjectMapper;
+import com.sacco.mvp.accounting.penalties.dto.Penalties;
+import com.sacco.mvp.accounting.penalties.service.PenaltyPolicyService;
+import com.sacco.mvp.accounting.penalties.service.PenaltyService;
+import com.sacco.mvp.accounting.penalties.service.PenaltyService.Action;
 import tools.jackson.databind.json.JsonMapper;
 import javax.sql.DataSource;
 import java.math.BigDecimal;
@@ -400,6 +404,101 @@ class LoanRecordingPostgresTest {
         assertThat(funded.balance().outstanding()).isZero();
         assertThat(jdbc.queryForObject("select sum(credit-debit) from gl_journal_line where account_id=?",BigDecimal.class,cash)).isEqualByComparingTo("982.36");
     }
+    @Test void penaltyWorkflow() throws Exception {
+        var config=context.getBean(PenaltyPolicyService.class);
+        var penalties=context.getBean(PenaltyService.class);
+        var tx=new org.springframework.transaction.support.TransactionTemplate(context.getBean(PlatformTransactionManager.class));
+        var setup=new Penalties.Setup();
+        setup.setPresent(true);setup.setEnabled(true);setup.setScope(Penalties.Scope.LOAN);
+        setup.setMethod(Penalties.Method.FIXED);setup.setAmount(new BigDecimal("15.00"));
+        setup.setReceivable(account("LATE-DUE","ASSET","DEBIT","POSTING","FEE_RECEIVABLE"));
+        setup.setIncome(account("LATE-INCOME","INCOME","CREDIT","POSTING","INCOME"));
+        var step=new Penalties.Reviewer();step.setGroup(Position.ACCOUNTANT);step.setCount(1);
+        setup.setPosting(List.of(step,step));setup.setResume(List.of(step));
+        tx.executeWithoutResult(status->config.save(actor,product,setup));
+        var f=form();
+        f.setPenaltyPolicy(config.editor(actor,product).getPolicy());
+        assertThatThrownBy(()->service.save(actor,f)).hasMessage("penalty.error.confirm");
+        f.setPenaltyAgreed(true);f.setPenaltyReference("Signed file 1");f.setPenaltyClause("Clause 3");
+        var id=service.save(actor,f);
+        service.disburse(actor,post(id,"1000.00","D-LATE"));
+        var reviewer=operator("B1");var second=operator("B1");var correction=operator("B1");
+        for(var user:List.of(reviewer,second))for(var claim:List.of("LOAN_PENALTIES_VIEW","LOAN_PENALTIES_VERIFY","LOAN_PENALTIES_RESUME_VERIFY"))
+            jdbc.update("insert into member_access_claims(member_id,claim_name) values(?,?)",user.getMemberId(),claim);
+        assertThat(penalties.list(actor,Penalties.Tab.ELIGIBLE,"",0).rows()).hasSize(1);
+        assertThatThrownBy(()->penalties.detail(operator("B2"),id,null,0)).hasMessage("penalty.error.loan");
+        var page=penalties.detail(actor,id,null,0);
+        assertThat(page.preview().total()).isEqualByComparingTo("15.00");
+        var declined=new Penalties.Command();declined.setReason("Confirm the clause");declined.setChecked(true);
+        declined.setFingerprint(page.fingerprint());
+        penalties.act(actor,id,null,Action.POST,declined);
+        var reject=new Penalties.Command();reject.setReason("Please check the clause");
+        penalties.act(reviewer,id,declined.getKey(),Action.REJECT,reject);
+        assertThat(penalties.detail(actor,id,null,0).loan().posted()).isZero();
+        var invalidated=new Penalties.Command();invalidated.setReason("Waiting for review");invalidated.setChecked(true);
+        invalidated.setFingerprint(page.fingerprint());
+        penalties.act(actor,id,null,Action.POST,invalidated);
+        var partial=post(id,"1.00","LATE-PARTIAL");partial.setInterestAccountId(interest);
+        var firstPayment=service.repay(actor,partial);
+        assertThat(penalties.detail(actor,id,invalidated.getKey(),0).request().state()).isEqualTo("CANCELLED");
+        service.reverse(correction,firstPayment.id(),UUID.randomUUID(),TODAY,"Incorrect partial receipt");
+        page=penalties.detail(actor,id,null,0);
+        var submit=new Penalties.Command();submit.setReason("Outstanding instalment");submit.setChecked(true);submit.setFingerprint(page.fingerprint());
+        penalties.act(actor,id,null,Action.POST,submit);
+        penalties.act(actor,id,null,Action.POST,submit);
+        var key=submit.getKey();
+        var changed=config.editor(actor,product);
+        changed.setPosting(List.of(step));changed.setAmount(new BigDecimal("30.00"));
+        tx.executeWithoutResult(status->config.save(actor,product,changed));
+        assertThat(penalties.detail(actor,id,key,0).request().steps()).hasSize(2);
+        assertThat(penalties.list(actor,Penalties.Tab.REVIEW,"",0).rows()).hasSize(1);
+        var decision=new Penalties.Command();decision.setChecked(true);
+        assertThatThrownBy(()->penalties.act(actor,id,key,Action.VERIFY,decision)).hasMessage("penalty.error.independent");
+        penalties.act(reviewer,id,key,Action.VERIFY,decision);
+        var last=new Penalties.Command();last.setChecked(true);
+        assertThatThrownBy(()->penalties.act(reviewer,id,key,Action.VERIFY,last)).hasMessage("penalty.error.independent");
+        jdbc.update("delete from member_access_claims where member_id=? and claim_name='LOAN_PENALTIES_VERIFY'",second.getMemberId());
+        assertThatThrownBy(()->penalties.act(second,id,key,Action.VERIFY,last)).hasMessage("penalty.error.independent");
+        jdbc.update("insert into member_access_claims(member_id,claim_name) values(?,'LOAN_PENALTIES_VERIFY')",second.getMemberId());
+        try(var pool=Executors.newFixedThreadPool(2)) {
+            var start=new CountDownLatch(1);
+            Callable<Void> verify=()->{start.await();penalties.act(second,id,key,Action.VERIFY,last);return null;};
+            var one=pool.submit(verify);var two=pool.submit(verify);start.countDown();one.get();two.get();
+        }
+        assertThat(penalties.list(actor,Penalties.Tab.POSTED,"",0).rows()).hasSize(1);
+        assertThat(penalties.list(actor,Penalties.Tab.ELIGIBLE,"",0).rows()).isEmpty();
+        assertThat(ledger.settlementQuote(id,actor,TODAY).penalties()).isEqualByComparingTo("15.00");
+        var preview=receiptForm(id);preview.getRows().getFirst().setAmount(new BigDecimal("25.00"));
+        assertThat(service.receiptPreview(actor,preview).getFirst().penalties()).isEqualByComparingTo("5.00");
+        assertThat(penalties.detail(actor,id,null,0).loan().outstanding()).isEqualByComparingTo("15.00");
+        assertThat(penalties.detail(actor,id,null,0).preview().lines()).isEmpty();
+        var receipt=post(id,"25.00","LATE-1");receipt.setInterestAccountId(interest);
+        var paid=service.repay(actor,receipt);
+        assertThat(paid.charges()).isEqualByComparingTo("5.00");
+        assertThat(paid.penalties()).isEqualByComparingTo("5.00");
+        assertThat(service.detail(actor,id).loan().penalties()).isEqualByComparingTo("10.00");
+        assertThat(paid.interest()).isEqualByComparingTo("20.00");
+        var change=new Penalties.Command();change.setReason("Documented correction");
+        assertThatThrownBy(()->penalties.act(correction,id,key,Action.REVERSE,change)).hasMessage("penalty.error.dependent");
+        service.reverse(correction,paid.id(),UUID.randomUUID(),TODAY,"Incorrect receipt");
+        penalties.act(correction,id,key,Action.REVERSE,change);
+        assertThat(penalties.detail(actor,id,null,0).loan().outstanding()).isZero();
+        var stop=new Penalties.Command();stop.setReason("Hardship");penalties.act(actor,id,null,Action.STOP,stop);
+        assertThat(penalties.list(actor,Penalties.Tab.STOPPED,"",0).rows()).hasSize(1);
+        assertThat(penalties.report(actor,new Penalties.Filter(),"pdf").open()).isOne();
+        var resume=new Penalties.Command();resume.setReason("Resolved");resume.setFingerprint(penalties.detail(actor,id,null,0).fingerprint());
+        penalties.act(actor,id,null,Action.RESUME,resume);
+        assertThat(penalties.detail(actor,id,null,0).loan().stopped()).isEqualTo(TODAY);
+        penalties.act(reviewer,id,resume.getKey(),Action.VERIFY,new Penalties.Command());
+        assertThat(penalties.detail(actor,id,null,0).loan().resumed()).isEqualTo(TODAY);
+        var report=penalties.report(actor,new Penalties.Filter(),null);
+        assertThat(report.stopped()).isOne();
+        assertThat(report.resumed()).isOne();
+        assertThat(report.open()).isZero();
+        assertThat(report.rows().getFirst().days()).isZero();
+        assertThat(penalties.report(operator("B2"),new Penalties.Filter(),null).rows()).isEmpty();
+    }
+
     @Test void chargesAreFrozenAssessedAndCollectedInterestThenFeesThenPrincipal(){
         chargePolicy("SEPARATE");var id=chargedLoan();assertThat(service.chargeSummary(actor,id).balance().assessed()).isZero();
         jdbc.update("update loan_product_settings set application_fee=999 where id=?",product);
@@ -2171,6 +2270,10 @@ class LoanRecordingPostgresTest {
     AppUserPrincipal operator(String branch){var id=UUID.randomUUID();jdbc.update("insert into members(id,sacco_id,station_id,member_no,full_name,status,position,is_member,staff_access_status,password_hash,created_at) values(?,?,?,?, 'Synthetic accountant','ACTIVE','ACCOUNTANT',false,'ACTIVE','test-only',now())",id,institution,branch,id.toString());var member=Member.builder().id(id).saccoId(institution).stationId(branch).memberNo(id.toString()).fullName("Synthetic accountant").status(MemberStatus.ACTIVE).position(Position.ACCOUNTANT).staffAccessStatus(StaffAccessStatus.ACTIVE).build();when(context.getBean(MemberDirectoryService.class).find(id)).thenReturn(Optional.of(member));jdbc.update("insert into member_access_claims(member_id,claim_name) values(?,'DISBURSEMENT_QUEUE_DISBURSE') on conflict do nothing",id);
         return new AppUserPrincipal(member,EnumSet.allOf(UserClaim.class));}
     @Configuration(proxyBeanMethods=false) @EnableTransactionManagement @EnableJpaRepositories(basePackages="com.sacco.mvp.repository")
+    @org.springframework.context.annotation.Import({com.sacco.mvp.accounting.penalties.repository.PenaltyPolicyRepository.class,
+        com.sacco.mvp.accounting.penalties.service.PenaltyPolicyService.class,
+        com.sacco.mvp.accounting.penalties.repository.PenaltyRepository.class,
+        com.sacco.mvp.accounting.penalties.service.PenaltyService.class})
     static class Config {
         @Bean EmailOtpService kycCodes(EmailOtpTokenRepository tokens,MemberRepository members){return new EmailOtpService(tokens,new org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder(),members,mock(StationOtpDeliveryService.class));}
         @Bean MemberRegistrationService kycRegistration(MemberRepository m,RegisteredSaccoRepository r,SaccoStationRepository b,UserSettingsRepository u,AuditService audit,EmailOtpService codes){return new MemberRegistrationService(audit,m,r,b,new NameSignatureService());}
@@ -2208,7 +2311,7 @@ class LoanRecordingPostgresTest {
         @Bean com.sacco.mvp.grouplending.service.GroupLendingService groupRegistry(JdbcTemplate jdbc,GeneralLedgerService access,ApplicationClock clock,AuditService audit,ObjectMapper json){return new com.sacco.mvp.grouplending.service.GroupLendingService(new com.sacco.mvp.grouplending.repository.GroupLendingRepository(jdbc),access,audit,clock,json);}
         @Bean com.sacco.mvp.grouplending.service.SimpleGroupLoanService simpleGroups(JdbcTemplate jdbc,GeneralLedgerService access,ApplicationClock clock,AuditService audit,ObjectMapper json){var qualification=mock(LoanQualificationPolicyService.class);when(qualification.groupPolicy(anyString(),anyString())).thenReturn(new LoanQualificationPolicyService.GroupQualificationPolicy(null,null,null));return new com.sacco.mvp.grouplending.service.SimpleGroupLoanService(new com.sacco.mvp.grouplending.repository.SimpleGroupLoanRepository(jdbc),access,clock,audit,json,qualification);}
         @Bean com.sacco.mvp.accounting.loans.service.LoanRecordingEvidenceService recordingEvidence(){return mock(com.sacco.mvp.accounting.loans.service.LoanRecordingEvidenceService.class);}
-        @Bean LoanRecordingService recording(JdbcTemplate j,LoanApplicationRepository loans,LoanProductSettingRepository products,LoanRepaymentLedgerService repayments,GeneralLedgerService accounting,ObjectMapper mapper,ApplicationClock clock,AuditService audit,com.sacco.mvp.repository.StoredUploadRepository uploadRepository,WorkflowRoutingService routing,com.sacco.mvp.repository.LoanProductBoardReviewerRepository contextReviewers,com.sacco.mvp.repository.ManagerReviewRepository contextReviews,MemberDirectoryService contextDirectory,com.sacco.mvp.grouplending.service.GroupSharedLoanService sharedLoans,com.sacco.mvp.grouplending.service.SharedCreditExposureService sharedCredit,com.sacco.mvp.grouplending.service.SimpleGroupLoanService simpleGroups,com.sacco.mvp.accounting.loans.service.LoanRecordingEvidenceService evidence,PlatformTransactionManager tx,com.sacco.mvp.repository.SaccoStationPolicyRepository stationPolicies){var storage=new StoredUploadStorageService(uploadRepository);org.springframework.test.util.ReflectionTestUtils.setField(storage,"uploadsRoot","target/request-upload-fixture");var numbers=mock(ApplicationNumberService.class);var next=new AtomicLong(1000000000);when(numbers.nextFor(anyString())).thenAnswer(i->next.incrementAndGet());return new LoanRecordingService(new LoanRecordingRepository(j),loans,products,numbers,new RepaymentScheduleService(mapper,products),repayments,accounting,new VoucherRepository(j),mapper,clock,audit,new LoanAttachmentService(mapper,mock(AdminAlertService.class),storage),new com.sacco.mvp.accounting.loans.service.LoanDisbursementNumberService(new com.sacco.mvp.accounting.loans.repository.LoanNumberRepository(j),new VoucherRepository(j),clock),routing,contextReviews,repaymentPolicy(j,accounting,clock,audit),chargeService(j,accounting,clock,audit,mapper),new com.sacco.mvp.accounting.loans.service.LoanProductAccountService(new com.sacco.mvp.accounting.loans.repository.LoanProductAccountRepository(j),clock,audit,accounting),sharedLoans,sharedCredit,simpleGroups,evidence,new LoanQualificationPolicyService(null,stationPolicies),tx,null);}
+        @Bean LoanRecordingService recording(JdbcTemplate j,LoanApplicationRepository loans,LoanProductSettingRepository products,LoanRepaymentLedgerService repayments,GeneralLedgerService accounting,ObjectMapper mapper,ApplicationClock clock,AuditService audit,com.sacco.mvp.repository.StoredUploadRepository uploadRepository,WorkflowRoutingService routing,com.sacco.mvp.repository.LoanProductBoardReviewerRepository contextReviewers,com.sacco.mvp.repository.ManagerReviewRepository contextReviews,MemberDirectoryService contextDirectory,com.sacco.mvp.grouplending.service.GroupSharedLoanService sharedLoans,com.sacco.mvp.grouplending.service.SharedCreditExposureService sharedCredit,com.sacco.mvp.grouplending.service.SimpleGroupLoanService simpleGroups,com.sacco.mvp.accounting.loans.service.LoanRecordingEvidenceService evidence,PlatformTransactionManager tx,com.sacco.mvp.repository.SaccoStationPolicyRepository stationPolicies,com.sacco.mvp.accounting.penalties.service.PenaltyPolicyService penalties){var storage=new StoredUploadStorageService(uploadRepository);org.springframework.test.util.ReflectionTestUtils.setField(storage,"uploadsRoot","target/request-upload-fixture");var numbers=mock(ApplicationNumberService.class);var next=new AtomicLong(1000000000);when(numbers.nextFor(anyString())).thenAnswer(i->next.incrementAndGet());return new LoanRecordingService(new LoanRecordingRepository(j),loans,products,numbers,new RepaymentScheduleService(mapper,products),repayments,accounting,new VoucherRepository(j),mapper,clock,audit,new LoanAttachmentService(mapper,mock(AdminAlertService.class),storage),new com.sacco.mvp.accounting.loans.service.LoanDisbursementNumberService(new com.sacco.mvp.accounting.loans.repository.LoanNumberRepository(j),new VoucherRepository(j),clock),routing,contextReviews,repaymentPolicy(j,accounting,clock,audit),chargeService(j,accounting,clock,audit,mapper),new com.sacco.mvp.accounting.loans.service.LoanProductAccountService(new com.sacco.mvp.accounting.loans.repository.LoanProductAccountRepository(j),clock,audit,accounting),sharedLoans,sharedCredit,simpleGroups,evidence,new LoanQualificationPolicyService(null,stationPolicies),tx,null,penalties);}
         @Bean com.sacco.mvp.accounting.service.VoucherService vouchers(JdbcTemplate j,GeneralLedgerService accounting,ApplicationClock clock,AuditService audit,ObjectMapper json){return new com.sacco.mvp.accounting.service.VoucherService(new VoucherRepository(j),accounting,clock,audit,(JsonMapper)json,new com.sacco.mvp.accounting.approval.service.VoucherApprovalGate(new com.sacco.mvp.accounting.approval.repository.VoucherWorkflowRepository(j,json),accounting),new com.sacco.mvp.accounting.statements.service.EquityMovementService(new com.sacco.mvp.accounting.statements.repository.StatementSetupRepository(j),accounting,audit,json));}
         @Bean com.sacco.mvp.accounting.loans.service.LoanGroupApprovalService groupApproval(JdbcTemplate jdbc,GeneralLedgerService accounting,MemberDirectoryService members,AuditService audit,ApplicationClock clock,ObjectMapper mapper,LoanRecordingService loans){return new com.sacco.mvp.accounting.loans.service.LoanGroupApprovalService(new LoanRecordingRepository(jdbc),accounting,members,audit,clock,mapper,loans,mock(SaccoConfigurationService.class),mock(OutboxService.class));}
         @Bean com.sacco.mvp.grouplending.repository.GroupCollectionRepository groupCollections(JdbcTemplate jdbc){return new com.sacco.mvp.grouplending.repository.GroupCollectionRepository(jdbc);}

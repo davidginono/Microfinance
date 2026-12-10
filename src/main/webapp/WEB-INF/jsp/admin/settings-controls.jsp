@@ -330,6 +330,7 @@
                             <c:set var="guarantorProduct" value="${null}" /><c:set var="guarantorFormId" value="loanProductCreateForm" />
                             <%@ include file="../fragments/loan-product-guarantor-field.jspf" %>
                             <sec:authorize access="@access.has(principal,'APPROVAL_FLOW_VIEW')"><%@ include file="../fragments/loan-product-approval-fields.jspf" %></sec:authorize>
+                            <%@ include file="../fragments/penalty-workflow.jspf" %>
                         </div>
                     </section>
                     <%@ include file="../fragments/loan-product-config-accounts-documents.jspf" %>

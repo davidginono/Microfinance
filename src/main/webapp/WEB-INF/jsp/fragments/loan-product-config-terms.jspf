@@ -162,5 +162,6 @@
                                 </div>
                             </div>
                         </fieldset>
+                        <%@ include file="penalty-pricing.jspf" %>
                     </div>
                 </section>

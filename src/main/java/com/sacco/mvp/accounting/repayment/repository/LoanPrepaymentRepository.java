@@ -104,6 +104,13 @@ public class LoanPrepaymentRepository {
         return result;
     }
     public LocalDate latestDate(UUID loan) {return jdbc.queryForObject("select max(effective_date) from loan_interest_waiver where loan_id=?",LocalDate.class,loan);}
+    public BigDecimal penalties(LoanLedger loan) {
+        return jdbc.queryForObject("""
+            select coalesce(sum(p.outstanding),0) from loan_penalty_balance p
+            join loan_ledgers l on l.loan_application_id=p.loan_id
+            where l.loan_application_id=? and l.sacco_id=? and l.station_id=?
+            """,BigDecimal.class,loan.getLoanApplicationId(),loan.getSaccoId(),loan.getStationId());
+    }
     public BigDecimal charges(LoanLedger l) {
         return jdbc.query("select outstanding from loan_charge_balance where loan_id=? and sacco_id=? and station_id=?",(r,n)->r.getBigDecimal(1),l.getLoanApplicationId(),l.getSaccoId(),l.getStationId()).stream().findFirst().orElse(BigDecimal.ZERO);
     }

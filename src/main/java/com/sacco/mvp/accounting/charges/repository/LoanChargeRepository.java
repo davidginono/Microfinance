@@ -166,7 +166,20 @@ public class LoanChargeRepository {
               and l.financial_snapshot->'recordedCharges'->>'supported'='false'
             """,(row,index)->row.getString(1),loan,actor.getSaccoId(),actor.getStationId()).stream().findFirst();
     }
-    public Plan frozen(UUID loan){var header=jdbc.queryForList("select * from loan_charge_contract where loan_id=?",loan);if(header.isEmpty())return new Plan(null,"","",List.of(),true,"");var h=header.getFirst();var terms=jdbc.query("select * from loan_charge_term where loan_id=? order by case kind when 'APPLICATION' then 1 when 'PROCESSING' then 2 else 3 end",(r,n)->new Term(r.getObject("id",UUID.class),r.getString("kind"),r.getString("basis"),r.getBigDecimal("basis_value"),r.getBigDecimal("amount"),Timing.valueOf(r.getString("timing")),r.getObject("receivable_account_id",UUID.class),r.getObject("liability_account_id",UUID.class),r.getString("evidence"),r.getString("provider"),r.getString("verification")),loan);return new Plan((UUID)h.get("policy_id"),h.get("policy_reference").toString(),h.get("agreement_reference").toString(),terms,true,"");}
+    public void ensurePenaltyTerm(AppUserPrincipal actor, UUID loan) {
+        jdbc.update("""
+            insert into loan_charge_term(id,loan_id,sacco_id,station_id,kind,basis,basis_value,amount,timing,
+                receivable_account_id,liability_account_id,evidence,provider,verification,receivable_account_name,liability_account_name)
+            select gen_random_uuid(),a.id,a.sacco_id,a.station_id,'PENALTY','FIXED',0,0,'SEPARATE',
+                d.id,c.id,a.financial_snapshot#>>'{penalty,reference}','','',d.code||' - '||d.name,c.code||' - '||c.name
+            from loan_applications a
+            join gl_account d on d.sacco_id=a.sacco_id and d.id=(a.financial_snapshot#>>'{penalty,terms,receivable}')::uuid
+            join gl_account c on c.sacco_id=a.sacco_id and c.id=(a.financial_snapshot#>>'{penalty,terms,income}')::uuid
+            where a.id=? and a.sacco_id=? and a.station_id=? on conflict(loan_id,kind) do nothing
+            """,loan,actor.getSaccoId(),actor.getStationId());
+    }
+    public Plan frozen(UUID loan){return frozen(loan,false);}
+    public Plan frozen(UUID loan,boolean servicing){var header=jdbc.queryForList("select * from loan_charge_contract where loan_id=?",loan);if(header.isEmpty())return new Plan(null,"","",List.of(),true,"");var h=header.getFirst();var terms=jdbc.query("select * from loan_charge_term where loan_id=? and (kind<>'PENALTY' or ?) order by case kind when 'APPLICATION' then 1 when 'PROCESSING' then 2 when 'INSURANCE' then 3 else 4 end",(r,n)->new Term(r.getObject("id",UUID.class),r.getString("kind"),r.getString("basis"),r.getBigDecimal("basis_value"),r.getBigDecimal("amount"),Timing.valueOf(r.getString("timing")),r.getObject("receivable_account_id",UUID.class),r.getObject("liability_account_id",UUID.class),r.getString("evidence"),r.getString("provider"),r.getString("verification")),loan,servicing);return new Plan((UUID)h.get("policy_id"),h.get("policy_reference").toString(),h.get("agreement_reference").toString(),terms,true,"");}
     public Balance balance(UUID loan,LocalDate date){return jdbc.query("select coalesce(max(sequence),0) seq,coalesce(sum(case when kind='ASSESS' then amount when kind='ASSESS_UNDO' then -amount else 0 end),0) assessed,coalesce(sum(case when kind in ('COLLECT','DEDUCT','SETTLE') then amount when kind in ('COLLECT_UNDO','DEDUCT_UNDO','SETTLE_UNDO') then -amount else 0 end),0) collected,max(effective_date) last_date from loan_charge_event where loan_id=? and effective_date<=?",(r,n)->new Balance(loan,r.getLong("seq"),r.getBigDecimal("assessed"),r.getBigDecimal("collected"),r.getBigDecimal("assessed").subtract(r.getBigDecimal("collected")),r.getObject("last_date",LocalDate.class)),loan,date).getFirst();}
     public List<FeeBalance> feeBalances(UUID loan){
         return jdbc.query("""
@@ -175,7 +188,7 @@ public class LoanChargeRepository {
                 else -e.amount end),0) outstanding
             from loan_charge_term t left join loan_charge_event e on e.term_id=t.id
             where t.loan_id=? group by t.id
-            order by case t.kind when 'APPLICATION' then 1 when 'PROCESSING' then 2 else 3 end,t.id
+            order by case t.kind when 'APPLICATION' then 1 when 'PROCESSING' then 2 when 'INSURANCE' then 3 else 4 end,t.id
             """,(r,n)->new FeeBalance(r.getObject(1,UUID.class),r.getObject(2,UUID.class),r.getBigDecimal(3).setScale(2)),loan);
     }
     public BigDecimal outstanding(UUID term){return jdbc.queryForObject("select coalesce(sum(case when kind in('ASSESS','COLLECT_UNDO','DEDUCT_UNDO','SETTLE_UNDO') then amount else -amount end),0) from loan_charge_event where term_id=?",BigDecimal.class,term);}
@@ -186,7 +199,7 @@ public class LoanChargeRepository {
     public UUID event(AppUserPrincipal a,UUID loan,Term term,String kind,BigDecimal amount,LocalDate date,UUID journal,UUID posting,UUID command,UUID reverses,String evidence,String reason,OffsetDateTime now){var id=UUID.randomUUID();jdbc.update("insert into loan_charge_event(id,loan_id,term_id,sacco_id,station_id,sequence,kind,amount,effective_date,journal_id,posting_id,command_id,reverses_id,actor_id,evidence,reason,recorded_at) values(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",id,loan,term.id(),a.getSaccoId(),a.getStationId(),sequence(loan),kind,amount,date,journal,posting,command,reverses,a.getMemberId(),evidence,reason,now);return id;}
 
     public List<Movement> journalEvents(UUID journal){return movements("journal_id=? order by sequence limit 150",journal);}
-    public List<Movement> fundingAssessments(UUID loan){return movements("e.loan_id=? and e.kind='ASSESS' and not exists(select 1 from loan_charge_event r where r.reverses_id=e.id) order by sequence limit 3",loan);}
+    public List<Movement> fundingAssessments(UUID loan){return movements("e.loan_id=? and not exists(select 1 from loan_charge_term t where t.id=e.term_id and t.kind='PENALTY') and e.kind='ASSESS' and not exists(select 1 from loan_charge_event r where r.reverses_id=e.id) order by sequence limit 3",loan);}
     private List<Movement> movements(String condition,Object...args){return jdbc.query("select e.id,e.loan_id,e.term_id,e.kind,e.amount,e.journal_id,e.actor_id from loan_charge_event e where "+condition,(r,n)->new Movement(r.getObject("id",UUID.class),r.getObject("loan_id",UUID.class),r.getObject("term_id",UUID.class),r.getString("kind"),r.getBigDecimal("amount"),r.getObject("journal_id",UUID.class),r.getObject("actor_id",UUID.class)),args);}
     public boolean laterPayment(UUID loan,UUID original,LocalDate date){return Boolean.TRUE.equals(jdbc.queryForObject("select exists(select 1 from accountant_loan_post p where loan_id=? and kind='PAYMENT' and id<>? and state='POSTED' and event_sequence>(select event_sequence from accountant_loan_post where id=?) and not exists(select 1 from accountant_loan_post r where r.reverses_id=p.id)) or exists(select 1 from loan_charge_event where loan_id=? and effective_date>?)",Boolean.class,loan,original,original,loan,date));}
     public Map<String,Object> assessmentCommand(UUID journal){return jdbc.queryForMap("select * from loan_charge_command where journal_id=? and kind='ASSESS'",journal);}

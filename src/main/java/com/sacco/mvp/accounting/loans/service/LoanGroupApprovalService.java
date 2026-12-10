@@ -144,7 +144,7 @@ public class LoanGroupApprovalService {
         return result;
     }
 
-    private static ReviewStaffing staffing(List<GroupStep> plan, Map<StageAction,Map<Position,List<UUID>>> candidates) {
+    public static ReviewStaffing staffing(List<GroupStep> plan, Map<StageAction,Map<Position,List<UUID>>> candidates) {
         var slots=new ArrayList<GroupStep>();
         for(var step:plan)for(int i=0;i<step.approvals();i++)slots.add(step);
         var assigned=new HashMap<UUID,Integer>();

@@ -287,7 +287,7 @@ class AdminServiceTest {
             applicationClock,
             org.mockito.Mockito.mock(com.sacco.mvp.accounting.loans.service.LoanProductAccountService.class),
             loanCharges,
-            groupApprovals
+            groupApprovals, org.mockito.Mockito.mock(com.sacco.mvp.accounting.penalties.service.PenaltyPolicyService.class)
         );
     }
 

@@ -98,7 +98,26 @@ public class LoanRecordingService {
     private final LoanQualificationPolicyService qualificationPolicies;
     private final org.springframework.transaction.PlatformTransactionManager transactions;
     private final com.sacco.mvp.service.OutboxService outbox;
+    private final com.sacco.mvp.accounting.penalties.service.PenaltyPolicyService penalties;
+
+    @Transactional(readOnly=true)
+    public Map<String,Object> penaltyTerms(AppUserPrincipal actor,RecordForm form,UUID editId) {
+        if(editId!=null) {
+            requireEditable(actor,editId);
+            if(!hasPenaltyAgreement(loans.findById(editId).orElseThrow()))return Map.of();
+        }
+        var policy=penalties.forRecording(actor,form,false);
+        if(policy==null)return Map.of();
+        var terms=policy.terms();
+        return Map.of("policy",Long.toString(policy.policy()),"scope",terms.scope(),"method",terms.method(),
+            "value",terms.value().stripTrailingZeros().toPlainString(),"basis",Objects.toString(terms.basis(),""),
+            "graceDays",terms.graceDays(),"repeat",terms.repeat(),"cap",terms.cap()==null?"":terms.cap().toPlainString());
+    }
+
     private static final BigDecimal ZERO=new BigDecimal("0.00");
+    private boolean hasPenaltyAgreement(LoanApplication loan) {
+        return schedules.parseSummary(loan.getFinancialSnapshot()).containsKey("penalty");
+    }
     public void authorize(AppUserPrincipal actor,String action){accounting.requireActor(actor,"LOAN_RECORDING_"+action);}
 
     void validateDirectProduct(AppUserPrincipal actor,UUID productId) {
@@ -341,7 +360,8 @@ public class LoanRecordingService {
             var allocation=chargeAllocation(row.amount(),loan.dueInterest(),loan.outstandingPrincipal(),loan.charges());
             var recovered=charges.allocateRecovery(a,charges.recoveryBalances(a,loan.id(),date),allocation.principal()).stream()
                 .map(RecoveryPayment::amount).reduce(ZERO,BigDecimal::add);
-            result.add(new AllocationPreview(allocation.principal(),allocation.interest(),allocation.principalBalance(),allocation.charges(),recovered));
+            result.add(new AllocationPreview(allocation.principal(),allocation.interest(),allocation.principalBalance(),allocation.charges(),recovered,
+                allocation.charges().subtract(loan.charges().subtract(loan.penalties())).max(ZERO)));
         }
         return result;
     }
@@ -648,6 +668,8 @@ public class LoanRecordingService {
             validateActiveSharedLoans(actor,form,selected,shared);
         }
         evidence.validateProductFields(actor,form,false);
+        if(editingId==null || hasPenaltyAgreement(loans.findById(editingId).orElseThrow()))
+            penalties.agreement(actor,form,selected.getResolvedRepaymentFrequency(),false);
         var plan=charges.validateRecordingQuote(actor,form,selected,!group);
         if(group && !plan.supported())throw new IllegalArgumentException("simpleGroup.error.charges");
         if(settlement!=null)
@@ -1095,6 +1117,9 @@ public class LoanRecordingService {
             check(f.getPrincipal().subtract(chargePlan.deductions()).compareTo(settlement.total())>0,"topUpCash");
         var snapshot=new LinkedHashMap<String,Object>();snapshot.put("calculationVersion",LoanAmortizationCalculator.VERSION);snapshot.put("principalAmount",f.getPrincipal());
         snapshot.put("interestRate",product.getInterestRate());snapshot.put("interestMethod",product.getInterestMethod().name());snapshot.put("repaymentFrequency",product.getResolvedRepaymentFrequency().name());
+        var penalty=editing!=null && !hasPenaltyAgreement(editing)?null:
+            penalties.agreement(a,f,product.getResolvedRepaymentFrequency(),true);
+        if(penalty!=null)snapshot.put("penalty",penalty);
         tenure(f).snapshot(snapshot);snapshot.put("interestEntry",f.getInterestEntry());snapshot.put("interestBasis",f.getInterestBasis());snapshot.put("interestPercent",f.getInterestPercent());snapshot.put("loanMode",f.getLoanMode());snapshot.put("tenorMonths",f.getMonths());snapshot.put("numberOfPayments",calculation.rows().size());snapshot.put("periodicRepaymentAmount",calculation.installment());
         snapshot.put("maximumInstallmentAmount",calculation.maximumInstallment());snapshot.put("interestAmount",calculation.totalInterest());snapshot.put("recordingSource","ACCOUNTANT_DIRECT");
         var selectedProduct=products.findByIdAndSaccoId(product.getId(),a.getSaccoId()).orElseThrow();
@@ -1131,6 +1156,15 @@ public class LoanRecordingService {
             else if(!keepGroupConsent){var priorFiles=attachments.parse(retained);priorFiles.stream().filter(file->"GUARANTOR_CONSENT".equals(file.get("documentPurpose"))).forEach(file->file.put("superseded",true));retained=write(priorFiles);}
         }
         loan.setAttachmentsJson(namedUploads==null?attachments.store(loan.getId(),files,retained):attachments.storeNamed(loan.getId(),namedUploads,retained));
+        if(penalty!=null && penalty.agreed() && f.isPenaltyPdf()) {
+            var matches=attachments.parse(loan.getAttachmentsJson()).stream().filter(file->
+                !Boolean.TRUE.equals(file.get("superseded")) && "application/pdf".equals(file.get("contentType"))
+                && penalty.reference().equals(file.get("originalName"))).toList();
+            if(matches.size()!=1)throw new IllegalArgumentException("penalty.error.pdf");
+            snapshot.put("penalty",new com.sacco.mvp.accounting.penalties.dto.Penalties.Agreement(penalty.policy(),penalty.terms(),
+                penalty.frequency(),true,penalty.reference(),penalty.clause(),UUID.fromString(matches.getFirst().get("id").toString())));
+            loan.setFinancialSnapshot(write(snapshot));
+        }
         loan=loans.saveAndFlush(loan);UUID id=loan.getId();
         if(editing==null)records.insertRecord(a,id,f,hash,product.getDisplayName(),write(f),now);
         else records.updateRecord(a,id,storedForm,product.getDisplayName(),write(storedForm));
@@ -1230,7 +1264,14 @@ public class LoanRecordingService {
             tenure.value(),tenure.unit(),Objects.toString(snapshot.get("repaymentFrequency"),null),loan.getInstallmentAmount(),
             policy.get("collateralRequired") instanceof Boolean required?required:null,reviewDocuments(actor,loan),files,fees,
             reviewMoney(snapshot,"recordedChargeDeductions"),reviewMoney(snapshot,"recordedNetCashEstimate"),
-            simpleGroups.contract(actor,id).orElse(null));
+            simpleGroups.contract(actor,id).orElse(null),snapshot.get("penalty"));
+    }
+
+    @Transactional(readOnly=true)
+    public Object penaltyAgreement(AppUserPrincipal actor,UUID id) {
+        authorize(actor,"VIEW");
+        records.record(actor,id,false);
+        return schedules.parseSummary(loans.findById(id).orElseThrow().getFinancialSnapshot()).get("penalty");
     }
 
     private static BigDecimal reviewMoney(Map<String,?> snapshot,String key) {

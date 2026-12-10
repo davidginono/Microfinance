@@ -33,6 +33,7 @@ public enum AccessFeature {
     LOAN_INTEREST_WAIVERS("Interest waivers"),
     LOAN_INTEREST_TERMS("Loan interest terms"),
     LOAN_RECORDING("Accountant loan recording"),
+    LOAN_PENALTIES("Overdue penalties"),
     LOAN_FEE_RECOVERY("Loan fee recovery"),
     LOAN_ADJUSTMENTS("Loan provisions and corrections"),
     ACCOUNTING_ACCOUNTS("Chart of accounts"),

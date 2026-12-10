@@ -1,0 +1,21 @@
+<%@ page pageEncoding="UTF-8" %>
+<fieldset class="accounting-section loan-repayment-terms" data-penalty-agreement hidden disabled>
+    <legend><spring:message code="penalty.title" /></legend>
+    <input type="hidden" name="penaltyPolicy" value="${recordForm.penaltyPolicy}" />
+    <p data-penalty-summary aria-live="polite"></p>
+    <div class="loan-form-grid">
+        <label><spring:message code="penalty.agreed" />
+            <select name="penaltyAgreed" class="aws-control" required aria-controls="penaltyEvidence">
+                <option value="">—</option>
+                <option value="true" ${recordForm.penaltyAgreed eq true ? 'selected' : ''}><spring:message code="common.yes" /></option>
+                <option value="false" ${recordForm.penaltyAgreed eq false ? 'selected' : ''}><spring:message code="common.no" /></option>
+            </select>
+        </label>
+        <div id="penaltyEvidence" class="loan-form-grid md:col-span-2" hidden>
+            <label><spring:message code="penalty.reference" /><input class="aws-control" type="text" name="penaltyReference" maxlength="500" required value="<c:out value='${recordForm.penaltyReference}' />" /></label>
+            <label><spring:message code="penalty.clause" /><input class="aws-control" type="text" name="penaltyClause" maxlength="500" required value="<c:out value='${recordForm.penaltyClause}' />" /></label>
+            <label class="flex items-center gap-2"><input type="checkbox" name="penaltyPdf" class="admin-cloud-checkbox" value="true" ${recordForm.penaltyPdf ? 'checked' : ''} /><spring:message code="penalty.pdf" /></label>
+            <p class="text-sm" data-penalty-upload hidden><spring:message code="penalty.attachment" /></p>
+        </div>
+    </div>
+</fieldset>

@@ -100,8 +100,25 @@ public class AdminController {
     private final LoanGroupApprovalService groupApprovals;
 
     @InitBinder("loanProductRepaymentForm")
-    public void bindLoanProductRepaymentForm(org.springframework.web.bind.WebDataBinder binder) {
-        binder.setAllowedFields("topUpSettingsPresent", "topUpAllowed", "topUpFeesEnabled", "topUpApplicationFee",
+    public void bindLoanProductRepaymentForm(org.springframework.web.bind.WebDataBinder binder,HttpServletRequest request) {
+        var hidden=new java.util.ArrayList<String>();
+        if(!"true".equals(request.getParameter("penalty.enabled"))) {
+            for(String key:java.util.List.of("method","amount","rate","basis","scope","grace","graceDays","repeat","limit","cap",
+                "receivable","income","posting*","resume*"))hidden.add("penalty."+key);
+        } else {
+            if(!"true".equals(request.getParameter("penalty.limit")))hidden.add("penalty.cap");
+            if(!"true".equals(request.getParameter("penalty.grace")))hidden.add("penalty.graceDays");
+            if("FIXED".equals(request.getParameter("penalty.method"))) {
+                hidden.add("penalty.rate");hidden.add("penalty.basis");
+            } else hidden.add("penalty.amount");
+        }
+        binder.setDisallowedFields(hidden.toArray(String[]::new));
+        binder.setAutoGrowCollectionLimit(10);
+        binder.setAllowedFields("penalty.present","penalty.enabled","penalty.policy","penalty.revision","penalty.scope",
+            "penalty.method","penalty.amount","penalty.rate","penalty.basis","penalty.grace","penalty.graceDays",
+            "penalty.limit","penalty.cap","penalty.repeat","penalty.income","penalty.receivable",
+            "penalty.posting[*].group","penalty.posting[*].count","penalty.resume[*].group","penalty.resume[*].count",
+            "topUpSettingsPresent", "topUpAllowed", "topUpFeesEnabled", "topUpApplicationFee",
             "topUpInsuranceFee", "topUpProcessingFee", "topUpPercentageBasis", "earlyPayoffInterest", "interestAccrualMode");
     }
 
@@ -113,6 +130,8 @@ public class AdminController {
 
     private void productCharges(AppUserPrincipal actor,UUID product,Model model) {
         if(!actor.getClaims().contains(UserClaim.LOAN_PRODUCTS_VIEW.name()))return;
+        if(actor.getClaims().contains("LOAN_PENALTIES_CONFIGURE") && !model.containsAttribute("penaltySetup"))
+            model.addAttribute("penaltySetup",adminService.penaltySetup(actor,product));
         var summary=loanCharges.accountSummary(actor,product);
         model.addAttribute("generatedChargeAccounts",summary.generated());
         model.addAttribute("currentChargeMappings",summary.currentMappings());
@@ -1194,6 +1213,8 @@ public class AdminController {
     @ResponseBody
     public Object loanProductAccounts(@AuthenticationPrincipal AppUserPrincipal principal,
         @PathVariable String category,@RequestParam(defaultValue="") String search,@RequestParam(defaultValue="0") int page,@RequestParam(required=false) UUID selected) {
+        if("PENALTY_receivable".equals(category) || "PENALTY_income".equals(category))
+            return loanCharges.penaltyAccounts(principal,category.endsWith("income")?"APPLICATION":"RECEIVABLE",search,page,selected);
         return productAccounts.choices(adminScopeService.currentSaccoId(principal),category,search,page,selected);
     }
 
@@ -1239,17 +1260,19 @@ public class AdminController {
             if(documentErrors.hasErrors())throw new IllegalArgumentException("productDocuments.invalid");
             if(repaymentErrors.hasFieldErrors("earlyPayoffInterest"))throw new IllegalArgumentException("prepayment.error.payoffRule");
             if(repaymentErrors.hasFieldErrors("interestAccrualMode"))throw new IllegalArgumentException("prepayment.error.accrualMode");
+            if(repaymentErrors.hasFieldErrors("penalty.*"))throw new IllegalArgumentException("penalty.error.terms");
             if(repaymentErrors.hasErrors())throw new IllegalArgumentException("loanTopUp.error.settings");
             BigDecimal processingFeeRate = percentToRatio(processingFeePercent);
             BigDecimal insuranceRate = percentToRatio(insurancePercent);
             BigDecimal annualRate = percentToRatio(annualInterestPercent);
-                adminService.updateLoanProductTenure(adminScopeService.currentSaccoId(principal), principal.getMemberId(), id,
+                adminService.updateLoanProductTenure(adminScopeService.currentSaccoId(principal), principal, id,
                 productCode, productName, productDescription, displayOrder, minimumAmount, maximumAmount, guarantorsRequired,
                 applicationFee, insuranceRate, processingFeeRate, annualRate, interestMethod, minRepaymentMonths, maxRepaymentMonths,
                 allowApplicationWithActiveLoan, disbursementOfficerRequired,
                 disbursementProofRequired, applicantAttachmentRequired, productStatus, maximumActiveLoans, tenureUnit, principalGlAccountId, interestGlAccountId,collateralRequired,collateralCoveragePercent,productDocuments,loanProductRepaymentForm);
             ra.addFlashAttribute("message", "Loan product updated.");
         } catch (IllegalArgumentException | IllegalStateException ex) {
+            ra.addFlashAttribute("penaltySetup", loanProductRepaymentForm.getPenalty());
             attachLoanSettingsValidationFeedback(ra, ex.getMessage());
             attachLoanProductFormDraft(ra, request);
         }
@@ -1333,6 +1356,7 @@ public class AdminController {
                 if (groupErrors.hasErrors()) throw new IllegalArgumentException("loanGroups.error.steps");
                 if (repaymentErrors.hasFieldErrors("earlyPayoffInterest")) throw new IllegalArgumentException("prepayment.error.payoffRule");
                 if (repaymentErrors.hasFieldErrors("interestAccrualMode")) throw new IllegalArgumentException("prepayment.error.accrualMode");
+                if (repaymentErrors.hasFieldErrors("penalty.*")) throw new IllegalArgumentException("penalty.error.terms");
                 if (repaymentErrors.hasErrors()) throw new IllegalArgumentException("loanTopUp.error.settings");
                 LoanProductSetting product = adminService.createLoanProductTenure(
                 adminScopeService.currentSaccoId(principal),
@@ -1367,6 +1391,7 @@ public class AdminController {
             }
             return "redirect:/admin/settings-controls?section=loan";
         } catch (IllegalArgumentException | IllegalStateException ex) {
+            ra.addFlashAttribute("penaltySetup", loanProductRepaymentForm.getPenalty());
             attachLoanSettingsValidationFeedback(ra, ex.getMessage());
             attachLoanProductFormDraft(ra, request);
             if (ex.getMessage().startsWith("loanGroups.error.")) ra.addFlashAttribute("groupError", ex.getMessage());
@@ -1504,6 +1529,16 @@ public class AdminController {
     }
 
     private void attachLoanSettingsValidationFeedback(RedirectAttributes ra, String message) {
+        if (message!=null && (message.startsWith("penalty.error.") || "charges.error.account".equals(message))) {
+            String tab=switch(message) {
+                case "penalty.error.steps" -> "workflow";
+                case "penalty.error.accounts","charges.error.account" -> "accounts";
+                default -> "pricing";
+            };
+            ra.addFlashAttribute("productErrorTab",tab);
+            ra.addFlashAttribute("penaltyError",message);
+            return;
+        }
         if ("prepayment.error.payoffRule".equals(message) || "prepayment.error.accrualMode".equals(message)) {
             ra.addFlashAttribute("productErrorTab", "pricing");
             ra.addFlashAttribute("loanSettingsFieldErrors", Map.of("prepayment.error.accrualMode".equals(message) ? "interestAccrualMode" : "earlyPayoffInterest",

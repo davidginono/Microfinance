@@ -436,6 +436,61 @@
                 renderActiveLoanLimit();
             }
 
+            const penalty = form.querySelector('[data-penalty-settings]');
+            if (penalty) {
+                const control = name => form.elements.namedItem('penalty.' + name);
+                const renderPenalty = () => {
+                    const enabled = control('enabled').checked;
+                    const frequency = penalty.querySelector('[data-penalty-frequency]');
+                    const unit = form.elements.tenureUnit?.value;
+                    if (frequency) {
+                        const weekly = unit === 'WEEKS' || (unit === frequency.dataset.unit && frequency.dataset.current === 'WEEKLY');
+                        frequency.value = weekly ? frequency.dataset.weekly : frequency.dataset.monthly;
+                    }
+                    control('enabled').setAttribute('aria-expanded', String(enabled));
+                    workspace.querySelectorAll('[data-penalty-if]').forEach(section => {
+                        const key = section.dataset.penaltyIf;
+                        const shown = enabled && (key === 'enabled' || control(key)?.checked || control('method').value === key);
+                        section.hidden = !shown;
+                        section.querySelectorAll('[name^="penalty."]').forEach(field => {field.disabled = !shown;});
+                    });
+                };
+                penalty.addEventListener('change', renderPenalty);
+                form.elements.tenureUnit?.addEventListener('change', renderPenalty);
+                window.addEventListener('pageshow', renderPenalty);
+                workspace.querySelectorAll('[data-penalty-route]').forEach(route => {
+                    const rows = () => [...route.querySelectorAll('[data-penalty-step]')];
+                    const add = route.querySelector('[data-step-add]');
+                    const reorder = () => {
+                        const steps = rows();
+                        steps.forEach((row, index) => {
+                            row.querySelector('[data-step-number]').textContent = index + 1;
+                            row.querySelector('[data-step-remove]').disabled = steps.length === 1;
+                            row.querySelectorAll('[data-part]').forEach(field => {
+                                field.name = 'penalty.' + route.dataset.penaltyRoute + '[' + index + '].' + field.dataset.part;
+                            });
+                        });
+                        add.disabled = steps.length >= 10;
+                    };
+                    route.addEventListener('click', event => {
+                        if (event.target === add && rows().length < 10) {
+                            const row = rows()[0].cloneNode(true);
+                            row.querySelector('select').value = '';
+                            row.querySelector('input').value = '1';
+                            add.before(row);
+                            row.querySelector('select').focus();
+                        } else if (event.target.matches('[data-step-remove]') && rows().length > 1) {
+                            event.target.closest('[data-penalty-step]').remove();
+                            add.focus();
+                        } else return;
+                        reorder();
+                        form.dispatchEvent(new Event('input', {bubbles:true}));
+                    });
+                    reorder();
+                });
+                renderPenalty();
+            }
+
             const topUp = form.querySelector('[data-loan-top-up-settings]');
             if (topUp) {
                 const {topUpAllowed, topUpFeesEnabled, topUpApplicationFee, topUpInsuranceFee,
