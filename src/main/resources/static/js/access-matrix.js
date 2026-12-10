@@ -41,7 +41,7 @@
             if(matches.some((row,index)=>row!==current[index]))body.append(...matches);
             count.textContent='('+new Intl.NumberFormat(document.documentElement.lang||'en').format(matches.length)+')';empty.hidden=matches.length>0;
             headers.forEach(header=>header.setAttribute('aria-sort',!(assignedFirst&&!query)&&header.dataset.accessSort===sort?(descending?'descending':'ascending'):'none'));
-            window.ResourceTable.setPage(matrix,{page,hasNext:page+1<totalPages,totalPages,loading:false});
+            window.ResourceTable.setPage(matrix,{page,hasNext:page+1<totalPages,totalPages,pageSize:size,totalItemsCount:matches.length,loading:false});
             syncActions();
         }
         headers.forEach(header=>{

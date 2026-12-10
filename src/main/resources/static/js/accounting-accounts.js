@@ -68,6 +68,9 @@
     };
     const branches = window.ResourceTable.branchLoader(body, {
         changed:refreshBranches,
+        toggle:row=>row.querySelector('.coa-tree-toggle')?.click(),
+        isChild:(row,parent)=>row.dataset.treeParent===parent.dataset.id && row.hasAttribute('data-coa-row'),
+        hasMore:(row,parent)=>row.dataset.treeParent===parent.dataset.id && row.hasAttribute('data-coa-more'),
         pending(parent) {
             const row=branchMessage(parent,'',false);
             const spinner=window.AppLoading?.status(register.dataset.loading,true);
@@ -84,6 +87,9 @@
             const url = new URL(register.dataset.childrenUrl, location.href);
             url.searchParams.set('parentId', parent.dataset.id); url.searchParams.set('page', page);
             new FormData(register.querySelector('.coa-filters')).forEach((value, key) => { if (key !== 'parentId') url.searchParams.set(key, value); });
+            const then='tableThen['+register.dataset.resourceTable+']';
+            const extra=new URL(location.href).searchParams.get(then);
+            if (extra) url.searchParams.set(then,extra);
             const response=await fetch(url,{headers:{'X-Requested-With':'XMLHttpRequest'},signal});
             const denial=window.WorkspaceNavigation?.denial?.(response);
             if (denial) return {denial};
@@ -118,13 +124,6 @@
                 row.dataset.treeParent = parent.dataset.id; row.dataset.depth = Number(parent.dataset.depth || 0) + 1;
                 row.querySelector('.coa-tree-code')?.style.setProperty('--coa-depth', row.dataset.depth);
             });
-            const more=children.find(row=>row.hasAttribute('data-coa-more'));
-            if (more) {
-                const count=[...body.rows].filter(row=>row.dataset.treeParent===parent.dataset.id && row.hasAttribute('data-coa-row')).length
-                    + children.filter(row=>row.hasAttribute('data-coa-row')).length;
-                const button=more.querySelector('[data-coa-load-more]');
-                if (button) button.append(' ('+count.toLocaleString(document.documentElement.lang || undefined)+')');
-            }
             return children;
         }
     });
@@ -134,6 +133,7 @@
             const row = toggle.closest('[data-coa-row]');
             const expanded = toggle.getAttribute('aria-expanded') !== 'true';
             row.dataset.expanded = String(expanded); toggle.setAttribute('aria-expanded', String(expanded));
+            register.dispatchEvent(new CustomEvent('resource-table:expand',{bubbles:true,detail:{row,expanded}}));
             const label = expanded ? register.dataset.collapse : register.dataset.expand;
             toggle.setAttribute('aria-label', label + ' ' + row.querySelector('.coa-account-code').textContent); toggle.title = label;
             refreshBranches();

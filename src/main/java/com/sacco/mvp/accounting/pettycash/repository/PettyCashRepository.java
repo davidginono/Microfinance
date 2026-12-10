@@ -1,5 +1,7 @@
 package com.sacco.mvp.accounting.pettycash.repository;
 
+import com.sacco.mvp.support.ResourceTableSort;
+
 import com.sacco.mvp.accounting.pettycash.dto.PettyCashDtos.*;
 import com.sacco.mvp.accounting.reports.PostingDescription;
 import com.sacco.mvp.accounting.reports.PostingDescriptionSql;
@@ -101,9 +103,14 @@ public class PettyCashRepository {
         args.add(PostingDescription.internalReferencePattern());
         args.add("sw".equals(org.springframework.context.i18n.LocaleContextHolder.getLocale().getLanguage()));
         args.add(q.from());args.add(q.through());args.add(q.search().toLowerCase(Locale.ROOT));args.add(q.size()+1);args.add(q.page()*q.size());
-        String[] sort=q.sort().split("_");String column=switch(sort[0]){case "date"->"date";case "number"->"number";case "party"->"party";case "account"->"account";case "description"->"description";case "paid"->"paid";case "in"->"money_in";case "out"->"money_out";case "balance"->"balance";case "state"->"state";default->throw new IllegalArgumentException("petty.error.filter");};
+        String[] sort=q.sort().split("_");var fields=java.util.Map.of("date","date","number","number","party","party",
+            "account","account","description","description","paid","paid",
+            "in","money_in","out","money_out","balance","balance",
+            "state","state");
+        String column=fields.get(sort[0]);
+        if(column==null)throw new IllegalArgumentException("petty.error.filter");
         String direction=sort[1].equals("asc")?" asc":" desc";
-        String ordering=column+direction+(column.equals("date")?",posted_at"+direction+",journal_id"+direction:"")+",id"+direction;
+        String ordering=column+direction+ResourceTableSort.secondary("petty-cash",fields)+(column.equals("date")?",posted_at"+direction+",journal_id"+direction:"")+",id"+direction;
         String entries="""
             , labels as (select jsonb_object(?::text[],?::text[]) by_source,?::text fallback,?::text reference_pattern,?::boolean sw),
             entries as (
@@ -125,7 +132,8 @@ public class PettyCashRepository {
             (r,n)->new Row(r.getObject("id",UUID.class),r.getObject("date",LocalDate.class),r.getObject("voucher_id",UUID.class),r.getString("voucher_kind"),r.getString("number"),r.getString("party"),r.getString("account"),r.getString("description"),r.getBigDecimal("paid"),r.getBigDecimal("money_in"),r.getBigDecimal("money_out"),r.getBigDecimal("balance"),r.getString("state")),args.toArray());
     }
     public List<Pending> pending(AppUserPrincipal a,Fund fund,int page,int size,String sort,String search){
-        String order=switch(sort){case "number_asc"->"w.number,w.id";case "number_desc"->"w.number desc,w.id";case "state_asc"->"w.approval,w.id";case "state_desc"->"w.approval desc,w.id";default->throw new IllegalArgumentException("petty.error.filter");};
+        String order=switch(sort){case "number_asc"->"w.number";case "number_desc"->"w.number desc";case "state_asc"->"w.approval";case "state_desc"->"w.approval desc";default->throw new IllegalArgumentException("petty.error.filter");};
+        order+=ResourceTableSort.secondary("petty-pending",java.util.Map.of("number","w.number","state","w.approval"))+",w.id";
         return jdbc.query("""
             select w.id,w.number,w.approval from voucher_workflow w where w.sacco_id=? and w.station_id=?
              and w.type='PAYMENT' and w.posting<>'POSTED' and strpos(lower(w.number||' '||w.title),?)>0 and exists(select 1 from voucher_workflow_item i

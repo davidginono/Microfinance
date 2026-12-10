@@ -1,5 +1,7 @@
 package com.sacco.mvp.accounting.dto;
 
+import com.sacco.mvp.support.ResourceTableSort;
+
 import java.util.Map;
 import java.util.Set;
 
@@ -16,6 +18,10 @@ public final class RegisterSort {
     }
 
     public static String order(String value, Map<String, String> columns, String id) {
+        return order(value, columns, id, null);
+    }
+
+    public static String order(String value, Map<String, String> columns, String id, String table) {
         if (!valid(value, columns.keySet())) throw new IllegalArgumentException("filter");
         String field;
         String direction;
@@ -31,6 +37,6 @@ public final class RegisterSort {
         }
         String column = columns.get(field);
         if (column == null) throw new IllegalArgumentException("filter");
-        return column + " " + direction + "," + id + " " + direction;
+        return column + " " + direction + (table == null ? "" : ResourceTableSort.secondary(table, columns)) + "," + id + " " + direction;
     }
 }

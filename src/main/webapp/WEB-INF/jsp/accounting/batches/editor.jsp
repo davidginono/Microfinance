@@ -20,7 +20,7 @@
 <div><dt><spring:message code="batch.failed" /></dt><dd><c:out value="${summary.failed}" /></dd></div>
 </dl></section>
 <div class="console-message" data-message-type="error" role="alert" tabindex="-1" data-batch-error hidden></div>
-<section class="erp-table-wrap" data-resource-table="receipt-batch-entries" data-table-pagination-mode="external" data-table-selection="single"><div class="app-table-titlebar"><h2><spring:message code="batch.receiptRows" /></h2><div class="accounting-actions">
+<section class="erp-table-wrap" data-resource-table="receipt-batch-entries" data-table-track-by="item" data-table-cell-vertical-align="top" data-table-pagination-mode="external" data-table-selection="single"><div class="app-table-titlebar"><h2><spring:message code="batch.receiptRows" /></h2><div class="accounting-actions">
 <button type="button" class="app-btn btn-neutral" data-batch-refresh data-aws-table-refresh><spring:message code="common.refresh" /></button>
 <button type="button" class="app-btn btn-neutral" data-table-command data-batch-view disabled><spring:message code="common.view" /></button>
 <button type="button" class="app-btn btn-neutral" data-batch-save disabled><spring:message code="batch.saveDraft" /></button>
@@ -33,7 +33,7 @@
 <span role="status" aria-live="polite" data-save-status></span></div>
 <p class="sr-only" role="status" aria-live="polite" data-batch-selection></p>
 <div class="erp-table-scroll batch-grid-scroll"><table data-table-sort-mode="none" data-table-sort-reason="editor" class="erp-table batch-grid"><caption class="sr-only"><spring:message code="batch.receiptRows" /></caption><thead><tr><th class="resource-table-selection"><span class="sr-only"><spring:message code="voucher.select" /></span></th><c:forEach items="${['client','date','loan','balances','amount','receivingAccount','evidence','payer','rvNumber','status']}" var="column"><th data-table-identifier><spring:message code="batch.${column}" /><c:if test="${column=='amount'}"> (TZS)</c:if></th></c:forEach></tr></thead><tbody data-batch-rows></tbody></table></div>
-<div class="batch-entry-total"><strong><spring:message code="batch.enteredTotal" /></strong>
+<div class="batch-entry-total" data-table-footer><strong><spring:message code="batch.enteredTotal" /></strong>
 <output data-batch-entered-total><fmt:formatNumber value="${summary.total}" minFractionDigits="2" maxFractionDigits="2" /></output></div>
 </section>
 <a hidden data-native-navigation data-batch-completed href="<c:url value='/finance/batches/receipts/${summary.batch.id}/posted' />"></a>

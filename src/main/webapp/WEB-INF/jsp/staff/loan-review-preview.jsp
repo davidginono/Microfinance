@@ -7,12 +7,12 @@
 <c:set var="evidence" value="${preview.evidence}" />
 <c:set var="application" value="${evidence.application}" />
 <spring:message code="recording.reviewUnavailable" var="unavailable" />
-<div class="office-review-evidence" data-split-content>
+<div class="office-review-evidence" data-split-content data-split-sections>
     <p data-split-identity><c:out value="${target.loan.number}" /> · <c:out value="${target.loan.clientName}" /></p>
 
     <section>
         <h3><spring:message code="office.reviewTerms" /></h3>
-        <p><spring:message code="recording.recordedBy" /> <c:out value="${review.request.submittedBy}" /></p>
+        <p><spring:message code="recording.recordedBy" /> <c:out value="${target.review.request.submittedBy}" /></p>
     <%@ include file="loan-review-terms.jspf" %>
         <c:if test="${not empty evidence.fees}">
             <ul><c:forEach items="${evidence.fees}" var="fee"><li>

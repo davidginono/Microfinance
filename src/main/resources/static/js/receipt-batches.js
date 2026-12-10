@@ -309,14 +309,17 @@ function initializeReceiptBatches() {
         }
         clearTimeout(item.timer);item.timer = setTimeout(()=>save(item),800);paintStatus(item);saveStatus();controls();
     }
+    let decidingReload = false;
     async function save(item) {
-        clearTimeout(item.timer);if(item.discarding)return;if(item.saving)return item.saving;if(!dirty.has(item.id))return;
+        clearTimeout(item.timer);if(item.discarding || decidingReload)return;if(item.saving)return item.saving;if(!dirty.has(item.id))return;
         const generation = item.generation, snapshot = structuredClone(item.form);
         delete snapshot.reference;
         pending.add(item.id);saveStatus();
         item.saving = (async()=>{
             try {
-                const saved = await api(url + '/items/' + item.id,'PUT',{expectedVersion:item.version,form:snapshot});savedBatchCents += cents(saved.total) - cents(item.total);item.total = saved.total;item.version = saved.version;item.labels = saved.labels;item.persisted = true;
+                const commit = () => api(url + '/items/' + item.id,'PUT',{expectedVersion:item.version,form:snapshot});
+                const saved = await (window.ResourceTable?.submitEdit ? window.ResourceTable.submitEdit(tableRegion,item.id,commit) : commit());
+                savedBatchCents += cents(saved.total) - cents(item.total);item.total = saved.total;item.version = saved.version;item.labels = saved.labels;item.persisted = true;
                 if(generation === item.generation){dirty.delete(item.id);item.failureKey = null;showIssue(item,'');}
                 await refreshSummary();
                 if(generation === item.generation && snapshot.clientId && snapshot.moneyAccountId && snapshot.effectiveDate && snapshot.rows.every(r=>r.loanId && r.amount)){
@@ -525,7 +528,7 @@ function initializeReceiptBatches() {
         spin('validate',activeAction === 'validate' || summary?.batch.state === 'VALIDATING');
         spin('post',activeAction === 'post' || summary?.batch.state === 'POSTING' || leaving);
         spin('stop',activeAction === 'stop' || (busy() && summary?.batch.cancelRequested));
-        window.ResourceTable.setPage(tableRegion,{page,hasNext,loading:loading || removing});
+        window.ResourceTable.setPage(tableRegion,{page,hasNext,pageSize:25,totalItemsCount:filter ? undefined : summary?.receipts,loading:loading || removing});
     }
     function finishPosting(){
         if(!awaitingPost || summary.batch.state === 'POSTING')return;
@@ -542,17 +545,19 @@ function initializeReceiptBatches() {
         summary = data;paintEnteredTotal();canEdit = editor.dataset.canEdit === 'true';
         finishPosting();if(leaving)return;
         const area = editor.querySelector('[data-batch-summary]');area.replaceChildren();for(const [label,value] of [['status',t('state.' + summary.batch.state)],['receipts',summary.receipts],['total',money(summary.total)],['posted',summary.posted],['ready',summary.ready],['failed',summary.failed]]){const fact = el('div'),valueNode=el('dd');if(label==='status'){const state=el('span',String(value));state.dataset.resourceStatus=summary.batch.state;valueNode.append(state);}else valueNode.textContent=String(value);fact.append(el('dt',t(label)),valueNode);area.append(fact);}editor.querySelector('[data-batch-progress]').textContent = busy()?t('state.' + summary.batch.state):'';controls();}
-    async function load(){
+    async function load(discard = false){
         if(loading || leaving)return;
         const controller = new AbortController(), {signal} = controller;
         rowRequest = controller;loading = true;selectReceipt(null);controls();
         try{
-            await flush();if(signal.aborted)return;
+            if(!discard)await flush();
+            if(signal.aborted)return;
             window.AppLoading?.begin(tableRegion);
             await refreshSummary(signal);if(leaving || signal.aborted)return;
             const data = await api(url + '/items?' + new URLSearchParams({page,state:filter}),'GET',undefined,signal);
             if(signal.aborted || !editor.isConnected)return;
             window.AppLoading?.end(tableRegion);
+            if(discard)dirty.clear();
             rows.clear();data.rows.forEach(item=>rows.set(item.id,{...item,persisted:true}));
             hasNext = data.hasNext;rerender();loadedRows = true;loadedBusy = busy();globalError('');
         }catch(error){
@@ -575,7 +580,21 @@ function initializeReceiptBatches() {
     });
     editor.querySelector('[data-batch-add]').addEventListener('click',async()=>{try{await flush();if(filter || hasNext || rows.size>=25){filter = '';editor.querySelector('[data-batch-filter]').value = '';page = Math.floor(summary.receipts/25);await load();}const account = editor.querySelector('[data-default-account]'), item = {id:crypto.randomUUID(),version:0,state:'DRAFT',labels:{},form:{clientId:null,effectiveDate:editor.querySelector('[data-default-date]').value,moneyAccountId:account.value || null,description:'',evidence:'',rows:[{loanId:null,amount:null,description:''}]}};if(account.value)item.labels[account.value] = account.selectedOptions[0].textContent;rows.set(item.id,item);mark(item);rerender();focusReceipt(item);await save(item);}catch(error){globalError(error);}});
     editor.querySelector('[data-batch-save]').addEventListener('click',()=>flush().catch(error=>globalError(error)));
-    tableRegion.addEventListener('resource-table:refresh',event=>{event.preventDefault();if(removing)return;if(!dirty.size && !pending.size){load();return;}openConfirm(t('reloadTitle'),t('reloadMessage'),t('reload'),async()=>{for(const item of rows.values()){item.discarding = true;clearTimeout(item.timer);}await Promise.allSettled([...rows.values()].map(item=>item.saving).filter(Boolean));dirty.clear();await load();});});
+    tableRegion.addEventListener('resource-table:refresh',event=>{
+        event.preventDefault();
+        if(removing || loading || decidingReload)return;
+        if(!dirty.size && !pending.size){load();return;}
+        // Stop queued saves before opening the dialog. Already submitted requests finish normally.
+        decidingReload = true;
+        for(const item of rows.values())clearTimeout(item.timer);
+        openConfirm(t('reloadTitle'),t('reloadMessage'),t('reload'),async()=>{
+            if(window.ResourceTable?.cancelEdit?.(tableRegion)===false)return;
+            await Promise.allSettled([...rows.values()].map(item=>item.saving).filter(Boolean));
+            // Keep the draft recoverable until its replacement has actually loaded.
+            await load(true);
+            decidingReload = false;
+        });
+    });
     tableRegion.addEventListener('resource-table:page',async event=>{if(loading || removing)return;try{await flush();page = event.detail.page;await load();}catch(error){globalError(error);}});
     batchFilter.addEventListener('change',async event=>{if(loading || removing)return;try{await flush();filter = event.target.value;page = 0;await load();}catch(error){globalError(error);}});
     async function action(kind,version){
@@ -594,7 +613,13 @@ function initializeReceiptBatches() {
     actionButtons.validate.addEventListener('click',()=>action('validate').catch(error=>globalError(error)));
     actionButtons.stop.addEventListener('click',()=>action('stop').catch(error=>globalError(error)));
     const modal = document.querySelector('[data-batch-confirm]');document.body.append(modal);const dialog = modal.querySelector('[role="dialog"]');let priorOverflow,reviewedVersion,confirmedAction,modalBusy = false;
-    const close = () => {if(modalBusy)return;modal.hidden = true;modal.classList.remove('is-open');document.body.style.overflow = priorOverflow;lastFocus?.focus();};
+    const close = () => {
+        if(modalBusy)return;
+        if(decidingReload){
+            decidingReload = false;
+            for(const item of rows.values())if(dirty.has(item.id))item.timer = setTimeout(()=>save(item),800);
+        }
+        modal.hidden = true;modal.classList.remove('is-open');document.body.style.overflow = priorOverflow;lastFocus?.focus();};
     const openConfirm = (title,message,actionText,action) => {confirmedAction = action;lastFocus = document.activeElement;priorOverflow = document.body.style.overflow;document.body.style.overflow = 'hidden';modal.hidden = false;modal.classList.add('is-open');modal.querySelector('#batch-confirm-title').textContent = title;modal.querySelector('[data-confirm-message]').textContent = message;modal.querySelector('[data-confirm-post]').textContent = actionText;modal.querySelector('.app-modal-actions [data-confirm-cancel]').focus();};
     modal.querySelectorAll('[data-confirm-cancel]').forEach(b=>b.addEventListener('click',close));
     actionButtons.post.addEventListener('click',()=>{reviewedVersion = summary.batch.version;openConfirm(t('postTitle'),t('postMessage') + ' ' + (summary.receipts-summary.posted) + ' · ' + money(summary.remainingTotal) + ' TZS',t('postConfirm'),()=>action('post',reviewedVersion));});

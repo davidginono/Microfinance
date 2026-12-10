@@ -115,18 +115,46 @@ public class ResourceTableSort implements QueryRewriter {
         var keys = new java.util.ArrayList<Key>(3);
         String direction = "desc".equals(request.getParameter("tableDirection[" + table + "]")) ? "desc" : "asc";
         keys.add(new Key(primary, direction));
+        for (Key key : following(table, allowed)) {
+            if (!key.name.equals(primary)) keys.add(key);
+        }
+        return keys;
+    }
+
+    // Dedicated register filters own the primary key. Never use a request value as an SQL expression.
+    private static List<Key> following(String table, Set<String> allowed) {
+        if (!(RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attributes)) return List.of();
+        var request = attributes.getRequest();
+        if (!"GET".equals(request.getMethod())) return List.of();
+        if (request.getAttribute(TABLE_CONTEXT) instanceof Set<?> tables && !tables.contains(table)) return List.of();
         String secondary = request.getParameter("tableThen[" + table + "]");
-        if (secondary != null && secondary.length() <= 160) {
-            for (String term : secondary.split(",", 3)) {
-                String[] pair = term.split(":", 2);
-                if (pair.length == 2 && allowed.contains(pair[0]) && ("asc".equals(pair[1]) || "desc".equals(pair[1]))
-                        && keys.stream().noneMatch(key -> key.name.equals(pair[0]))) {
-                    keys.add(new Key(pair[0], pair[1]));
-                    if (keys.size() == 3) break;
-                }
+        if (secondary == null || secondary.length() > 160) return List.of();
+        var keys = new java.util.ArrayList<Key>(2);
+        for (String term : secondary.split(",", 3)) {
+            String[] pair = term.split(":", 2);
+            if (pair.length == 2 && allowed.contains(pair[0]) && ("asc".equals(pair[1]) || "desc".equals(pair[1]))
+                    && keys.stream().noneMatch(key -> key.name.equals(pair[0]))) {
+                keys.add(new Key(pair[0], pair[1]));
+                if (keys.size() == 2) break;
             }
         }
         return keys;
+    }
+
+    public static String secondary(String table, Map<String,String> fields) {
+        StringBuilder result = new StringBuilder();
+        for (Key key : following(table,fields.keySet())) {
+            result.append(",").append(fields.get(key.name)).append(" ").append(key.direction).append(" nulls last");
+        }
+        return result.toString();
+    }
+
+    public static Sort secondarySort(String table, Map<String,String> fields) {
+        Sort result = Sort.unsorted();
+        for (Key key : following(table,fields.keySet())) {
+            result = result.and(Sort.by(Sort.Direction.fromString(key.direction), fields.get(key.name)));
+        }
+        return result;
     }
 
     private static String requested(String table, Map<String, String> columns, String id) {

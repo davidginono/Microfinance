@@ -1,5 +1,7 @@
 package com.sacco.mvp.accounting.payroll.repository;
 
+import com.sacco.mvp.support.ResourceTableSort;
+
 import com.sacco.mvp.accounting.payroll.dto.PayrollDtos.*;
 import com.sacco.mvp.security.AppUserPrincipal;
 import lombok.RequiredArgsConstructor;
@@ -166,19 +168,19 @@ public class PayrollRepository {
         return jdbc.query("select q.*,t.employees,t.exceptions from ("+BATCHES+" and b.id=?) q "+BATCH_COUNTS,(RowMapper<Batch>)this::batch,a.getSaccoId(),a.getStationId(),id).stream().findFirst().orElseThrow(()->new AccessDeniedException("Batch unavailable"));
     }
     public List<Batch> batches(AppUserPrincipal a,String search,String state,String month,int page,String sort,String direction) {
-        String ordering=order(sort,direction,Map.of("reference","id","employer","employer_name","month","payroll_month","date","deduction_date","state","state","total","total"),"id");
+        String ordering=order(sort,direction,Map.of("reference","id","employer","employer_name","month","payroll_month","date","deduction_date","state","state","total","total"),"id","payroll-register");
         return jdbc.query("select q.*,t.employees,t.exceptions from (select * from ("+BATCHES+") scope where (?='' or strpos(lower(employer_name||' '||id::text),?)>0) and (?='' or state=?) and (?='' or payroll_month::text=?) order by "+ordering+" limit 26 offset ?) q "+BATCH_COUNTS+" order by "+ordering,
             (RowMapper<Batch>)this::batch,a.getSaccoId(),a.getStationId(),search,search.toLowerCase(Locale.ROOT),state,state,month,month,page*25);
     }
     public List<Line> lines(AppUserPrincipal a,UUID id,int page,int limit) {
-        return jdbc.query("select x.* from payroll_batch_line x join payroll_batch b on b.id=x.batch_id where b.id=? and b.sacco_id=? and b.station_id=? order by "+com.sacco.mvp.support.ResourceTableSort.order("payroll-lines",Map.of("employee","x.employee_number","client","x.client_name","loan","x.loan_number","principal","x.principal","interest","x.interest","requested","x.amount","issue","x.issue"),"x.line_number","x.line_number")+" limit ? offset ?",
+        return jdbc.query("select x.* from payroll_batch_line x join payroll_batch b on b.id=x.batch_id where b.id=? and b.sacco_id=? and b.station_id=? order by "+ResourceTableSort.order("payroll-lines",Map.of("employee","x.employee_number","client","x.client_name","loan","x.loan_number","principal","x.principal","interest","x.interest","requested","x.amount","issue","x.issue"),"x.line_number","x.line_number")+" limit ? offset ?",
             (r,n)->new Line(r.getObject("instruction_id",UUID.class),r.getObject("loan_id",UUID.class),r.getObject("client_id",UUID.class),r.getString("employee_number"),r.getString("client_name"),r.getString("client_number"),r.getString("loan_number"),r.getBigDecimal("principal"),r.getBigDecimal("interest"),r.getBigDecimal("amount"),r.getString("issue")),id,a.getSaccoId(),a.getStationId(),limit,page*25);
     }
     public void event(AppUserPrincipal a,UUID id,String kind,String evidence,OffsetDateTime now) {
         jdbc.update("insert into payroll_batch_event(id,batch_id,kind,actor_id,evidence,created_at) values(?,?,?,?,?,?)",UUID.randomUUID(),id,kind,a.getMemberId(),evidence,now);
     }
     public List<Event> events(AppUserPrincipal a,UUID id,int page) {
-        return jdbc.query("select e.kind,m.full_name,e.evidence,e.created_at from payroll_batch_event e join payroll_batch b on b.id=e.batch_id join members m on m.id=e.actor_id where b.id=? and b.sacco_id=? and b.station_id=? order by "+com.sacco.mvp.support.ResourceTableSort.order("payroll-history",Map.of("event","e.kind","actor","m.full_name","evidence","e.evidence","date","e.created_at"),"e.id","e.created_at desc,e.id")+" limit 26 offset ?",
+        return jdbc.query("select e.kind,m.full_name,e.evidence,e.created_at from payroll_batch_event e join payroll_batch b on b.id=e.batch_id join members m on m.id=e.actor_id where b.id=? and b.sacco_id=? and b.station_id=? order by "+ResourceTableSort.order("payroll-history",Map.of("event","e.kind","actor","m.full_name","evidence","e.evidence","date","e.created_at"),"e.id","e.created_at desc,e.id")+" limit 26 offset ?",
             (r,n)->new Event(r.getString(1),r.getString(2),r.getString(3),r.getObject(4,OffsetDateTime.class)),id,a.getSaccoId(),a.getStationId(),page*25);
     }
     public Optional<Document> document(AppUserPrincipal a,UUID id,String language) {
@@ -192,8 +194,11 @@ public class PayrollRepository {
         return jdbc.queryForObject("select employer_id from payroll_batch where id=? and sacco_id=? and station_id=?",UUID.class,id,a.getSaccoId(),a.getStationId());
     }
     private static String order(String sort,String direction,Map<String,String> fields,String tie) {
+        return order(sort,direction,fields,tie,null);
+    }
+    private static String order(String sort,String direction,Map<String,String> fields,String tie,String table) {
         String column=fields.get(sort);
         if(column==null || !Set.of("asc","desc").contains(direction))throw new IllegalArgumentException("payroll.error.input");
-        return column+" "+direction+","+tie;
+        return column+" "+direction+(table==null ? "" : ResourceTableSort.secondary(table,fields))+","+tie;
     }
 }

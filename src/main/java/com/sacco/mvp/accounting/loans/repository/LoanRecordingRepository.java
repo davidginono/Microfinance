@@ -1,5 +1,7 @@
 package com.sacco.mvp.accounting.loans.repository;
 
+import com.sacco.mvp.support.ResourceTableSort;
+
 import com.sacco.mvp.accounting.loans.dto.LoanRecordingDtos.*;
 import com.sacco.mvp.accounting.dto.RegisterSort;
 import com.sacco.mvp.accounting.reports.PostingDescription;
@@ -434,21 +436,24 @@ public class LoanRecordingRepository {
         String number=expanded?"coalesce(l.loan_id,l.application_number::text)":"coalesce('GL-'||mg.id,l.loan_id,l.application_number::text)";
         String name=expanded?"coalesce(mgl.client_name,b.full_name)":"coalesce(mg.group_name,b.full_name)";
         String date=expanded?"applied":"l.created_at";
+        var officeColumns=Map.of("number","number","name","full_name","product","product","amount","amount",
+            "date","applied","recorder","lower(recorder.full_name)","recorded","recorded.recorded_at");
+        String tie=(expanded ? ResourceTableSort.secondary("staff-office-queue",officeColumns) : "")+",l.id";
         String order=switch(sort) {
-            case "oldest"->date+" asc nulls last,l.id";
-            case "number"->"number,l.id";
-            case "number_desc"->"number desc,l.id desc";
-            case "name_asc"->"full_name,l.id";
-            case "name_desc"->"full_name desc,l.id";
-            case "product_asc"->"product,l.id";
-            case "product_desc"->"product desc,l.id";
-            case "amount_asc"->"amount,l.id";
-            case "amount_desc"->"amount desc,l.id";
-            case "recorder_asc"->"lower(recorder.full_name) asc nulls last,l.id";
-            case "recorder_desc"->"lower(recorder.full_name) desc nulls last,l.id";
-            case "recorded_asc"->"recorded.recorded_at nulls last,l.id";
-            case "recorded_desc"->"recorded.recorded_at desc nulls last,l.id";
-            default->date+" desc nulls last,l.id desc";
+            case "oldest"->date+" asc nulls last"+tie;
+            case "number"->"number"+tie;
+            case "number_desc"->"number desc"+tie+" desc";
+            case "name_asc"->"full_name"+tie;
+            case "name_desc"->"full_name desc"+tie;
+            case "product_asc"->"product"+tie;
+            case "product_desc"->"product desc"+tie;
+            case "amount_asc"->"amount"+tie;
+            case "amount_desc"->"amount desc"+tie;
+            case "recorder_asc"->"lower(recorder.full_name) asc nulls last"+tie;
+            case "recorder_desc"->"lower(recorder.full_name) desc nulls last"+tie;
+            case "recorded_asc"->"recorded.recorded_at nulls last"+tie;
+            case "recorded_desc"->"recorded.recorded_at desc nulls last"+tie;
+            default->date+" desc nulls last"+tie+" desc";
         };
         String reviewFields=expanded?"""
             ,mg.group_name,coalesce(recorded.product_name,l.loan_type) product,recorded.requested_principal,
@@ -540,7 +545,7 @@ public class LoanRecordingRepository {
         };
         return jdbc.query(BRANCH_LOANS + """
             and (strpos(lower(coalesce(l.loan_id,l.application_number::text)),?)>0 or strpos(lower(b.full_name),?)>0)
-            """ + " order by " + order + ", l.id limit 26 offset ?",branchLoanMapper,institution,branch,search,search,page*25);
+            """ + " order by " + order + ResourceTableSort.secondary("other-branch-records",Map.of("number","number","name","b.full_name","status","l.status","amount","l.amount")) + ", l.id limit 26 offset ?",branchLoanMapper,institution,branch,search,search,page*25);
     }
 
     public Optional<BranchLoan> branchLoan(String institution,String branch,UUID id) {
@@ -549,18 +554,19 @@ public class LoanRecordingRepository {
 
     public List<ReviewedLoan> reviewedLoans(AppUserPrincipal actor, String search, String sort, int page) {
         String order = switch(sort) {
-            case "oldest" -> "l.disbursement_date, l.id";
-            case "number" -> "number, l.id";
-            case "number_desc" -> "number desc, l.id";
-            case "client" -> "b.full_name, l.id";
-            case "client_desc" -> "b.full_name desc, l.id";
-            case "status" -> "l.status, l.id";
-            case "status_desc" -> "l.status desc, l.id";
-            default -> "l.disbursement_date desc, l.id desc";
+            case "oldest" -> "l.disbursement_date";
+            case "number" -> "number";
+            case "number_desc" -> "number desc";
+            case "client" -> "b.full_name";
+            case "client_desc" -> "b.full_name desc";
+            case "status" -> "l.status";
+            case "status_desc" -> "l.status desc";
+            default -> "l.disbursement_date desc";
         };
         return jdbc.query("""
             select l.id, coalesce(l.loan_id,l.application_number::text) number, b.full_name, l.status, l.disbursement_date
-            """ + REVIEW_ARCHIVE + " order by " + order + " limit 26 offset ?",
+            """ + REVIEW_ARCHIVE + " order by " + order + ResourceTableSort.secondary("staff-loan-review-archive",
+                Map.of("date","l.disbursement_date","number","number","client","b.full_name","status","l.status")) + ("newest".equals(sort) ? ", l.id desc" : ", l.id") + " limit 26 offset ?",
             (r,n) -> new ReviewedLoan(r.getObject("id",UUID.class),r.getString("number"),r.getString("full_name"),
                 r.getString("status"),r.getObject("disbursement_date",java.time.LocalDate.class)),
             actor.getMemberId(),actor.getSaccoId(),actor.getStationId(), search,search,page*25);
@@ -795,8 +801,8 @@ public class LoanRecordingRepository {
     private List<LoanRow> queryLoans(AppUserPrincipal a,Filter f,LocalDate today,int limit,int offset,String source,boolean working) {
         var args=new ArrayList<>(Arrays.asList(loanArgs(a,f,today)));
         args.add(limit);args.add(offset);
-        String order=RegisterSort.order(f.sort(),Map.of("number","coalesce(a.loan_id,a.application_number::text)","product","r.product_name","client","m.full_name","loanFor","loan_for","date","r.application_date","amount","a.amount","balance","coalesce(l.principal-l.principal_paid,0)","status","a.status"),"a.id");
-        order=com.sacco.mvp.support.ResourceTableSort.order("client-statement-loans",Map.of("loan","coalesce(a.loan_id,a.application_number::text)","loanFor","loan_for","product","r.product_name","status","a.status","principal","outstanding","interest","due_interest","charges","charges","arrears","arrears"),"a.id",order);
+        String order=RegisterSort.order(f.sort(),Map.of("number","coalesce(a.loan_id,a.application_number::text)","product","r.product_name","client","m.full_name","loanFor","loan_for","date","r.application_date","amount","a.amount","balance","coalesce(l.principal-l.principal_paid,0)","status","a.status"),"a.id","accounting-loans-register-1");
+        order=ResourceTableSort.order("client-statement-loans",Map.of("loan","coalesce(a.loan_id,a.application_number::text)","loanFor","loan_for","product","r.product_name","status","a.status","principal","outstanding","interest","due_interest","charges","charges","arrears","arrears"),"a.id",order);
         String lifecycle=working && f.status().isBlank()?" and a.status not in ('WITHDRAWN','DISBURSEMENT_REVERSED')":"";
         return jdbc.query(source+loanWhere()+lifecycle+" order by "+order+" limit ? offset ?",(org.springframework.jdbc.core.RowMapper<LoanRow>) this::loan,args.toArray());
     }
@@ -833,9 +839,9 @@ public class LoanRecordingRepository {
           and exists(select 1 from accountant_loan_record r join loan_applications l on l.id=r.loan_id
             where l.borrower_party_id=b.party_id and r.sacco_id=b.sacco_id and r.station_id=b.group_station_id)
         """;
-    public List<Choice> ledgerClients(AppUserPrincipal a,String search,int page){return jdbc.query("select m.id,m.member_no||' - '||m.full_name label,m.kind from ("+LEDGER_BORROWERS+") m where strpos(lower(m.member_no||' '||m.full_name),?)>0 order by "+com.sacco.mvp.support.ResourceTableSort.order("accounting-loans-clients-1",Map.of("client","m.member_no||' - '||m.full_name"),"m.id","m.member_no,m.id")+" limit 26 offset ?",(r,n)->new Choice(r.getObject("id",UUID.class),r.getString("label"),r.getString("kind")),a.getSaccoId(),a.getStationId(),a.getSaccoId(),a.getStationId(),a.getSaccoId(),a.getStationId(),search.toLowerCase(Locale.ROOT),page*25);}
+    public List<Choice> ledgerClients(AppUserPrincipal a,String search,int page){return jdbc.query("select m.id,m.member_no||' - '||m.full_name label,m.kind from ("+LEDGER_BORROWERS+") m where strpos(lower(m.member_no||' '||m.full_name),?)>0 order by "+ResourceTableSort.order("accounting-loans-clients-1",Map.of("client","m.member_no||' - '||m.full_name"),"m.id","m.member_no,m.id")+" limit 26 offset ?",(r,n)->new Choice(r.getObject("id",UUID.class),r.getString("label"),r.getString("kind")),a.getSaccoId(),a.getStationId(),a.getSaccoId(),a.getStationId(),a.getSaccoId(),a.getStationId(),search.toLowerCase(Locale.ROOT),page*25);}
     public List<LedgerClient> clientLedgers(AppUserPrincipal actor,String search,int page,LocalDate today){
-        String order=com.sacco.mvp.support.ResourceTableSort.order("accounting-loans-clients-1",
+        String order=ResourceTableSort.order("accounting-loans-clients-1",
             Map.of("client","m.member_no","name","m.full_name","status","portfolio.status"),"m.id","m.member_no,m.id");
         boolean sortByStatus=order.startsWith("portfolio.status ");
         String orderedPage=" order by "+order+" limit 26 offset ?";
@@ -893,7 +899,7 @@ public class LoanRecordingRepository {
     }
 
     public List<StatementGroupLoan> statementGroupLoans(AppUserPrincipal actor, UUID client, int limit, int offset) {
-        String order=com.sacco.mvp.support.ResourceTableSort.order("client-statement-group-loans",
+        String order=ResourceTableSort.order("client-statement-group-loans",
             Map.of("loan","loan_number","group","g.full_name","product","r.product_name","status","a.status"),"a.id","r.application_date desc,a.id");
         return jdbc.query("""
             select a.id,coalesce(a.loan_id,a.application_number::text) loan_number,
@@ -1080,7 +1086,7 @@ public class LoanRecordingRepository {
         var columns=Map.of("date","effective_date","kind","kind","reference","display_reference","payment","cash_amount",
             "principal","principal_amount","interest","interest_amount","remainingPrincipal","principal_balance",
             "remainingInterest","outstanding_interest","remainingTotal","remaining_total");
-        String order=com.sacco.mvp.support.ResourceTableSort.order("loan-repayment-history",columns,"id",
+        String order=ResourceTableSort.order("loan-repayment-history",columns,"id",
             "effective_date,recorded_at,case kind when 'CHARGE_ASSESS' then 0 when 'DISBURSEMENT' then 1 else 2 end,movement_sequence nulls last,id");
         var parameters=Map.of("loan",loan,"institution",actor.getSaccoId(),"branch",actor.getStationId(),
             "limit",limit,"offset",offset);
@@ -1112,7 +1118,7 @@ public class LoanRecordingRepository {
     }
     private String historyOrder() {
         var columns=Map.of("date","p.effective_date","loan","a.loan_id","product","r.product_name","reference","display_reference","kind","p.kind","amount","cash_amount","principal","p.principal_amount","interest","p.interest_amount","balance","p.principal_balance");
-        return com.sacco.mvp.support.ResourceTableSort.order("client-statement-movements",columns,"p.id","p.recorded_at,p.id");
+        return ResourceTableSort.order("client-statement-movements",columns,"p.id","p.recorded_at,p.id");
     }
     private String postWhere(){return """
         where p.sacco_id=? and p.station_id=? and (p.kind=? or (?='PAYMENT' and p.kind='REVERSAL') or (?='DISBURSEMENT' and p.kind='FUNDING_UNDO')) and p.state='POSTED'
@@ -1125,7 +1131,7 @@ public class LoanRecordingRepository {
     private Object[] postArgs(AppUserPrincipal a,String kind,Filter f){return new Object[]{a.getSaccoId(),a.getStationId(),kind,kind,kind,f.search().toLowerCase(Locale.ROOT),f.search().toLowerCase(Locale.ROOT),f.from(),f.from(),f.through(),f.through(),f.status(),f.status(),f.productId(),f.productId()};}
     public List<Posting> posts(AppUserPrincipal a,String kind,Filter f,int limit,int offset){
         var args=new ArrayList<>(Arrays.asList(postArgs(a,kind,f)));args.add(limit);args.add(offset);
-        String order=RegisterSort.order(f.sort(),Map.of("number","a.loan_id","product","r.product_name","client","m.full_name","loanFor","loan_for","date","p.effective_date","amount","case when p.kind in ('REVERSAL','FUNDING_UNDO') then -p.amount else coalesce((select cash from accountant_loan_topup where id=p.id),p.amount-case when p.kind in ('DISBURSEMENT','FUNDING_UNDO') then coalesce((select sum(amount) from loan_charge_event where journal_id=p.journal_id and kind in ('DEDUCT','DEDUCT_UNDO')),0) else 0 end) end","reference","display_reference","status","case when p.reverses_id is not null then 'REVERSAL' when (exists(select 1 from accountant_loan_post x where x.reverses_id=p.id) or exists(select 1 from accountant_loan_topup x where x.reverses_id=p.id)) then 'REVERSED' else 'POSTED' end"),"p.id");
+        String order=RegisterSort.order(f.sort(),Map.of("number","a.loan_id","product","r.product_name","client","m.full_name","loanFor","loan_for","date","p.effective_date","amount","case when p.kind in ('REVERSAL','FUNDING_UNDO') then -p.amount else coalesce((select cash from accountant_loan_topup where id=p.id),p.amount-case when p.kind in ('DISBURSEMENT','FUNDING_UNDO') then coalesce((select sum(amount) from loan_charge_event where journal_id=p.journal_id and kind in ('DEDUCT','DEDUCT_UNDO')),0) else 0 end) end","reference","display_reference","status","case when p.reverses_id is not null then 'REVERSAL' when (exists(select 1 from accountant_loan_post x where x.reverses_id=p.id) or exists(select 1 from accountant_loan_topup x where x.reverses_id=p.id)) then 'REVERSED' else 'POSTED' end"),"p.id","accounting-loans-register-1");
         return jdbc.query(POSTS+postWhere()+" order by "+order+" limit ? offset ?",(org.springframework.jdbc.core.RowMapper<Posting>) this::posting,args.toArray());
     }
     public Totals totals(AppUserPrincipal a,String kind,Filter f){return jdbc.query( "select count(*) n,coalesce(sum(case when p.kind in ('REVERSAL','FUNDING_UNDO') then -p.amount else coalesce((select cash from accountant_loan_topup where id=p.id),p.amount-case when p.kind in ('DISBURSEMENT','FUNDING_UNDO') then coalesce((select sum(amount) from loan_charge_event where journal_id=p.journal_id and kind in ('DEDUCT','DEDUCT_UNDO')),0) else 0 end) end),0) amount,coalesce(sum(case when p.kind in ('REVERSAL','FUNDING_UNDO') then -p.principal_amount else p.principal_amount end),0) principal,coalesce(sum(case when p.kind in ('REVERSAL','FUNDING_UNDO') then -p.interest_amount else p.interest_amount end),0) interest "+POST_FROM+postWhere(),(r,n)->new Totals(r.getLong("n"),r.getBigDecimal("amount"),r.getBigDecimal("principal"),r.getBigDecimal("interest")),postArgs(a,kind,f)).getFirst();}

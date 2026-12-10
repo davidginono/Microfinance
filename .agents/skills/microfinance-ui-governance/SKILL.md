@@ -42,6 +42,8 @@ Use the [shared Cloudscape dashboard and visualization contract](../microfinance
 
 ## Table behavior and data scope
 
+Use the [table options and verification checklist](../microfinance-table-standard/SKILL.md#table-options-and-verification) whenever table controls change. Bind features to actual capabilities. Verify server ordering before pagination on both register query formats, including GET filters and tab-specific scope. Preserve exact totals where available and label visible-only counts. Apply expansion only to real parent-child records. Keep editable callbacks in the authorized editor and preserve its validation, cancellation, version checks and failed drafts. Never infer approval, edit, export or batch rights from selection. Keep analytics limited to local component identifiers and action names.
+
 Apply the [Cloudscape column interactions](../microfinance-table-standard/SKILL.md#cloudscape-column-interactions) to shared registers and embedded resource tables. Choose the sorting and selection rules from the actual dataset and permitted task.
 
 - Use server sorting before pagination for a bounded register. Enable local multi-column sorting only for a complete, authorized dataset. Give each table one sorting owner. Keep the existing order of documents, financial statements, editors and evidence where the sequence has meaning.

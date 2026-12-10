@@ -92,7 +92,7 @@ async function setup(estimate,patch={},realWidgets=false,initialState='DRAFT',re
     throw Error('Unexpected request '+url);
   };
   w.eval(readFileSync('src/main/resources/static/js/date-controls.js','utf8'));w.eval(source);if(d.readyState!=='complete')await new Promise(resolve=>w.addEventListener('load',resolve,{once:true}));await settle();
-  return {dom,w,d,poll,response,async edit(value){const input=d.querySelector('input[type="number"]');input.value=value;input.dispatchEvent(new w.Event('input'));},async save(){const callback=autosave;autosave=undefined;callback();await settle();}};
+  return {dom,w,d,poll,response,hasAutosave:()=>!!autosave,async edit(value){const input=d.querySelector('input[type="number"]');input.value=value;input.dispatchEvent(new w.Event('input'));},async save(){const callback=autosave;autosave=undefined;callback();await settle();}};
 }
 const visible=d=>[...d.querySelectorAll('.batch-field-error:not([hidden])')];
 
@@ -242,6 +242,26 @@ test('confirmation still opens and cancels after the shared shell mounts its mod
     assert.equal(modal.hidden,true);
     assert.equal(d.querySelector('input[type="number"]').value,'75.00');
   }finally{w.close();}
+});
+
+test('the reload decision pauses autosave, resumes on cancel and discards only after confirmation',async()=>{
+  const {w,d,edit,save,hasAutosave}=await setup(response=>Promise.resolve(response({lines:[]})),{},true);
+  try {
+    const region=d.querySelector('[data-resource-table]'),modal=d.querySelector('[data-batch-confirm]');
+    const refresh=()=>region.dispatchEvent(new w.CustomEvent('resource-table:refresh',{cancelable:true}));
+    let writes=0,cancels=0;
+    const original=w.fetch;
+    w.fetch=async(url,options)=>{if(options?.method==='PUT')writes++;return original(url,options);};
+    region.addEventListener('resource-table:edit-cancel',()=>cancels++);
+    await edit('75.00');assert.equal(hasAutosave(),true);
+    refresh();assert.equal(hasAutosave(),false);
+    modal.querySelector('[data-confirm-cancel]').click();
+    assert.equal(hasAutosave(),true);await save();assert.equal(writes,1);
+    await edit('90.00');refresh();assert.equal(hasAutosave(),false);
+    modal.querySelector('[data-confirm-post]').click();await settle();
+    assert.equal(writes,1);assert.equal(cancels,1);assert.equal(hasAutosave(),false);
+    assert.notEqual(d.querySelector('input[type="number"]').value,'90.00');
+  } finally {w.close();}
 });
 
 test('failed table refresh preserves receipt values and recovers through the shared refresh control',async()=>{

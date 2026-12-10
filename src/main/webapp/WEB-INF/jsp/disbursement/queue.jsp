@@ -19,7 +19,7 @@
 <spring:message code="funding.firstInstallment" var="firstDueLabel" />
 <spring:message code="funding.returned" var="fundingReturned" />
 
-<div class="erp-table-wrap" data-aws-table-region data-resource-table="disbursement-queue-1" data-table-workspace
+<div class="erp-table-wrap" data-aws-table-region data-resource-table="disbursement-queue-1" data-table-track-by="loan" data-table-workspace
      data-table-title-id="disbursement-queue-title" data-funding-queue
      data-batch-url="${batchUrl}" data-posted="<c:out value='${fundingPosted}' />"
      data-retry="<c:out value='${fundingRetry}' />" data-proof="<c:out value='${fundingProof}' />"

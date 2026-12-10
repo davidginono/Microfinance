@@ -81,7 +81,7 @@ final class VoucherRegisterQuery {
             where (?='' or strpos(lower(v.number||' '||v.party||' '||v.reference),?)>0 %s)
               and (?::date is null or v.effective_date>=?::date) and (?::date is null or v.effective_date<=?::date)
               and (?='' or v.status=?)
-            """.formatted(searchAlias)+" order by "+RegisterSort.order(filter.sort(),SORT_COLUMNS,"v.id")+" limit ? offset ?",
+            """.formatted(searchAlias)+" order by "+RegisterSort.order(filter.sort(),SORT_COLUMNS,"v.id","accounting-vouchers-register-1")+" limit ? offset ?",
             (r,n)->new RegisterRow(r.getObject("id",UUID.class),r.getString("number"),
                 r.getObject("effective_date",LocalDate.class),r.getString("party"),r.getString("reference"),
                 r.getInt("transaction_count"),r.getBigDecimal("total"),r.getString("status"),

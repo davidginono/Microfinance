@@ -1,5 +1,7 @@
 package com.sacco.mvp.service;
 
+import com.sacco.mvp.support.ResourceTableSort;
+
 import com.sacco.mvp.domain.RegisteredSacco;
 import com.sacco.mvp.domain.SaccoAccessStatus;
 import com.sacco.mvp.domain.SaccoSettings;
@@ -221,7 +223,8 @@ public class SaccoRegistryService {
 
     @Transactional(readOnly=true)
     public org.springframework.data.domain.Slice<BranchSummary> branches(String institution,String onlyBranch,int page,String column,org.springframework.data.domain.Sort.Direction direction) {
-        var sort=org.springframework.data.domain.Sort.by(direction,column);
+        var sort=org.springframework.data.domain.Sort.by(direction,column).and(ResourceTableSort.secondarySort(
+            "branch-register", java.util.Map.of("id","stationId","location","addressLocation","status","accessStatus")));
         if(!column.equals("stationId")) sort=sort.and(org.springframework.data.domain.Sort.by("stationId"));
         return saccoStationRepository.branchPage(institution,onlyBranch,org.springframework.data.domain.PageRequest.of(page,25,sort))
             .map(branch -> new BranchSummary(branch.getStationId(),branch.getAddressLocation(),branch.isActive(),branch.isAccessSuspended()));

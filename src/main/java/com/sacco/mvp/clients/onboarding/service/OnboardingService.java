@@ -1,5 +1,7 @@
 package com.sacco.mvp.clients.onboarding.service;
 
+import com.sacco.mvp.support.ResourceTableSort;
+
 import com.sacco.mvp.accounting.service.GeneralLedgerService;
 import com.sacco.mvp.clients.onboarding.dto.OnboardingDtos.*;
 import com.sacco.mvp.clients.onboarding.repository.OnboardingRepository;
@@ -62,7 +64,8 @@ public class OnboardingService {
     public Registry registry(AppUserPrincipal actor,String search,String status,UUID groupId,int page,String sort) {
         authorize(actor,"VIEW");check(search!=null&&search.length()<=100,"query");page(page);
         check(Set.of("","ACTIVE","INACTIVE").contains(status),"query");
-        var order=clientOrder(sort,Map.of("number","m.member_no","name","m.full_name","state","client_status","group","group_names"));
+        var fields=Map.of("number","m.member_no","name","m.full_name","state","client_status","group","group_names");
+        var order=clientOrder(sort,fields)+ResourceTableSort.secondary("client-onboarding",fields);
         var selectedGroup=groupId==null?null:records.registryGroup(actor,groupId)
             .orElseThrow(()->new org.springframework.security.access.AccessDeniedException("Group unavailable"));
         var rows=records.registry(actor,search,status,groupId,page,order,today());
@@ -103,6 +106,7 @@ public class OnboardingService {
             case "number_asc" -> "member_no asc";
             default -> throw new IllegalArgumentException("branches.error.filter");
         };
+        order+=ResourceTableSort.secondary("other-branch-records",Map.of("number","member_no","name","full_name","status","state"));
         var rows=records.clients(scope.institution(),scope.branch().id(),search,"",page,order,today());
         return new Page<>(rows.stream().limit(25).toList(),page,rows.size()>25);
     }

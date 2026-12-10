@@ -104,4 +104,20 @@ class ResourceTableSortTest {
         servlet.setMethod("POST");
         assertThat(ResourceTableSort.rows("admin-users-1", rows, fields, String::compareTo)).isSameAs(rows);
     }
+
+    @Test void dedicatedSortsKeepTheirPrimaryOrderAndOnlyUseScopedAllowedSecondaryKeys() {
+        request("unrelated.name","asc");
+        var servlet = (MockHttpServletRequest) ((ServletRequestAttributes) RequestContextHolder.getRequestAttributes()).getRequest();
+        var columns = Map.of("date","r.applied","number","r.number","name","r.name");
+        servlet.setParameter("tableThen[register]","number:desc,name:asc");
+        assertThat(com.sacco.mvp.accounting.dto.RegisterSort.order("oldest",columns,"r.id","register"))
+            .isEqualTo("r.applied asc,r.number desc nulls last,r.name asc nulls last,r.id asc");
+        assertThat(ResourceTableSort.secondary("another",columns)).isEmpty();
+        assertThat(ResourceTableSort.secondarySort("register",columns)).isEqualTo(Sort.by(Sort.Order.desc("r.number"),Sort.Order.asc("r.name")));
+        servlet.setParameter("tableThen[register]","untrusted:asc,number:desc limit 999");
+        assertThat(ResourceTableSort.secondary("register",columns)).isEmpty();
+        servlet.setParameter("tableThen[register]","name:desc");
+        servlet.setMethod("POST");
+        assertThat(ResourceTableSort.secondary("register",columns)).isEmpty();
+    }
 }

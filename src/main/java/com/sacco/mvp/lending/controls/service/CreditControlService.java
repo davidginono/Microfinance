@@ -1,5 +1,7 @@
 package com.sacco.mvp.lending.controls.service;
 
+import com.sacco.mvp.support.ResourceTableSort;
+
 import com.sacco.mvp.accounting.service.GeneralLedgerService;
 import com.sacco.mvp.domain.AuditEventStatus;
 import com.sacco.mvp.lending.controls.dto.CreditControlDtos.*;
@@ -41,7 +43,7 @@ public class CreditControlService {
     @Transactional(readOnly=true) public List<Choice> officerChoices(AppUserPrincipal a,String search,int page){authorize(a,"COLLECTIONS","VIEW");query(search,page);return records.officers(a,search,page);}
     @Transactional(readOnly=true) public Choice officerChoice(AppUserPrincipal a,UUID id){authorize(a,"COLLECTIONS","VIEW");return id==null?null:records.officerChoice(a,id).orElse(null);}
     @Transactional(readOnly=true) public List<Choice> loanChoices(AppUserPrincipal a,String feature,String search,int page){check(Set.of("COLLATERAL","COLLECTIONS").contains(feature),"query");authorize(a,feature,"VIEW");query(search,page);return records.loanChoices(a,search,page);}
-    @Transactional(readOnly=true) public Page<Guarantee> guarantees(AppUserPrincipal a,String search,int page,String sort){authorize(a,"GUARANTOR_CAPACITY","VIEW");query(search,page);return page(records.guarantees(a,search,page,order(sort,Map.of("loan","loan_number","borrower","borrower","guarantor","guarantor","status","g.status","liability","liability"),"loan"),clock.today()),page);}
+    @Transactional(readOnly=true) public Page<Guarantee> guarantees(AppUserPrincipal a,String search,int page,String sort){authorize(a,"GUARANTOR_CAPACITY","VIEW");query(search,page);return page(records.guarantees(a,search,page,order("credit-guarantors",sort,Map.of("loan","loan_number","borrower","borrower","guarantor","guarantor","status","g.status","liability","liability"),"loan"),clock.today()),page);}
     @Transactional(readOnly=true) public Guarantee guarantee(AppUserPrincipal a,UUID id){authorize(a,"GUARANTOR_CAPACITY","VIEW");return records.guarantee(a,id,clock.today(),false);}
     @Transactional(readOnly=true) public Page<Assessment> assessments(AppUserPrincipal a,UUID id,int page){guarantee(a,id);query("",page);return page(records.assessments(a,id,page),page);}
     @Transactional(timeout=15) public UUID assess(AppUserPrincipal a,UUID request,AssessmentForm f){
@@ -52,7 +54,7 @@ public class CreditControlService {
         var g=records.guarantee(a,request,clock.today(),true);check(g.subject()!=null&&!g.subject().equals("CLIENT/"+a.getMemberId()),"independent");check(Set.of("PENDING","APPROVED").contains(g.status()),"state");
         UUID id=UUID.randomUUID();records.assessment(a,id,g,f,hash,clock.now());event(a,id,"GUARANTOR_ASSESSED");return id;
     }
-    @Transactional(readOnly=true) public Page<Asset> assets(AppUserPrincipal a,String search,int page,String sort){authorize(a,"COLLATERAL","VIEW");query(search,page);return page(records.assets(a,search,page,order(sort,Map.of("code","a.code","description","a.description","owner","a.owner_name","value","value","pledged","pledged","expires","v.valid_through"),"code")),page);}
+    @Transactional(readOnly=true) public Page<Asset> assets(AppUserPrincipal a,String search,int page,String sort){authorize(a,"COLLATERAL","VIEW");query(search,page);return page(records.assets(a,search,page,order("credit-collateral",sort,Map.of("code","a.code","description","a.description","owner","a.owner_name","value","value","pledged","pledged","expires","v.valid_through"),"code")),page);}
     @Transactional(readOnly=true) public Asset asset(AppUserPrincipal a,UUID id){authorize(a,"COLLATERAL","VIEW");return records.asset(a,id,false);}
     @Transactional(readOnly=true) public Page<CollateralEvent> collateralHistory(AppUserPrincipal a,UUID id,int page){asset(a,id);query("",page);return page(records.collateralHistory(a,id,page),page);}
     @Transactional(readOnly=true) public Page<Pledge> pledges(AppUserPrincipal a,UUID id,int page){asset(a,id);query("",page);return page(records.pledges(a,id,page),page);}
@@ -78,7 +80,7 @@ public class CreditControlService {
     @Transactional(readOnly=true) public Page<Loan> loans(AppUserPrincipal a,String feature,String search,int page,boolean overdue){check(Set.of("COLLATERAL","COLLECTIONS").contains(feature),"query");authorize(a,feature,"VIEW");query(search,page);return page(records.loans(a,search,page,clock.today(),overdue),page);}
     @Transactional(readOnly=true) public Loan loan(AppUserPrincipal a,String feature,UUID id){check(Set.of("COLLATERAL","COLLECTIONS").contains(feature),"query");authorize(a,feature,"VIEW");return records.loan(a,id,clock.today(),false);}
     @Transactional(readOnly=true) public Page<Choice> officers(AppUserPrincipal a,String search,int page){authorize(a,"COLLECTIONS","VIEW");query(search,page);return page(records.officers(a,search,page),page);}
-    @Transactional(readOnly=true) public Page<Case> cases(AppUserPrincipal a,String search,int page,String sort){authorize(a,"COLLECTIONS","VIEW");query(search,page);return page(records.cases(a,search,page,order(sort,Map.of("loan","loan_number","borrower","borrower","state","state","officer","officer.full_name","next","action_on","arrears","arrears","oldest","oldest_due"),"next"),clock.today()),page);}
+    @Transactional(readOnly=true) public Page<Case> cases(AppUserPrincipal a,String search,int page,String sort){authorize(a,"COLLECTIONS","VIEW");query(search,page);return page(records.cases(a,search,page,order("credit-collections",sort,Map.of("loan","loan_number","borrower","borrower","state","state","officer","officer.full_name","next","action_on","arrears","arrears","oldest","oldest_due"),"next"),clock.today()),page);}
     @Transactional(readOnly=true) public Case collection(AppUserPrincipal a,UUID id){authorize(a,"COLLECTIONS","VIEW");return records.collection(a,id,clock.today(),false);}
     @Transactional(readOnly=true) public Page<CollectionEvent> collectionHistory(AppUserPrincipal a,UUID id,int page){collection(a,id);query("",page);return page(records.collectionHistory(a,id,page),page);}
     @Transactional(timeout=20) public UUID createCase(AppUserPrincipal a,CaseForm f){
@@ -98,7 +100,7 @@ public class CreditControlService {
         if(f.getKind().equals("ASSIGN"))check(records.officer(a,f.getAssignedTo()),"assignedTo");else check(f.getAssignedTo()==null,"fields");
         UUID event=UUID.randomUUID();records.collectionEvent(a,event,id,f,hash,clock.now());event(a,event,"COLLECTION_"+f.getKind());return event;
     }
-    private static String order(String sort,Map<String,String> columns,String fallback){
-        String value=sort==null||sort.isBlank()?fallback+"_asc":sort;int split=value.lastIndexOf('_');check(split>0,"query");String column=columns.get(value.substring(0,split)),direction=value.substring(split+1);check(column!=null&&Set.of("asc","desc").contains(direction),"query");return column+" "+direction+" nulls last";
+    private static String order(String table,String sort,Map<String,String> columns,String fallback){
+        String value=sort==null||sort.isBlank()?fallback+"_asc":sort;int split=value.lastIndexOf('_');check(split>0,"query");String column=columns.get(value.substring(0,split)),direction=value.substring(split+1);check(column!=null&&Set.of("asc","desc").contains(direction),"query");return column+" "+direction+" nulls last"+ResourceTableSort.secondary(table,columns);
     }
 }

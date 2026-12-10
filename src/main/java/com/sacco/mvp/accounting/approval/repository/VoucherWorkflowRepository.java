@@ -1,5 +1,7 @@
 package com.sacco.mvp.accounting.approval.repository;
 
+import com.sacco.mvp.support.ResourceTableSort;
+
 import com.sacco.mvp.accounting.approval.dto.VoucherWorkflowDtos.*;
 import com.sacco.mvp.accounting.dto.VoucherDtos.Form;
 import com.sacco.mvp.accounting.dto.VoucherDtos.Type;
@@ -133,9 +135,23 @@ public class VoucherWorkflowRepository {
     }
     private static String sortSql(String sort) {
         String[] parts=sort.split("_");
-        String column=switch(parts[0]) {case "number"->"number";case "title"->"title";case "scope"->"scope";case "count"->"item_count";case "total"->"total";case "approval"->"approval";case "validation"->"validation";case "posting"->"posting";case "updated"->"updated_at";case "type"->"type";case "owner"->"(select m.full_name from members m where m.id=voucher_workflow.owner_id)";case "date"->"(select min(i.form_json->>'effectiveDate') from voucher_workflow_item i where i.workflow_id=voucher_workflow.id)";default->throw new Invalid("input");};
+        var fields=java.util.Map.ofEntries(
+            java.util.Map.entry("number","number"),
+            java.util.Map.entry("title","title"),
+            java.util.Map.entry("scope","scope"),
+            java.util.Map.entry("count","item_count"),
+            java.util.Map.entry("total","total"),
+            java.util.Map.entry("approval","approval"),
+            java.util.Map.entry("validation","validation"),
+            java.util.Map.entry("posting","posting"),
+            java.util.Map.entry("updated","updated_at"),
+            java.util.Map.entry("type","type"),
+            java.util.Map.entry("owner","(select m.full_name from members m where m.id=voucher_workflow.owner_id)"),
+            java.util.Map.entry("date","(select min(i.form_json->>'effectiveDate') from voucher_workflow_item i where i.workflow_id=voucher_workflow.id)"));
+        String column=fields.get(parts[0]);
+        if(column==null)throw new Invalid("input");
         if(parts.length!=2 || !Set.of("asc","desc").contains(parts[1]))throw new Invalid("input");
-        return column+" "+parts[1];
+        return column+" "+parts[1]+ResourceTableSort.secondary("voucher-approval-register",fields);
     }
     public Map<String,Long> counts(AppUserPrincipal a, Type type) {
         return jdbc.query("""

@@ -28,12 +28,32 @@
 .aws-console .resource-table-page-number { width:auto; min-width:24px; text-align:center; font-weight:400; color:#504d47; font-variant-numeric:tabular-nums; }
 .aws-console .resource-table-page-number[aria-current] { font-weight:700; color:#16191f; }
 .aws-console .erp-table .resource-table-groups th {border-bottom:1px solid #dedbd7;text-align:left;white-space:nowrap;}
-.aws-console .erp-table:has(.resource-table-groups) thead {position:sticky;top:0;z-index:4;background:var(--table-header-background,#f9f9f9);}
+.aws-console .erp-table:has(.resource-table-groups) thead {position:sticky;top:var(--resource-header-offset,0px);z-index:4;background:var(--table-header-background,#f9f9f9);}
 .aws-console .resource-table-icon svg,.aws-console .resource-table-page svg { width:16px; height:16px; flex:none; }
 .aws-console [data-resource-table] .resource-table-actions .resource-table-icon { padding:4px 9px; order:-1; }
 .aws-console .resource-table-preferences-button { border:0 !important; border-left:1px solid #d5dbdb !important; border-radius:0 !important; background:transparent !important; padding:5px 8px 5px 12px; min-width:32px; min-height:28px; }
 .aws-console [data-resource-table] > .resource-table-description {margin:0 var(--card-inset) 8px;overflow-wrap:anywhere;}
 
+@media screen {
+    .aws-console [data-resource-table] .erp-table:not(:has(.resource-table-groups)) thead th {top:var(--resource-header-offset,0px);}
+    .aws-console [data-table-cell-vertical-align="top"] .erp-table tbody td {vertical-align:top!important;}
+    .aws-console [data-table-cell-vertical-align="middle"] .erp-table tbody td {vertical-align:middle!important;}
+    .aws-console [data-table-cell-vertical-align="bottom"] .erp-table tbody td {vertical-align:bottom!important;}
+    .aws-console [data-table-variant]:is([data-table-variant="embedded"],[data-table-variant="borderless"],[data-table-variant="full-page"]) {
+        border:0;background:transparent;box-shadow:none;border-radius:0;
+    }
+    .aws-console [data-table-variant="embedded"] {padding:0;}
+    .aws-console [data-table-variant="stacked"] {border-top:0;border-start-start-radius:0;border-start-end-radius:0;}
+    .aws-console .resource-table-footer {padding:12px 20px;border-top:1px solid #dedbd7;}
+    .aws-console .erp-table tbody tr.app-loading-row > td:has(.resource-table-skeleton) {padding:0!important;vertical-align:top!important;}
+    .aws-console .resource-table-skeleton {display:grid;align-items:center;row-gap:16px;width:100%;padding-block:8px;}
+    .aws-console .resource-table-skeleton > span {min-width:0;margin-inline:10px;overflow:hidden;}
+    .aws-console .resource-table-skeleton > span:empty:not(.resource-table-skeleton-empty) {height:12px;border-radius:3px;background:#e3e5e8;}
+    @media (prefers-reduced-motion:no-preference) {
+        .aws-console .resource-table-skeleton > span:empty:not(.resource-table-skeleton-empty) {animation:resource-table-pulse 1.4s ease-in-out infinite alternate;}
+        @keyframes resource-table-pulse {to {opacity:.45;}}
+    }
+}
 /* Inset the viewport itself so sticky columns, empty states and the scrollbar align with the tools. */
 @media screen {
     .aws-console [data-resource-table] > :is(.erp-table-scroll,.resource-split-layout),
@@ -190,7 +210,8 @@
 .resource-table-drag {background:none;border:0;font-size:20px;color:#545b64;padding:0;cursor:grab;}
 .resource-table-drag:disabled {visibility:hidden;}
 .resource-table-display-options>.resource-table-option {margin:10px 0;}
-.resource-table-display-options>fieldset:last-child {margin-top:20px;}
+.resource-table-display-options .resource-table-pin-options {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:4px 12px;}
+.resource-table-pin-options legend {margin-bottom:8px;}
 .aws-console .resource-table-sort {display:flex;align-items:center;justify-content:space-between;gap:20px;min-width:0;color:inherit;text-decoration:none;}
 .resource-table-sort>span {min-width:0;}
 .aws-console button.resource-table-sort {width:100%;border:0;background:transparent;min-height:20px;padding:0;font:inherit;font-size:inherit!important;text-align:left;cursor:pointer;}

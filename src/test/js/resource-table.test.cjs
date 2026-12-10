@@ -684,7 +684,7 @@ test('loan review switches evidence in place and requires fresh confirmation aft
             if(path.includes('decision='))return html(`<section data-review-confirmation-content>
                 <input name="request" value="frozen"><input name="step" value="${confirmations}">
                 <input name="key" value="command-${++confirmations}">Members in group</section>`);
-            if(path.includes('/two/'))return html('<section data-split-content><p data-split-identity>Loan two</p>Two guarantors</section>');
+            if(path.includes('/two/'))return html('<section data-split-content data-split-sections><p data-split-identity>Loan two</p><section><h3>Terms</h3>Quarterly</section><section><h3>Guarantors</h3>Two guarantors</section></section>');
             oldSignal=options.signal;
             return new Promise(resolve=>{oldEvidence=resolve;});
         };
@@ -699,6 +699,11 @@ test('loan review switches evidence in place and requires fresh confirmation aft
         oldEvidence(html('<section data-split-content>First loan</section>'));await settle();
         assert.match(panel.textContent,/Loan two.*Two guarantors/s);
         assert.doesNotMatch(panel.textContent,/First loan/);
+        const tabs=panel.querySelectorAll('[role=tab]');
+        assert.equal(tabs.length,2);
+        tabs[0].dispatchEvent(new w.KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}));
+        assert.equal(tabs[1].getAttribute('aria-selected'),'true');
+        assert.equal(panel.querySelector('[role=tabpanel]:not([hidden])').textContent,'Two guarantors');
         assert.equal(inputs[0].checked,false);
         action.click();await settle();
         assert.match(confirm.textContent,/Members in group/);
@@ -857,7 +862,7 @@ test('sort links preserve server queries, expose direction and clear selected ro
     const markup=table('sorting','<tr><td><input type="checkbox" checked></td><td>Alice</td><td>Active</td></tr>','data-table-selection="single"').replace('<th>Amount</th>','<th aria-sort="descending"><a data-table-sort href="?search=Alice&state=ACTIVE&activityId=parent&size=50&sort=name&direction=asc">Name</a></th>');
     const {dom,document:d}=await setup(markup);const link=d.querySelector('.resource-table-sort');
     assert.equal(link.href,'http://localhost/finance/test?search=Alice&state=ACTIVE&activityId=parent&size=50&sort=name&direction=asc');
-    assert.equal(link.closest('th').getAttribute('aria-sort'),'descending');assert.equal(link.querySelector('svg').getAttribute('viewBox'),'0 0 16 16');
+    assert.equal(link.closest('th').getAttribute('aria-sort'),'descending');assert.equal(link.closest('th').querySelector('svg').getAttribute('viewBox'),'0 0 16 16');
     d.querySelector('tbody input').checked=true;
     link.addEventListener('click',event=>event.preventDefault());link.click();assert.equal(d.querySelector('tbody input').checked,false);
     assert.equal(d.querySelectorAll('.resource-table-sort').length,1);dom.window.close();
@@ -873,7 +878,7 @@ test('register sort headings bind actual date and amount options with AWS caret 
     assert.equal(links[1].closest('th').getAttribute('aria-sort'),'none');
     for(const link of links) {
         const url=new URL(link.href);assert.equal(url.searchParams.get('search'),'cash');assert.equal(url.searchParams.get('from'),'2026-10-01');assert.equal(url.searchParams.get('productId'),'product');assert.equal(url.searchParams.get('page'),'0');
-        assert.equal(link.querySelector('svg path').getAttribute('d'),'M8 11L12 5H4L8 11Z');assert.equal(link.querySelector('svg').getAttribute('fill'),'none');
+        assert.equal(link.closest('th').querySelector('svg path').getAttribute('d'),'M8 11L12 5H4L8 11Z');assert.equal(link.closest('th').querySelector('svg').getAttribute('fill'),'none');
     }
     assert.equal(new URL(links[0].href).searchParams.get('sort'),'oldest');assert.equal(new URL(links[1].href).searchParams.get('sort'),'amount');
     assert.equal(d.querySelector('th:last-child svg'),null);dom.window.close();
@@ -890,7 +895,7 @@ test('every data column with a server sort contract receives an AWS caret and sc
         assert.equal(heading.getAttribute('aria-sort'),'none');
         const link=heading.querySelector('.resource-table-sort'),url=new URL(link.href);
         assert.equal(url.searchParams.get('search'),'client');assert.equal(url.searchParams.get('page'),'0');
-        assert.equal(link.querySelector('svg path').getAttribute('d'),'M8 11L12 5H4L8 11Z');
+        assert.equal(link.closest('th').querySelector('svg path').getAttribute('d'),'M8 11L12 5H4L8 11Z');
     }
     dom.window.close();
 });
@@ -1149,5 +1154,148 @@ test('collapsing a pending branch restores the load-more row and ignores stale r
         assert.equal(body.rows[1],more);
         assert.equal(parent.hasAttribute('aria-busy'),false);
         assert.equal(parent.dataset.loaded,undefined);
+    } finally {dom.window.close();}
+});
+
+// Configure before mounting, as a workspace owner does. No record values enter storage.
+async function configuredTable(options={}, extra='') {
+    const rows=['A','B','C'].map(id=>row.replace('<tr>', '<tr data-code="'+id+'">').replace('V001',id)).join('');
+    const markup=table('option-check',rows,extra)
+        .replace('<th>Reference','<th data-column-id="ref">Reference')
+        .replace('<th>Amount','<th data-column-id="amount">Amount')
+        .replace('<th>Status','<th data-column-id="status">Status');
+    const dom=new JSDOM('<body>'+labels+markup+'</body>',{url:'https://example.test/register',runScripts:'outside-only',pretendToBeVisual:true});
+    const w=dom.window,d=w.document,region=d.querySelector('[data-resource-table]');
+    w.WorkspaceNavigation={onReady:()=>{}};
+    w.eval(loadingSource);
+    w.eval(source);
+    w.ResourceTable.configure(region,options);
+    w.ResourceTable.init();
+    await settle();
+    return {dom,w,d,region,api:w.ResourceTable};
+}
+
+test('controlled multi-selection excludes disabled records and emits only static analytics',async()=>{
+    const selections=[];
+    const {dom,w,d,region,api}=await configuredTable({
+        selectionType:'multi',trackBy:'code',selectedItems:['A','B'],isItemDisabled:r=>r.dataset.code==='B',
+        onSelectionChange:s=>selections.push([...s.keys]),
+        analyticsMetadata:{instanceIdentifier:'loans',resourceType:'application',flowType:'view-resource',ignored:'sensitive'},
+        ariaLabels:{tableLabel:'Applications',itemSelectionLabel:(state,r)=>'Choose '+r.dataset.code,allItemsSelectionLabel:s=>'Available '+s.itemsCount},
+        styleClassNames:{row:({selected})=>selected?'marked':'unmarked',cell:({type})=>'cell-'+type}
+    });
+    try {
+        const events=[];region.addEventListener('resource-table:interaction',e=>events.push(e.detail));
+        const boxes=d.querySelectorAll('tbody input[type=checkbox]');
+        assert.equal(boxes.length,3);assert.equal(boxes[1].disabled,true);
+        assert.equal(boxes[1].getAttribute('aria-label'),'Choose B');
+        assert.equal(d.querySelector('table').getAttribute('aria-label'),'Applications');
+        assert.equal(d.querySelector('thead input').getAttribute('aria-label'),'Available 2');
+        assert.deepEqual([...api.getState(region).selectedItems].map(r=>r.dataset.code),['A']);
+        api.setSelectedItems(region,['C','B']);
+        assert.deepEqual(selections.at(-1),['C']);
+        assert.equal(d.querySelector('.marked .cell-data').textContent,'C');
+        d.querySelector('thead input').click();await settle();
+        assert.deepEqual(selections.at(-1),['A','C']);
+        assert.equal(d.querySelector('thead input').indeterminate,false);
+        assert.equal(events.at(-1).instanceIdentifier,'loans');
+        assert.deepEqual(Object.keys(events.at(-1)).sort(),['action','component','flowType','instanceIdentifier','resourceType','table','variant']);
+        assert.equal(w.localStorage.length,0);
+    } finally {dom.window.close();}
+});
+
+test('group paths, cell styles, exact root range, footer and skeleton respect table lifecycle',async()=>{
+    const {dom,d,w,region,api}=await configuredTable({
+        groupDefinitions:[{id:'main',header:'Loans'},{id:'terms',header:'Terms'}],
+        columnDisplay:[{type:'group',id:'main',children:[{id:'ref'},{type:'group',id:'terms',children:[{id:'amount'},{id:'status'}]}]}],
+        columnDefinitions:[{id:'ref',isRowHeader:true,ariaLabel:()=> 'Reference number'},
+            {id:'amount',cell:r=>'Total '+r.dataset.code,verticalAlign:'bottom',minWidth:140,maxWidth:170}],
+        footer:'End of records',stickyHeaderVerticalOffset:31,variant:'embedded',cellVerticalAlign:'top',
+        totalItemsCount:15,firstIndex:4,renderAriaLive:info=>[info.firstIndex,info.lastIndex,info.totalItemsCount].join('/'),
+        styleClassNames:{headerCell:({type})=>'head-'+type,footer:'end',root:'custom'},stickyColumns:{first:1,last:1},
+        loadingText:'Please wait',skeleton:{totalRows:2,renderCell:column=>column.id==='amount'?'Wait':undefined}
+    });
+    try {
+        assert.equal(d.querySelectorAll('.resource-table-groups').length,2);
+        assert.equal(d.querySelector('.head-group').colSpan,3);
+        assert.equal(d.querySelector('.head-column').getAttribute('aria-label'),'Reference number');
+        assert.equal(d.querySelector('td[role=rowheader]').textContent,'A');
+        assert.equal(d.querySelector('tbody td:nth-child(2)').textContent,'Total A');
+        assert.equal(d.querySelector('.custom .end').textContent,'End of records');
+        assert.equal(d.querySelector('table').style.getPropertyValue('--resource-header-offset'),'31px');
+        assert.equal(region.dataset.tableVariant,'embedded');assert.equal(region.dataset.tableCellVerticalAlign,'top');
+        assert.equal(d.querySelector('.sr-only[role=status]').textContent,'4/6/15');
+        assert.equal(api.getState(region).columnDefinitions.length,3);
+        assert.equal(d.querySelectorAll('tbody tr:first-child .resource-table-sticky').length,2);
+        w.AppLoading.begin(region);await settle();
+        const skeleton=d.querySelector('.resource-table-skeleton');
+        assert.equal(skeleton.childElementCount,6);assert.equal(skeleton.textContent,'WaitWait');
+        assert.equal(skeleton.getAttribute('aria-label'),'Please wait');assert.equal(api.getLoadingStatus(region),'loading');
+        w.AppLoading.end(region);await settle();
+        assert.equal(d.querySelectorAll('tbody tr:not([hidden])').length,3);assert.equal(api.getLoadingStatus(region),'finished');
+    } finally {dom.window.close();}
+});
+
+test('editing delegates once, reports only successful commits and permits cancellation veto',async()=>{
+    const {dom,region,api}=await configuredTable({submitEdit:(_detail,commit)=>commit(),onEditCancel:()=>false});
+    try {
+        let commits=0,events=0;
+        region.addEventListener('resource-table:edit-submit',()=>events++);
+        assert.equal(await api.submitEdit(region,'A',async()=>++commits),1);
+        await assert.rejects(api.submitEdit(region,'A',async()=>{throw Error('stale');}),/stale/);
+        assert.equal(commits,1);assert.equal(events,1);assert.equal(api.cancelEdit(region),false);
+    } finally {dom.window.close();}
+});
+
+test('cell navigation pages through records and never submits a cell control',async()=>{
+    const {dom,region,d,w}=await configuredTable({selectionType:'single',trackBy:'code'});
+    try {
+        const scroller=region.querySelector('.erp-table-scroll'), key=k=>d.activeElement.dispatchEvent(new w.KeyboardEvent('keydown',{key:k,bubbles:true,cancelable:true}));
+        scroller.focus();key('ArrowDown');key('ArrowRight');key('PageDown');
+        assert.equal(d.activeElement.textContent,'A');key(' ');await settle();
+        assert.equal(region.querySelector('tbody input').checked,true);
+        key('PageDown');assert.equal(d.activeElement.textContent,'B');key('PageUp');assert.equal(d.activeElement.textContent,'A');
+        key('Escape');assert.equal(d.activeElement,scroller);
+    } finally {dom.window.close();}
+});
+
+test('external page totals, auto placeholders and keyboard opt-out remain request scoped',async()=>{
+    const {dom,region,d,w,api}=await configuredTable({enableKeyboardNavigation:false,skeleton:{totalRows:'auto',minAutoRows:2,maxAutoRows:2}},'data-table-pagination-mode="external"');
+    try {
+        const scroller=region.querySelector('.erp-table-scroll');scroller.focus();
+        scroller.dispatchEvent(new w.KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true}));
+        assert.equal(d.activeElement,scroller);
+        api.setPage(region,{page:1,pageSize:3,totalItemsCount:9,hasNext:true});
+        assert.equal(region.querySelectorAll('.resource-table-page-number').length,3);
+        assert.equal(api.getState(region).range.firstIndex,4);
+        w.AppLoading.begin(region);
+        assert.equal(d.querySelector('.resource-table-skeleton').childElementCount,6);
+        w.AppLoading.end(region);
+        api.setPage(region,{page:1,pageSize:3,hasNext:false});
+        assert.equal(api.getState(region).range.totalItemsCount,undefined);
+    } finally {dom.window.close();}
+});
+
+test('dedicated sorting keeps native filter tokens, emits priorities and preserves them during paging',async()=>{
+    const markup=table('native',row)
+        .replace('<input name="search">','<input name="search" value="client"><input name="sort" value="number_asc">')
+        .replace('<th>Reference','<th data-table-sort-asc="number_asc" data-table-sort-desc="number_desc">Reference')
+        .replace('<th>Amount','<th data-table-sort-asc="amount_asc" data-table-sort-desc="amount">Amount')
+        .replace('</section>','<div data-table-pagination data-page="0" data-page-size="1" data-total="2"><a data-page-direction="next" href="?page=1&amp;sort=number_asc">Next</a></div></section>');
+    const {dom,window:w,document:d}=await setup(markup);
+    try {
+        const urls=[],events=[];
+        d.addEventListener('resource-table:sorting-change',e=>events.push(e.detail.order.length));
+        w.fetch=async url=>{urls.push(new URL(url));return {ok:true,redirected:false,text:async()=>markup};};
+        const link=d.querySelector('th:nth-child(2) a[data-table-sort]');
+        link.dispatchEvent(new w.MouseEvent('click',{shiftKey:true,bubbles:true,cancelable:true}));
+        await settle();await settle();
+        assert.equal(urls[0].searchParams.get('sort'),'number_asc');
+        assert.equal(urls[0].searchParams.get('search'),'client');
+        assert.equal(urls[0].searchParams.get('tableThen[native]'),'amount:asc');
+        assert.equal(link.dataset.priority,'2');assert.deepEqual(events,[2]);
+        d.querySelector('.resource-table-page-number:not([aria-current])').click();await settle();await settle();
+        assert.equal(urls[1].searchParams.get('page'),'1');
+        assert.equal(urls[1].searchParams.get('tableThen[native]'),'amount:asc');
     } finally {dom.window.close();}
 });

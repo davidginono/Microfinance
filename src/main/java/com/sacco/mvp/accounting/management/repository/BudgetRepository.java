@@ -1,5 +1,7 @@
 package com.sacco.mvp.accounting.management.repository;
 
+import com.sacco.mvp.support.ResourceTableSort;
+
 import com.sacco.mvp.accounting.management.dto.ManagementReports.*;
 import com.sacco.mvp.security.AppUserPrincipal;
 import lombok.RequiredArgsConstructor;
@@ -24,9 +26,9 @@ public class BudgetRepository {
     public Optional<Budget> latest(AppUserPrincipal a,UUID account,int year){return jdbc.query(HEAD+" where b.sacco_id=? and b.station_id=? and b.account_id=? and b.budget_year=? order by b.revision desc limit 1",this::read,a.getSaccoId(),a.getStationId(),account,year).stream().findFirst();}
     public Optional<UUID> retry(AppUserPrincipal a,UUID key,String hash){return jdbc.query("select id,payload_hash=? and recorded_by=? same from account_budget where sacco_id=? and station_id=? and request_key=?",(r,n)->{if(!r.getBoolean("same"))throw new IllegalArgumentException("management.error.retry");return r.getObject("id",UUID.class);},hash,a.getMemberId(),a.getSaccoId(),a.getStationId(),key).stream().findFirst();}
     public List<Budget> list(AppUserPrincipal a,int year,int page,String sort,String direction){
-        String column=Map.of("code","a.code","account","a.name","date","b.budget_date","year","b.budget_year","revision","b.revision","total","(select sum(n) from unnest(b.amounts) n)","recordedBy","m.full_name").get(sort);
+        var fields=Map.of("code","a.code","account","a.name","date","b.budget_date","year","b.budget_year","revision","b.revision","total","(select sum(n) from unnest(b.amounts) n)","recordedBy","m.full_name");String column=fields.get(sort);
         if(column==null || !Set.of("asc","desc").contains(direction))throw new IllegalArgumentException("management.error.parameters");
-        return jdbc.query(HEAD+" where b.sacco_id=? and b.station_id=? and b.budget_year=? and not exists(select 1 from account_budget newer where newer.replaces_id=b.id) order by "+column+" "+direction+",b.id limit 26 offset ?",this::read,a.getSaccoId(),a.getStationId(),year,page*25);
+        return jdbc.query(HEAD+" where b.sacco_id=? and b.station_id=? and b.budget_year=? and not exists(select 1 from account_budget newer where newer.replaces_id=b.id) order by "+column+" "+direction+ResourceTableSort.secondary("account-budgets",fields)+",b.id limit 26 offset ?",this::read,a.getSaccoId(),a.getStationId(),year,page*25);
     }
     public List<Choice> accounts(AppUserPrincipal a,String search,int page){return jdbc.query("select id,code,name from gl_account where sacco_id=? and active and kind='POSTING' and strpos(lower(code||' '||name),?)>0 order by code,id limit 26 offset ?",(r,n)->new Choice(r.getObject(1,UUID.class),r.getString(2),r.getString(3)),a.getSaccoId(),search.toLowerCase(Locale.ROOT),page*25);}
     public Optional<Choice> account(AppUserPrincipal a,UUID id){return jdbc.query("select id,code,name from gl_account where sacco_id=? and id=? and active and kind='POSTING'",(r,n)->new Choice(r.getObject(1,UUID.class),r.getString(2),r.getString(3)),a.getSaccoId(),id).stream().findFirst();}

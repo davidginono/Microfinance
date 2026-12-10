@@ -1,5 +1,7 @@
 package com.sacco.mvp.accounting.repository;
 
+import com.sacco.mvp.support.ResourceTableSort;
+
 import com.sacco.mvp.accounting.dto.GeneralLedgerDtos.*;
 import com.sacco.mvp.accounting.dto.AccountVersionDtos.*;
 import lombok.RequiredArgsConstructor;
@@ -58,11 +60,11 @@ public class GeneralLedgerRepository {
         return chart(institution,filter,offset,limit,"code","asc");
     }
     public List<AccountRow> chart(String institution,AccountFilter filter,int offset,int limit,String sort,String direction) {
-        String column=switch(sort) {
-            case "code" -> "a.code"; case "name" -> "a.name"; case "parent" -> "p.name";
-            case "type" -> "a.type"; case "kind" -> "case when a.kind='CONTROL' then 'POSTING' else a.kind end"; case "normalBalance" -> "a.normal_balance";
-            case "status" -> "a.active"; default -> throw new IllegalArgumentException("filter");
-        };
+        var fields=java.util.Map.of("code","a.code","name","a.name","parent","p.name",
+            "type","a.type","kind","case when a.kind='CONTROL' then 'POSTING' else a.kind end","normalBalance","a.normal_balance",
+            "status","a.active");
+        String column=fields.get(sort);
+        if(column==null)throw new IllegalArgumentException("filter");
         String order=switch(direction) { case "asc" -> " asc"; case "desc" -> " desc"; default -> throw new IllegalArgumentException("filter"); };
         var args=new java.util.ArrayList<Object>();args.add(institution);
         String where=" where a.sacco_id=?";
@@ -76,7 +78,7 @@ public class GeneralLedgerRepository {
         if(!filter.kind().isEmpty()){where+=" and (a.kind=? or (?='POSTING' and a.kind='CONTROL'))";args.add(filter.kind());args.add(filter.kind());}
         if(!filter.state().isEmpty()){where+=" and a.active=?";args.add("ACTIVE".equals(filter.state()));}
         args.add(limit);args.add(offset);
-        return jdbc.query("select a.*,(select snapshot->'reporting' from gl_account_version where id=a.current_version_id) reporting,p.code parent_code,p.name parent_name,p.name_sw parent_name_sw from gl_account a left join gl_account p on p.id=a.parent_id and p.sacco_id=a.sacco_id"+where+" order by "+column+order+",a.id"+order+" limit ? offset ?",
+        return jdbc.query("select a.*,(select snapshot->'reporting' from gl_account_version where id=a.current_version_id) reporting,p.code parent_code,p.name parent_name,p.name_sw parent_name_sw from gl_account a left join gl_account p on p.id=a.parent_id and p.sacco_id=a.sacco_id"+where+" order by "+column+order+ResourceTableSort.secondary("accounting-accounts-1",fields)+",a.id"+order+" limit ? offset ?",
             (r,n)->new AccountRow(account(r,n),r.getString("parent_code"),r.getString("parent_name"),r.getString("parent_name_sw")),args.toArray());
     }
     public List<Account> chartParents(String institution,boolean groups,String search,int offset,int limit) {
@@ -181,18 +183,22 @@ public class GeneralLedgerRepository {
             a.name(),a.nameSw(),a.description(),a.active(),v.id(),institution,a.id());
     }
     public List<Version> accountVersions(String institution,UUID account,int page,UUID owner,String branch,boolean all) {
-        return jdbc.query(VERSION_SELECT+" where v.sacco_id=? and v.account_id=? and (? or v.state in ('BASELINE','APPROVED') or (v.creator_id=? and v.station_id=?)) order by "+com.sacco.mvp.support.ResourceTableSort.order("account-version-history",Map.of("number","v.number","state","v.state","name","v.snapshot->>'name'","creator","m.full_name"),"v.id","v.number desc")+" limit 26 offset ?",this::version,institution,account,all,owner,branch,page*25);
+        return jdbc.query(VERSION_SELECT+" where v.sacco_id=? and v.account_id=? and (? or v.state in ('BASELINE','APPROVED') or (v.creator_id=? and v.station_id=?)) order by "+ResourceTableSort.order("account-version-history",Map.of("number","v.number","state","v.state","name","v.snapshot->>'name'","creator","m.full_name"),"v.id","v.number desc")+" limit 26 offset ?",this::version,institution,account,all,owner,branch,page*25);
     }
     public List<Version> versionRegister(String institution,String branch,UUID owner,boolean all,String state,String search,String sort,String direction,int page,int size) {
-        String column=switch(sort){case "code"->"v.snapshot->>'code'";case "name"->"v.snapshot->>'name'";case "number"->"v.number";case "operation"->"v.operation";case "state"->"v.state";case "creator"->"m.full_name";case "created"->"v.created_at";default->throw new IllegalArgumentException("accounting.error.versionInput");};
+        var fields=java.util.Map.of("code","v.snapshot->>'code'","name","v.snapshot->>'name'","number","v.number",
+            "operation","v.operation","state","v.state","creator","m.full_name",
+            "created","v.created_at");
+        String column=fields.get(sort);
+        if(column==null)throw new IllegalArgumentException("accounting.error.versionInput");
         String order=switch(direction){case "asc"->" asc";case "desc"->" desc";default->throw new IllegalArgumentException("accounting.error.versionInput");};
-        return jdbc.query(VERSION_SELECT+" where v.sacco_id=? and (? or (v.station_id=? and v.creator_id=?)) and v.operation<>'BASELINE' and (?='' or v.state=?) and (strpos(lower(v.snapshot->>'code'),?)>0 or strpos(lower(v.snapshot->>'name'),?)>0) order by "+column+order+",v.id"+order+" limit ? offset ?",this::version,institution,all,branch,owner,state,state,search.toLowerCase(java.util.Locale.ROOT),search.toLowerCase(java.util.Locale.ROOT),size+1,page*size);
+        return jdbc.query(VERSION_SELECT+" where v.sacco_id=? and (? or (v.station_id=? and v.creator_id=?)) and v.operation<>'BASELINE' and (?='' or v.state=?) and (strpos(lower(v.snapshot->>'code'),?)>0 or strpos(lower(v.snapshot->>'name'),?)>0) order by "+column+order+ResourceTableSort.secondary("account-versions",fields)+",v.id"+order+" limit ? offset ?",this::version,institution,all,branch,owner,state,state,search.toLowerCase(java.util.Locale.ROOT),search.toLowerCase(java.util.Locale.ROOT),size+1,page*size);
     }
     public void accountVersionEvent(String institution,Version v,String action,UUID actor,String branch,String reason,OffsetDateTime now) {
         jdbc.update("insert into gl_account_version_event values(?,?,?,?,?,?,?,?,?,?,?,?::jsonb,?::jsonb,?)",UUID.randomUUID(),v.id(),institution,action,actor,branch,reason,v.state(),v.policyVersion(),v.mode(),v.revision(),json(v.before()),json(v.proposed()),now);
     }
     public List<Event> accountVersionEvents(String institution,UUID id,int page) {
-        return jdbc.query("select e.*,m.full_name from gl_account_version_event e join members m on m.id=e.actor_id where e.sacco_id=? and e.version_id=? order by "+com.sacco.mvp.support.ResourceTableSort.order("account-version-events",Map.of("event","e.action","actor","m.full_name","date","e.recorded_at","reason","e.reason"),"e.id","e.revision,e.id")+" limit 26 offset ?",
+        return jdbc.query("select e.*,m.full_name from gl_account_version_event e join members m on m.id=e.actor_id where e.sacco_id=? and e.version_id=? order by "+ResourceTableSort.order("account-version-events",Map.of("event","e.action","actor","m.full_name","date","e.recorded_at","reason","e.reason"),"e.id","e.revision,e.id")+" limit 26 offset ?",
             (r,n)->new Event(r.getObject("id",UUID.class),r.getString("action"),r.getString("full_name"),r.getString("reason"),r.getString("state"),r.getInt("policy_version"),r.getString("mode"),r.getObject("recorded_at",OffsetDateTime.class)),institution,id,page*25);
     }
     public static String json(Object value) {return value==null?null:JSON.writeValueAsString(value);}

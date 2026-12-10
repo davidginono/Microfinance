@@ -1,5 +1,7 @@
 package com.sacco.mvp.grouplending.repository;
 
+import com.sacco.mvp.support.ResourceTableSort;
+
 import com.sacco.mvp.grouplending.dto.GroupLendingDtos.*;
 import com.sacco.mvp.security.AppUserPrincipal;
 import lombok.RequiredArgsConstructor;
@@ -47,10 +49,12 @@ public class GroupLendingRepository {
         return Optional.of((UUID)row.get("id"));
     }
     public List<Group> groups(AppUserPrincipal a, String search, String sort, int page) {
-        String order=switch(sort){case "code"->"g.code,g.id";case "code_desc"->"g.code desc,g.id";
-            case "name_desc"->"g.name desc,g.id";case "legalForm"->"g.legal_form,g.id";case "legalForm_desc"->"g.legal_form desc,g.id";
-            case "status"->"g.status,g.id";case "status_desc"->"g.status desc,g.id";
-            case "members"->"members,g.id";case "members_desc"->"members desc,g.id";default->"g.name,g.id";};
+        String order=switch(sort){case "code"->"g.code";case "code_desc"->"g.code desc";
+            case "name_desc"->"g.name desc";case "legalForm"->"g.legal_form";case "legalForm_desc"->"g.legal_form desc";
+            case "status"->"g.status";case "status_desc"->"g.status desc";
+            case "members"->"members";case "members_desc"->"members desc";default->"g.name";};
+        order+=ResourceTableSort.secondary("lending-groups",java.util.Map.of(
+            "code","g.code","name","g.name","legalForm","g.legal_form","status","g.status","members","members"))+",g.id";
         return jdbc.query(GROUPS+" and strpos(lower(g.code||' '||g.name),?)>0 order by "+order+" limit 26 offset ?",
             GROUP,a.getSaccoId(),a.getStationId(),search.toLowerCase(Locale.ROOT),page*25);
     }
@@ -73,10 +77,13 @@ public class GroupLendingRepository {
     private static final RowMapper<Membership> MEMBERSHIP=(r,n)->new Membership(r.getObject("id",UUID.class),r.getObject("client_id",UUID.class),r.getString("member_no"),r.getString("full_name"),
         r.getString("office"),r.getObject("starts_on",LocalDate.class),r.getObject("ends_on",LocalDate.class),r.getString("evidence"),r.getString("end_reason"));
     public List<Membership> members(AppUserPrincipal a,UUID group,int page,String sort) {
-        String order=switch(sort){case "client"->"m.member_no,m.id";case "client_desc"->"m.member_no desc,m.id";
-            case "office"->"gm.office,gm.id";case "office_desc"->"gm.office desc,gm.id";
-            case "startsOn"->"gm.starts_on,gm.id";case "endsOn"->"gm.ends_on nulls last,gm.id";case "endsOn_desc"->"gm.ends_on desc nulls last,gm.id";
-            case "evidence"->"gm.evidence,gm.id";case "evidence_desc"->"gm.evidence desc,gm.id";default->"gm.starts_on desc,gm.id";};
+        String order=switch(sort){case "client"->"m.member_no";case "client_desc"->"m.member_no desc";
+            case "office"->"gm.office";case "office_desc"->"gm.office desc";
+            case "startsOn"->"gm.starts_on";case "endsOn"->"gm.ends_on nulls last";case "endsOn_desc"->"gm.ends_on desc nulls last";
+            case "evidence"->"gm.evidence";case "evidence_desc"->"gm.evidence desc";default->"gm.starts_on desc";};
+        String extra=ResourceTableSort.secondary("group-members",java.util.Map.of("client","m.member_no","office","gm.office",
+            "startsOn","gm.starts_on","endsOn","gm.ends_on","evidence","gm.evidence"));
+        order+=extra+(sort.equals("client") || sort.equals("client_desc") ? ",m.id" : ",gm.id");
         return jdbc.query("""
             select gm.*,m.member_no,m.full_name from lending_group_member gm join members m on m.id=gm.client_id
             where gm.group_id=? and gm.sacco_id=? and gm.station_id=? order by

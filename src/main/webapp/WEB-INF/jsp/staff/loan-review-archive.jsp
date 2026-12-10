@@ -39,7 +39,7 @@
             </tbody>
         </table>
     </div>
-    <div data-table-pagination data-table-for="staff-loan-review-archive" data-page="${archive.page}">
+    <div data-table-pagination data-table-for="staff-loan-review-archive" data-page="${archive.page}" data-total="${archive.count}" data-page-size="25">
         <c:forEach var="step" items="${[-1,1]}">
             <c:if test="${step eq -1 ? archive.page gt 0 : archive.hasNext}">
                 <c:url value="${archiveUrl}" var="pageUrl"><c:param name="page" value="${archive.page + step}" /><c:param name="search" value="${search}" /><c:param name="sort" value="${sort}" /></c:url>

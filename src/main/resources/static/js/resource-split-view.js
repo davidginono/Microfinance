@@ -132,7 +132,21 @@
                 if(request!==pending || !region.isConnected)return;
                 const identity=details.querySelector('[data-split-identity]');
                 if(identity){title.textContent=identity.textContent.trim();identity.remove();}
-                content.replaceChildren(document.importNode(details,true));
+                const preview=document.importNode(details,true);
+                if (preview.hasAttribute('data-split-sections')) {
+                    const sections=[...preview.children];
+                    const labels=sections.map(section=>section.querySelector(':scope > h3')?.textContent.trim());
+                    // Never drop an evidence section if labels are missing or coincide.
+                    if (sections.length>1 && labels.every(Boolean) && new Set(labels).size===labels.length) {
+                        const groups=new Map();
+                        sections.forEach((section,index)=>{
+                            section.querySelector(':scope > h3').remove();
+                            groups.set(labels[index],section);
+                        });
+                        showGroups(preview,groups,id,l.details);
+                    }
+                }
+                content.replaceChildren(preview);
                 window.ConsoleResourceDetails?.init(content);
             } catch {
                 if(request!==pending || pending.signal.aborted || !region.isConnected)return;
@@ -154,6 +168,7 @@
             if(remote){void loadDetails(row);return;}
             const cells=originalCells(row);
             const groups=new Map();
+            let identifier;
             headers.forEach((header,index)=>{
                 if(index===0 || !cells[index])return;
                 const name=header.dataset.splitGroup || l.details;
@@ -167,9 +182,10 @@
                 if (copy.querySelector('a.resource-table-id-link,[data-resource-status]')) value.append(...copy.childNodes);
                 else value.textContent=text || '—';
                 group.append(term,value);groups.get(name).append(group);
+                if (header.hasAttribute('data-table-identifier') && text) identifier=group;
             });
             if(workspace){
-                const first=groups.get(l.details)?.firstElementChild;
+                const first=identifier || groups.get(l.details)?.firstElementChild;
                 const identity=first?.querySelector('dd')?.textContent.trim();
                 const label=first?.querySelector('dt')?.textContent.trim();
                 if(identity && identity!=='—' && identity.length<=90)title.textContent=label ? label+' – '+identity : identity;

@@ -13,6 +13,137 @@
         if (text) element.textContent = text;
         return element;
     };
+    // Runtime options belong to a single mounted region, never to a shared storage key.
+    const optionsByRegion = new WeakMap();
+    const configure = (region, options) => {
+        if (lifetimes.has(region)) throw new Error('Configure the table before initialization');
+        optionsByRegion.set(region,options);
+    };
+    const tableLabels = table => optionsByRegion.get(table.closest('[data-resource-table]'))?.labels || labels();
+    function configureView(region,table,head,lifetime) {
+        const options=optionsByRegion.get(region) || {};
+        optionsByRegion.set(region,options);
+        const strings=options.i18nStrings || {};
+        const l=options.labels={...labels(),...strings,...options.ariaLabels};
+        for (const [name,alias] of Object.entries({sortDropdownSortAscending:'sortAscending',sortDropdownSortDescending:'sortDescending',
+            sortDropdownAddToSortAscending:'addAscending',sortDropdownAddToSortDescending:'addDescending',
+            sortDropdownRemoveFromSort:'removeSort',sortMenuTriggerLabel:'sortOptions'})) {
+            if (l[name]) l[alias]=l[name];
+        }
+        const d=region.dataset;
+        const variant=options.variant || d.tableVariant || (region.hasAttribute('data-table-workspace')?'full-page':'container');
+        if (['full-page','container','embedded','borderless','stacked'].includes(variant)) d.tableVariant=variant;
+        if (d.tableVariant==='full-page') d.tableWorkspace='';
+        const align=options.cellVerticalAlign || d.tableCellVerticalAlign;
+        if (['top','middle','bottom'].includes(align)) d.tableCellVerticalAlign=align;
+        const offset=Number(options.stickyHeaderVerticalOffset ?? d.tableStickyHeaderOffset);
+        if (Number.isFinite(offset) && offset>=0) table.style.setProperty('--resource-header-offset',offset+'px');
+        if (options.enableKeyboardNavigation===false) table.dataset.tableKeyboard='false';
+        if (options.loadingText || l.loading) d.tableLoadingText=options.loadingText || d.tableLoadingText || l.loading;
+        if (options.skeleton) d.tableSkeleton='true';
+        const classes=options.styleClassNames || {};
+        const applied=new WeakMap();
+        const style=(element,name,args)=>{
+            const slot=classes[name];
+            if (!element || !slot) return;
+            const tokens=typeof slot==='function' ? slot(args) : slot.root || slot;
+            const previous=applied.get(element);
+            if (previous) element.classList.remove(...previous);
+            if (typeof tokens!=='string' || !tokens.trim()) return;
+            const names=tokens.trim().split(/\s+/);
+            element.classList.add(...names);
+            if (typeof slot==='function') applied.set(element,names);
+        };
+        lifetime.style=style;
+        style(region,'root');style(table,'table');style(head,'headerRow');
+        const props=options.columnDefinitions || [];
+        const groups=new Map((options.groupDefinitions || []).map(group=>[group.id,group]));
+        const groupPaths=new Map();
+        const visit=(items,path=[])=>{
+            for (const item of items || []) {
+                if (item.type==='group') {
+                    const group=groups.get(item.id);
+                    if (group) visit(item.children,[...path,group]);
+                } else groupPaths.set(item.id,path);
+            }
+        };
+        visit(options.columnDisplay);
+        const columns=[...head.cells].map((header,index)=>{
+            const id=header.dataset.columnId || header.dataset.tableOrder || header.dataset.tableSortKey || header.dataset.tableSortAsc || 'column-'+index;
+            const def=props.find(column=>column.id===id) || {};
+            if (def.header && !header.children.length) header.textContent=def.header;
+            if (typeof def.ariaLabel==='string') header.setAttribute('aria-label',def.ariaLabel);
+            if (def.minWidth>0) header.dataset.tableMinWidth=String(def.minWidth);
+            if (def.maxWidth>0) header.dataset.tableMaxWidth=String(def.maxWidth);
+            if (def.width>0) header.style.width=Number(def.width)+'px';
+            else if (typeof def.width==='string' && /^\d+(px|%)$/.test(def.width)) header.style.width=def.width;
+            if (def.isRowHeader) header.dataset.tableIdentifier='';
+            if (def.sortingDisabled) header.dataset.tableSortDisabled='';
+            const path=groupPaths.get(id);
+            if (path?.length) {
+                header.dataset.tableGroup=path.map(group=>group.header).join(' / ');
+                headerGroups.set(header,path);
+            }
+            columnByHeader.set(header,{...def,id});
+            return {id,header,index,def};
+        });
+        const trackBy=row=>{
+            if (typeof options.trackBy==='function') return options.trackBy(row);
+            const key=options.trackBy || d.tableTrackBy;
+            if (key && row.dataset[key]) return row.dataset[key];
+            const input=row.querySelector('td:first-child input[type=checkbox][value]');
+            return row.dataset.tableItemId || row.dataset.id || row.dataset.item || row.dataset.loan ||
+                input?.value || row.querySelector('a.resource-table-id-link[href]')?.getAttribute('href') || row;
+        };
+        const metadata={component:'table',table:d.resourceTable,variant:d.tableVariant};
+        // Only static component identifiers and action names may leave this adapter.
+        const instance=options.analyticsMetadata?.instanceIdentifier || d.tableAnalyticsId;
+        const identifier=/^[a-z][a-z0-9-]{0,63}$/;
+        if (identifier.test(instance || '')) metadata.instanceIdentifier=instance;
+        if (options.analyticsMetadata?.flowType==='view-resource') metadata.flowType='view-resource';
+        if (identifier.test(options.analyticsMetadata?.resourceType || '')) metadata.resourceType=options.analyticsMetadata.resourceType;
+        const announce=action=>region.dispatchEvent(new CustomEvent('resource-table:interaction',
+            {bubbles:true,detail:{...metadata,action}}));
+        for (const event of ['selection-change','sorting-change','column-widths-change','page','updated','edit-submit','edit-cancel','expand']) {
+            region.addEventListener('resource-table:'+event,e=>{
+                if (e.target.closest('[data-resource-table]')!==region) return;
+                announce(event);
+                if (event==='sorting-change') {
+                    const sortingColumns=e.detail.order.map(({header,descending})=>({
+                        sortingColumn:columnByHeader.get(header) || {id:header.cellIndex},isDescending:descending
+                    }));
+                    options.onSortingChange?.({...e.detail,...sortingColumns[0]});
+                    options.multiColumnSort?.onChange?.({sortingColumns});
+                }
+                if (event==='expand') options.expandableRows?.onExpandableItemToggle?.({item:e.detail.row,expanded:e.detail.expanded});
+                if (event==='selection-change') options.onSelectionChange?.(e.detail);
+            },{signal:lifetime.controller.signal});
+        }
+        const footer=region.querySelector(':scope > [data-table-footer]') || table.tFoot;
+        if (options.footer && !footer) {
+            const slot=node('div','resource-table-footer');
+            slot.dataset.tableFooter='';slot.append(options.footer);region.append(slot);
+        }
+        style(footer || region.querySelector('[data-table-footer]'),'footer');
+        lifetime.options=options;
+        lifetime.trackBy=trackBy;
+        lifetime.columns=columns;
+        return {l,options,style,trackBy,columns};
+    }
+    const headerGroups = new WeakMap(), columnByHeader=new WeakMap();
+    function styleHeader(table,header,index,descending) {
+        const state=lifetimes.get(table.closest('[data-resource-table]'));
+        if (!state) return;
+        const column=columnByHeader.get(header) || {};
+        const sortable=header.hasAttribute('aria-sort');
+        const sorted=index>=0;
+        if (typeof column.ariaLabel==='function') header.setAttribute('aria-label',
+            column.ariaLabel({sorted,descending,disabled:!sortable,sortIndex:sorted ? index : undefined}));
+        state.style(header,'headerCell',header.classList.contains('resource-table-selection') ? {type:'selection'} :
+            {type:'column',column,sortable,sorted,sortingDescending:descending});
+        state.style(header.querySelector('.resource-table-sort'),'sortingButton');
+        state.style(header.querySelector('.resource-table-sort-trigger'),'sortingIndicator');
+    }
     function removeRepeatedPageTitle(region, titlebar) {
         const separateContext = '[data-dashboard-widget],[data-dashboard-board],form,dialog,[role="dialog"]';
         if (region.closest(separateContext)) return;
@@ -95,13 +226,14 @@
     };
     // Keep widths in original column order. Only the last visible column absorbs spare space.
     function resizableColumns(table, headers, storageKey, onLayout, signal) {
-        const scroller = table.closest('.erp-table-scroll'), l = labels();
+        const scroller = table.closest('.erp-table-scroll'), l = tableLabels(table);
         if (!scroller || table.tHead.rows.length !== 1 || table.querySelector('colgroup') ||
             headers.some(cell => cell.colSpan !== 1 || cell.rowSpan !== 1) ||
             table.matches('[data-table-resizable="false"],[data-chart-source]') ||
             table.closest('[data-access-matrix],[data-dashboard-chart]')) return;
         const fixed = header => header.matches('.resource-table-selection,[data-table-fixed]') || header.querySelector('input,select,textarea');
         const minimum = header => fixed(header) ? 40 : Number(header.dataset.tableMinWidth) || 120;
+        const maximum = header=>Math.max(minimum(header),Number(header.dataset.tableMaxWidth) || Number.MAX_SAFE_INTEGER);
         const key = storageKey && storageKey + ':widths';
         let widths, drag, frame;
         try {
@@ -121,19 +253,29 @@
         const groupHeaders = shown => {
             if (groupOrder.length === shown.length && shown.every((header,index)=>groupOrder[index]===header)) return;
             groupOrder = shown;
+            for (const previous of table.tHead.querySelectorAll('.resource-table-groups')) if (previous!==groups) previous.remove();
             groups.replaceChildren();
             cols.replaceChildren(...shown.map(()=>node('col')));
-            let last, cell;
-            for (const header of shown) {
-                const label = header.dataset.tableGroup || '';
-                if (cell && last === label) cell.colSpan++;
-                else {
-                    cell = node('th','',label);
-                    if (label) cell.scope='colgroup';
-                    else cell.setAttribute('aria-hidden','true');
-                    groups.append(cell);
+            const paths=shown.map(header=>headerGroups.get(header) || [{header:header.dataset.tableGroup || ''}]);
+            const levels=Math.max(1,...paths.map(path=>path.length));
+            for (let level=0;level<levels;level++) {
+                const groupRow=level ? node('tr','resource-table-groups') : groups;
+                if (level) leafRow.before(groupRow);
+                let last,cell;
+                for (const path of paths) {
+                    const group=path[level], key=JSON.stringify(path.slice(0,level+1).map(item=>item.id ?? item.header));
+                    if (cell && last===key) cell.colSpan++;
+                    else {
+                        cell=node('th','',group?.header || '');
+                        if (group?.header) cell.scope='colgroup';
+                        else cell.setAttribute('aria-hidden','true');
+                        if (group?.ariaLabel) cell.setAttribute('aria-label',typeof group.ariaLabel==='function'
+                            ? group.ariaLabel({sorted:false,descending:false,disabled:true}) : group.ariaLabel);
+                        lifetimes.get(table.closest('[data-resource-table]'))?.style(cell,'headerCell',{type:'group',group});
+                        groupRow.append(cell);
+                    }
+                    last=key;
                 }
-                last = label;
             }
         };
         const measure = header => Math.round(header.getBoundingClientRect().width) || widths?.[headers.indexOf(header)] || minimum(header);
@@ -146,9 +288,21 @@
         });
         scroller.addEventListener('keydown', event => {
             const source = event.target;
+            if (table.dataset.tableKeyboard==='false' || event.defaultPrevented) return;
             if (source !== scroller && !source.matches('td,th') || event.altKey || event.metaKey || event.shiftKey) return;
-            if (!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End'].includes(event.key)) return;
-            const rows = [...table.rows].filter(row => row!==groups && !row.hidden && !row.classList.contains('hidden') && row.cells.length === headers.length);
+            if (source!==scroller && event.key==='Escape') {event.preventDefault();scroller.focus();return;}
+            if (source!==scroller && event.key==='Enter') {
+                const control=source.querySelector('a[href],button:enabled,input:enabled,select:enabled,textarea:enabled');
+                if (control) {event.preventDefault();control.focus();}
+                return;
+            }
+            if (source!==scroller && event.key===' ') {
+                const choice=source.parentNode.querySelector('td.resource-table-selection input[type=checkbox]:enabled');
+                if (choice) {event.preventDefault();choice.click();}
+                return;
+            }
+            if (!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End','PageDown','PageUp'].includes(event.key)) return;
+            const rows = [...table.rows].filter(row => !row.classList.contains('resource-table-groups') && !row.hidden && !row.classList.contains('hidden') && row.cells.length === headers.length);
             const columns = visible().map(cell=>cell.cellIndex);
             let row = rows.indexOf(source.parentElement), column = columns.indexOf(source.cellIndex);
             if (source === scroller) {
@@ -159,7 +313,10 @@
                 column = event.key === 'Home' ? 0 : columns.length - 1;
                 if (event.ctrlKey) row = event.key === 'Home' ? 0 : rows.length - 1;
             } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') row += event.key === 'ArrowDown' ? 1 : -1;
-            else column += event.key === 'ArrowRight' ? 1 : -1;
+            else if (event.key==='PageDown' || event.key==='PageUp') {
+                const delta=Math.max(1,Math.floor(scroller.clientHeight/(source.offsetHeight || 32))-1);
+                row=Math.min(rows.length-1,Math.max(0,row+(event.key==='PageDown'?delta:-delta)));
+            } else column += event.key === 'ArrowRight' ? 1 : -1;
             const target = rows[row]?.cells[columns[column]];
             if (!target) return;
             event.preventDefault();
@@ -174,7 +331,7 @@
             for (const header of shown) {
                 header.classList.toggle('resource-column-last', header === last);
                 if (!widths) { header.style.removeProperty('--column-width'); continue; }
-                const size = Math.max(minimum(header), widths[headers.indexOf(header)]);
+                const size = Math.min(maximum(header),Math.max(minimum(header), widths[headers.indexOf(header)]));
                 total += size;
                 header.style.setProperty('--column-width', header === last ? 'auto' : size + 'px');
             }
@@ -197,7 +354,7 @@
                 const last = visible().at(-1);
                 widths = headers.map(cell => cell.hidden || cell === last ? minimum(cell) : measure(cell));
             }
-            widths[headers.indexOf(header)] = Math.max(minimum(header), Math.round(width));
+            widths[headers.indexOf(header)] = Math.min(maximum(header),Math.max(minimum(header), Math.round(width)));
             layout();
             onLayout();
         };
@@ -216,7 +373,7 @@
         headers.forEach(header => {
             if (fixed(header) || !header.textContent.trim()) return;
             const name = header.textContent.trim();
-            const label = (l.resizeColumn || '') + ' ' + name;
+            const label = (l.resizerTooltipText || l.resizeColumn || '') + ' ' + name;
             if (header.dataset.tableMinWidth) header.style.setProperty('--column-minimum',minimum(header)+'px');
             const handle = node('button','resource-column-handle');
             handle.type = 'button'; handle.title = label;
@@ -228,7 +385,8 @@
             slider.setAttribute('role','slider');
             slider.setAttribute('aria-label',label);
             slider.setAttribute('aria-valuemin',minimum(header));
-            slider.setAttribute('aria-valuemax',Number.MAX_SAFE_INTEGER);
+            slider.setAttribute('aria-valuemax',maximum(header));
+            if (l.resizerRoleDescription) slider.setAttribute('aria-roledescription',l.resizerRoleDescription);
             const smaller = node('button'), larger = node('button');
             smaller.type = larger.type = 'button';
             smaller.setAttribute('aria-label', l.narrowColumn);
@@ -239,6 +397,7 @@
                 slider.setAttribute('aria-valuenow',width);
                 slider.setAttribute('aria-valuetext',width + ' px');
                 smaller.disabled = width <= minimum(header);
+                larger.disabled = width >= maximum(header);
             };
             const toggle = open => {
                 controls.hidden = !open;
@@ -322,8 +481,10 @@
         return {layout, get resized() {return !!widths;}, reset() { widths = undefined; layout(); onLayout(); commit(); }};
     }
     function openSortMenu(table,trigger,header,order,sort,limit=Infinity) {
-        const l=labels();
+        const l=tableLabels(table);
         const menu = node('div','resource-table-sort-options');
+        const state=lifetimes.get(table.closest('[data-resource-table]'));
+        state?.style(menu,'sortingMenu');
         menu.setAttribute('role','menu');
         menu.setAttribute('aria-label',trigger.getAttribute('aria-label'));
         menu.setAttribute('popover','auto');
@@ -337,6 +498,9 @@
         const option = (text, next, disabled=false) => {
             const item = node('button','',text); item.type='button';item.disabled=disabled;
             item.setAttribute('role','menuitem');
+            if (text===l.clearSort) state?.style(item,'clearSortButton');
+            if (disabled && text===l.removeSort && l.sortDropdownRemoveFromSortDisabledReason) item.title=l.sortDropdownRemoveFromSortDisabledReason;
+            if (disabled && [l.addAscending,l.addDescending].includes(text) && l.sortDropdownAddToSortDisabledReason) item.title=l.sortDropdownAddToSortDisabledReason;
             item.addEventListener('click',()=>{finish();sort(next);});
             menu.append(item);
         };
@@ -368,7 +532,7 @@
     // Only complete, read-only detail/report datasets opt in. Registers keep server sorting.
     function localSort(table) {
         if (localSorts.has(table) || !table.tHead) return;
-        const headers=[...table.tHead.rows[0].cells], l=labels();
+        const headers=[...table.tHead.rows[table.tHead.rows.length-1].cells], l=tableLabels(table);
         const collator=new Intl.Collator(document.documentElement.lang || 'en',{numeric:true,sensitivity:'base'});
         let order = [], sequence = 0;
         const original = new WeakMap();
@@ -398,7 +562,9 @@
                 for (const row of rows) if (!original.has(row)) original.set(row,sequence++);
                 const sorted=[...rows].sort((a,b)=>{
                     for (const {header,descending} of order) {
-                        const result = compare(value(a.cells[header.cellIndex]),value(b.cells[header.cellIndex]),descending);
+                        const custom=columnByHeader.get(header)?.sortingComparator;
+                        const result = custom ? custom(a,b)*(descending?-1:1)
+                            : compare(value(a.cells[header.cellIndex]),value(b.cells[header.cellIndex]),descending);
                         if (result) return result;
                     }
                     return original.get(a)-original.get(b);
@@ -420,6 +586,7 @@
                 const index = order.findIndex(item=>item.header === header);
                 const direction = index < 0 ? 'none' : order[index].descending ? 'descending' : 'ascending';
                 header.setAttribute('aria-sort',direction);
+                styleHeader(table,header,index,direction==='descending');
                 const priority = index >= 0 && order.length > 1 ? String(index + 1) : '';
                 if (priority) button.dataset.priority = priority;
                 else delete button.dataset.priority;
@@ -453,6 +620,15 @@
         observer.observe(table,{childList:true,subtree:true});
         headers.forEach(header=>observer.observe(header,{attributes:true,attributeFilter:['hidden']}));
         localSorts.set(table,observer);
+        const initial=optionsByRegion.get(table.closest('[data-resource-table]'))?.multiColumnSort?.sortingColumns;
+        if (initial?.length) {
+            const keys=[];
+            for (const {sortingColumn,isDescending} of initial) {
+                const header=headers.find(h=>columnByHeader.get(h)?.id===sortingColumn.id && h.querySelector('[data-table-local-sort]'));
+                if (header && !keys.some(item=>item.header===header)) keys.push({header,descending:!!isDescending});
+            }
+            if (keys.length) sort(keys);
+        }
     }
     function actionMenu(container, initial, key, region, l) {
         const signal = lifetimes.get(region).controller.signal;
@@ -506,7 +682,7 @@
         const lifetime = {controller:new AbortController(),observers:[]}; lifetimes.set(region,lifetime);
         const signal = lifetime.controller.signal;
         region.dataset.resourceTableReady = 'true';
-        const l = labels();
+        const {l,options,style,trackBy,columns:definitions}=configureView(region,table,head,lifetime);
         // Keep native link menus, form controls and browser shortcuts unless a consumer handles a row.
         for (const type of ['click','contextmenu']) {
             table.addEventListener(type,event=>{
@@ -542,6 +718,7 @@
             const title = region.getAttribute('aria-label') || document.getElementById(region.dataset.tableTitleId)?.textContent;
             titlebar.append(heading || node('h2', '', table.caption?.textContent || title || l.records)); region.prepend(titlebar);
         }
+        style(titlebar,'header');
         const tableHeading = titlebar.querySelector('h1,h2,h3');
         const duplicateHeading = region.querySelector(':scope > :is(h1,h2,h3)');
         if (duplicateHeading && duplicateHeading.textContent.trim() === tableHeading?.textContent.trim()) duplicateHeading.remove();
@@ -557,10 +734,11 @@
                 !row.querySelector('[colspan]'));
             const checked = visible.filter(row=>row.querySelector('td:first-child input[type=checkbox]:checked')).length;
             const fmt = n=>n.toLocaleString(document.documentElement.lang || undefined);
-            const known = Number.isSafeInteger(total) && total >= 0 && size > 0;
-            const first = page*size;
+            const known = Number.isSafeInteger(total) && total >= 0;
+            const first = Math.max(0,pageInfo.firstIndex ? pageInfo.firstIndex-1 : (page || 0)*(size || 0));
+            const roots=visible.filter(row=>!row.dataset.treeParent);
             const filtered = !!search?.value.trim();
-            const count = known && !filtered ? total : visible.length;
+            const count = known && !filtered ? total : roots.length;
             syncRowCount(tableHeading,table,l,source,counter=>{
                 if (!known && !counter.hasAttribute('data-visible-row-count')) return;
                 const text='('+(checked ? fmt(checked)+'/' : '')+fmt(count)+')';
@@ -568,13 +746,19 @@
                 if (known && !filtered) counter.removeAttribute('title');
                 else if (l.rowsDisplayed) counter.title=l.rowsDisplayed;
             });
-            const range = known && !filtered && visible.length && first+visible.length<=total
-                ? fmt(first+1)+'–'+fmt(first+visible.length)+' '+l.of+' '+fmt(total) : fmt(visible.length);
-            const message = [l.rowsDisplayed,range].filter(Boolean).join(' ');
+            const last=first+roots.length;
+            const range = !filtered && roots.length && (known ? last<=total : first>0)
+                ? fmt(first+1)+'–'+fmt(last)+(known?' '+l.of+' '+fmt(total):'') : fmt(visible.length);
+            const info={firstIndex:roots.length?first+1:0,lastIndex:roots.length?last:0,visibleItemsCount:visible.length};
+            if (known && !filtered) info.totalItemsCount=total;
+            lifetime.range=info;
+            const message = options.renderAriaLive?.({...info}) ?? [l.rowsDisplayed,range].filter(Boolean).join(' ');
             if (live.textContent !== message) live.textContent=message;
         };
         scroller.tabIndex = 0; scroller.setAttribute('role', 'region');
-        scroller.setAttribute('aria-label', tableHeading?.textContent.trim() || l.records);
+        const name = l.tableLabel || tableHeading?.textContent.trim() || l.records;
+        scroller.setAttribute('aria-label',name);
+        if (name && !table.hasAttribute('aria-labelledby') && !table.hasAttribute('aria-label')) table.setAttribute('aria-label',name);
         let actions = titlebar.querySelector('.accounting-actions, .app-table-toolbar');
         if (!actions) { actions = node('div', 'app-table-toolbar'); titlebar.append(actions); }
         actions.classList.add('resource-table-actions');
@@ -655,8 +839,12 @@
         navigation.replaceChildren();
         const page = (externalPaging ? externalPage.page : Number(source?.dataset.page || 0)) + 1;
         const pageLink = source?.querySelector('a[data-page-direction][href]');
-        const totalPages = externalPaging ? externalPage.totalPages : pageLink && Number(source.dataset.pages);
-        pageInfo = {page:page-1,total:Number(source?.dataset.total),size:Number(source?.dataset.pageSize)};
+        pageInfo = {page:page-1,total:Number(externalPaging ? externalPage.totalItemsCount : source?.dataset.total ?? options.totalItemsCount),
+            size:Number(externalPaging ? externalPage.pageSize : source?.dataset.pageSize || region.dataset.tablePageSize),
+            firstIndex:Number(externalPaging ? externalPage.firstIndex : source?.dataset.firstIndex ?? options.firstIndex)};
+        const pages = externalPaging ? externalPage.totalPages : Number(source?.dataset.pages);
+        const totalPages = (externalPaging || pageLink) && (pages ||
+            (pageInfo.size > 0 && Number.isSafeInteger(pageInfo.total) ? Math.ceil(pageInfo.total/pageInfo.size) : 0));
         ['previous', 'next'].forEach(direction => {
             let control = source?.querySelector('[data-page-direction="' + direction + '"]');
             if (control) control = control.cloneNode(true);
@@ -699,22 +887,26 @@
         renderPager(pager);
         window.addEventListener('resize',()=>{if(externalPage.totalPages || currentPager?.dataset.pages)renderPager(currentPager);},{signal});
         if (externalPaging) lifetime.setPage = state => {
-            if (externalPage.page === state.page && externalPage.hasNext === state.hasNext && externalPage.loading === state.loading && externalPage.totalPages === state.totalPages) return;
-            externalPage = state;renderPager();
+            if (externalPage.page === state.page && externalPage.hasNext === state.hasNext && externalPage.loading === state.loading && externalPage.totalPages === state.totalPages && externalPage.totalItemsCount===state.totalItemsCount && externalPage.pageSize===state.pageSize && externalPage.firstIndex===state.firstIndex) return;
+            externalPage = state;renderPager();syncCount();
         };
         if (pager) pager.dataset.tablePaginationUsed = 'true';
         utilities.append(navigation);
         const preferences = iconButton('settings', l.preferences); preferences.classList.add('resource-table-preferences-button'); utilities.append(preferences);
 
         // Existing row-selection controllers keep their business-specific command rules.
-        const rowInputs = () => selectable ? [...table.querySelectorAll('tbody input[type="checkbox"]')].filter(input => input.closest('td')?.cellIndex === 0 && !input.closest('tr').hidden && !input.disabled) : [];
+        const rowInputs = (includeDisabled=false) => selectable || batch
+            ? [...table.querySelectorAll('tbody tr:not([hidden]):not(.hidden) > td:first-child input[type=checkbox]')]
+                .filter(input=>includeDisabled || !input.disabled) : [];
         let selectable = region.dataset.tableSelection === 'single';
         const actionHeaders = [...head.querySelectorAll('[data-table-actions-header]')];
         // A plain register may have no row commands. Its preview selection must
         // never replace a business checkbox (in particular the funding queue).
         const workspace = region.hasAttribute('data-table-workspace') && showTools;
         const batch = workspace && !!head.querySelector('[data-batch-all]');
-        const previewOnly = workspace && !selectable && !batch && !actionHeaders.length;
+        const multi = batch || options.selectionType==='multi' || region.dataset.tableSelection==='multi';
+        const previewOnly = (workspace || multi || options.selectionType==='single') && !selectable && !batch &&
+            options.selectionType!=='none' && region.dataset.tableSelection!=='none' && !actionHeaders.length;
         if (previewOnly) {
             selectable = true;
             const count = head.cells.length;
@@ -731,7 +923,7 @@
                     input.setAttribute('aria-label', l.select+' '+row.cells[0].textContent.trim());
                     cell.append(input); row.prepend(cell);
                     input.addEventListener('change', () => {
-                        for (const other of rowInputs()) if (other !== input) other.checked = false;
+                        if (!multi) for (const other of rowInputs()) if (other !== input) other.checked = false;
                     });
                     row.addEventListener('click', event => {
                         if (!event.target.closest('input,button,a,select,textarea,label,summary,[role=button]')) input.click();
@@ -804,18 +996,58 @@
 
         let selectHeader;
         let lastSelection = [];
+        const disabledByAdapter = new WeakSet();
+        const syncDisabled=()=>{
+            for (const input of rowInputs(true)) {
+                const row=input.closest('tr');
+                const disabled=row.hasAttribute('data-table-disabled') || options.isItemDisabled?.(row);
+                if (disabled && !input.disabled) {
+                    if (input.checked) input.click();
+                    disabledByAdapter.add(input);input.disabled=true;
+                } else if (!disabled && disabledByAdapter.has(input)) {
+                    disabledByAdapter.delete(input);input.disabled=false;
+                }
+                style(input,'selectionCheckbox');
+            }
+        };
+        lifetime.selectedItems=()=>rowInputs().filter(input=>input.checked).map(input=>input.closest('tr'));
+        lifetime.select=items=>{
+            const keys=new Set(items.map(item=>item?.nodeType===1?trackBy(item):item));
+            let found=false;
+            const inputs=rowInputs();
+            const wanted=inputs.filter(input=>{
+                if ((!multi && found) || !keys.has(trackBy(input.closest('tr')))) return false;
+                found=true;return true;
+            });
+            for (const input of inputs) if (input.checked && !wanted.includes(input)) input.click();
+            for (const input of wanted) if (!input.checked && input.isConnected) input.click();
+            syncSelection();
+        };
         const syncSelection = () => {
-            if (!selectHeader || !region.isConnected) return;
+            if ((!selectHeader && !batch) || !region.isConnected) return;
+            syncDisabled();
             const inputs = rowInputs(), selected = inputs.filter(input=>input.checked).map(input=>input.closest('tr'));
             const checked = selected.length>0;
+            const selection={selectedItems:selected,itemsCount:inputs.length,selectedItemsCount:selected.length};
+            for (const input of rowInputs(true)) {
+                const item=input.closest('tr');
+                if (l.itemSelectionLabel) input.setAttribute('aria-label',l.itemSelectionLabel(selection,item));
+                if (options.styleClassNames?.row) style(item,'row',{item,index:item.sectionRowIndex,selected:input.checked});
+            }
             if (selected.length!==lastSelection.length || selected.some((row,index)=>lastSelection[index]!==row)) {
                 lastSelection=selected;
                 syncCount();
-                region.dispatchEvent(new CustomEvent('resource-table:selection-change',{bubbles:true,detail:{rows:selected.slice()}}));
+                region.dispatchEvent(new CustomEvent('resource-table:selection-change',{bubbles:true,detail:{rows:selected.slice(),selectedItems:selected.slice(),keys:selected.map(trackBy)}}));
             }
             inputs.forEach(input=>input.closest('td').classList.add('resource-table-selection'));
+            if (batch) return;
             selectHeader.disabled = !inputs.length; selectHeader.checked = checked; selectHeader.indeterminate = checked && inputs.length > 1;
-            selectHeader.setAttribute('aria-label', checked ? l.clearSelection : l.selectFirst);
+            if (multi) {
+                selectHeader.checked=checked && selected.length===inputs.length;
+                selectHeader.indeterminate=checked && !selectHeader.checked;
+            }
+            selectHeader.setAttribute('aria-label',l.allItemsSelectionLabel?.(selection) ||
+                (selectHeader.checked ? l.clearSelection : multi ? l.selectAll : l.selectFirst));
         };
         const clearSelection = () => {
             rowInputs().filter(input => input.checked).forEach(input => input.click());
@@ -823,28 +1055,71 @@
         };
         lifetime.clearSelection=clearSelection;
         if (selectable) {
-            selectHeader = node('input'); selectHeader.type = 'checkbox'; selectHeader.className = 'resource-table-select';
+            selectHeader = node('input'); selectHeader.type = 'checkbox'; selectHeader.className = 'resource-table-select';style(selectHeader,'selectionCheckbox');
             head.cells[0].replaceChildren(selectHeader); head.cells[0].classList.add('resource-table-selection');
             head.cells[0].scope = 'col';
             selectHeader.addEventListener('click', () => {
                 const inputs = rowInputs(), checked = inputs.find(input => input.checked);
-                (checked || inputs[0])?.click(); syncSelection();
+                if (multi) lifetime.select(selectHeader.checked ? inputs.map(input=>input.closest('tr')) : []);
+                else (checked || inputs[0])?.click();
+                syncSelection();
             });
+        }
+        if (selectable || batch) {
             table.addEventListener('click', () => queueMicrotask(syncSelection));
             table.addEventListener('change', syncSelection);
             syncSelection();
         }
+        if (options.selectedItems && (selectable || batch)) lifetime.select(options.selectedItems);
         filters?.addEventListener('input', clearSelection); filters?.addEventListener('change', clearSelection);
-        navigation.addEventListener('click', clearSelection); window.addEventListener('pageshow', clearSelection,{signal});
+        navigation.addEventListener('click', clearSelection); window.addEventListener('pageshow', event=>{if (event.persisted || !options.selectedItems) clearSelection();},{signal});
 
         const headers = [...head.cells];
+        for (const column of definitions) column.index=headers.indexOf(column.header);
+        const styledRows=new WeakSet();
+        const decorate = row=>{
+            if (styledRows.has(row) || row.parentNode.tagName!=='TBODY' || row.cells.length!==headers.length || row.querySelector('[colspan]')) return;
+            styledRows.add(row);style(row,'bodyRow');
+            style(row,'row',{item:row,index:row.sectionRowIndex,selected:!!row.querySelector('td:first-child input[type=checkbox]:checked')});
+            if (selectable || batch) style(row.cells[0],'cell',{type:'selection',item:row});
+            for (const {def,index,header} of definitions) {
+                const cell=row.cells[index];
+                if (!cell) continue;
+                style(cell,'bodyCell');
+                if (header.classList.contains('resource-table-selection')) continue;
+                style(cell,'cell',{type:'data',item:row,column:columnByHeader.get(header)});
+                if (['top','middle','bottom'].includes(def.verticalAlign)) cell.style.setProperty('vertical-align',def.verticalAlign,'important');
+                if (def.cell && !cell.childElementCount) {
+                    const content=def.cell(row,cell);
+                    if (content!==undefined) cell.replaceChildren(content);
+                }
+                if (def.isRowHeader) cell.setAttribute('role','rowheader');
+            }
+        };
+        const sortName = filters?.dataset.tableSortParam || 'sort';
+        const sortField = filters instanceof HTMLFormElement ? filters.elements.namedItem(sortName) : null;
+        const directionField = filters instanceof HTMLFormElement ? filters.elements.namedItem('direction') : null;
+        const dedicated = headers.some(h=>h.dataset.tableSortAsc || h.dataset.tableSortDesc);
+        const sortKey = ({dataset:d}) => d.tableOrder || d.tableSortKey ||
+            (d.tableSortAsc==='oldest' ? 'date' : d.tableSortAsc?.replace(/_asc$/,'') || d.tableSortDesc);
+        const separateDirection = h => !!directionField || h.dataset.tableSortAsc==='asc';
         const serverOrder = () => {
             const params = queryUrl.searchParams, order = [];
             const add = (name, direction) => {
-                const header = headers.find(h => h.dataset.tableOrder && h.dataset.tableOrder === name);
+                const header = name && headers.find(h => sortKey(h) === name);
                 if (header && !order.some(item => item.header === header)) order.push({header, descending:direction === 'desc'});
             };
-            add(params.get(sortParam), params.get(directionParam));
+            if (dedicated) {
+                const sort = sortField?.value || params.get(sortName);
+                const current = headers.find(h=>(h.dataset.tableSortAsc || h.dataset.tableSortDesc) && (separateDirection(h)
+                    ? h.dataset.tableSortKey===sort : [h.dataset.tableSortAsc,h.dataset.tableSortDesc].includes(sort)));
+                if (current) add(sortKey(current),separateDirection(current)
+                    ? directionField?.value || params.get('direction') : sort===current.dataset.tableSortDesc ? 'desc' : 'asc');
+                else if (!sort) {
+                    const initial = headers.find(h=>h.dataset.initialSort);
+                    if (initial) add(sortKey(initial),initial.dataset.initialSort);
+                }
+            } else add(params.get(sortParam), params.get(directionParam));
             const extra = params.get(thenParam);
             if (order.length && extra && extra.length <= 160) {
                 for (const term of extra.split(',',3)) {
@@ -855,29 +1130,45 @@
             return order;
         };
         const sortedUrl = order => {
-            const url = new URL(queryUrl);
+            const url = dedicated && filters instanceof HTMLFormElement
+                ? retainOrder(new URL(filters.action || location.href,location.href)) : new URL(queryUrl);
             if (filters instanceof HTMLFormElement) new FormData(filters).forEach((value,name) => {
                 if (typeof value === 'string') url.searchParams.set(name,value);
             });
             for (const name of [sortParam,directionParam,thenParam]) url.searchParams.delete(name);
             const direction = item => item.descending ? 'desc' : 'asc';
+            if (dedicated) {
+                url.searchParams.delete(sortName);
+                url.searchParams.delete('direction');
+            }
             if (order.length) {
-                url.searchParams.set(sortParam,order[0].header.dataset.tableOrder);
-                url.searchParams.set(directionParam,direction(order[0]));
-                if (order.length > 1) url.searchParams.set(thenParam,order.slice(1).map(item=>item.header.dataset.tableOrder+':'+direction(item)).join(','));
+                const first=order[0], h=first.header, d=h.dataset;
+                if (!dedicated) {
+                    url.searchParams.set(sortParam,d.tableOrder);
+                    url.searchParams.set(directionParam,direction(first));
+                } else if (separateDirection(h)) {
+                    url.searchParams.set(sortName,d.tableSortKey);
+                    url.searchParams.set('direction',direction(first));
+                } else url.searchParams.set(sortName,first.descending ? d.tableSortDesc : d.tableSortAsc);
+                if (order.length > 1) url.searchParams.set(thenParam,order.slice(1).map(item=>sortKey(item.header)+':'+direction(item)).join(','));
             }
             url.searchParams.set(pageParam,'0');
             return url;
         };
+        for (const header of headers) {
+            const direction = header.getAttribute('aria-sort');
+            if (direction==='ascending' || direction==='descending') header.dataset.initialSort=direction==='ascending'?'asc':'desc';
+        }
         const syncSortHeaders = () => headers.forEach(header => {
             header.scope = 'col';
             let link = header.querySelector('a[data-table-sort]');
-            if (header.dataset.tableOrder) {
+            if (header.hasAttribute('data-table-sort-disabled')) return;
+            if (header.dataset.tableOrder || header.dataset.tableSortAsc || header.dataset.tableSortDesc) {
                 const order = serverOrder(), index = order.findIndex(item => item.header === header);
                 const ascending = index >= 0 && !order[index].descending;
                 header.setAttribute('aria-sort', index < 0 ? 'none' : ascending ? 'ascending' : 'descending');
-                if (!link) {
-                    link=node('a');link.dataset.tableSort='';link.append(...header.childNodes);
+                if (!link) {link=node('a');link.dataset.tableSort='';link.append(...header.childNodes);header.append(link);}
+                if (!header.querySelector('.resource-table-sort-trigger') && (header.dataset.tableOrder || header.dataset.tableSortAsc && header.dataset.tableSortDesc)) {
                     const group=node('span','resource-table-sort-group'), trigger=node('button','resource-table-sort-trigger');
                     trigger.type='button';trigger.append(icon('sort'));trigger.setAttribute('aria-haspopup','menu');trigger.setAttribute('aria-expanded','false');
                     trigger.addEventListener('click',()=>openSortMenu(table,trigger,header,serverOrder(),next=>updateTable(sortedUrl(next)),3));
@@ -887,27 +1178,9 @@
                 if (trigger) trigger.setAttribute('aria-label',l.sortOptions+' '+link.textContent.trim());
                 if (index >= 0 && order.length > 1) link.dataset.priority=String(index+1);
                 else delete link.dataset.priority;
-                link.href=sortedUrl([{header,descending:ascending}]).href;
+                link.href=sortedUrl([{header,descending:ascending || !!header.dataset.tableSortDesc && !header.dataset.tableSortAsc}]).href;
             }
-            // Explicit server sort values; never infer ordering from translated labels.
-            if (header.dataset.tableSortAsc || header.dataset.tableSortDesc) {
-                const sortName = filters?.dataset.tableSortParam || 'sort';
-                const sort = filters instanceof HTMLFormElement ? filters.elements.namedItem(sortName) : null;
-                if (sort && filters instanceof HTMLFormElement) {
-                    const asc = header.dataset.tableSortAsc, desc = header.dataset.tableSortDesc;
-                    const direction = filters.querySelector('[name=direction]');
-                    const active = direction ? sort.value === header.dataset.tableSortKey : [asc,desc].includes(sort.value);
-                    const ascending = active && (direction ? direction.value === 'asc' : sort.value === asc);
-                    header.setAttribute('aria-sort', active ? ascending ? 'ascending' : 'descending' : 'none');
-                    const url = new URL(filters.action || location.href, location.href);
-                    new FormData(filters).forEach((value,key) => { if (typeof value === 'string') url.searchParams.set(key,value); });
-                    url.searchParams.set(sortName, direction ? header.dataset.tableSortKey : ascending ? desc || asc : asc || desc);
-                    if (direction) url.searchParams.set('direction', ascending ? 'desc' : 'asc');
-                    url.searchParams.set(pageParam,'0');
-                    if (!link) {link = node('a');link.dataset.tableSort = '';link.append(...header.childNodes);header.append(link);}
-                    link.href = url.href;
-                }
-            }
+            styleHeader(table,header,header.getAttribute('aria-sort')==='none' || !link ? -1 : Number(link.dataset.priority || 1)-1,header.getAttribute('aria-sort')==='descending');
             if (!link) return;
             const ascending = header.getAttribute('aria-sort') !== 'ascending';
             const sortLabel = ascending ? l.sortAscending : l.sortDescending;
@@ -1011,7 +1284,7 @@
                 latestQuery.forEach((value,name)=>{
                     if(isOrder(name) && name!==sortParam && name!==directionParam && name!==thenParam)url.searchParams.set(name,value);
                 });
-                const changedOrder = [sortParam,directionParam,thenParam].some(name=>queryUrl.searchParams.get(name)!==url.searchParams.get(name));
+                const changedOrder = [sortParam,directionParam,thenParam,...(dedicated?[sortName,'direction']:[])].some(name=>queryUrl.searchParams.get(name)!==url.searchParams.get(name));
                 queryUrl=url;
                 syncSortHeaders();
                 if (changedOrder) table.dispatchEvent(new CustomEvent('resource-table:sorting-change',{bubbles:true,detail:{order:serverOrder()}}));
@@ -1049,7 +1322,7 @@
         region.addEventListener('click',event=>{
             if(event.defaultPrevented || event.button!==0 || event.ctrlKey || event.metaKey || event.altKey)return;
             if (event.shiftKey) {
-                const header = event.target.closest('a[data-table-sort]')?.closest('th[data-table-order]');
+                const header = event.target.closest('a[data-table-sort]')?.closest('th[data-table-order],th[data-table-sort-asc]');
                 if (!header) return;
                 event.preventDefault();event.stopImmediatePropagation();
                 const order = serverOrder(), item = order.find(entry=>entry.header===header);
@@ -1074,6 +1347,8 @@
             event.preventDefault();event.stopImmediatePropagation();
             const url=retainOrder(new URL(filters.action || queryUrl,location.href));
             new FormData(filters).forEach((value,name)=>{if(typeof value==='string')url.searchParams.set(name,value);});
+            if (dedicated && (sortField?.value!==queryUrl.searchParams.get(sortName) && queryUrl.searchParams.has(sortName)
+                || directionField && directionField.value!==queryUrl.searchParams.get('direction') && queryUrl.searchParams.has('direction'))) url.searchParams.delete(thenParam);
             url.searchParams.set(pageParam,'0');void updateTable(url);
         },{capture:true,signal});
         // Original forms and listeners remain attached when commands move into the menu.
@@ -1121,13 +1396,16 @@
         };
         const key = (previewOnly ? 'resource-table:v2:' : 'resource-table:v1:') + (region.dataset.resourceTable || scroller.dataset.viewPositionKey || location.pathname + ':' + [...document.querySelectorAll('[data-resource-table]')].indexOf(region));
         const defaultOrder = headers.map((_, index) => index);
-        let settings = {hidden: [], compact: true, wrap: false, striped: false, sticky: 0, stickyEnd: 0, order: defaultOrder};
+        const pinLimit=Math.max(0,headers.length-(selectable || batch ? 2 : 1));
+        const pinCount=n=>Number.isInteger(n) ? Math.min(pinLimit,Math.max(0,n)) : 0;
+        let settings = {hidden: [], compact: true, wrap: false, striped: false, skeleton:region.dataset.tableSkeleton==='true',
+            sticky:pinCount(options.stickyColumns?.first), stickyEnd:pinCount(options.stickyColumns?.last), order: defaultOrder};
         try {
             const stored = showTools ? JSON.parse(localStorage.getItem(key)) : null;
             if (stored && Array.isArray(stored.hidden)) settings = {...settings, ...stored,
                 hidden: stored.hidden.filter(n => Number.isInteger(n) && n >= 0 && n < headers.length),
-                sticky: [0,1,2].includes(stored.sticky) ? stored.sticky : 0,
-                stickyEnd: [0,1,2].includes(stored.stickyEnd) ? stored.stickyEnd : 0,
+                sticky: pinCount(stored.sticky),
+                stickyEnd: pinCount(stored.stickyEnd),
                 order: Array.isArray(stored.order) && stored.order.length === headers.length && new Set(stored.order).size === headers.length && stored.order.every(n => defaultOrder.includes(n)) ? stored.order : defaultOrder};
         } catch { /* Storage may be disabled. */ }
         const stickyOffsets = () => {
@@ -1140,7 +1418,7 @@
                 let offset = 0;
                 for (const cell of list.slice(0,count)) {
                     const width = cell.getBoundingClientRect().width;
-                    if (width > room || offsets.has(cell)) break;
+                    if (width > room || offsets.has(cell) || offsets.size>=visible.length-1) break;
                     offsets.set(cell,{side,offset});
                     offset += width; room -= width;
                 }
@@ -1168,8 +1446,10 @@
             settings.order = defaultOrder.map(index => locked.has(index) ? index : movable.shift());
             region.classList.toggle('resource-table-compact', settings.compact); region.classList.toggle('resource-table-wrap-lines', settings.wrap);
             region.classList.toggle('resource-table-striped', settings.striped);
+            if (settings.skeleton) region.dataset.tableSkeleton='true';else delete region.dataset.tableSkeleton;
             [...table.rows].forEach(row => {
                 if (row.classList.contains('resource-table-groups') || row.cells.length !== headers.length || [...row.cells].some(cell => cell.colSpan > 1)) return;
+                decorate(row);
                 const originals = originalCells(row), ordered = settings.order.map(index => originals[index]);
                 originals.forEach((cell, index) => { cell.hidden = settings.hidden.includes(index); });
                 if (ordered.some((cell, index) => row.cells[index] !== cell)) row.append(...ordered);
@@ -1194,6 +1474,7 @@
             const display = node('div', 'resource-table-display-options'); body.append(display);
             const radioGroup = (title, options, current, name) => {
                 const group = node('fieldset'); group.append(node('legend', '', title)); display.append(group);
+                if (name==='sticky' || name==='stickyEnd') group.className='resource-table-pin-options';
                 return options.map(([value, text]) => {
                     const label = node('label', 'resource-table-option'), input = node('input');
                     input.type = 'radio'; input.name = name; input.value = value; input.checked = value === current;
@@ -1203,8 +1484,10 @@
             const sizes = region.dataset.tablePageSizeOptions ? region.dataset.tablePageSizeOptions.split(' ').map(Number) : [10,30,50];
             const pageSize = region.dataset.tablePageSize ? radioGroup(l.pageSize, sizes.map(size => [size, size + ' ' + l.records.toLocaleLowerCase()]), Number(region.dataset.tablePageSize), 'pageSize') : [];
             const wrap = check(display, l.wrap, settings.wrap), striped = check(display, l.striped, settings.striped), compact = check(display, l.compact, settings.compact);
-            const sticky = radioGroup(l.sticky, [[0,l.none],[1,l.firstColumn],[2,l.firstTwoColumns]], settings.sticky, 'sticky');
-            const stickyEnd = radioGroup(l.stickyEnd, [[0,l.none],[1,l.lastColumn],[2,l.lastTwoColumns]], settings.stickyEnd, 'stickyEnd');
+            const skeleton = workspace && !externalPaging && l.skeleton && check(display,l.skeleton,settings.skeleton);
+            const pinChoices=(one,two)=>Array.from({length:pinLimit+1},(_,n)=>[n,[l.none,one,two][n] || n+' '+(l.columnUnits || '')]);
+            const sticky = radioGroup(l.sticky, pinChoices(l.firstColumn,l.firstTwoColumns), settings.sticky, 'sticky');
+            const stickyEnd = radioGroup(l.stickyEnd, pinChoices(l.lastColumn,l.lastTwoColumns), settings.stickyEnd, 'stickyEnd');
             const resetWidths = columnsLayout?.resized && check(display, l.resetWidths, false);
             if (resetWidths) resetWidths.dataset.resetWidths = '';
             const locked = lockedColumns();
@@ -1259,7 +1542,7 @@
             dialog.addEventListener('close', () => { document.body.style.overflow = oldBodyOverflow; document.documentElement.style.overflow = oldRootOverflow; dialog.remove(); preferences.focus(); });
             close.addEventListener('click', () => dialog.close()); cancel.addEventListener('click', () => dialog.close());
             form.addEventListener('submit', event => {
-                event.preventDefault(); settings = {compact:compact.checked, wrap:wrap.checked, striped:striped.checked, sticky:Number(sticky.find(input => input.checked).value), stickyEnd:Number(stickyEnd.find(input => input.checked).value), order, hidden:choices.flatMap((choice,index) => choice && !choice.checked ? [index] : [])};
+                event.preventDefault(); settings = {skeleton:skeleton ? skeleton.checked : settings.skeleton,compact:compact.checked, wrap:wrap.checked, striped:striped.checked, sticky:Number(sticky.find(input => input.checked).value), stickyEnd:Number(stickyEnd.find(input => input.checked).value), order, hidden:choices.flatMap((choice,index) => choice && !choice.checked ? [index] : [])};
                 if (resetWidths?.checked) columnsLayout.reset();
                 clearSelection(); apply(); try { localStorage.setItem(key, JSON.stringify(settings)); } catch { /* Preferences still apply for this view. */ }
                 dialog.close();
@@ -1274,7 +1557,47 @@
         if (showTools) window.ResourceSplitView?.init(region, {headers, originalCells, selectable:selectable || batch, labels:l, workspace, signal});
     }
     // Each expandable row owns its request and its own pending, empty and retry rows.
-    function branchLoader(body, {pending, request, render, empty, error, changed}) {
+    const treeByRegion=new WeakMap();
+    const branchStatus=new WeakMap();
+    const getLoadingStatus=row=>{
+        if (!row) return 'pending';
+        const region=row.closest('[data-resource-table]');
+        if (region===row) return region.getAttribute('aria-busy')==='true' ? 'loading' :
+            region.querySelector('.resource-table-load-error,[data-ui-loading-error]') ? 'error' : 'finished';
+        return optionsByRegion.get(region)?.getLoadingStatus?.(row) || branchStatus.get(row) || 'pending';
+    };
+    function branchLoader(body, {pending, request, render, empty, error, changed, toggle, isChild, hasMore}) {
+        const region=body.closest('[data-resource-table]');
+        const options=optionsByRegion.get(region) || {};
+        const expandedItems=()=>[...body.rows].filter(row=>row.dataset.expanded==='true');
+        const setExpandedItems=items=>{
+            if (!toggle) return;
+            const key=lifetimes.get(region)?.trackBy || (row=>row.dataset.id);
+            const keys=new Set(items.map(item=>item?.nodeType===1 ? key(item) : item));
+            for (const row of [...body.rows]) {
+                if (row.hidden || !row.isConnected || keys.has(key(row))===(row.dataset.expanded==='true')) continue;
+                toggle(row);
+            }
+        };
+        if (region) {
+            treeByRegion.set(region,{expandedItems,setExpandedItems});
+            if (options.expandableRows?.expandedItems) queueMicrotask(()=>setExpandedItems(options.expandableRows.expandedItems));
+        }
+        const announce=parent=>{
+            const count=[...body.rows].filter(row=>isChild?.(row,parent)).length;
+            const status=getLoadingStatus(parent);
+            const counter=options.renderLoaderCounter?.({item:parent,count,loadingStatus:status,selected:!!parent.querySelector('input[type=checkbox]:checked')}) ?? count.toLocaleString(document.documentElement.lang || undefined);
+            const more=[...body.rows].find(row=>hasMore?.(row,parent));
+            const button=more?.querySelector('[data-table-load-more],[data-coa-load-more]');
+            if (button) button.append(' (',counter,')');
+            const label=options.labels?.childrenLoaded || labels().childrenLoaded;
+            const live=region?.querySelector('.resource-table-tree-live');
+            if (live && label) live.textContent=label+' '+count;
+        };
+        if (region && !region.querySelector('.resource-table-tree-live')) {
+            const live=node('span','sr-only resource-table-tree-live');
+            live.setAttribute('role','status');region.append(live);
+        }
         const active = new Map();
         const reset = () => [...active.keys()].forEach(cancel);
         const finish = parent => {
@@ -1288,6 +1611,7 @@
             const task = active.get(parent);
             if (!task) return;
             finish(parent);
+            branchStatus.set(parent,task.prior);
             task.controller.abort();
             if (task.previous) task.anchor.replaceWith(task.previous);
             else task.anchor.remove();
@@ -1295,9 +1619,10 @@
         const load = async (parent, page=0, previous) => {
             if (active.has(parent)) return;
             const controller = new AbortController(), anchor = pending(parent);
-            const task = {controller, anchor, previous, timeout:setTimeout(()=>controller.abort(),20000)};
+            const task = {controller, anchor, previous, prior:getLoadingStatus(parent), timeout:setTimeout(()=>controller.abort(),20000)};
             if (!active.size) window.addEventListener('pagehide',reset);
             active.set(parent,task);
+            branchStatus.set(parent,'loading');
             parent.setAttribute('aria-busy','true');
             if (previous) previous.replaceWith(anchor);
             else parent.after(anchor);
@@ -1310,9 +1635,14 @@
                 const rows = render(parent,result);
                 if (!rows.length && !page) anchor.replaceWith(empty(parent));
                 else anchor.replaceWith(...rows);
-                parent.dataset.loaded='true';
+                if (result?.denial) branchStatus.set(parent,'error');
+                else {
+                    parent.dataset.loaded='true';
+                    branchStatus.set(parent,rows.some(row=>hasMore?.(row,parent)) ? 'pending' : 'finished');
+                    if (isChild) announce(parent);
+                }
             } catch {
-                if (current()) anchor.replaceWith(error(parent,page));
+                if (current()) {branchStatus.set(parent,'error');anchor.replaceWith(error(parent,page));}
             } finally {
                 if (active.get(parent)===task) {
                     finish(parent);
@@ -1320,12 +1650,36 @@
                 }
             }
         };
-        return {load,cancel,reset};
+        lifetimes.get(region)?.controller.signal.addEventListener('abort',reset);
+        return {load,cancel,reset,getLoadingStatus};
     }
-    window.ResourceTable = {branchLoader, setPage: (region, state) => {
+    window.ResourceTable = {branchLoader, configure, getLoadingStatus,
+        setExpandedItems(region,items) {treeByRegion.get(region)?.setExpandedItems(items);},
+        loadingOptions:region=>optionsByRegion.get(region)?.skeleton,
+        columnFor:header=>columnByHeader.get(header),
+        async submitEdit(region,key,commit) {
+            const detail={key};
+            const submit=optionsByRegion.get(region)?.submitEdit;
+            const saved=await (submit ? submit(detail,commit) : commit());
+            region.dispatchEvent(new CustomEvent('resource-table:edit-submit',{bubbles:true,detail}));
+            return saved;
+        },
+        cancelEdit(region) {
+            const event=new CustomEvent('resource-table:edit-cancel',{cancelable:true,bubbles:true});
+            if (!region.dispatchEvent(event)) return false;
+            return optionsByRegion.get(region)?.onEditCancel?.(event)!==false;
+        },
+        getState(region) {
+            const state=lifetimes.get(region);
+            if (!state) return;
+            return {expandedItems:treeByRegion.get(region)?.expandedItems() || [],selectedItems:state.selectedItems(),trackBy:state.trackBy,range:{...state.range},
+                columnDefinitions:state.columns.filter(c=>c.index>=0).map(({id,header})=>({id,header,visible:!header.hidden}))};
+        },
+        setSelectedItems(region,items) {lifetimes.get(region)?.select(items);},
+        setPage: (region, state) => {
         if (region?.dataset.tablePaginationMode !== 'external') return;
         init(region);
-        lifetimes.get(region)?.setPage({page:Math.max(0,Math.trunc(state.page)),hasNext:!!state.hasNext,loading:!!state.loading,totalPages:Number.isFinite(state.totalPages)?Math.max(1,Math.min(10000,Math.trunc(state.totalPages))):0});
+        lifetimes.get(region)?.setPage({page:Math.max(0,Math.trunc(state.page)),hasNext:!!state.hasNext,loading:!!state.loading,totalItemsCount:state.totalItemsCount,pageSize:state.pageSize || Number(region.dataset.tablePageSize) || undefined,firstIndex:state.firstIndex,totalPages:Number.isFinite(state.totalPages)?Math.max(1,Math.min(10000,Math.trunc(state.totalPages))):0});
     }, refresh: control => {
         const region=control.closest('[data-resource-table]');if(!region)return false;
         region.dispatchEvent(new Event('resource-table:refresh',{bubbles:true,cancelable:true}));return true;
