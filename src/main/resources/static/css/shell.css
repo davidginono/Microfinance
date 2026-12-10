@@ -2140,7 +2140,7 @@ body.aws-console,
 .erp-panel,
 .erp-form-wrap,
 .erp-toolbar,
-.erp-table-wrap,
+.erp-table-wrap:not([data-table-workspace]),
 .erp-section,
 .erp-section-muted {
     border: 1px solid var(--card-line) !important;

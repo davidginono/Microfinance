@@ -19,7 +19,7 @@
 <spring:message code="funding.firstInstallment" var="firstDueLabel" />
 <spring:message code="funding.returned" var="fundingReturned" />
 
-<div class="erp-table-wrap" data-aws-table-region data-resource-table="disbursement-queue-1"
+<div class="erp-table-wrap" data-aws-table-region data-resource-table="disbursement-queue-1" data-table-workspace
      data-table-title-id="disbursement-queue-title" data-funding-queue
      data-batch-url="${batchUrl}" data-posted="<c:out value='${fundingPosted}' />"
      data-retry="<c:out value='${fundingRetry}' />" data-proof="<c:out value='${fundingProof}' />"
@@ -47,9 +47,9 @@
             <th scope="col" data-table-order="number"><spring:message code="bankRecon.loan" /></th>
             <th scope="col" data-table-order="applicant"><spring:message code="recording.client" /></th>
             <th scope="col" data-table-order="product"><spring:message code="reports.loanProduct" /></th>
-            <th scope="col" data-table-order="amount"><spring:message code="funding.principal" /></th>
-            <th scope="col" data-table-order="deductions"><spring:message code="funding.deductions" /></th>
-            <th scope="col" data-table-order="payout"><spring:message code="funding.payout" /></th>
+            <th scope="col" data-table-order="amount" data-split-group="<spring:message code='common.amount' />"><spring:message code="funding.principal" /></th>
+            <th scope="col" data-table-order="deductions" data-split-group="<spring:message code='common.amount' />"><spring:message code="funding.deductions" /></th>
+            <th scope="col" data-table-order="payout" data-split-group="<spring:message code='common.amount' />"><spring:message code="funding.payout" /></th>
             <th scope="col" data-table-order="status"><spring:message code="common.status" /></th>
         </tr></thead>
         <tbody>

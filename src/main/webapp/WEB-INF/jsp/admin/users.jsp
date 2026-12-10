@@ -24,7 +24,7 @@
 <c:set var="userSliceStart" value="${userTotal == 0 ? 0 : (usersPage.number * usersPage.size) + 1}" />
 <c:set var="userSliceEndRaw" value="${(usersPage.number * usersPage.size) + users.size()}" />
 <c:set var="userSliceEnd" value="${userTotal == 0 ? 0 : userSliceEndRaw}" />
-<section class="erp-table-wrap admin-register-shell admin-users-register" aria-label="<spring:message code='admin.users.title' />" data-resource-table="admin-users-1" data-resource-split data-table-page-size="${selectedPageSize}" data-table-page-size-options="25 50 100">
+<section class="erp-table-wrap admin-register-shell admin-users-register" aria-label="<spring:message code='admin.users.title' />" data-resource-table="admin-users-1" data-table-workspace data-resource-split data-table-page-size="${selectedPageSize}" data-table-page-size-options="25 50 100">
     <div class="app-table-titlebar">
         <div class="app-table-heading">
             <h2 id="admin-users-title" data-workspace-title><spring:message code="admin.users.title" /> <span class="app-table-count">(${userTotal})</span></h2>
@@ -89,9 +89,9 @@
             <th class="px-3 py-2 text-left whitespace-nowrap" data-table-order="name"><spring:message code="admin.workspace.fullName" /></th>
             <th class="px-3 py-2 text-left whitespace-nowrap" data-table-order="email"><spring:message code="admin.workspace.email" /></th>
             <th class="px-3 py-2 text-left whitespace-nowrap" data-table-order="phone"><spring:message code="admin.workspace.phone" /></th>
-            <th class="px-3 py-2 text-left whitespace-nowrap" data-table-order="roles"><spring:message code="admin.workspace.roles" /></th>
-            <th class="px-3 py-2 text-left whitespace-nowrap" data-table-order="membership"><spring:message code="admin.workspace.accessType" /></th>
-            <th class="px-3 py-2 text-left whitespace-nowrap" data-table-order="status"><spring:message code="common.status" /></th>
+            <th class="px-3 py-2 text-left whitespace-nowrap" data-table-order="roles" data-split-group="<spring:message code='admin.workspace.accessType' htmlEscape='true' />"><spring:message code="admin.workspace.roles" /></th>
+            <th class="px-3 py-2 text-left whitespace-nowrap" data-table-order="membership" data-split-group="<spring:message code='admin.workspace.accessType' htmlEscape='true' />"><spring:message code="admin.workspace.accessType" /></th>
+            <th class="px-3 py-2 text-left whitespace-nowrap" data-table-order="status" data-split-group="<spring:message code='admin.workspace.accessType' htmlEscape='true' />"><spring:message code="common.status" /></th>
             <th class="px-3 py-2 text-left whitespace-nowrap" data-table-actions-header><spring:message code="common.actions" /></th>
         </tr>
         </thead>

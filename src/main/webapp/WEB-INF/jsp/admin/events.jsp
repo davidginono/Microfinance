@@ -7,11 +7,10 @@
 
 <div class="erp-page-header" data-aws-page-header>
     <p class="erp-breadcrumb"><spring:message code="admin.events.breadcrumb" text="Admin Tools / Event Log" /></p>
-    <h1 class="erp-page-title" id="admin-events-title"><spring:message code="admin.events.title" text="Event Log" /></h1>
 </div>
-<section class="erp-table-wrap admin-register-shell" aria-label="Event log results" data-resource-table="admin-events-1" data-resource-split data-table-page-size="${selectedPageSize}" data-table-page-size-options="25 50 100">
+<section class="erp-table-wrap admin-register-shell" aria-label="Event log results" data-resource-table="admin-events-1" data-table-workspace data-resource-split data-table-page-size="${selectedPageSize}" data-table-page-size-options="25 50 100">
     <div class="app-table-titlebar">
-        <div class="app-table-heading"><h2>Event Log results</h2></div>
+        <div class="app-table-heading"><h1 id="admin-events-title" data-workspace-title><spring:message code="admin.events.title" /></h1></div>
         <div class="app-table-toolbar">
             <a href="/admin/events" class="app-icon-button" aria-label="Refresh event log" title="Refresh event log">&#8635;</a>
         </div>

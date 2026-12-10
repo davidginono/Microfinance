@@ -9,7 +9,7 @@
 <div class="erp-page-header" data-aws-page-header>
     <p class="erp-breadcrumb"><spring:message code="admin.outbox.breadcrumb" text="Admin Tools / Outbox Monitor" /></p>
 </div>
-<section class="erp-table-wrap admin-register-shell" aria-label="Outbox monitor results" data-resource-table="admin-outbox-1" data-table-page-size="${selectedPageSize}" data-table-page-size-options="25 50 100">
+<section class="erp-table-wrap admin-register-shell" aria-label="Outbox monitor results" data-resource-table="admin-outbox-1" data-table-workspace data-table-page-size="${selectedPageSize}" data-table-page-size-options="25 50 100">
     <div class="app-table-titlebar">
         <div class="app-table-heading"><h2 data-workspace-title id="admin-outbox-title"><spring:message code="admin.outbox.title" text="Outbox Monitor" /></h2></div>
         <div class="app-table-toolbar">

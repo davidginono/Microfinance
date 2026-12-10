@@ -2,6 +2,8 @@
 
 Use the AWS Billing and Cost Management **Payments due** screenshot as the visual reference for authenticated Microfinance workspaces. These checks describe the reference without requiring the original chat attachment. Compare the rendered screen after fonts, feature styles and workspace controls are ready.
 
+For a standalone list use the [EC2 register and pane checks](../../microfinance-table-standard/SKILL.md#single-table-workspaces). The card and table measurements below apply to embedded sections.
+
 ## Compare the layout
 
 At approximately 1280 CSS pixels wide, open the sidebar and compare the following edges at normal zoom. The measurements describe desktop proportions. Use shared tokens and responsive layout instead of fixed page coordinates.

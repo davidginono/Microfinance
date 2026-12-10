@@ -4,7 +4,7 @@
 <script src="<c:url value='/js/equity-movements.js' />" defer></script>
 <div class="accounting-workspace">
 <%@ include file="feedback.jspf" %>
-<section class="erp-table-wrap" data-aws-table-region data-resource-table="equity-movements" data-table-selection="single" data-equity-movements>
+<section class="erp-table-wrap" data-aws-table-region data-resource-table="equity-movements" data-table-workspace data-table-selection="single" data-equity-movements>
 <div class="app-table-titlebar"><h2 class="erp-panel-title" data-workspace-title><spring:message code="fs.movements" /></h2>
 <div class="app-table-toolbar" data-table-toolbar-for="equity-movements"><button class="app-btn btn-neutral" type="button" disabled data-table-command data-equity-edit><spring:message code="fs.setup.editCategory" /></button></div></div>
 <form class="erp-table-toolbar" method="get" action="<c:url value='/reports/financial/statements/movements' />"><label><spring:message code="report.startDate" /><input class="aws-control" type="date" name="from" value="${from}" required /></label><label><spring:message code="report.endDate" /><input class="aws-control" type="date" name="through" value="${through}" required /></label><button class="app-btn btn-neutral"><spring:message code="fs.apply" /></button></form>

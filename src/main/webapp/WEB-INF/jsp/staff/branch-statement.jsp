@@ -7,7 +7,7 @@
 <c:set var="branchSection" value="statements" />
 <c:set var="branchDetailLabel" value="fs.details" />
 <%@ include file="branch-path.jspf" %>
-<section class="erp-table-wrap" data-resource-table="branch-statement" data-aws-table-region data-aws-no-refresh="true">
+<section class="erp-table-wrap" data-resource-table="branch-statement" data-table-workspace data-aws-table-region data-aws-no-refresh="true">
     <div class="app-table-titlebar">
         <h1 class="erp-panel-title" data-workspace-title><c:out value="${document.title}" /></h1>
         <span><c:out value="${appTime:display(run.from)}" /> – <c:out value="${appTime:display(run.through)}" /> · TZS</span>

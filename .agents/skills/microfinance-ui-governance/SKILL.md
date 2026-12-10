@@ -42,7 +42,7 @@ Use the [shared Cloudscape dashboard and visualization contract](../microfinance
 
 ## Selection preview
 
-Use the shared [split-view contract](../microfinance-table-standard/SKILL.md#aws-reference-and-split-details) for suitable record-switching tasks. The panel shows authorized selected-row facts, supports bottom/side placement and resizing, and clears on selection reset. It supplements existing record details and never duplicates or relaxes financial command rules.
+Use the shared [split-view contract](../microfinance-table-standard/SKILL.md#aws-reference-and-split-details) for suitable record-switching tasks. For [standalone lists](../microfinance-table-standard/SKILL.md#single-table-workspaces), the pane heading may identify the selected row while the page title and breadcrumb remain stable. The panel shows authorized selected-row facts, supports bottom/side placement and resizing, and clears on selection reset. It supplements existing record details and never duplicates or relaxes financial command rules.
 
 ## Resource Creation And Details
 

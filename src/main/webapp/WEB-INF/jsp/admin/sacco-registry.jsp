@@ -31,7 +31,7 @@
         </div>
     </div>
     <div class="erp-panel-body">
-<div class="erp-table-wrap" data-aws-table-region data-loading-label="Loading results..." data-resource-table="admin-sacco-registry-1" data-resource-split>
+<div class="erp-table-wrap" data-aws-table-region data-loading-label="Loading results..." data-resource-table="admin-sacco-registry-1" data-table-workspace data-resource-split>
             <div class="erp-table-scroll">
             <table class="erp-table min-w-[680px]">
                 <thead>

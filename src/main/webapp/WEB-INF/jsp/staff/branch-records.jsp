@@ -9,7 +9,7 @@
 <%@ include file="branch-path.jspf" %>
 <c:url value="/staff/branches/${section}" var="registryUrl" />
 <c:set var="clientList" value="${section eq 'clients'}" />
-<section class="erp-table-wrap" data-resource-table="other-branch-records" data-aws-table-region>
+<section class="erp-table-wrap" data-resource-table="other-branch-records" data-table-workspace data-aws-table-region>
     <div class="app-table-titlebar"><h1 class="erp-panel-title"><spring:message code="branches.section.${section}" /></h1></div>
     <form method="get" action="${registryUrl}" class="aws-filter-toolbar" data-aws-filter-toolbar data-table-filter-for="other-branch-records">
         <input type="hidden" name="branch" value="<c:out value='${branch.id}' />" />

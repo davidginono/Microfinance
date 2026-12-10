@@ -5,7 +5,7 @@
 <%@ include file="../fragments/header.jspf" %>
 <%@ include file="../fragments/sidebar.jspf" %>
 <c:if test="${branchSaved}"><div data-workspace-flashbar><div class="console-message" data-message-type="success" data-app-toast role="status"><spring:message code="branches.saved" /><button type="button" class="erp-icon-btn" data-feedback-dismiss aria-label="<spring:message code='common.close' />">&#215;</button></div></div></c:if>
-<section class="erp-table-wrap" data-resource-table="branch-register" data-aws-table-region>
+<section class="erp-table-wrap" data-resource-table="branch-register" data-table-workspace data-aws-table-region>
     <div class="app-table-titlebar">
         <h1 class="erp-panel-title" data-workspace-title><spring:message code="branches.title" /></h1>
         <c:if test="${register.canCreate}"><a class="app-btn btn-launch" href="<c:url value='/admin/branches/new' />"><spring:message code="branches.create" /></a></c:if>

@@ -17,7 +17,7 @@
     </form>
 </div>
 
-<div class="erp-table-wrap" data-aws-table-region data-loading-label="Loading results..." data-table-sync-query="true" data-resource-table="disbursement-reports-1" data-resource-split>
+<div class="erp-table-wrap" data-aws-table-region data-loading-label="Loading results..." data-table-sync-query="true" data-resource-table="disbursement-reports-1" data-table-workspace data-resource-split>
     <h2><spring:message code="reports.results" /></h2>
 <form method="get" action="/disbursement/reports" class="erp-filter-form erp-table-toolbar aws-filter-toolbar" data-aws-filter-toolbar data-table-filter-for="disbursement-reports-1">
     <div class="erp-table-toolbar__control">

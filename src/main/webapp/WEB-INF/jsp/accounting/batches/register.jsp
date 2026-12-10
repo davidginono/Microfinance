@@ -4,7 +4,7 @@
 <link rel="stylesheet" href="<c:url value='/css/accounting-ledger.css' />" />
 <link rel="stylesheet" href="<c:url value='/css/accounting-vouchers.css' />" />
 <div class="accounting-workspace" data-voucher-register data-base="<c:url value='/finance/batches/receipts' />">
-<section class="erp-table-wrap" data-resource-table="receipt-batches" data-table-selection="single">
+<section class="erp-table-wrap" data-resource-table="receipt-batches" data-table-workspace data-table-selection="single">
 <div class="app-table-titlebar"><h2 data-workspace-title><spring:message code="batch.saved" /></h2><div class="accounting-actions">
 <button type="button" class="app-btn btn-neutral" data-table-command data-selection-action="details" disabled><spring:message code="common.view" /></button>
 <sec:authorize access="@access.has(principal,'ACCOUNTING_BUSINESS_CREATE') and @access.has(principal,'LOAN_RECORDING_POST')">

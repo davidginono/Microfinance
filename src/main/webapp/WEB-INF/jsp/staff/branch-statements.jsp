@@ -6,7 +6,7 @@
 <%@ include file="../fragments/sidebar.jspf" %>
 <c:set var="branchSection" value="statements" />
 <%@ include file="branch-path.jspf" %>
-<section class="erp-table-wrap" data-resource-table="branch-statements" data-aws-table-region>
+<section class="erp-table-wrap" data-resource-table="branch-statements" data-table-workspace data-aws-table-region>
     <div class="app-table-titlebar"><h1 class="erp-panel-title"><spring:message code="branches.section.statements" /></h1></div>
     <div class="erp-table-scroll"><table class="erp-table" data-table-sort-mode="none" data-table-sort-reason="financial-statement"><thead><tr><th><spring:message code="fs.from" /></th><th><spring:message code="fs.through" /></th></tr></thead><tbody>
         <c:forEach var="run" items="${runs}">

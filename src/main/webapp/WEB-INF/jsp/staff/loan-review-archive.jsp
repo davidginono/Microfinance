@@ -6,7 +6,7 @@
 <%@ include file="../fragments/header.jspf" %>
 <%@ include file="../fragments/sidebar.jspf" %>
 <c:url value="/staff/offices/loan-review-archive" var="archiveUrl" />
-<section class="erp-table-wrap" data-resource-table="staff-loan-review-archive" data-aws-table-region>
+<section class="erp-table-wrap" data-resource-table="staff-loan-review-archive" data-table-workspace data-aws-table-region>
     <div class="app-table-titlebar">
         <h2 class="erp-panel-title" data-workspace-title><spring:message code="office.archive" />
             <span class="app-table-count" title="<spring:message code='office.archive.reviewed' />">(<fmt:formatNumber value="${archive.count}" />)</span>

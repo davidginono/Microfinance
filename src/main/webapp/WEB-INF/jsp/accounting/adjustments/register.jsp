@@ -3,7 +3,7 @@
 <%@ include file="../loans/support.jspf" %>
 <div class="accounting-workspace">
 
-<section class="erp-table-wrap" data-resource-table="loan-adjustments" data-table-selection="single" data-budget-register>
+<section class="erp-table-wrap" data-resource-table="loan-adjustments" data-table-workspace data-table-selection="single" data-budget-register>
 <div class="app-table-titlebar"><h2 data-workspace-title><spring:message code="adjustment.title" /></h2><div class="accounting-actions">
 <button class="app-btn btn-neutral" data-table-command data-budget-view data-url="<c:url value='/finance/loan-adjustments/' />" disabled type="button"><spring:message code="common.view" /></button>
 <sec:authorize access="@access.has(principal,'LOAN_ADJUSTMENTS_CREATE')"><a class="app-btn btn-launch" href="<c:url value='/finance/loan-adjustments/new' />"><spring:message code="adjustment.create" /></a></sec:authorize></div></div>

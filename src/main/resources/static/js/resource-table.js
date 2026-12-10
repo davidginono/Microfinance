@@ -255,6 +255,19 @@
         }
         if (filters) {
             filters.classList.add('resource-table-filters');
+            if (region.hasAttribute('data-table-workspace')) {
+                const fields=filters.querySelectorAll('input:not([type=hidden]),select,textarea');
+                const field=fields[0], label=field?.closest('label');
+                if (fields.length===1 && field.matches('input[type=search],input[name=search]') && label) {
+                    filters.classList.add('resource-single-search');
+                    if (!field.placeholder) field.placeholder=label.textContent.trim() || l.searchPage;
+                    // Preserve the programmatic name while giving a lone search one compact row.
+                    for (const child of [...label.childNodes]) {
+                        if (child.nodeType===Node.TEXT_NODE && child.textContent.trim()) child.replaceWith(node('span','sr-only',child.textContent));
+                        else if (child.nodeName==='SPAN' && !child.contains(field) && !child.hasAttribute('role')) child.classList.add('sr-only');
+                    }
+                }
+            }
             if (region.dataset.tablePageSize && filters.tagName === 'FORM') {
                 let size = filters.querySelector('[name="size"]');
                 if (!size) { size=node('input');size.type='hidden';size.name='size';filters.append(size); }
@@ -332,6 +345,39 @@
         const rowInputs = () => selectable ? [...table.querySelectorAll('tbody input[type="checkbox"]')].filter(input => input.closest('td')?.cellIndex === 0 && !input.closest('tr').hidden && !input.disabled) : [];
         let selectable = region.dataset.tableSelection === 'single';
         const actionHeaders = [...head.querySelectorAll('[data-table-actions-header]')];
+        // A plain register may have no row commands. Its preview selection must
+        // never replace a business checkbox (in particular the funding queue).
+        const workspace = region.hasAttribute('data-table-workspace') && showTools;
+        const batch = workspace && !!head.querySelector('[data-batch-all]');
+        const previewOnly = workspace && !selectable && !batch && !actionHeaders.length;
+        if (previewOnly) {
+            selectable = true;
+            const count = head.cells.length;
+            head.prepend(node('th'));
+            const prepareRows = () => {
+                for (const body of table.tBodies) for (const row of body.rows) {
+                    if (row.cells.length === 1 && row.cells[0].hasAttribute('colspan')) {
+                        if (row.cells[0].colSpan === count) row.cells[0].colSpan = count + 1;
+                        continue;
+                    }
+                    if (row.cells.length !== count || row.cells[0].classList.contains('resource-table-selection')) continue;
+                    const cell = node('td','resource-table-selection'), input = node('input');
+                    input.type = 'checkbox';
+                    input.setAttribute('aria-label', l.select+' '+row.cells[0].textContent.trim());
+                    cell.append(input); row.prepend(cell);
+                    input.addEventListener('change', () => {
+                        for (const other of rowInputs()) if (other !== input) other.checked = false;
+                    });
+                    row.addEventListener('click', event => {
+                        if (!event.target.closest('input,button,a,select,textarea,label,summary,[role=button]')) input.click();
+                    });
+                }
+            };
+            prepareRows();
+            const rowsObserver = new MutationObserver(prepareRows);
+            for (const body of table.tBodies) rowsObserver.observe(body,{childList:true});
+            lifetime.observers.push(rowsObserver);
+        }
         if (actionHeaders.length) {
             selectable = true;
             const actionIndexes = actionHeaders.map(header => header.cellIndex), columnCount = head.cells.length;
@@ -494,7 +540,7 @@
                 const fresh = [...page.querySelectorAll('[data-resource-table]')].find(item=>item.dataset.resourceTable===region.dataset.resourceTable);
                 const freshTable = fresh?.querySelector('table');
                 let freshHeaders = [...(freshTable?.tHead?.rows[0]?.cells || [])];
-                if (actionHeaders.length) freshHeaders = [null,...freshHeaders.filter(item=>!item.hasAttribute('data-table-actions-header'))];
+                if (actionHeaders.length || previewOnly) freshHeaders = [null,...freshHeaders.filter(item=>!item.hasAttribute('data-table-actions-header'))];
                 if (!freshTable?.tBodies[0] || freshHeaders.length !== headers.length) throw new Error('table');
                 window.AppLoading?.end(region);
                 [...table.tBodies].forEach((body,index)=>body.replaceChildren(...[...(freshTable.tBodies[index]?.childNodes || [])].map(child=>document.importNode(child,true))));
@@ -655,7 +701,7 @@
             const hasGroupedCells=rows.some(row=>row.cells.length>1 && [...row.cells].some(cell=>cell.colSpan>1 || cell.rowSpan>1));
             return new Set(headers.flatMap((header, index) => hasGroupedCells || header.hasAttribute('data-table-identifier') || header.hasAttribute('data-table-column-locked') || index <= (selectable ? 1 : 0) || rows.some(row => originalCells(row)[index]?.querySelector('input,select,textarea')) ? [index] : []));
         };
-        const key = 'resource-table:v1:' + (region.dataset.resourceTable || scroller.dataset.viewPositionKey || location.pathname + ':' + [...document.querySelectorAll('[data-resource-table]')].indexOf(region));
+        const key = (previewOnly ? 'resource-table:v2:' : 'resource-table:v1:') + (region.dataset.resourceTable || scroller.dataset.viewPositionKey || location.pathname + ':' + [...document.querySelectorAll('[data-resource-table]')].indexOf(region));
         const defaultOrder = headers.map((_, index) => index);
         let settings = {hidden: [], compact: true, wrap: false, striped: false, sticky: 0, order: defaultOrder};
         try {
@@ -787,7 +833,7 @@
             });
             dialog.showModal(); close.focus();
         });
-        if (showTools) window.ResourceSplitView?.init(region, {headers, originalCells, selectable, labels:l});
+        if (showTools) window.ResourceSplitView?.init(region, {headers, originalCells, selectable:selectable || batch, labels:l, workspace, signal});
     }
     window.ResourceTable = {setPage: (region, state) => {
         if (region?.dataset.tablePaginationMode !== 'external') return;

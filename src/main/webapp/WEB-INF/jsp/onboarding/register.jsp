@@ -1,6 +1,6 @@
 <%@ include file="head.jspf" %>
 <c:url value="/finance/clients/onboarding" var="registerUrl"/>
-<section class="erp-table-wrap" data-resource-table="client-onboarding" data-group-register data-group-open-on-row data-table-selection="single">
+<section class="erp-table-wrap" data-resource-table="client-onboarding" data-table-workspace data-group-register data-group-open-on-row data-table-selection="single">
     <h2><spring:message code="kyc.title"/></h2>
     <div class="accounting-actions" data-table-toolbar-for="client-onboarding">
         <button type="button" class="app-btn btn-neutral" data-table-command data-group-command="view" disabled><spring:message code="group.open"/></button>

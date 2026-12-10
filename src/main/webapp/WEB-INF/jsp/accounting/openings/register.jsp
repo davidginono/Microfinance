@@ -8,7 +8,7 @@
         <spring:message code="openings.verifiedOn" arguments="${appTime:display(baseline.date)}" />
     </p>
 </c:if>
-<section class="erp-table-wrap" data-resource-table="opening-balances">
+<section class="erp-table-wrap" data-resource-table="opening-balances" data-table-workspace>
     <div class="app-table-titlebar">
         <h1 class="erp-panel-title"><spring:message code="openings.title" /></h1>
         <sec:authorize access="@access.has(principal,'ACCOUNTING_OPENING_BALANCES_CREATE')">

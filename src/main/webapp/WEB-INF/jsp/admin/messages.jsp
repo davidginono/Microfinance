@@ -9,7 +9,7 @@
     <h1 class="erp-page-title" id="admin-messages-title"><spring:message code="admin.incidents.title" text="Incidents" /></h1>
 </div>
 
-<section class="erp-table-wrap" data-aws-table-region data-loading-label="Loading results..." data-resource-table="admin-messages-1" data-resource-split data-table-title-id="admin-messages-title">
+<section class="erp-table-wrap" data-aws-table-region data-loading-label="Loading results..." data-resource-table="admin-messages-1" data-table-workspace data-resource-split data-table-title-id="admin-messages-title">
     <form action="/admin/messages" method="get" class="admin-filter-form grid gap-3 md:grid-cols-2 aws-filter-toolbar" data-aws-filter-toolbar data-table-filter-for="admin-messages-1">
         <div>
             <label class="mb-1 block text-sm font-semibold text-slate-700"><spring:message code="common.status" text="Status" /></label>

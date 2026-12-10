@@ -480,6 +480,54 @@ test('grouped financial totals retain their columns and heading order', async ()
     dom.window.close();
 });
 
+test('a standalone list owns one preview toggle, keyboard tabs and read-only selection across refreshed rows', async () => {
+    const markup=table('workspace',row+row.replace('V001','V002'),'data-table-workspace')
+        .replace('<th>Amount','<th data-split-group="Amounts">Amount');
+    const {dom,window:w,document:d}=await setup('<main class="shell-main"><nav class="erp-page-path">Home</nav>'+markup+'</main>');
+    try {
+        const region=d.querySelector('[data-table-workspace]'),panel=d.querySelector('.resource-split-panel');
+        const toggle=d.querySelector('.erp-page-path .resource-split-toggle');
+        assert.ok(toggle);assert.equal(panel.hidden,true);
+        assert.equal(region.querySelector('.resource-table-action-menu'),null);
+        d.querySelector('tbody tr td:nth-child(2)').click();await settle();
+        assert.equal(panel.hidden,true);assert.equal(d.querySelector('.app-table-count').textContent,'(1/2)');
+        toggle.click();
+        const tabs=panel.querySelectorAll('[role=tab]');
+        assert.equal(tabs.length,2);assert.match(panel.querySelector('h2').textContent,/V001/);
+        tabs[0].dispatchEvent(new w.KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}));
+        assert.equal(tabs[1].getAttribute('aria-selected'),'true');
+        assert.equal(d.getElementById(tabs[1].getAttribute('aria-controls')).hidden,false);
+        assert.equal(d.activeElement,tabs[1]);
+        d.querySelector('tbody tr:nth-child(2) input').click();await settle();
+        assert.equal(region.querySelectorAll('tbody input:checked').length,1);
+        assert.match(panel.querySelector('h2').textContent,/V002/);
+        w.fetch=async()=>({ok:true,text:async()=>markup.replaceAll('V00','R00')});
+        d.querySelector('[data-resource-refresh]').click();await settle();await settle();
+        assert.equal(panel.querySelector('dd'),null);assert.equal(d.querySelector('.app-table-count').textContent,'(2)');
+        assert.equal(region.querySelectorAll('tbody input[type=checkbox]').length,2);
+        d.querySelector('tbody input').click();await settle();
+        assert.match(panel.querySelector('h2').textContent,/R001/);
+        region.remove();w.ResourceTable.init();assert.equal(toggle.isConnected,false);
+    }finally{dom.window.close();}
+});
+
+test('a batch queue retains its own select-all and clears ambiguous previews', async () => {
+    const markup=table('funding',row+row,'data-table-workspace')
+        .replace('<th>Reference','<th><input type="checkbox" data-batch-all></th><th>Reference')
+        .replaceAll('<tr><td>V001','<tr><td><input type="checkbox" data-batch-loan></td><td>V001');
+    const {dom,document:d}=await setup(markup);
+    try {
+        assert.ok(d.querySelector('thead [data-batch-all]'));
+        assert.equal(d.querySelectorAll('input[type=checkbox]').length,3);
+        const boxes=d.querySelectorAll('[data-batch-loan]');
+        boxes[0].click();d.querySelector('.resource-split-toggle').click();await settle();
+        assert.equal(d.querySelectorAll('.resource-split-values dd').length,3);
+        boxes[1].click();await settle();
+        assert.equal(d.querySelectorAll('[data-batch-loan]:checked').length,2);
+        assert.equal(d.querySelector('.resource-split-values'),null);
+    }finally{dom.window.close();}
+});
+
 test('desktop split starts closed, opens only on request and clears stale facts', async () => {
     const markup=table('split','<tr><td>A001</td><td>100</td><td><a class="app-btn" href="/record/1">View</a></td></tr>','data-resource-split').replace('<th>Status</th>','<th data-table-actions-header>Actions</th>');
     const {dom,window:w,document:d}=await setup(markup);

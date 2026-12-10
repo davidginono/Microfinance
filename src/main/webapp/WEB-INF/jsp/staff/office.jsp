@@ -14,7 +14,7 @@
     <a href="<c:url value='/staff/dashboard' />"><spring:message code="menu.dashboard" /></a><span aria-hidden="true">›</span>
     <span><c:out value="${officeName}" /></span><span aria-hidden="true">›</span><span aria-current="page"><spring:message code="office.section.queue" /></span>
 </nav>
-<section class="erp-table-wrap" data-resource-table="staff-office-queue" data-table-selection="single"
+<section class="erp-table-wrap" data-resource-table="staff-office-queue" data-table-workspace data-table-selection="single"
     data-aws-table-region data-table-sync-query="true" data-table-title-id="office-queue-title"
     data-resource-split data-split-remote data-review-queue data-queue-url="${queueUrl}"
     data-split-error="<spring:message code='office.reviewLoadError' htmlEscape='true' />"

@@ -18,7 +18,7 @@
 <div><dt><spring:message code="petty.refreshed" /></dt><dd data-table-query-value="cutoff"><c:out value="${appTime:display(cashbook.cutoff)}" /></dd></div>
 </dl></section>
 <div data-petty-coverage ${q.from lt cashbook.fund.startsOn?'':'hidden'} class="console-message" data-message-type="warning" role="status"><spring:message code="petty.coverageNotice" arguments="${appTime:display(cashbook.fund.startsOn)}" /></div>
-<section class="erp-table-wrap" data-resource-table="petty-cash" data-table-page-size="${q.size}" data-petty-table data-petty-view="${q.view}" data-table-sync-query="true">
+<section class="erp-table-wrap" data-resource-table="petty-cash" data-table-workspace data-table-page-size="${q.size}" data-petty-table data-petty-view="${q.view}" data-table-sync-query="true">
 <div class="app-table-titlebar"><h2 data-workspace-title><spring:message code="petty.title" /></h2><div class="accounting-actions"><button type="button" class="app-btn btn-neutral" data-aws-table-refresh><spring:message code="common.refresh" /></button><sec:authorize access="@access.has(principal,'ACCOUNTING_BUSINESS_CREATE')"><a class="app-btn btn-launch" href="<c:url value='/finance/petty-cash/expense' />"><spring:message code="petty.record" /></a></sec:authorize></div></div>
 <form method="get" action="<c:url value='/finance/petty-cash' />" class="voucher-filters" data-petty-query>
 <label><spring:message code="petty.view" /><select class="aws-control" name="view"><option value="expenses" ${movements?'':'selected'}><spring:message code="petty.expenses" /></option><option value="movements" ${movements?'selected':''}><spring:message code="petty.movements" /></option></select></label>

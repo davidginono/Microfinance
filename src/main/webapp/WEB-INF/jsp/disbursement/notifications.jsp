@@ -13,7 +13,7 @@
         <button type="submit" class="app-btn btn-primary"><spring:message code="notifications.markAllReadLong" text="Mark all as read" /></button>
     </form>
 </div>
-<div class="erp-table-wrap" data-aws-table-region data-loading-label="Loading results..." data-resource-table="disbursement-notifications-1" data-table-title-id="disbursement-notifications-title">
+<div class="erp-table-wrap" data-aws-table-region data-loading-label="Loading results..." data-resource-table="disbursement-notifications-1" data-table-workspace data-table-title-id="disbursement-notifications-title">
 <div class="app-table-titlebar"><h2 class="erp-panel-title" data-workspace-title id="disbursement-notifications-title"><spring:message code="notifications.title" text="Notifications" /></h2></div>
     <div class="erp-table-scroll">
     <table class="erp-table">

@@ -1,7 +1,7 @@
 <%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ include file="support.jspf" %>
 <div class="accounting-workspace">
-    <section data-resource-table="accounting-loans-clients-1" class="erp-table-wrap" data-aws-table-region>
+    <section data-resource-table="accounting-loans-clients-1" data-table-workspace class="erp-table-wrap" data-aws-table-region>
         <div class="app-table-titlebar">
             <h2 class="erp-panel-title" data-workspace-title><spring:message code="recording.clientLedgers" /></h2>
         </div>

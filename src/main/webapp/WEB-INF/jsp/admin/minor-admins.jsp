@@ -96,7 +96,7 @@
 </c:if>
 
 <c:if test="${not createMode}">
-<section class="erp-table-wrap" data-aws-table-region data-resource-table="admin-minor-admins-1" data-table-selection="single" data-resource-split>
+<section class="erp-table-wrap" data-aws-table-region data-resource-table="admin-minor-admins-1" data-table-workspace data-table-selection="single" data-resource-split>
     <div class="app-table-titlebar">
         <h2 class="erp-panel-title" id="admin-minor-admins-title"><spring:message code="admin.minorAdmins.registered" /></h2>
         <div class="app-table-toolbar">
