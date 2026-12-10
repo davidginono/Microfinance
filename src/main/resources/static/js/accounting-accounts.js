@@ -58,7 +58,7 @@
     const branchMessage = (parent, text, retry) => {
         const row = document.createElement('tr');
         row.dataset.treeParent = parent.dataset.id; row.dataset.depth = Number(parent.dataset.depth || 0) + 1;
-        const cell = row.insertCell(); cell.colSpan = 8; cell.className = 'coa-tree-message';
+        const cell = row.insertCell(); cell.colSpan = register.querySelectorAll('thead th:not([hidden])').length || 8; cell.className = 'coa-tree-message';
         if(text){const message = document.createElement('span'); message.textContent = text; message.setAttribute('role', retry ? 'alert' : 'status'); cell.append(message);}
         if (retry) {
             const button = document.createElement('button'); button.type = 'button'; button.className = 'app-btn btn-neutral';
@@ -66,33 +66,37 @@
         }
         return row;
     };
-    const loadChildren = async (parent, page = 0, placeholder) => {
-        if (parent.dataset.loading === 'true') return;
-        parent.dataset.loading = 'true'; parent.setAttribute('aria-busy', 'true');
-        let anchor = placeholder;
-        if (!anchor) {
-            anchor = branchMessage(parent, "", false); parent.after(anchor);
-        }
-        const pendingCell=anchor.cells[0];pendingCell.replaceChildren();
-        const branchSpinner=window.AppLoading?.status(register.dataset.loading,true);
-        if(branchSpinner){branchSpinner.classList.add('coa-branch-loading');pendingCell.prepend(branchSpinner);}
-        refreshBranches();
-        const url = new URL(register.dataset.childrenUrl, location.href);
-        url.searchParams.set('parentId', parent.dataset.id); url.searchParams.set('page', page);
-        new FormData(register.querySelector('.coa-filters')).forEach((value, key) => { if (key !== 'parentId') url.searchParams.set(key, value); });
-        const abort = new AbortController(), timeout = setTimeout(() => abort.abort(), 20000);
-        try {
-            const response = await fetch(url, {headers: {'X-Requested-With': 'XMLHttpRequest'}, signal: abort.signal});
-            if(!parent.isConnected)return;
-            const denial = window.WorkspaceNavigation?.denial?.(response);
-            if (denial) {
-                const row = branchMessage(parent, denial.message);
-                window.WorkspaceNavigation.renderDenial(row.querySelector('span'), denial);
-                anchor.replaceWith(row);
-                return;
-            }
+    const branches = window.ResourceTable.branchLoader(body, {
+        changed:refreshBranches,
+        pending(parent) {
+            const row=branchMessage(parent,'',false);
+            const spinner=window.AppLoading?.status(register.dataset.loading,true);
+            if (spinner) {spinner.classList.add('coa-branch-loading');row.cells[0].append(spinner);}
+            return row;
+        },
+        empty:parent=>branchMessage(parent,register.dataset.emptyChildren,false),
+        error(parent,page) {
+            const row=branchMessage(parent,register.dataset.error,true);
+            row.dataset.coaPage=page;
+            return row;
+        },
+        async request(parent,page,signal) {
+            const url = new URL(register.dataset.childrenUrl, location.href);
+            url.searchParams.set('parentId', parent.dataset.id); url.searchParams.set('page', page);
+            new FormData(register.querySelector('.coa-filters')).forEach((value, key) => { if (key !== 'parentId') url.searchParams.set(key, value); });
+            const response=await fetch(url,{headers:{'X-Requested-With':'XMLHttpRequest'},signal});
+            const denial=window.WorkspaceNavigation?.denial?.(response);
+            if (denial) return {denial};
             if (!response.ok || response.redirected || response.headers.get('X-COA-Children') !== 'true') throw new Error('children');
-            const fragment = document.createElement('tbody'); fragment.innerHTML = await response.text();
+            return {html:await response.text()};
+        },
+        render(parent,{denial,html}) {
+            if (denial) {
+                const row=branchMessage(parent,denial.message);
+                window.WorkspaceNavigation.renderDenial(row.querySelector('span'),denial);
+                return [row];
+            }
+            const fragment=document.createElement('tbody');fragment.innerHTML=html;
             const ancestorIds = new Set([parent.dataset.id]);
             let ancestor = parent;
             while (ancestor.dataset.treeParent) {
@@ -113,19 +117,17 @@
                 }
                 row.dataset.treeParent = parent.dataset.id; row.dataset.depth = Number(parent.dataset.depth || 0) + 1;
                 row.querySelector('.coa-tree-code')?.style.setProperty('--coa-depth', row.dataset.depth);
-                body.insertBefore(row, anchor);
             });
-            if (!children.length && page === 0) anchor.replaceWith(branchMessage(parent, register.dataset.emptyChildren, false));
-            else anchor.remove();
-            parent.dataset.loaded = 'true';
-        } catch {
-            const error = branchMessage(parent, register.dataset.error, true); error.dataset.coaPage = page;
-            anchor.replaceWith(error);
-        } finally {
-            branchSpinner?.remove();
-            clearTimeout(timeout); delete parent.dataset.loading; parent.removeAttribute('aria-busy'); refreshBranches();
+            const more=children.find(row=>row.hasAttribute('data-coa-more'));
+            if (more) {
+                const count=[...body.rows].filter(row=>row.dataset.treeParent===parent.dataset.id && row.hasAttribute('data-coa-row')).length
+                    + children.filter(row=>row.hasAttribute('data-coa-row')).length;
+                const button=more.querySelector('[data-coa-load-more]');
+                if (button) button.append(' ('+count.toLocaleString(document.documentElement.lang || undefined)+')');
+            }
+            return children;
         }
-    };
+    });
     body.addEventListener('click', event => {
         const toggle = event.target.closest('.coa-tree-toggle');
         if (toggle) {
@@ -135,12 +137,16 @@
             const label = expanded ? register.dataset.collapse : register.dataset.expand;
             toggle.setAttribute('aria-label', label + ' ' + row.querySelector('.coa-account-code').textContent); toggle.title = label;
             refreshBranches();
-            if (expanded && row.dataset.loaded !== 'true' && !Array.from(body.rows).some(child => child.dataset.treeParent === row.dataset.id)) loadChildren(row);
+            if (!expanded) {
+                branches.cancel(row);
+                for (const child of [...body.rows]) if (child.hidden) branches.cancel(child);
+            }
+            if (expanded && row.dataset.loaded !== 'true' && !Array.from(body.rows).some(child => child.dataset.treeParent === row.dataset.id)) branches.load(row);
         }
         const more = event.target.closest('[data-coa-load-more],[data-coa-retry]');
         if (more) {
             const placeholder = more.closest('tr'), parent = Array.from(body.rows).find(row => row.dataset.id === placeholder.dataset.treeParent);
-            if (parent) loadChildren(parent, Number(placeholder.dataset.coaMore || placeholder.dataset.coaPage || 0), placeholder);
+            if (parent) branches.load(parent, Number(placeholder.dataset.coaMore || placeholder.dataset.coaPage || 0), placeholder);
         }
     });
     register.querySelector('.coa-filters').addEventListener('change', reset);

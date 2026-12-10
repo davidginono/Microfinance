@@ -41,17 +41,18 @@
             const parent = empty.parentElement; empty.remove(); if (empty === header) break; empty = parent;
         }
     }
-    function syncRowCount(heading, table, l, source) {
+    function syncRowCount(heading, table, l, source, display) {
         if (!heading) return;
         let counter=heading.parentElement.querySelector('.app-table-count');
         const serverCounter=source?.querySelector('.app-table-count:not([data-visible-row-count])');
         if (!counter) {counter=node('span','app-table-count');counter.dataset.visibleRowCount='true';heading.append(document.createTextNode(' '),counter);}
         else if (!heading.contains(counter)) heading.append(document.createTextNode(' '),counter);
         if(serverCounter){counter.textContent=serverCounter.textContent;delete counter.dataset.visibleRowCount;}
+        if (display) {display(counter);return;}
         if(!counter.hasAttribute('data-visible-row-count'))return;
         if(l.rowsDisplayed)counter.title=l.rowsDisplayed;
         if(table.querySelector('.app-loading-row')){if(!counter.textContent)counter.textContent='(–)';return;}
-        const count=[...table.tBodies].flatMap(body=>[...body.rows]).filter(row=>!row.hidden && !row.classList.contains('hidden') && !row.matches('.resource-table-no-matches,.resource-table-error') && row.cells.length===table.tHead.rows[0].cells.length && ![...row.cells].some(cell=>cell.hasAttribute('colspan'))).length;
+        const count=[...table.tBodies].flatMap(body=>[...body.rows]).filter(row=>!row.hidden && !row.classList.contains('hidden') && !row.matches('.resource-table-no-matches,.resource-table-error') && row.cells.length===table.tHead.rows[table.tHead.rows.length-1].cells.length && ![...row.cells].some(cell=>cell.hasAttribute('colspan'))).length;
         counter.textContent='('+new Intl.NumberFormat(document.documentElement.lang||'en').format(count)+')';
     }
     function initSummaryCount(region) {
@@ -107,7 +108,34 @@
             const saved = key && JSON.parse(localStorage.getItem(key));
             if (Array.isArray(saved) && saved.length === headers.length && saved.every(n => Number.isFinite(n) && n >= 0 && n <= 100000)) widths = saved;
         } catch { /* Storage is optional. */ }
-        const visible = () => [...table.tHead.rows[0].cells].filter(header => !header.hidden);
+        const leafRow = table.tHead.rows[0];
+        const visible = () => [...leafRow.cells].filter(header => !header.hidden);
+        // A grouped header becomes the first row. Use col elements for fixed-layout sizing.
+        const groups = headers.some(header=>header.dataset.tableGroup) ? node('tr','resource-table-groups') : null;
+        const cols = groups && node('colgroup');
+        if (groups) {
+            leafRow.before(groups);
+            table.tHead.before(cols);
+        }
+        let groupOrder = [];
+        const groupHeaders = shown => {
+            if (groupOrder.length === shown.length && shown.every((header,index)=>groupOrder[index]===header)) return;
+            groupOrder = shown;
+            groups.replaceChildren();
+            cols.replaceChildren(...shown.map(()=>node('col')));
+            let last, cell;
+            for (const header of shown) {
+                const label = header.dataset.tableGroup || '';
+                if (cell && last === label) cell.colSpan++;
+                else {
+                    cell = node('th','',label);
+                    if (label) cell.scope='colgroup';
+                    else cell.setAttribute('aria-hidden','true');
+                    groups.append(cell);
+                }
+                last = label;
+            }
+        };
         const measure = header => Math.round(header.getBoundingClientRect().width) || widths?.[headers.indexOf(header)] || minimum(header);
         // Preserve native controls and links. Reveal clipped values without changing the cell's contents.
         table.addEventListener('pointerover',event=>{
@@ -120,7 +148,7 @@
             const source = event.target;
             if (source !== scroller && !source.matches('td,th') || event.altKey || event.metaKey || event.shiftKey) return;
             if (!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End'].includes(event.key)) return;
-            const rows = [...table.rows].filter(row => !row.hidden && !row.classList.contains('hidden') && row.cells.length === headers.length);
+            const rows = [...table.rows].filter(row => row!==groups && !row.hidden && !row.classList.contains('hidden') && row.cells.length === headers.length);
             const columns = visible().map(cell=>cell.cellIndex);
             let row = rows.indexOf(source.parentElement), column = columns.indexOf(source.cellIndex);
             if (source === scroller) {
@@ -149,6 +177,10 @@
                 const size = Math.max(minimum(header), widths[headers.indexOf(header)]);
                 total += size;
                 header.style.setProperty('--column-width', header === last ? 'auto' : size + 'px');
+            }
+            if (groups) {
+                groupHeaders(shown);
+                shown.forEach((header,index)=>cols.children[index].style.width=header.style.getPropertyValue('--column-width'));
             }
             if (widths) table.style.setProperty('--columns-width', total + 'px');
             else table.style.removeProperty('--columns-width');
@@ -289,6 +321,50 @@
         layout();
         return {layout, get resized() {return !!widths;}, reset() { widths = undefined; layout(); onLayout(); commit(); }};
     }
+    function openSortMenu(table,trigger,header,order,sort,limit=Infinity) {
+        const l=labels();
+        const menu = node('div','resource-table-sort-options');
+        menu.setAttribute('role','menu');
+        menu.setAttribute('aria-label',trigger.getAttribute('aria-label'));
+        menu.setAttribute('popover','auto');
+        const close = () => {
+            // Removing a focused popover dispatches focusout synchronously in Chrome.
+            if (trigger.getAttribute('aria-expanded') !== 'true') return;
+            trigger.setAttribute('aria-expanded','false');
+            menu.remove();
+        };
+        const finish = () => { close(); trigger.focus({preventScroll:true}); };
+        const option = (text, next, disabled=false) => {
+            const item = node('button','',text); item.type='button';item.disabled=disabled;
+            item.setAttribute('role','menuitem');
+            item.addEventListener('click',()=>{finish();sort(next);});
+            menu.append(item);
+        };
+        const others = order.filter(item=>item.header!==header);
+        const active = others.length < order.length;
+        option(l.sortAscending,[{header,descending:false}]);
+        option(l.sortDescending,[{header,descending:true}]);
+        option(l.addAscending,[...order,{header,descending:false}],active || !order.length || order.length>=limit);
+        option(l.addDescending,[...order,{header,descending:true}],active || !order.length || order.length>=limit);
+        option(l.removeSort,others,!active);
+        option(l.clearSort,[],!order.length);
+        menu.addEventListener('keydown',event=>{
+            if (event.key==='Escape') {event.preventDefault();finish();return;}
+            if (!['Home','End','ArrowDown','ArrowUp'].includes(event.key)) return;
+            event.preventDefault();
+            const choices=[...menu.querySelectorAll('button:enabled')], pos=choices.indexOf(document.activeElement);
+            choices[event.key==='Home'?0:event.key==='End'?choices.length-1:(pos+(event.key==='ArrowUp'?-1:1)+choices.length)%choices.length].focus();
+        });
+        menu.addEventListener('focusout',event=>{if (!menu.contains(event.relatedTarget)) close();});
+        menu.addEventListener('toggle',event=>{if (event.newState==='closed') close();});
+        table.before(menu);
+        menu.showPopover?.();
+        const box = trigger.getBoundingClientRect();
+        menu.style.left = Math.max(4,Math.min(box.right-menu.offsetWidth,window.innerWidth-menu.offsetWidth-4))+'px';
+        menu.style.top = (box.bottom+menu.offsetHeight > window.innerHeight && box.top > menu.offsetHeight ? box.top-menu.offsetHeight : box.bottom)+'px';
+        trigger.setAttribute('aria-expanded','true');
+        menu.firstElementChild.focus({preventScroll:true});
+    }
     // Only complete, read-only detail/report datasets opt in. Registers keep server sorting.
     function localSort(table) {
         if (localSorts.has(table) || !table.tHead) return;
@@ -351,49 +427,7 @@
                 if (action) button.setAttribute('aria-label',[header.textContent.trim(),priority,action].filter(Boolean).join(', '));
             }
             apply();
-        };
-        const openSortMenu = (trigger,header) => {
-            const menu = node('div','resource-table-sort-options');
-            menu.setAttribute('role','menu');
-            menu.setAttribute('aria-label',trigger.getAttribute('aria-label'));
-            menu.setAttribute('popover','auto');
-            const close = () => {
-                // Removing a focused popover dispatches focusout synchronously in Chrome.
-                if (trigger.getAttribute('aria-expanded') !== 'true') return;
-                trigger.setAttribute('aria-expanded','false');
-                menu.remove();
-            };
-            const finish = () => { close(); trigger.focus({preventScroll:true}); };
-            const option = (text, next, disabled=false) => {
-                const item = node('button','',text); item.type='button';item.disabled=disabled;
-                item.setAttribute('role','menuitem');
-                item.addEventListener('click',()=>{finish();sort(next);});
-                menu.append(item);
-            };
-            const others = order.filter(item=>item.header!==header);
-            const active = others.length < order.length;
-            option(l.sortAscending,[{header,descending:false}]);
-            option(l.sortDescending,[{header,descending:true}]);
-            option(l.addAscending,[...order,{header,descending:false}],active || !order.length);
-            option(l.addDescending,[...order,{header,descending:true}],active || !order.length);
-            option(l.removeSort,others,!active);
-            option(l.clearSort,[],!order.length);
-            menu.addEventListener('keydown',event=>{
-                if (event.key==='Escape') {event.preventDefault();finish();return;}
-                if (!['Home','End','ArrowDown','ArrowUp'].includes(event.key)) return;
-                event.preventDefault();
-                const choices=[...menu.querySelectorAll('button:enabled')], pos=choices.indexOf(document.activeElement);
-                choices[event.key==='Home'?0:event.key==='End'?choices.length-1:(pos+(event.key==='ArrowUp'?-1:1)+choices.length)%choices.length].focus();
-            });
-            menu.addEventListener('focusout',event=>{if (!menu.contains(event.relatedTarget)) close();});
-            menu.addEventListener('toggle',event=>{if (event.newState==='closed') close();});
-            table.before(menu);
-            menu.showPopover?.();
-            const box = trigger.getBoundingClientRect();
-            menu.style.left = Math.max(4,Math.min(box.right-menu.offsetWidth,window.innerWidth-menu.offsetWidth-4))+'px';
-            menu.style.top = (box.bottom+menu.offsetHeight > window.innerHeight && box.top > menu.offsetHeight ? box.top-menu.offsetHeight : box.bottom)+'px';
-            trigger.setAttribute('aria-expanded','true');
-            menu.firstElementChild.focus({preventScroll:true});
+            table.dispatchEvent(new CustomEvent('resource-table:sorting-change',{bubbles:true,detail:{order:order.map(item=>({...item}))}}));
         };
         headers.forEach(header=>{
             if(header.colSpan!==1 || header.classList.contains('resource-table-selection') || header.querySelector('input,button,a') || header.hasAttribute('data-table-actions-header') || header.hasAttribute('data-table-sort-disabled') || !header.textContent.trim())return;
@@ -402,7 +436,7 @@
             const group=node('span','resource-table-sort-group'), trigger=node('button','resource-table-sort-trigger');
             trigger.type='button';trigger.append(icon('sort'));trigger.setAttribute('aria-haspopup','menu');trigger.setAttribute('aria-expanded','false');
             trigger.setAttribute('aria-label',l.sortOptions+' '+label.textContent.trim());
-            trigger.addEventListener('click',()=>openSortMenu(trigger,header));
+            trigger.addEventListener('click',()=>openSortMenu(table,trigger,header,order,sort));
             group.append(button,trigger);header.append(group);header.scope='col';header.setAttribute('aria-sort','none');
             button.addEventListener('click',event=>{
                 const current=order.find(item=>item.header===header);
@@ -473,9 +507,22 @@
         const signal = lifetime.controller.signal;
         region.dataset.resourceTableReady = 'true';
         const l = labels();
+        // Keep native link menus, form controls and browser shortcuts unless a consumer handles a row.
+        for (const type of ['click','contextmenu']) {
+            table.addEventListener(type,event=>{
+                const row=event.target.closest('tbody tr');
+                if (!row || row.closest('table')!==table || row.querySelector('[colspan]') ||
+                    event.target.closest('a,button,input,select,textarea,label,[contenteditable]')) return;
+                const accepted = region.dispatchEvent(new CustomEvent('resource-table:row-'+type,{
+                    bubbles:true,cancelable:type==='contextmenu',detail:{row,originalEvent:event}
+                }));
+                if (!accepted) event.preventDefault();
+            },{signal});
+        }
         const pageParam = region.dataset.tablePageParam || 'page';
         const sortParam = 'tableSort['+region.dataset.resourceTable+']', directionParam = 'tableDirection['+region.dataset.resourceTable+']';
-        const isOrder = name => /^(tableSort|tableDirection)\[.+\]$/.test(name);
+        const thenParam = 'tableThen['+region.dataset.resourceTable+']';
+        const isOrder = name => /^(tableSort|tableDirection|tableThen)\[.+\]$/.test(name);
         let queryUrl = new URL(location.href), request, version = 0;
         const retainOrder = url => {
             queryUrl.searchParams.forEach((value,name) => {
@@ -499,7 +546,33 @@
         const duplicateHeading = region.querySelector(':scope > :is(h1,h2,h3)');
         if (duplicateHeading && duplicateHeading.textContent.trim() === tableHeading?.textContent.trim()) duplicateHeading.remove();
         removeRepeatedPageTitle(region, titlebar);
-        const syncCount = source => syncRowCount(tableHeading,table,l,source);
+        const live = node('span','sr-only');
+        live.setAttribute('role','status');live.setAttribute('aria-atomic','true');scroller.before(live);
+        let pageInfo = {};
+        const syncCount = source => {
+            if (!region.isConnected || table.querySelector('.app-loading-row')) return;
+            const {total, size, page} = pageInfo;
+            const visible = [...table.tBodies].flatMap(body=>[...body.rows]).filter(row =>
+                !row.hidden && !row.classList.contains('hidden') && row.cells.length===head.cells.length &&
+                !row.querySelector('[colspan]'));
+            const checked = visible.filter(row=>row.querySelector('td:first-child input[type=checkbox]:checked')).length;
+            const fmt = n=>n.toLocaleString(document.documentElement.lang || undefined);
+            const known = Number.isSafeInteger(total) && total >= 0 && size > 0;
+            const first = page*size;
+            const filtered = !!search?.value.trim();
+            const count = known && !filtered ? total : visible.length;
+            syncRowCount(tableHeading,table,l,source,counter=>{
+                if (!known && !counter.hasAttribute('data-visible-row-count')) return;
+                const text='('+(checked ? fmt(checked)+'/' : '')+fmt(count)+')';
+                if (counter.textContent!==text) counter.textContent=text;
+                if (known && !filtered) counter.removeAttribute('title');
+                else if (l.rowsDisplayed) counter.title=l.rowsDisplayed;
+            });
+            const range = known && !filtered && visible.length && first+visible.length<=total
+                ? fmt(first+1)+'–'+fmt(first+visible.length)+' '+l.of+' '+fmt(total) : fmt(visible.length);
+            const message = [l.rowsDisplayed,range].filter(Boolean).join(' ');
+            if (live.textContent !== message) live.textContent=message;
+        };
         scroller.tabIndex = 0; scroller.setAttribute('role', 'region');
         scroller.setAttribute('aria-label', tableHeading?.textContent.trim() || l.records);
         let actions = titlebar.querySelector('.accounting-actions, .app-table-toolbar');
@@ -576,9 +649,14 @@
         const navigation = node('nav', 'resource-table-pagination'); navigation.setAttribute('aria-label', l.pagination);
         const externalPaging = region.dataset.tablePaginationMode === 'external';
         let externalPage = {page:0,hasNext:false,loading:false,totalPages:0};
+        let currentPager;
         const renderPager = source => {
+        currentPager=source;
         navigation.replaceChildren();
         const page = (externalPaging ? externalPage.page : Number(source?.dataset.page || 0)) + 1;
+        const pageLink = source?.querySelector('a[data-page-direction][href]');
+        const totalPages = externalPaging ? externalPage.totalPages : pageLink && Number(source.dataset.pages);
+        pageInfo = {page:page-1,total:Number(source?.dataset.total),size:Number(source?.dataset.pageSize)};
         ['previous', 'next'].forEach(direction => {
             let control = source?.querySelector('[data-page-direction="' + direction + '"]');
             if (control) control = control.cloneNode(true);
@@ -593,8 +671,8 @@
             }
             if (control.hasAttribute('href') && [...queryUrl.searchParams.keys()].some(isOrder)) control.href=retainOrder(new URL(control.href,location.href)).href;
             if (direction === 'next') {
-                if(externalPaging && externalPage.totalPages){
-                    const total=externalPage.totalPages,windowSize=window.matchMedia?.('(max-width:600px)').matches?3:7;
+                if(totalPages>0){
+                    const total=totalPages,windowSize=window.matchMedia?.('(max-width:600px)').matches?3:7;
                     const start=Math.max(1,Math.min(page-Math.floor(windowSize/2),total-windowSize+1)),end=Math.min(total,start+windowSize-1);
                     const pages=[...new Set([1,...Array.from({length:end-start+1},(_,n)=>start+n),total])].sort((a,b)=>a-b);
                     let previous=0;
@@ -602,7 +680,16 @@
                         if(previous && number-previous>1){const gap=node('span','resource-table-page-gap','…');gap.setAttribute('aria-hidden','true');navigation.append(gap);}
                         const choice=node('button','resource-table-page resource-table-page-number',String(number));choice.type='button';choice.disabled=externalPage.loading;
                         choice.setAttribute('aria-label',l.page+' '+number);if(number===page)choice.setAttribute('aria-current','page');
-                        choice.addEventListener('click',()=>{if(number!==page)region.dispatchEvent(new CustomEvent('resource-table:page',{detail:{page:number-1}}));});navigation.append(choice);previous=number;
+                        choice.addEventListener('click',()=>{
+                            if (number===page) return;
+                            if (externalPaging) region.dispatchEvent(new CustomEvent('resource-table:page',{detail:{page:number-1}}));
+                            else {
+                                const target = retainOrder(new URL(pageLink.getAttribute('href'),queryUrl));
+                                target.searchParams.set(pageParam,String(number-1));
+                                if (region.dataset.tablePageSize) target.searchParams.set('size',region.dataset.tablePageSize);
+                                void updateTable(target);
+                            }
+                        });navigation.append(choice);previous=number;
                     }
                 }else{const current = node('span', 'resource-table-page-number', String(page)); current.setAttribute('aria-current', 'page'); current.setAttribute('aria-label', l.page + ' ' + page); navigation.append(current);}
             }
@@ -610,7 +697,7 @@
         });
         };
         renderPager(pager);
-        window.addEventListener('resize',()=>{if(externalPaging && externalPage.totalPages)renderPager(pager);},{signal});
+        window.addEventListener('resize',()=>{if(externalPage.totalPages || currentPager?.dataset.pages)renderPager(currentPager);},{signal});
         if (externalPaging) lifetime.setPage = state => {
             if (externalPage.page === state.page && externalPage.hasNext === state.hasNext && externalPage.loading === state.loading && externalPage.totalPages === state.totalPages) return;
             externalPage = state;renderPager();
@@ -716,9 +803,16 @@
         }
 
         let selectHeader;
+        let lastSelection = [];
         const syncSelection = () => {
-            if (!selectHeader) return;
-            const inputs = rowInputs(), checked = inputs.some(input => input.checked);
+            if (!selectHeader || !region.isConnected) return;
+            const inputs = rowInputs(), selected = inputs.filter(input=>input.checked).map(input=>input.closest('tr'));
+            const checked = selected.length>0;
+            if (selected.length!==lastSelection.length || selected.some((row,index)=>lastSelection[index]!==row)) {
+                lastSelection=selected;
+                syncCount();
+                region.dispatchEvent(new CustomEvent('resource-table:selection-change',{bubbles:true,detail:{rows:selected.slice()}}));
+            }
             inputs.forEach(input=>input.closest('td').classList.add('resource-table-selection'));
             selectHeader.disabled = !inputs.length; selectHeader.checked = checked; selectHeader.indeterminate = checked && inputs.length > 1;
             selectHeader.setAttribute('aria-label', checked ? l.clearSelection : l.selectFirst);
@@ -744,23 +838,56 @@
         navigation.addEventListener('click', clearSelection); window.addEventListener('pageshow', clearSelection,{signal});
 
         const headers = [...head.cells];
+        const serverOrder = () => {
+            const params = queryUrl.searchParams, order = [];
+            const add = (name, direction) => {
+                const header = headers.find(h => h.dataset.tableOrder && h.dataset.tableOrder === name);
+                if (header && !order.some(item => item.header === header)) order.push({header, descending:direction === 'desc'});
+            };
+            add(params.get(sortParam), params.get(directionParam));
+            const extra = params.get(thenParam);
+            if (order.length && extra && extra.length <= 160) {
+                for (const term of extra.split(',',3)) {
+                    if (/^[^:]+:(asc|desc)$/.test(term)) add(...term.split(':'));
+                    if (order.length === 3) break;
+                }
+            }
+            return order;
+        };
+        const sortedUrl = order => {
+            const url = new URL(queryUrl);
+            if (filters instanceof HTMLFormElement) new FormData(filters).forEach((value,name) => {
+                if (typeof value === 'string') url.searchParams.set(name,value);
+            });
+            for (const name of [sortParam,directionParam,thenParam]) url.searchParams.delete(name);
+            const direction = item => item.descending ? 'desc' : 'asc';
+            if (order.length) {
+                url.searchParams.set(sortParam,order[0].header.dataset.tableOrder);
+                url.searchParams.set(directionParam,direction(order[0]));
+                if (order.length > 1) url.searchParams.set(thenParam,order.slice(1).map(item=>item.header.dataset.tableOrder+':'+direction(item)).join(','));
+            }
+            url.searchParams.set(pageParam,'0');
+            return url;
+        };
         const syncSortHeaders = () => headers.forEach(header => {
             header.scope = 'col';
             let link = header.querySelector('a[data-table-sort]');
             if (header.dataset.tableOrder) {
-                const key = header.dataset.tableOrder;
-                const active = queryUrl.searchParams.get(sortParam) === key;
-                const ascending = active && queryUrl.searchParams.get(directionParam) !== 'desc';
-                header.setAttribute('aria-sort', active ? ascending ? 'ascending' : 'descending' : 'none');
-                const url = new URL(queryUrl);
-                if (filters instanceof HTMLFormElement) new FormData(filters).forEach((value,name) => {
-                    if (typeof value === 'string') url.searchParams.set(name,value);
-                });
-                url.searchParams.set(sortParam,key);
-                url.searchParams.set(directionParam,ascending ? 'desc' : 'asc');
-                url.searchParams.set(pageParam,'0');
-                if (!link) {link=node('a');link.dataset.tableSort='';link.append(...header.childNodes);header.append(link);}
-                link.href=url.href;
+                const order = serverOrder(), index = order.findIndex(item => item.header === header);
+                const ascending = index >= 0 && !order[index].descending;
+                header.setAttribute('aria-sort', index < 0 ? 'none' : ascending ? 'ascending' : 'descending');
+                if (!link) {
+                    link=node('a');link.dataset.tableSort='';link.append(...header.childNodes);
+                    const group=node('span','resource-table-sort-group'), trigger=node('button','resource-table-sort-trigger');
+                    trigger.type='button';trigger.append(icon('sort'));trigger.setAttribute('aria-haspopup','menu');trigger.setAttribute('aria-expanded','false');
+                    trigger.addEventListener('click',()=>openSortMenu(table,trigger,header,serverOrder(),next=>updateTable(sortedUrl(next)),3));
+                    group.append(link,trigger);header.append(group);
+                }
+                const trigger=header.querySelector('.resource-table-sort-trigger');
+                if (trigger) trigger.setAttribute('aria-label',l.sortOptions+' '+link.textContent.trim());
+                if (index >= 0 && order.length > 1) link.dataset.priority=String(index+1);
+                else delete link.dataset.priority;
+                link.href=sortedUrl([{header,descending:ascending}]).href;
             }
             // Explicit server sort values; never infer ordering from translated labels.
             if (header.dataset.tableSortAsc || header.dataset.tableSortDesc) {
@@ -784,10 +911,11 @@
             if (!link) return;
             const ascending = header.getAttribute('aria-sort') !== 'ascending';
             const sortLabel = ascending ? l.sortAscending : l.sortDescending;
-            if (sortLabel) link.setAttribute('aria-label',header.textContent.trim()+': '+sortLabel);
+            if (sortLabel) link.setAttribute('aria-label',[header.textContent.trim(),link.dataset.priority].filter(Boolean).join(', ')+': '+sortLabel);
             if (link.classList.contains('resource-table-sort')) return;
             link.classList.add('resource-table-sort');
-            const label = node('span'); label.append(...link.childNodes); link.append(label,icon('sort'));
+            const label = node('span'); label.append(...link.childNodes); link.append(label);
+            if (!header.querySelector('.resource-table-sort-trigger')) link.append(icon('sort'));
             link.addEventListener('click', clearSelection);
         });
         syncSortHeaders();
@@ -881,10 +1009,12 @@
                     }
                 }
                 latestQuery.forEach((value,name)=>{
-                    if(isOrder(name) && name!==sortParam && name!==directionParam)url.searchParams.set(name,value);
+                    if(isOrder(name) && name!==sortParam && name!==directionParam && name!==thenParam)url.searchParams.set(name,value);
                 });
+                const changedOrder = [sortParam,directionParam,thenParam].some(name=>queryUrl.searchParams.get(name)!==url.searchParams.get(name));
                 queryUrl=url;
                 syncSortHeaders();
+                if (changedOrder) table.dispatchEvent(new CustomEvent('resource-table:sorting-change',{bubbles:true,detail:{order:serverOrder()}}));
                 const freshPager = fresh.querySelector('[data-table-pagination]') || [...page.querySelectorAll('[data-table-pagination][data-table-for]')].find(item=>item.dataset.tableFor.split(' ').includes(region.dataset.resourceTable));
                 renderPager(freshPager);
                 if(changeHistory){history.replaceState(history.state,'',url.href);document.dispatchEvent(new Event('resource-table:query'));}
@@ -917,7 +1047,17 @@
         },{signal});
         region.addEventListener('resource-table:refresh',event=>{if(!event.defaultPrevented && !externalPaging)void updateTable(queryUrl);},{signal});
         region.addEventListener('click',event=>{
-            if(event.defaultPrevented || event.button!==0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)return;
+            if(event.defaultPrevented || event.button!==0 || event.ctrlKey || event.metaKey || event.altKey)return;
+            if (event.shiftKey) {
+                const header = event.target.closest('a[data-table-sort]')?.closest('th[data-table-order]');
+                if (!header) return;
+                event.preventDefault();event.stopImmediatePropagation();
+                const order = serverOrder(), item = order.find(entry=>entry.header===header);
+                if (item) item.descending = !item.descending;
+                else if (order.length < 3) order.push({header,descending:false});
+                else return;
+                void updateTable(sortedUrl(order));return;
+            }
             const control=event.target.closest('[data-resource-refresh],a[data-table-sort],.resource-table-pagination a[href]');
             if(!control || control.disabled)return;
             event.preventDefault();event.stopImmediatePropagation();
@@ -975,7 +1115,7 @@
             return cells.get(row);
         };
         const lockedColumns = () => {
-            const rows=[...table.rows].filter(row=>row!==head);
+            const rows=[...table.rows].filter(row=>row.parentNode!==table.tHead);
             const hasGroupedCells=rows.some(row=>row.cells.length>1 && [...row.cells].some(cell=>cell.colSpan>1 || cell.rowSpan>1));
             return new Set(headers.flatMap((header, index) => hasGroupedCells || header.hasAttribute('data-table-identifier') || header.hasAttribute('data-table-column-locked') || index <= (selectable ? 1 : 0) || rows.some(row => originalCells(row)[index]?.querySelector('input,select,textarea')) ? [index] : []));
         };
@@ -1009,7 +1149,7 @@
             pin(visible.reverse(),settings.stickyEnd,'right');
             [...table.rows].forEach(row => {
                 [...row.cells].forEach((cell,index) => {
-                    const pin = row.cells.length===headers.length && cell.colSpan===1 && offsets.get(head.cells[index]);
+                    const pin = !row.classList.contains('resource-table-groups') && row.cells.length===headers.length && cell.colSpan===1 && offsets.get(head.cells[index]);
                     if (!pin && !cell.classList.contains('resource-table-sticky')) return;
                     cell.classList.toggle('resource-table-sticky', !!pin);
                     cell.classList.toggle('resource-table-sticky-end', pin?.side === 'right');
@@ -1029,7 +1169,7 @@
             region.classList.toggle('resource-table-compact', settings.compact); region.classList.toggle('resource-table-wrap-lines', settings.wrap);
             region.classList.toggle('resource-table-striped', settings.striped);
             [...table.rows].forEach(row => {
-                if (row.cells.length !== headers.length || [...row.cells].some(cell => cell.colSpan > 1)) return;
+                if (row.classList.contains('resource-table-groups') || row.cells.length !== headers.length || [...row.cells].some(cell => cell.colSpan > 1)) return;
                 const originals = originalCells(row), ordered = settings.order.map(index => originals[index]);
                 originals.forEach((cell, index) => { cell.hidden = settings.hidden.includes(index); });
                 if (ordered.some((cell, index) => row.cells[index] !== cell)) row.append(...ordered);
@@ -1133,7 +1273,56 @@
         });
         if (showTools) window.ResourceSplitView?.init(region, {headers, originalCells, selectable:selectable || batch, labels:l, workspace, signal});
     }
-    window.ResourceTable = {setPage: (region, state) => {
+    // Each expandable row owns its request and its own pending, empty and retry rows.
+    function branchLoader(body, {pending, request, render, empty, error, changed}) {
+        const active = new Map();
+        const reset = () => [...active.keys()].forEach(cancel);
+        const finish = parent => {
+            const task = active.get(parent);
+            clearTimeout(task.timeout);
+            active.delete(parent);
+            if (!active.size) window.removeEventListener('pagehide',reset);
+            parent.removeAttribute('aria-busy');
+        };
+        const cancel = parent => {
+            const task = active.get(parent);
+            if (!task) return;
+            finish(parent);
+            task.controller.abort();
+            if (task.previous) task.anchor.replaceWith(task.previous);
+            else task.anchor.remove();
+        };
+        const load = async (parent, page=0, previous) => {
+            if (active.has(parent)) return;
+            const controller = new AbortController(), anchor = pending(parent);
+            const task = {controller, anchor, previous, timeout:setTimeout(()=>controller.abort(),20000)};
+            if (!active.size) window.addEventListener('pagehide',reset);
+            active.set(parent,task);
+            parent.setAttribute('aria-busy','true');
+            if (previous) previous.replaceWith(anchor);
+            else parent.after(anchor);
+            changed();
+            const current = () => active.get(parent)===task && body.isConnected && parent.parentNode===body && anchor.parentNode===body;
+            try {
+                const result = await request(parent,page,controller.signal);
+                if (!current()) return;
+                if (controller.signal.aborted) throw new Error('timeout');
+                const rows = render(parent,result);
+                if (!rows.length && !page) anchor.replaceWith(empty(parent));
+                else anchor.replaceWith(...rows);
+                parent.dataset.loaded='true';
+            } catch {
+                if (current()) anchor.replaceWith(error(parent,page));
+            } finally {
+                if (active.get(parent)===task) {
+                    finish(parent);
+                    if (body.isConnected) changed();
+                }
+            }
+        };
+        return {load,cancel,reset};
+    }
+    window.ResourceTable = {branchLoader, setPage: (region, state) => {
         if (region?.dataset.tablePaginationMode !== 'external') return;
         init(region);
         lifetimes.get(region)?.setPage({page:Math.max(0,Math.trunc(state.page)),hasNext:!!state.hasNext,loading:!!state.loading,totalPages:Number.isFinite(state.totalPages)?Math.max(1,Math.min(10000,Math.trunc(state.totalPages))):0});

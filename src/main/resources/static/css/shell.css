@@ -4538,6 +4538,21 @@ body.aws-console:has(.app-modal-overlay:is(.is-open,[aria-hidden="false"]):not([
 
 @media (max-width: 420px) {
     .aws-console .app-station-mobile { display: none !important; }
+    .aws-console .app-global-brand {
+        --brand-width: clamp(76px, calc(100vw - 256px), 128px);
+        flex-basis: var(--brand-width);
+        min-width: var(--brand-width);
+        width: var(--brand-width);
+    }
+    .app-brand-wordmark {
+        flex-basis: 100%;
+        width: 100%;
+        font-size: calc(var(--brand-width) / 6);
+        line-height: 1.1;
+        letter-spacing: -.03em;
+    }
+    .app-brand-wordmark svg { width: 100%; height: auto; }
+    .app-topbar-actions { border-left-color: transparent; }
 }
 
 .page-action-menu { position: relative; flex: 0 0 auto; }

@@ -25,7 +25,10 @@
 .aws-console .resource-table-page { display:inline-flex; align-items:center; justify-content:center; width:28px; min-width:28px; height:28px; padding:4px; border:0; background:transparent; color:#414d5c; border-radius:2px; }
 .aws-console .resource-table-page:disabled { color:#aab7b8; cursor:default; }
 .aws-console .resource-table-page:hover:not(:disabled) { background:#f1f3f3; color:#0073bb; }
-.aws-console .resource-table-page-number { min-width:24px; text-align:center; font-weight:700; color:#16191f; font-variant-numeric:tabular-nums; }
+.aws-console .resource-table-page-number { width:auto; min-width:24px; text-align:center; font-weight:400; color:#504d47; font-variant-numeric:tabular-nums; }
+.aws-console .resource-table-page-number[aria-current] { font-weight:700; color:#16191f; }
+.aws-console .erp-table .resource-table-groups th {border-bottom:1px solid #dedbd7;text-align:left;white-space:nowrap;}
+.aws-console .erp-table:has(.resource-table-groups) thead {position:sticky;top:0;z-index:4;background:var(--table-header-background,#f9f9f9);}
 .aws-console .resource-table-icon svg,.aws-console .resource-table-page svg { width:16px; height:16px; flex:none; }
 .aws-console [data-resource-table] .resource-table-actions .resource-table-icon { padding:4px 9px; order:-1; }
 .aws-console .resource-table-preferences-button { border:0 !important; border-left:1px solid #d5dbdb !important; border-radius:0 !important; background:transparent !important; padding:5px 8px 5px 12px; min-width:32px; min-height:28px; }
@@ -192,7 +195,7 @@
 .resource-table-sort>span {min-width:0;}
 .aws-console button.resource-table-sort {width:100%;border:0;background:transparent;min-height:20px;padding:0;font:inherit;font-size:inherit!important;text-align:left;cursor:pointer;}
 .resource-table-sort-group {display:flex;gap:8px;align-items:center;}
-.aws-console .resource-table-sort-group button.resource-table-sort {gap:4px;}
+.aws-console .resource-table-sort-group .resource-table-sort {flex:1;gap:4px;}
 .aws-console .resource-table-sort-trigger {display:grid;place-items:center;background:none;border:none;padding:0;cursor:pointer;width:18px;min-height:20px;flex:none;}
 .resource-table-sort[data-priority]::after {content:attr(data-priority);flex:none;font-size:12px;line-height:16px;text-align:center;border-radius:8px;min-width:16px;background:#e6edff;color:#1645c1;}
 .aws-console .resource-table-sort-options {position:fixed;inset:auto;margin:0;z-index:80;max-height:80vh;overflow:auto;background:#fff;padding:4px 0;border:1px solid #b9b5ae;border-radius:4px;box-shadow:0 4px 18px #17141020;}

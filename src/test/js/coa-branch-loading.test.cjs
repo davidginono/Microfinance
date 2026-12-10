@@ -5,6 +5,7 @@ test('COA expansion shows one accessible spinner without a loading caption and r
  try{
   w.fetch=()=>new Promise(resolve=>finish=resolve);
   w.eval(fs.readFileSync('src/main/resources/static/js/ui-loading.js','utf8'));
+  w.eval(fs.readFileSync('src/main/resources/static/js/resource-table.js','utf8'));
   w.eval(fs.readFileSync('src/main/resources/static/js/accounting-accounts.js','utf8'));
   d.querySelector('.coa-tree-toggle').click();
   const cell=d.querySelector('.coa-tree-message');assert.equal(cell.textContent,'');assert.equal(cell.querySelectorAll('.app-loading-spinner').length,1);assert.equal(cell.querySelector('[role=status]').getAttribute('aria-label'),'Loading accounts');

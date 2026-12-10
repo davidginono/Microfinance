@@ -4,7 +4,7 @@ const {readFileSync} = require('node:fs');
 const {JSDOM} = require('jsdom');
 const source = readFileSync('src/main/resources/static/js/resource-table.js', 'utf8');
 const voucherSource = readFileSync('src/main/resources/static/js/accounting-vouchers.js', 'utf8');
-const labels = `<template id="resource-table-labels" data-records="Records" data-actions="Actions" data-page-size="Page size" data-striped="Striped rows" data-sticky="Sticky first columns" data-none="None" data-first-column="First column" data-first-two-columns="First two columns" data-reorder="Move column" data-details="Details" data-show-details="Show details" data-panel-position="Panel position" data-bottom="Bottom" data-side="Side" data-resize="Resize details panel" data-select-record="Select a record" data-search-page="Search this page" data-no-matches="No matching records." data-refresh="Refresh" data-pagination="Pagination" data-page="Page" data-previous="Previous page" data-next="Next page" data-preferences="Preferences" data-columns="Visible columns" data-compact="Compact rows" data-wrap="Wrap lines" data-select="Select" data-select-first="Select first row" data-clear-selection="Clear row selection" data-view="View" data-close="Close" data-cancel="Cancel" data-confirm="Confirm"></template>`;
+const labels = `<template data-of="of" id="resource-table-labels" data-records="Records" data-actions="Actions" data-page-size="Page size" data-striped="Striped rows" data-sticky="Sticky first columns" data-none="None" data-first-column="First column" data-first-two-columns="First two columns" data-reorder="Move column" data-details="Details" data-show-details="Show details" data-panel-position="Panel position" data-bottom="Bottom" data-side="Side" data-resize="Resize details panel" data-select-record="Select a record" data-search-page="Search this page" data-no-matches="No matching records." data-refresh="Refresh" data-pagination="Pagination" data-page="Page" data-previous="Previous page" data-next="Next page" data-preferences="Preferences" data-columns="Visible columns" data-compact="Compact rows" data-wrap="Wrap lines" data-select="Select" data-select-first="Select first row" data-clear-selection="Clear row selection" data-view="View" data-close="Close" data-cancel="Cancel" data-confirm="Confirm"></template>`;
 const table = (key, body, extra = '') => `<section class="erp-table-wrap" data-resource-table="${key}" ${extra}><div class="app-table-titlebar"><h2>Records</h2><div class="accounting-actions"><a class="app-btn btn-primary" href="/create">Create</a></div></div><form method="get"><input name="search"></form><div class="erp-table-scroll"><table class="erp-table"><thead><tr><th>Reference</th><th>Amount</th><th>Status</th></tr></thead><tbody>${body}</tbody></table></div></section>`;
 const row = '<tr><td>V001</td><td>100.00</td><td>Posted</td></tr>';
 const loadingSource=readFileSync('src/main/resources/static/js/ui-loading.js','utf8');
@@ -1077,4 +1077,77 @@ test('approval status cards refresh counts and active groups while preserving th
         assert.equal(card.querySelector('strong').textContent,'7');assert.equal(card.classList.contains('is-active'),true);assert.equal(card.querySelector('a').getAttribute('aria-current'),'page');assert.equal(d.querySelectorAll('.approval-tile.is-active').length,1);
         assert.match(d.querySelector('tbody').textContent,/V009/);
     }finally{dom.window.close();}
+});
+
+test('server multi-sort uses the table query, announces the real range and clears secondary keys',async()=>{
+    const markup=table('records',row+row.replace('V001','V002'),'data-table-workspace')
+        .replace('<th>Reference','<th data-table-order="number">Reference')
+        .replace('<th>Amount','<th data-table-order="amount">Amount')+
+        '<div data-table-pagination data-table-for="records" data-page="0" data-pages="3" data-total="6" data-page-size="2"><a href="?page=1&state=active" data-page-direction="next">Next</a></div>';
+    const {dom,window:w,document:d}=await setup(markup,loadingSource);
+    try {
+        const requests=[];
+        w.fetch=async url=>{const target=new URL(url);requests.push(target.searchParams);return {ok:true,redirected:false,text:async()=>markup.replace('data-page="0"','data-page="'+target.searchParams.get('page')+'"')};};
+        const primary=d.querySelector('[data-table-order=number] a');
+        const secondary=d.querySelector('[data-table-order=amount]');
+        primary.click();await settle();await settle();
+        secondary.querySelector('.resource-table-sort-trigger').click();
+        d.querySelectorAll('.resource-table-sort-options button')[3].click();await settle();await settle();
+        assert.equal(requests[1].get('tableThen[records]'),'amount:desc');
+        assert.equal(secondary.querySelector('a').dataset.priority,'2');
+        assert.equal(secondary.getAttribute('aria-sort'),'descending');
+        d.querySelector('[aria-label="Page 3"]').click();await settle();await settle();
+        assert.equal(requests[2].get('tableThen[records]'),'amount:desc');
+        assert.equal(requests[2].get('state'),'active');
+        assert.match(d.querySelector('.sr-only[role=status]').textContent,/5–6 of 6/);
+        d.querySelector('tbody input').click();await settle();
+        assert.equal(d.querySelector('.app-table-count').textContent,'(1/6)');
+        primary.click();await settle();await settle();
+        assert.equal(requests[3].has('tableThen[records]'),false);
+        assert.equal(requests[3].get('page'),'0');
+        assert.equal(secondary.querySelector('a').dataset.priority,undefined);
+    } finally {dom.window.close();}
+});
+
+test('column groups span visible leaf headers and row events leave native menus alone', async()=>{
+    const markup=table('grouped',row,'data-table-workspace')
+        .replace('<th>Amount','<th data-table-group="Amounts">Amount')
+        .replace('<th>Status','<th data-table-group="Amounts">Status');
+    const {dom,window:w,document:d}=await setup(markup);
+    try {
+        const region=d.querySelector('[data-resource-table]');
+        assert.equal(region.querySelector('th[scope=colgroup]').colSpan,2);
+        assert.equal(region.querySelectorAll('.resource-column-handle').length,3);
+        assert.equal(region.querySelectorAll('col').length,4);
+        const cell=region.querySelector('tbody td:nth-child(2)');
+        const menu=()=>cell.dispatchEvent(new w.MouseEvent('contextmenu',{bubbles:true,cancelable:true}));
+        assert.equal(menu(),true);
+        region.addEventListener('resource-table:row-contextmenu',e=>{assert.equal(e.detail.row,cell.parentNode);e.preventDefault();});
+        assert.equal(menu(),false);
+        let changed;
+        region.addEventListener('resource-table:selection-change',e=>changed=e.detail.rows);
+        region.querySelector('tbody input').click();await settle();
+        assert.equal(changed[0],cell.parentNode);
+        assert.equal(region.querySelector('.app-table-count').textContent,'(1/1)');
+    } finally {dom.window.close();}
+});
+
+test('collapsing a pending branch restores the load-more row and ignores stale responses',async()=>{
+    const {dom,window:w,document:d}=await setup(table('tree',row));
+    try {
+        const body=d.querySelector('tbody'),parent=body.rows[0],more=body.insertRow();
+        let finish,signal;
+        const loader=w.ResourceTable.branchLoader(body,{
+            pending:()=>d.createElement('tr'),changed:()=>{},
+            request:(_,page,s)=>{signal=s;return new Promise(resolve=>finish=resolve);},
+            render:()=>[d.createElement('tr')],empty:()=>d.createElement('tr'),error:()=>d.createElement('tr')
+        });
+        const task=loader.load(parent,1,more);
+        assert.equal(parent.getAttribute('aria-busy'),'true');
+        loader.cancel(parent);assert.equal(signal.aborted,true);
+        finish({});await task;
+        assert.equal(body.rows[1],more);
+        assert.equal(parent.hasAttribute('aria-busy'),false);
+        assert.equal(parent.dataset.loaded,undefined);
+    } finally {dom.window.close();}
 });

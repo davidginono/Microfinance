@@ -130,7 +130,7 @@
 <c:if test="${entriesPage.totalPages gt 1}">
     <div class="mt-4 flex flex-col gap-3 rounded border border-slate-200 bg-white px-4 py-3 sm:flex-row sm:items-center sm:justify-between" data-table-pagination-shell>
         <p class="text-sm text-slate-600">Page <span class="font-semibold text-slate-800">${entriesPage.number + 1}</span> of <span class="font-semibold text-slate-800">${entriesPage.totalPages}</span></p>
-        <div class="flex flex-wrap items-center gap-2" data-table-pagination data-table-for="admin-events-1" data-page="${entriesPage.number}">
+        <div class="flex flex-wrap items-center gap-2" data-table-pagination data-table-for="admin-events-1" data-page="${entriesPage.number}" data-page-size="${entriesPage.size}" data-pages="${entriesPage.totalPages}" data-total="${entriesPage.totalElements}">
             <c:choose>
                 <c:when test="${entriesPage.first}">
                     <span class="app-btn btn-neutral opacity-50">Previous</span>

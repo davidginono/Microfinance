@@ -50,7 +50,7 @@
     <c:if test="${archivePage.totalPages gt 1}">
         <nav class="aws-table-pagination-footer" aria-label="Support archive pages" data-table-pagination-shell>
             <span>Page ${archivePage.number + 1} of ${archivePage.totalPages}</span>
-            <div class="flex gap-2" data-table-pagination data-table-for="admin-support-archive-1" data-page="${archivePage.number}">
+            <div class="flex gap-2" data-table-pagination data-table-for="admin-support-archive-1" data-page="${archivePage.number}" data-page-size="${archivePage.size}" data-pages="${archivePage.totalPages}" data-total="${archivePage.totalElements}">
                 <c:if test="${not archivePage.first}"><c:url var="supportPreviousUrl" value="/admin/support/archive"><c:param name="fromDate" value="${fromDate}" /><c:param name="toDate" value="${toDate}" /><c:param name="page" value="${archivePage.number - 1}" /></c:url><a class="app-btn btn-neutral" href="${supportPreviousUrl}" data-page-direction="previous"><spring:message code="common.previous" text="Previous" /></a></c:if>
                 <c:if test="${not archivePage.last}"><c:url var="supportNextUrl" value="/admin/support/archive"><c:param name="fromDate" value="${fromDate}" /><c:param name="toDate" value="${toDate}" /><c:param name="page" value="${archivePage.number + 1}" /></c:url><a class="app-btn btn-primary" href="${supportNextUrl}" data-page-direction="next"><spring:message code="common.next" text="Next" /></a></c:if>
             </div>

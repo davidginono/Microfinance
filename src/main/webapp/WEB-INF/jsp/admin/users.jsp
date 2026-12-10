@@ -164,7 +164,7 @@
 
     </div>
     <c:if test="${usersPage.totalPages > 1}">
-        <div class="flex flex-wrap items-center justify-end gap-2" data-table-pagination data-table-for="admin-users-1" data-page="${usersPage.number}">
+        <div class="flex flex-wrap items-center justify-end gap-2" data-table-pagination data-table-for="admin-users-1" data-page="${usersPage.number}" data-page-size="${usersPage.size}" data-pages="${usersPage.totalPages}" data-total="${usersPage.totalElements}">
             <c:set var="userPrevPage" value="${usersPage.number - 1}" />
             <c:set var="userNextPage" value="${usersPage.number + 1}" />
             <c:choose>

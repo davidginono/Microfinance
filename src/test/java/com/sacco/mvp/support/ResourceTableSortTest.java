@@ -84,4 +84,24 @@ class ResourceTableSortTest {
         servlet.setMethod("POST");
         assertThat(rewriter.rewrite(sql,Sort.unsorted())).isEqualTo(sql);
     }
+
+    @Test void secondaryKeysAreBoundedWhitelistedAndAppliedBeforePaging() {
+        request("admin-users-1.name", "asc");
+        var servlet = (MockHttpServletRequest) ((ServletRequestAttributes) RequestContextHolder.getRequestAttributes()).getRequest();
+        servlet.setParameter("tableThen[admin-users-1]", "email:desc,status:asc,phone:desc");
+        String sql = "select m.* from members m where m.station_id=:branch order by m.id limit 10 offset 20";
+        assertThat(new ResourceTableSort.UsersNative().rewrite(sql, Sort.unsorted()))
+            .endsWith("order by m.full_name asc nulls last,m.email desc nulls last,m.status asc nulls last,m.id asc limit 10 offset 20");
+        servlet.setParameter("tableThen[admin-users-1]", "name:desc,email:desc;drop,unknown:asc");
+        assertThat(new ResourceTableSort.UsersNative().rewrite(sql, Sort.unsorted()))
+            .endsWith("order by m.full_name asc nulls last,m.id asc limit 10 offset 20");
+        servlet.setParameter("tableThen[admin-users-1]", "email:desc");
+        var rows = java.util.List.of("a1", "b2", "a2");
+        Map<String, java.util.Comparator<String>> fields = Map.of(
+            "name", java.util.Comparator.comparing(value -> value.charAt(0)),
+            "email", java.util.Comparator.comparing(value -> value.charAt(1)));
+        assertThat(ResourceTableSort.rows("admin-users-1", rows, fields, String::compareTo)).containsExactly("a2", "a1", "b2");
+        servlet.setMethod("POST");
+        assertThat(ResourceTableSort.rows("admin-users-1", rows, fields, String::compareTo)).isSameAs(rows);
+    }
 }

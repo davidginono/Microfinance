@@ -35,7 +35,7 @@ public class ResourceTableSort implements QueryRewriter {
         queries.put("support-archives", new Columns(Set.of("app-support-archive-1","admin-support-archive-1"), Map.of("subject","i.subject","message","i.message","status","i.status","read","case when exists (select 1 from notifications n where n.type='SUPPORT_MESSAGE' and n.read_at is not null and n.payload->'details'->>'incidentId'=cast(i.id as text)) then 1 else 0 end","date","i.created_at"),"i.id"));
         queries.put("audit", new Columns(Set.of("admin-audit-1","admin-events-1"), Map.of("action","coalesce(nullif(al.action_description,''),al.action)","institution","coalesce((select rs.sacco_name from registered_saccos rs where rs.sacco_id=al.sacco_id),al.sacco_id)","status","coalesce(al.event_status,'SUCCESS')","entity","al.entity_type","reference","coalesce(nullif(al.reference_value,''),cast(al.entity_id as text))","actor","al.actor_member_id","name","coalesce((select m.full_name from members m where m.id=al.actor_member_id),'System')","date","al.created_at"),"al.id","al"));
         queries.put("outbox", new Columns(Set.of("admin-outbox-1"), Map.of("event","oe.event_type","aggregate","oe.aggregate_type","status","oe.status","date","oe.created_at","actor","coalesce(nullif(oe.payload->>'actorId',''),nullif(oe.payload->'details'->>'actorId',''),nullif(oe.payload->'details'->>'managerId',''),nullif(oe.payload->'details'->>'applicantMemberId',''),nullif(oe.payload->'details'->>'requesterMemberId',''))","name","(select m.full_name from members m where cast(m.id as text)=coalesce(nullif(oe.payload->>'actorId',''),nullif(oe.payload->'details'->>'actorId',''),nullif(oe.payload->'details'->>'managerId',''),nullif(oe.payload->'details'->>'applicantMemberId',''),nullif(oe.payload->'details'->>'requesterMemberId','')))"),"oe.id","oe"));
-        queries.put("notifications", new Columns(Set.of("admin-notifications-1","app-notifications-1","manager-notifications-1","board-notifications-1","accountant-notifications-1","disbursement-notifications-1","app-support-replies-1","app-support-replies-2","admin-support-replies-1","admin-support-replies-2","admin-messages-1"), Map.of("subject","coalesce(nullif(n.payload->>'subject',''),n.type)","message","n.payload->>'message'","source","coalesce(nullif(n.payload->>'source',''),nullif(n.payload->>'senderName',''),'System')","type","n.type","date","n.created_at","category","(select i.category from admin_incidents i where cast(i.id as text)=n.payload->'details'->>'incidentId')","status","(select i.status from admin_incidents i where cast(i.id as text)=n.payload->'details'->>'incidentId')"),"n.id"));
+        queries.put("notifications", new Columns(Set.of("admin-notifications-1","staff-notifications-1","app-notifications-1","manager-notifications-1","board-notifications-1","accountant-notifications-1","disbursement-notifications-1","app-support-replies-1","app-support-replies-2","admin-support-replies-1","admin-support-replies-2","admin-messages-1"), Map.of("subject","coalesce(nullif(n.payload->>'subject',''),n.type)","message","n.payload->>'message'","source","coalesce(nullif(n.payload->>'source',''),nullif(n.payload->>'senderName',''),'System')","type","n.type","date","n.created_at","category","(select i.category from admin_incidents i where cast(i.id as text)=n.payload->'details'->>'incidentId')","status","(select i.status from admin_incidents i where cast(i.id as text)=n.payload->'details'->>'incidentId')"),"n.id"));
         queries.put("receipt-history", new Columns(Set.of("repayments-loan-1"), Map.of("reference","t.receiptReference","date","t.paymentDate","status","case when exists(select r.id from LoanRepaymentTransaction r where r.reversesTransactionId=t.id) then 'REVERSED' else cast(t.kind as string) end","amount","t.amount","principal","t.principalAmount","interest","t.interestAmount"),"t.id"));
         queries.put("loan-journal", new Columns(Set.of("repayments-loan-3"), Map.of("date","j.effectiveDate","account","j.accountCode","debit","j.debit","credit","j.credit"),"j.id"));
         queries.put("board-queue", new Columns(Set.of("board-assigned-1"), Map.of("number","l.applicationNumber","product",PRODUCT_NAME,"applicant","m.fullName","amount","l.amount","status","l.status","decision","r.decision","reason","r.comment","date","r.createdAt"),"r.id"));
@@ -102,17 +102,39 @@ public class ResourceTableSort implements QueryRewriter {
 
     public static final class LoanSms extends ResourceTableSort { public LoanSms() { super("loan-sms"); } }
 
-    private static String requested(String table, Map<String, String> columns, String id) {
-        if (!(RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attributes)) return null;
+    private record Key(String name, String direction) {}
+
+    // Only accept named keys from this table. Bound both parsing and sort cost.
+    private static List<Key> keys(String table, Set<String> allowed) {
+        if (!(RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attributes)) return List.of();
         var request = attributes.getRequest();
-        if (!"GET".equals(request.getMethod())) return null;
-        if (request.getAttribute(TABLE_CONTEXT) instanceof Set<?> tables && !tables.contains(table)) return null;
-        String value = request.getParameter("tableSort[" + table + "]");
-        if (value == null) return null;
-        String column = columns.get(value);
-        if (column == null) return null;
+        if (!"GET".equals(request.getMethod())) return List.of();
+        if (request.getAttribute(TABLE_CONTEXT) instanceof Set<?> tables && !tables.contains(table)) return List.of();
+        String primary = request.getParameter("tableSort[" + table + "]");
+        if (primary == null || !allowed.contains(primary)) return List.of();
+        var keys = new java.util.ArrayList<Key>(3);
         String direction = "desc".equals(request.getParameter("tableDirection[" + table + "]")) ? "desc" : "asc";
-        return column + " " + direction + " nulls last," + id + " " + direction;
+        keys.add(new Key(primary, direction));
+        String secondary = request.getParameter("tableThen[" + table + "]");
+        if (secondary != null && secondary.length() <= 160) {
+            for (String term : secondary.split(",", 3)) {
+                String[] pair = term.split(":", 2);
+                if (pair.length == 2 && allowed.contains(pair[0]) && ("asc".equals(pair[1]) || "desc".equals(pair[1]))
+                        && keys.stream().noneMatch(key -> key.name.equals(pair[0]))) {
+                    keys.add(new Key(pair[0], pair[1]));
+                    if (keys.size() == 3) break;
+                }
+            }
+        }
+        return keys;
+    }
+
+    private static String requested(String table, Map<String, String> columns, String id) {
+        var keys = keys(table, columns.keySet());
+        if (keys.isEmpty()) return null;
+        var order = new java.util.StringJoiner(",");
+        for (Key key : keys) order.add(columns.get(key.name) + " " + key.direction + " nulls last");
+        return order.add(id + " " + keys.getFirst().direction).toString();
     }
 
     public static String order(String table, Map<String, String> columns, String id, String fallback) {
@@ -131,13 +153,12 @@ public class ResourceTableSort implements QueryRewriter {
 
     /** Complete computed datasets only; call before taking any display page. */
     public static <T> List<T> rows(String table, List<T> rows, Map<String, Comparator<T>> columns, Comparator<T> tie) {
-        if (!(RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attributes)) return rows;
-        if (!"GET".equals(attributes.getRequest().getMethod())) return rows;
-        String field = attributes.getRequest().getParameter("tableSort[" + table + "]");
-        if (field == null) return rows;
-        Comparator<T> order = columns.get(field);
-        if (order == null) return rows;
-        if ("desc".equals(attributes.getRequest().getParameter("tableDirection[" + table + "]"))) order = order.reversed();
+        var keys = keys(table, columns.keySet());
+        if (keys.isEmpty()) return rows;
+        Comparator<T> order = keys.stream().map(key -> {
+            Comparator<T> comparator = columns.get(key.name);
+            return "desc".equals(key.direction) ? comparator.reversed() : comparator;
+        }).reduce(Comparator::thenComparing).orElseThrow();
         return rows.stream().sorted(order.thenComparing(tie)).toList();
     }
 

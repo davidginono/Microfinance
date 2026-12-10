@@ -104,7 +104,7 @@
 <c:if test="${archivePage.totalPages gt 1}">
     <div class="mt-4 flex items-center justify-between gap-3" data-table-pagination-shell>
         <span class="text-sm text-slate-500">Page ${archivePage.number + 1} of ${archivePage.totalPages}</span>
-        <div class="flex gap-2" data-table-pagination data-table-for="disbursement-archive-1" data-page="${archivePage.number}">
+        <div class="flex gap-2" data-table-pagination data-table-for="disbursement-archive-1" data-page="${archivePage.number}" data-page-size="${archivePage.size}" data-pages="${archivePage.totalPages}" data-total="${archivePage.totalElements}">
             <c:if test="${not archivePage.first}">
                 <c:url var="archivePreviousUrl" value="/disbursement/archive">
                     <c:param name="filter" value="${currentFilterKey}" />

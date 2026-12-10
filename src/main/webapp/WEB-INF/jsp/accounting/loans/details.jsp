@@ -125,17 +125,17 @@
   <div class="erp-table-scroll" role="region" tabindex="0" aria-labelledby="repayment-history-title">
     <table class="erp-table">
       <thead><tr>
-        <th scope="col" data-table-order="date"><spring:message code="voucher.date" /></th>
-        <th scope="col" data-table-order="kind"><spring:message code="voucher.type" /></th>
-        <th scope="col" data-table-order="reference" data-table-column-locked><spring:message code="voucher.reference" /></th>
-        <th scope="col" data-table-order="payment" data-table-column-locked><spring:message code="voucher.total" /> (TZS)</th>
-        <th scope="col" data-table-column-locked><spring:message code="management.field.principalDue" /> (TZS)</th>
-        <th scope="col" data-table-column-locked><spring:message code="management.field.interestDue" /> (TZS)</th>
-        <th scope="col" data-table-order="principal" data-table-column-locked><spring:message code="recording.principal" /> (TZS)</th>
-        <th scope="col" data-table-order="interest" data-table-column-locked><spring:message code="recording.interest" /> (TZS)</th>
-        <th scope="col" data-table-order="remainingPrincipal" data-table-column-locked><spring:message code="recording.remainingPrincipal" /> (TZS)</th>
-        <th scope="col" data-table-order="remainingInterest" data-table-column-locked><spring:message code="recording.remainingInterest" /> (TZS)</th>
-        <th scope="col" data-table-order="remainingTotal" data-table-column-locked><spring:message code="recording.remainingTotal" /> (TZS)</th>
+        <th scope="col" data-table-group="<spring:message code='table.group.transaction' />" data-table-order="date"><spring:message code="voucher.date" /></th>
+        <th scope="col" data-table-group="<spring:message code='table.group.transaction' />" data-table-order="kind"><spring:message code="voucher.type" /></th>
+        <th scope="col" data-table-group="<spring:message code='table.group.transaction' />" data-table-order="reference" data-table-column-locked><spring:message code="voucher.reference" /></th>
+        <th scope="col" data-table-group="<spring:message code='table.group.transaction' />" data-table-order="payment" data-table-column-locked><spring:message code="voucher.total" /> (TZS)</th>
+        <th scope="col" data-table-group="<spring:message code='table.group.due' />" data-table-column-locked><spring:message code="management.field.principalDue" /> (TZS)</th>
+        <th scope="col" data-table-group="<spring:message code='table.group.due' />" data-table-column-locked><spring:message code="management.field.interestDue" /> (TZS)</th>
+        <th scope="col" data-table-group="<spring:message code='table.group.allocation' />" data-table-order="principal" data-table-column-locked><spring:message code="recording.principal" /> (TZS)</th>
+        <th scope="col" data-table-group="<spring:message code='table.group.allocation' />" data-table-order="interest" data-table-column-locked><spring:message code="recording.interest" /> (TZS)</th>
+        <th scope="col" data-table-group="<spring:message code='table.group.remaining' />" data-table-order="remainingPrincipal" data-table-column-locked><spring:message code="recording.remainingPrincipal" /> (TZS)</th>
+        <th scope="col" data-table-group="<spring:message code='table.group.remaining' />" data-table-order="remainingInterest" data-table-column-locked><spring:message code="recording.remainingInterest" /> (TZS)</th>
+        <th scope="col" data-table-group="<spring:message code='table.group.remaining' />" data-table-order="remainingTotal" data-table-column-locked><spring:message code="recording.remainingTotal" /> (TZS)</th>
       </tr></thead>
       <tbody>
         <c:forEach items="${repaymentHistory.rows}" var="row">

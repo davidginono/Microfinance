@@ -9,16 +9,15 @@
 <div class="erp-page-header erp-detail-header" data-aws-page-header>
     <p class="erp-breadcrumb"><spring:message code="disbursement.reports.breadcrumb" text="Disbursement Panel / Reports" /></p>
     <h1 class="erp-page-title" id="disbursement-reports-title"><spring:message code="disbursement.reports.title" text="Disbursement Reports" /></h1>
-    <form method="get" action="/documents/reports/disbursement-loans.pdf" data-page-preloader="false" data-table-export-for="disbursement-reports-1" class="report-page-actions" data-aws-action-pin="true">
+</div>
+
+<div class="erp-table-wrap" data-aws-table-region data-loading-label="Loading results..." data-table-sync-query="true" data-resource-table="disbursement-reports-1" data-table-workspace data-resource-split data-table-title-id="disbursement-reports-title">
+    <form method="get" action="/documents/reports/disbursement-loans.pdf" data-page-preloader="false" data-table-export-for="disbursement-reports-1" class="report-page-actions" data-table-toolbar-for="disbursement-reports-1">
         <input type="hidden" name="fromDate" value="${fromDateValue}" />
         <input type="hidden" name="toDate" value="${toDateValue}" />
         <button type="submit" class="app-btn btn-neutral" data-print-action="true"><report:reportExport format="print" /></button>
         <button type="submit" class="app-btn btn-neutral"><report:reportExport format="pdf" /></button>
     </form>
-</div>
-
-<div class="erp-table-wrap" data-aws-table-region data-loading-label="Loading results..." data-table-sync-query="true" data-resource-table="disbursement-reports-1" data-table-workspace data-resource-split>
-    <h2><spring:message code="reports.results" /></h2>
 <form method="get" action="/disbursement/reports" class="erp-filter-form erp-table-toolbar aws-filter-toolbar" data-aws-filter-toolbar data-table-filter-for="disbursement-reports-1">
     <div class="erp-table-toolbar__control">
         <label for="disbursement-reports-1-fromDate" class="mb-1 block text-sm font-medium text-slate-700"><spring:message code="common.fromDate" text="From Date" /></label>
