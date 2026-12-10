@@ -120,9 +120,8 @@
                 if(request!==pending || !region.isConnected)return;
                 const denial=window.WorkspaceNavigation?.denial?.(response);
                 if(denial){
-                    const notice=el('p','console-message',denial.message);
-                    notice.dataset.messageType='error';
-                    notice.setAttribute('role','alert');
+                    const notice=el('p','console-message');
+                    window.WorkspaceNavigation.renderDenial(notice,denial);
                     content.replaceChildren(notice);
                     return;
                 }

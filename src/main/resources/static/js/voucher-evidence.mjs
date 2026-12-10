@@ -68,7 +68,7 @@ if (pane) {
             const response = await fetch(link.href, {signal: controller.signal, redirect: 'error'});
             if (version !== generation) return;
             const denial = window.WorkspaceNavigation?.denial?.(response);
-            if (denial) {status.textContent = denial.message;return;}
+            if (denial) {window.WorkspaceNavigation.inlineDenial(status,denial);return;}
             if (!response.ok) throw Error();
             const type = response.headers.get('Content-Type')?.split(';')[0];
             if (!['application/pdf', 'image/png', 'image/jpeg'].includes(type)) throw Error();

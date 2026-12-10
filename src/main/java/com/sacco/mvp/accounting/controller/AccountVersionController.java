@@ -54,7 +54,14 @@ public class AccountVersionController {
     }
     @GetMapping("/versions/{id}/edit")
     String edit(@AuthenticationPrincipal AppUserPrincipal a,@PathVariable UUID id,Model m) {
-        var d=ledger.accountVersionDetails(a,id,0,0);if(!d.actions().contains("EDIT"))throw new org.springframework.security.access.AccessDeniedException("Draft editing unavailable");
+        var d=ledger.accountVersionDetails(a,id,0,0);
+        if(!d.actions().contains("EDIT")) {
+            var version=d.version();
+            if ("DRAFT".equals(version.state()) && version.creator().equals(a.getMemberId())
+                && java.util.Objects.equals(version.branch(),a.getStationId()))
+                ledger.requireActor(a, "CREATE".equals(version.operation()) ? "ACCOUNTING_ACCOUNTS_CREATE" : "ACCOUNTING_ACCOUNTS_UPDATE");
+            throw new org.springframework.security.access.AccessDeniedException("Draft editing unavailable");
+        }
         var f=GeneralLedgerService.metadataForm(d.version().proposed());f.setReason(d.version().reason());f.setRevision(d.version().revision());m.addAttribute("versionForm",f);editContext(d.version(),m);return "accounting/account-version-form";
     }
     @PostMapping("/versions/{id}/edit")

@@ -70,6 +70,7 @@
         const message=document.createElement('span');message.textContent=label;error.append(message);
         if(retry){const button=document.createElement('button');button.type='button';button.className='app-btn btn-neutral';button.textContent=document.body.dataset.navigationRetry;button.addEventListener('click',retry);error.append(button);}
         const heading=region.querySelector(':scope > h2,:scope > h3');if(heading)heading.after(error);else region.prepend(error);
+        return error;
     }
     window.AppLoading={begin,end,status,clear,fail,action};
     const sync=region=>{if(region.getAttribute('aria-busy')==='true')begin(region,{table:region.matches('.erp-table-wrap')});else end(region);};

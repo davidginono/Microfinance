@@ -78,6 +78,9 @@ public class StaffOfficeService {
     @Transactional(readOnly=true)
     public PersonalDashboard.Summary activity(AppUserPrincipal principal,String source) {
         var actor=authorize(principal);
+        var permissions = source == null ? null : ACTIVITY_PERMISSIONS.get(source);
+        if (permissions == null) throw new AccessDeniedException("Activity unavailable");
+        access.requirePermissionOptions(actor, permissions);
         var definition=activities(actor).stream().filter(s->s.key().equals(source)).findFirst()
             .orElseThrow(()->new AccessDeniedException("Activity unavailable"));
         var counts=new ArrayList<PersonalDashboard.Count>();
@@ -136,8 +139,14 @@ public class StaffOfficeService {
         var office = assignedOffice(actor, slug);
         access.requirePermissionOptions(actor, LOAN_REVIEW_PERMISSIONS);
         var target=reviews.queueReview(actor,office.getGroup(),loan);
-        if(decision!=null && !target.review().canDecide(decision))
+        if(decision!=null && !target.review().canDecide(decision)) {
+            switch (decision) {
+                case "APPROVE" -> actor.requireClaims(UserClaim.LOAN_RECORDING_APPROVE);
+                case "REJECT" -> actor.requireClaims(UserClaim.LOAN_RECORDING_REJECT);
+                case "VERIFY", "RETURN" -> actor.requireClaims(UserClaim.LOAN_RECORDING_VERIFY);
+            }
             throw new AccessDeniedException("Loan decision unavailable");
+        }
         return new ReviewPreview(target,loans.queueReviewEvidence(actor,loan),
             actor.getClaims().containsAll(Set.of("LOAN_DOCUMENTS_VIEW","LOAN_DOCUMENTS_EXPORT")));
     }
@@ -155,27 +164,38 @@ public class StaffOfficeService {
         List.of("LOAN_RECORDING_VIEW", "LOAN_RECORDING_REJECT"),
         List.of("LOAN_RECORDING_VIEW", "LOAN_RECORDING_VERIFY"));
 
-    private static boolean canReviewLoans(AppUserPrincipal a) {
-        return LOAN_REVIEW_PERMISSIONS.stream().anyMatch(a.getClaims()::containsAll);
-    }
+    private static final List<List<String>> VOUCHER_PERMISSIONS = List.of(
+        List.of("VOUCHER_WORKSPACE_VIEW", "ACCOUNTING_BUSINESS_VIEW"),
+        List.of("VOUCHER_WORKSPACE_VIEW", "ACCOUNTING_JOURNALS_VIEW"));
+    private static final Map<String,List<List<String>>> ACTIVITY_PERMISSIONS = Map.ofEntries(
+        Map.entry("loan-reviews", LOAN_REVIEW_PERMISSIONS),
+        Map.entry("voucher-reviews", VOUCHER_PERMISSIONS),
+        Map.entry("vouchers", VOUCHER_PERMISSIONS),
+        Map.entry("account-reviews", List.of(
+            List.of("ACCOUNTING_ACCOUNTS_VIEW", "ACCOUNTING_ACCOUNT_APPROVAL_VIEW", "ACCOUNTING_ACCOUNT_APPROVAL_APPROVE"),
+            List.of("ACCOUNTING_ACCOUNTS_VIEW", "ACCOUNTING_ACCOUNT_APPROVAL_VIEW", "ACCOUNTING_ACCOUNT_APPROVAL_REJECT"))),
+        Map.entry("accounts", List.of(List.of("ACCOUNTING_ACCOUNTS_VIEW"))),
+        Map.entry("clients", List.of(List.of("CLIENT_ONBOARDING_VIEW"))),
+        Map.entry("funding", List.of(List.of("DISBURSEMENT_QUEUE_VIEW"), List.of("DISBURSEMENT_QUEUE_DISBURSE"))),
+        Map.entry("collections", List.of(List.of("COLLECTIONS_VIEW"))),
+        Map.entry("collateral", List.of(List.of("COLLATERAL_VIEW"))),
+        Map.entry("staff", List.of(List.of("USER_ACCESS_VIEW"))),
+        Map.entry("support", List.of(List.of("SUPPORT_VIEW"))));
+
     private Map<String,String> activityLinks(AppUserPrincipal a,StaffOffice office) {
         var links=new LinkedHashMap<String,String>();
-        if(canReviewLoans(a))links.put("loan-reviews",office.getBase()+"/queue");
-        if(has(a,"VOUCHER_WORKSPACE_VIEW") && hasAny(a,"ACCOUNTING_BUSINESS_VIEW","ACCOUNTING_JOURNALS_VIEW")) {
-            links.put("voucher-reviews","/finance/approval?category=INITIATED");
-            links.put("vouchers","/finance/approval");
-        }
-        if(has(a,"ACCOUNTING_ACCOUNTS_VIEW")) {
-            if(has(a,"ACCOUNTING_ACCOUNT_APPROVAL_VIEW")&&hasAny(a,"ACCOUNTING_ACCOUNT_APPROVAL_APPROVE","ACCOUNTING_ACCOUNT_APPROVAL_REJECT"))
-                links.put("account-reviews","/finance/accounts/versions?state=PENDING");
-            links.put("accounts","/finance/accounts/versions?state=DRAFT");
-        }
-        if(has(a,"CLIENT_ONBOARDING_VIEW"))links.put("clients","/finance/clients/onboarding");
-        if(hasAny(a,"DISBURSEMENT_QUEUE_VIEW","DISBURSEMENT_QUEUE_DISBURSE"))links.put("funding","/disbursement/loan-applications");
-        if(has(a,"COLLECTIONS_VIEW"))links.put("collections","/finance/credit/collections");
-        if(has(a,"COLLATERAL_VIEW"))links.put("collateral","/finance/credit/collateral");
-        if(has(a,"USER_ACCESS_VIEW"))links.put("staff","/admin/users");
-        if(has(a,"SUPPORT_VIEW"))links.put("support","/admin/incidents");
+        links.put("loan-reviews",office.getBase()+"/queue");
+        links.put("voucher-reviews","/finance/approval?category=INITIATED");
+        links.put("vouchers","/finance/approval");
+        links.put("account-reviews","/finance/accounts/versions?state=PENDING");
+        links.put("accounts","/finance/accounts/versions?state=DRAFT");
+        links.put("clients","/finance/clients/onboarding");
+        links.put("funding","/disbursement/loan-applications");
+        links.put("collections","/finance/credit/collections");
+        links.put("collateral","/finance/credit/collateral");
+        links.put("staff","/admin/users");
+        links.put("support","/admin/incidents");
+        links.keySet().removeIf(source -> ACTIVITY_PERMISSIONS.get(source).stream().noneMatch(a.getClaims()::containsAll));
         var priority=switch(office) {
             case ICT_MANAGER->List.of("staff","support");
             case CUSTOMER_CARE->List.of("clients","support");
@@ -188,7 +208,6 @@ public class StaffOfficeService {
         return ordered;
     }
     private static boolean has(AppUserPrincipal a,String claim) {return a.getClaims().contains(claim);}
-    private static boolean hasAny(AppUserPrincipal a,String... values) {return Arrays.stream(values).anyMatch(c->has(a,c));}
 
     private Page activityWork(AppUserPrincipal a,StaffOffice office,String source) {
         String search="",sort="number";

@@ -461,6 +461,7 @@ test('rapid choices abort superseded navigation and never mount a stale destinat
 
 test('permission denials keep the workspace and form values with a notice and no retry', async()=>{
  const {dom,w,d,requests}=await setup({holdNavigation:true});try{
+  d.body.insertAdjacentHTML('afterbegin','<span hidden id="workspace-access-labels" data-permission-title="You need permissions" data-permission-help="Ask your administrator for access."></span>');
   const message='You need the Loan recording – Create permission to continue.';
   const denied=()=>new Response(JSON.stringify({code:'MISSING_PERMISSION',message}),{
    status:403,headers:{'Content-Type':'application/problem+json'}
@@ -474,6 +475,9 @@ test('permission denials keep the workspace and form values with a notice and no
   await visit;
   const notice=d.querySelector('[role=alert]');
   assert.ok(notice.textContent.includes(message));
+  assert.equal(notice.querySelector('.workspace-permission-title').textContent,'You need permissions');
+  assert.equal(notice.querySelector('[data-permission-message]').textContent,message);
+  assert.ok(notice.textContent.includes('Ask your administrator for access.'));
   assert.equal(d.querySelectorAll('[role=alert]').length,1);
   assert.equal(notice.querySelector('.workspace-navigation-actions .btn-neutral'),null);
   assert.equal(w.location.pathname,'/admin/dashboard');
@@ -487,7 +491,8 @@ test('permission denials keep the workspace and form values with a notice and no
   form.dataset.workspaceSubmit='recover';
   form.requestSubmit();
   requests.find(r=>r.options.method==='POST').resolve(denied());
-  await until(()=>form.querySelector('[data-workspace-form-error]')?.textContent===message);
+  await until(()=>form.querySelector('[data-workspace-form-error] [data-permission-message]')?.textContent===message);
+  assert.equal(form.querySelector('.workspace-permission-title').textContent,'You need permissions');
   assert.equal(input.value,'Unsaved loan');
   assert.equal(form.querySelector('[data-workspace-form-error] button'),null);
   assert.equal(requests.filter(r=>r.options.method==='POST').length,1);
@@ -515,6 +520,28 @@ test('the new loan link preserves an HTML permission notice without loading the 
  }finally{dom.window.close();}
 });
 
+test('localized permissions from HTML and JSON use a single safe notice below the breadcrumb', async()=>{
+ const {dom,w,d,requests}=await setup();try{
+  const main=d.querySelector('main');
+  main.insertAdjacentHTML('afterbegin','<nav class="erp-page-path">Mikopo</nav>');
+  const title='Unahitaji ruhusa', message='Unahitaji ruhusa ya Kurekodi mikopo – Unda ili kuendelea.';
+  for(const [type,body] of [
+    ['text/html','<section role="alert" data-workspace-denial="MISSING_PERMISSION"><h1 class="workspace-permission-title">'+title+'</h1><span data-permission-message>'+message+'</span></section>'],
+    ['application/json',JSON.stringify({code:'MISSING_PERMISSION',title,message})]
+  ]){
+   const visit=w.WorkspaceNavigation.visit('/card/permission');
+   requests.at(-1).resolve(new Response(body,{status:403,headers:{'Content-Type':type}}));
+   await visit;
+   const alert=main.querySelector('.erp-page-path + [role=alert]');
+   assert.equal(alert.querySelector('.workspace-permission-title').textContent,title);
+   assert.equal(alert.querySelector('[data-permission-message]').textContent,message);
+   assert.equal(main.querySelectorAll('[role=alert]').length,1);
+   assert.equal(alert.querySelector('.btn-neutral'),null);
+   assert.equal(main.hasAttribute('aria-busy'),false);
+  }
+ }finally{dom.window.close();}
+});
+
 test('a denied repayment schedule shows the named permission inside the section or modal', async()=>{
  const {dom,w,d,requests}=await setup();
  try{
@@ -535,10 +562,10 @@ test('a denied repayment schedule shows the named permission inside the section 
   await until(()=>d.querySelectorAll('.erp-table-wrap [role=alert]').length===2);
   const section=d.querySelector('[data-repayment-schedule-section]');
   const modal=d.querySelector('[data-repayment-schedule-modal]');
-  assert.equal(section.querySelector('[role=alert]').textContent,message);
+  assert.equal(section.querySelector('[role=alert] [data-permission-message]').textContent,message);
   assert.equal(section.querySelector('tbody').textContent,'Existing schedule');
   assert.equal(section.querySelector('button').disabled,false);
-  assert.equal(modal.querySelector('[role=alert]').textContent,message);
+  assert.equal(modal.querySelector('[role=alert] [data-permission-message]').textContent,message);
   assert.equal(modal.querySelector('[data-repayment-modal-message]').textContent,'');
   assert.equal(modal.querySelector('tbody').textContent,'');
   assert.equal(d.querySelectorAll('.app-loading-spinner').length,0);

@@ -31,8 +31,8 @@ public class DashboardWorkService {
     @Transactional(readOnly=true)
     public Work read(AppUserPrincipal actor, int days, BigDecimal minimum) {
         if (actor == null || actor.getSaccoId() == null || actor.getStationId() == null || actor.getStationId().isBlank()
-            || !(access.staffDashboardAccess(actor)
-                || (actor.isStaffSession() && access.has(actor,"VOUCHER_WORKSPACE_VIEW")))) throw new AccessDeniedException("Dashboard unavailable");
+            || !actor.isStaffSession()) throw new AccessDeniedException("Dashboard unavailable");
+        if (!access.staffDashboardAccess(actor)) access.requirePermissions(actor, "VOUCHER_WORKSPACE_VIEW");
         if (days < 0 || days > 3650 || minimum == null || minimum.signum() < 0 || minimum.scale() > 2 || minimum.scale() < -16 || minimum.precision() - minimum.scale() > 16)
             throw new IllegalArgumentException("Invalid display filters");
         var before=clock.now().minusDays(days);

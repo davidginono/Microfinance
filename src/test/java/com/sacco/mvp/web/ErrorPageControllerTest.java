@@ -17,8 +17,9 @@ class ErrorPageControllerTest {
         String message = "You need the Loan recording – Create permission to continue.";
         MockMvcBuilders.standaloneSetup(new ErrorPageController()).build()
             .perform(get("/error/403")
-                .requestAttr(WorkspaceDenial.RESPONSE_ATTRIBUTE, new WorkspaceDenial("MISSING_PERMISSION", "Access denied", message)))
+                .requestAttr(WorkspaceDenial.RESPONSE_ATTRIBUTE, new WorkspaceDenial("MISSING_PERMISSION", "You need permissions", message)))
             .andExpect(status().isForbidden())
+            .andExpect(view().name("error/permission"))
             .andExpect(model().attribute("workspaceDenialCode", "MISSING_PERMISSION"))
             .andExpect(model().attribute("errorSummary", message));
     }

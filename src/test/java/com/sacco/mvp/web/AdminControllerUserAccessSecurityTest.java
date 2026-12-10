@@ -185,7 +185,7 @@ class AdminControllerUserAccessSecurityTest {
         mockMvc.perform(get("/admin/dashboard").with(restricted).locale(Locale.ENGLISH))
             .andExpect(status().isForbidden()).andExpect(forwardedUrl("/error/403"))
             .andExpect(request().attribute(WorkspaceDenial.RESPONSE_ATTRIBUTE,
-                new WorkspaceDenial("MISSING_PERMISSION", "Access denied", "You need the Admin Dashboard – View permission to continue.")));
+                new WorkspaceDenial("MISSING_PERMISSION", "You need permissions", "You need the Admin Dashboard – View permission to continue.")));
         mockMvc.perform(get("/admin/loan-products").param("custom", "true").with(restricted)
                 .header(WorkspaceDenial.REQUEST_HEADER, "1").locale(Locale.ENGLISH))
             .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("MISSING_PERMISSION"))

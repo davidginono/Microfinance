@@ -73,9 +73,9 @@ public class LoanPrepaymentService {
     @Transactional(propagation=Propagation.MANDATORY)
     public void amendMonthly(LoanLedger ledger,AppUserPrincipal actor,UUID key,LocalDate date,int firstPeriod,
                              EarlyPayoffInterest payoff,String agreement,String approval) {
-        require(monthlyInterestEnabled && actor.getClaims().contains(UserClaim.LOAN_INTEREST_TERMS_UPDATE.name())
-            && actor.isStaffSession() && Objects.equals(ledger.getSaccoId(),actor.getSaccoId())
+        require(monthlyInterestEnabled && actor != null && actor.isStaffSession() && Objects.equals(ledger.getSaccoId(),actor.getSaccoId())
             && Objects.equals(ledger.getStationId(),actor.getStationId()),"unavailable");
+        actor.requireClaims(UserClaim.LOAN_INTEREST_TERMS_UPDATE);
         require(date.isAfter(clock.today()) && firstPeriod>1 && agreement.length()<=160 && !approval.isBlank()
             && approval.length()<=160,"input");
         repository.bindMonthly(ledger,new MonthlyTerms(date,firstPeriod,payoff,actor.getMemberId(),key,agreement,approval),clock.now());
@@ -219,6 +219,7 @@ public class LoanPrepaymentService {
     }
     private static void require(boolean condition,String key){if(!condition)throw new IllegalArgumentException("prepayment.error."+key);}
     private static void requireActor(AppUserPrincipal actor,LoanLedger ledger){
-        if(actor==null || !actor.isStaffSession() || !actor.getClaims().contains(UserClaim.LOAN_INTEREST_WAIVE.name()) || !Objects.equals(actor.getSaccoId(),ledger.getSaccoId()) || !Objects.equals(actor.getStationId(),ledger.getStationId()))throw new org.springframework.security.access.AccessDeniedException("Forbidden");
+        if(actor==null || !actor.isStaffSession() || !Objects.equals(actor.getSaccoId(),ledger.getSaccoId()) || !Objects.equals(actor.getStationId(),ledger.getStationId()))throw new org.springframework.security.access.AccessDeniedException("Forbidden");
+        actor.requireClaims(UserClaim.LOAN_INTEREST_WAIVE);
     }
 }

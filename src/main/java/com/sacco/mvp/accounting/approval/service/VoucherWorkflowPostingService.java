@@ -31,7 +31,7 @@ public class VoucherWorkflowPostingService {
         post(a,id,version,true);
     }
     private void post(AppUserPrincipal a,UUID id,int version,boolean automatic) {
-        requirePostingCandidate(a);
+        VoucherApprovalGate.requirePostingCandidate(a, false);
         repository.policyLock(a,false);
         var w=repository.findOwned(a,id,true,false).orElseThrow(()->new AccessDeniedException("Voucher workspace unavailable"));
         gate.authorizeWorkflowPosting(a,w);
@@ -49,16 +49,12 @@ public class VoucherWorkflowPostingService {
     }
     @Transactional
     public void failed(AppUserPrincipal a,UUID id,int version,RuntimeException failure) {
-        requirePostingCandidate(a);
+        VoucherApprovalGate.requirePostingCandidate(a, false);
         var found=repository.findOwned(a,id,true,false);
         if(found.isEmpty())return;var w=found.get();
         gate.authorizeWorkflowPosting(a,w);
         if(w.version()!=version || w.posting().equals("POSTED") || !w.approval().approved())return;
         repository.update(w,w.approval(),w.validation(),"FAILED",w.total(),w.assessmentAmount(),w.itemCount(),w.stage(),w.configVersion(),w.stages(),w.forceAllowed(),VoucherWorkflowService.safeError(failure),clock.now());
         repository.history(a,id,"POSTING_FAILED","",clock.now());
-    }
-    private static void requirePostingCandidate(AppUserPrincipal actor) {
-        if(!VoucherApprovalGate.canSendAnyIndividual(actor))
-            throw new AccessDeniedException("Voucher posting unavailable");
     }
 }

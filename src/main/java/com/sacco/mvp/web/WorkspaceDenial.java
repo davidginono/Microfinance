@@ -29,7 +29,9 @@ public record WorkspaceDenial(String code, String title, String message) {
             var groups = options.stream().map(option -> option.stream()
                 .map(claim -> permissionLabel(messages, locale, claim)).collect(Collectors.joining(", "))).toList();
             if (options.size() > 1 && options.stream().anyMatch(option -> option.size() > 1)) {
-                return message(messages, locale, "MISSING_PERMISSION", "permissionOptions", String.join(" / ", groups));
+                String or = messages.getMessage("workspace.access.or", null, "or", locale);
+                return message(messages, locale, "MISSING_PERMISSION", "permissionOptions",
+                    groups.stream().map(group -> "(" + group + ")").collect(Collectors.joining(" " + or + " ")));
             }
             String permissions = String.join(", ", groups);
             String key = options.size() > 1 ? "permissionAny" : options.getFirst().size() == 1 ? "permission" : "permissionAll";
@@ -50,11 +52,13 @@ public record WorkspaceDenial(String code, String title, String message) {
 
     private static WorkspaceDenial message(MessageSource messages, Locale locale, String code, String key, Object... arguments) {
         String titleKey = switch (code) {
+            case "MISSING_PERMISSION" -> "permissionTitle";
             case "SESSION_EXPIRED" -> "sessionExpiredTitle";
             case "FORM_EXPIRED" -> "formExpiredTitle";
             default -> "deniedTitle";
         };
         String defaultTitle = switch (titleKey) {
+            case "permissionTitle" -> "You need permissions";
             case "sessionExpiredTitle" -> "Sign in again";
             case "formExpiredTitle" -> "Form expired";
             default -> "Access denied";

@@ -586,10 +586,16 @@ public class LoanRepaymentLedgerService {
     private LoanLedger readableLedger(UUID id, AppUserPrincipal actor) {
         if (actor == null) throw new AccessDeniedException("Forbidden");
         LoanLedger l = ledgers.findById(id).orElseThrow(() -> new AccessDeniedException("Forbidden"));
-        boolean staff = actor.isStaffSession() && (access.has(actor, UserClaim.LOAN_REPAYMENTS_VIEW)
-            || (access.has(actor, UserClaim.LOAN_RECORDING_VIEW) && accountingGuard.recordedLoan(id)))
-            && l.getStationId().equals(actor.getStationId());
-        if (!l.getSaccoId().equals(actor.getSaccoId()) || !staff) throw new AccessDeniedException("Forbidden");
+        if (!actor.isStaffSession() || !l.getSaccoId().equals(actor.getSaccoId())
+            || !l.getStationId().equals(actor.getStationId())) throw new AccessDeniedException("Forbidden");
+        if (!access.has(actor, UserClaim.LOAN_REPAYMENTS_VIEW)) {
+            boolean recorded = accountingGuard.recordedLoan(id);
+            if (!recorded || !access.has(actor, UserClaim.LOAN_RECORDING_VIEW)) {
+                var options = recorded ? List.of(UserClaim.LOAN_REPAYMENTS_VIEW, UserClaim.LOAN_RECORDING_VIEW)
+                    : List.of(UserClaim.LOAN_REPAYMENTS_VIEW);
+                throw new com.sacco.mvp.security.MissingPermissionException(options, true);
+            }
+        }
         return l;
     }
 

@@ -113,6 +113,14 @@ Default local URL:
 - Institution and branch scope must be enforced on the server for reads, writes, exports, receipts, and document downloads. Do not trust hidden form fields or UI filters as access control.
 - Clients and guarantors have no system session. Authorized staff record and access their evidence within institution and branch scope.
 
+### Permission notices for every workspace and action
+
+- Every authenticated workspace and action must name the exact permissions the current user lacks. Cover direct URLs, sidebar and history navigation, tabs, dialogs, searches, async refreshes, forms, approvals, exports, print and downloads. Never show “The workspace could not be loaded” or offer a retry for a missing permission.
+- Report missing claims at the server guard that enforces them. Use `MissingPermissionException` and the shared `WorkspaceDenial` response. List only missing permissions with the same localized feature and action labels used in User Access. Distinguish all required permissions, any one permission and alternative groups. Preserve live revocation checks. Never guess from a URL or exception text.
+- Return HTTP 403 with the shared permission page for direct requests and `MISSING_PERMISSION` problem JSON for workspace requests. Keep the shell visible. Show one accessible, pale red, red-bordered alert with an error icon, bold “You need permissions” heading, the exact missing permissions and brief administrator guidance in English and Kiswahili. Place it below the breadcrumb or inside the affected form, dialog or region. Stop pending indicators and preserve entered values. Never replay a denied action.
+- Keep identity, scope, ownership, workflow eligibility, CSRF, session expiry and technical errors distinct. Never disclose protected records or grant access to explain a denial.
+- Verify authorized and denied requests end to end, including a partial permission set, revoked access, a direct link, a workspace transition, an in-place action and a form submission. Check both languages, narrow screens, keyboard access and recovery after a genuine load failure.
+
 ## Staff-only accounting mandate (2026-11-11)
 
 - Assignable groups are Super Administrator, Loan Officer, General Manager, Finance Manager, Chief Accountant, ICT Manager, Credit Officer, Accounts Clerk, Customer Care and Accounts Clerk 2. Super Administrator uses the separate platform login. Group assignment and explicit operation claims are separate; never grant new financial or approval claims during migration.

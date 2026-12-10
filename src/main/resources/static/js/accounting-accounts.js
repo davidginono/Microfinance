@@ -86,7 +86,9 @@
             if(!parent.isConnected)return;
             const denial = window.WorkspaceNavigation?.denial?.(response);
             if (denial) {
-                anchor.replaceWith(branchMessage(parent, denial.message));
+                const row = branchMessage(parent, denial.message);
+                window.WorkspaceNavigation.renderDenial(row.querySelector('span'), denial);
+                anchor.replaceWith(row);
                 return;
             }
             if (!response.ok || response.redirected || response.headers.get('X-COA-Children') !== 'true') throw new Error('children');

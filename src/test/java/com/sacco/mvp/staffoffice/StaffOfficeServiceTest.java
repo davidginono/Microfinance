@@ -137,14 +137,19 @@ class StaffOfficeServiceTest {
         service.dashboard(a);verify(admin).dashboard("I1","B1",a.getMemberId());
         when(claims.effectiveClaims(member.getId(),member.getActiveStaffRolesResolved(),false)).thenReturn(Set.of());
         service.dashboard(a);verifyNoMoreInteractions(admin);
-        assertThatThrownBy(()->service.activity(a,"support")).isInstanceOf(AccessDeniedException.class);
-        assertThatThrownBy(()->service.activity(a,"unknown")).isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(()->service.activity(a,"support"))
+            .isInstanceOfSatisfying(com.sacco.mvp.security.MissingPermissionException.class, denied ->
+                assertThat(denied.options()).containsExactly(List.of(UserClaim.SUPPORT_VIEW)));
+        assertThatThrownBy(()->service.activity(a,"unknown")).isExactlyInstanceOf(AccessDeniedException.class);
         verifyNoInteractions(administration);
     }
     @Test void loanViewWithoutDecisionClaimsDoesNotOpenAReviewQueue() {
         var a=actor(StaffOffice.LOAN_OFFICER,UserClaim.LOAN_RECORDING_VIEW);
         assertThat(service.dashboard(a).activities()).extracting(s->s.key()).doesNotContain("loan-reviews","loans");
-        assertThatThrownBy(()->service.activity(a,"loan-reviews")).isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(()->service.activity(a,"loan-reviews"))
+            .isInstanceOfSatisfying(com.sacco.mvp.security.MissingPermissionException.class, denied ->
+                assertThat(denied.options()).containsExactly(List.of(UserClaim.LOAN_RECORDING_APPROVE),
+                    List.of(UserClaim.LOAN_RECORDING_REJECT), List.of(UserClaim.LOAN_RECORDING_VERIFY)));
         assertThatThrownBy(() -> service.queue(a,"loan-officer","","",0))
             .isInstanceOfSatisfying(com.sacco.mvp.security.MissingPermissionException.class, denied ->
                 assertThat(denied.options()).containsExactly(List.of(UserClaim.LOAN_RECORDING_APPROVE),

@@ -91,6 +91,8 @@ public class VoucherController {
                     var result=approvalWorkflows.captureForApproval(actor,type(kind),form);
                     if(result.sentForApproval())flash.addFlashAttribute("successMessageCode","approval.sentForApproval");
                     return "redirect:/finance/approval/"+result.workflowId();
+                }catch(com.sacco.mvp.security.MissingPermissionException missing){
+                    throw missing;
                 }catch(AccessDeniedException denied){
                     response.setStatus(HttpStatus.FORBIDDEN.value());
                     errors.reject(draft?"approval.error.draftDenied":"approval.error.sendDenied");

@@ -99,6 +99,25 @@
     padding-block:6px!important;
 }
 .aws-console .workspace-navigation-feedback[role="alert"] > span {flex:1 1 16rem;min-width:0;}
+.aws-console .console-message.workspace-permission-notice {
+    border-radius:4px!important;
+    padding-block:14px!important;
+    overflow-wrap:anywhere;
+}
+.aws-console span.console-message.workspace-permission-notice {display:block;white-space:normal;}
+.aws-console .workspace-permission-title {
+    display:block;
+    margin:0 0 2px;
+    font:inherit;
+    font-weight:700;
+    color:inherit;
+}
+.aws-console .workspace-permission-notice > .console-message-icon circle {fill:currentColor;}
+.aws-console .workspace-permission-notice > .console-message-icon path {stroke:#fff;}
+.aws-console .workspace-permission-notice > span {min-width:0;}
+@media(max-width:600px) {
+    .aws-console .workspace-navigation-feedback.workspace-permission-notice {flex-wrap:nowrap;align-items:flex-start;}
+}
 .aws-console .workspace-navigation-actions {display:flex;align-items:center;gap:8px;flex:0 0 auto;margin-inline-start:auto;}
 .aws-console .workspace-navigation-dismiss {
     display:grid;place-items:center;width:32px;height:32px;padding:0;

@@ -71,6 +71,11 @@ public class AppUserPrincipal implements UserDetails {
         return claims == null ? java.util.Collections.emptySet() : claims;
     }
 
+    public void requireClaims(UserClaim... required) {
+        var missing = java.util.Arrays.stream(required).filter(claim -> !getClaims().contains(claim.name())).toList();
+        if (!missing.isEmpty()) throw new MissingPermissionException(missing, false);
+    }
+
     public Set<Position> getGrantedPositions() {
         return getStaffRoles();
     }

@@ -572,11 +572,13 @@ public class SecurityConfig {
             if (response.isCommitted()) return;
             boolean authenticated = hasAuthenticatedSession();
             WorkspaceDenial denial = WorkspaceDenial.describe(request, messages, exception, authenticated);
-            if (isWorkspaceRequest(request)) {
+            if (isWorkspaceRequest(request) || ("MISSING_PERMISSION".equals(denial.code())
+                    && com.sacco.mvp.web.WebRequestClassifier.isJsonRequest(request))) {
                 writeWorkspaceDenial(response, denial);
                 return;
             }
             request.setAttribute(WorkspaceDenial.RESPONSE_ATTRIBUTE, denial);
+            response.setHeader("Cache-Control", "no-store");
             fallback.handle(request, response, exception);
         };
     }

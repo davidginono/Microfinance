@@ -56,6 +56,10 @@ class LoanRecordingMvcTest {
         mvc.perform(get("/finance/loan-records/new").with(user(restricted)).header(WorkspaceDenial.REQUEST_HEADER,"1"))
             .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("MISSING_PERMISSION"))
             .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsStringIgnoringCase("loan recording – Create")));
+        mvc.perform(get("/finance/loan-records/new").with(user(restricted)).accept("application/json"))
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("MISSING_PERMISSION"))
+            .andExpect(jsonPath("$.title").value("You need permissions"))
+            .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsStringIgnoringCase("loan recording – Create")));
         mvc.perform(get("/finance/loan-records/"+UUID.randomUUID()+"/interest-terms")
                 .with(user(restricted)).header(WorkspaceDenial.REQUEST_HEADER,"1"))
             .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("MISSING_PERMISSION"));

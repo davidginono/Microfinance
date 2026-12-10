@@ -58,14 +58,18 @@
             const url=new URL(root.dataset.workUrl,location.href);if(url.origin!==location.origin)throw new Error('scope');url.searchParams.set('days',days);url.searchParams.set('amount',amount);
             const response=await fetch(url,{credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'},signal:controller.signal});
             const denial=window.WorkspaceNavigation?.denial?.(response);
-            if(denial)throw Object.assign(new Error(denial.message),{workspaceDenied:true});
+            if(denial)throw Object.assign(new Error(denial.message),{workspaceDenied:denial});
             if(!response.ok||response.redirected)throw new Error('request');const result=await response.json();if(!Array.isArray(result.infolets))throw new Error('data');return result;
+        }
+        function reportFailure(error){
+            if(error.workspaceDenied){window.WorkspaceNavigation.renderDenial(status,error.workspaceDenied);return;}
+            status.textContent=general.loadError;status.setAttribute('role','alert');
         }
         async function loadCard(e){
             e.request?.abort();const controller=new AbortController(),current=++e.version;e.request=controller;const timeout=setTimeout(()=>controller.abort(),20000);
             window.AppLoading?.begin(e.body,{replace:true,table:false,label:general.loading});
             try{const data=await fetchWork(controller,e.minimumDays,e.minimumAmount);if(e.version!==current||!root.isConnected)return;const item=data.infolets.find(item=>item.id===e.data.id);if(!item){e.widget.remove();entries.delete(e.data.id);return;}update(e,item);}
-            catch(error){if(e.version===current){status.textContent=error.workspaceDenied ? error.message : general.loadError;status.setAttribute('role','alert');}}
+            catch(error){if(e.version===current)reportFailure(error);}
             finally{clearTimeout(timeout);if(e.version===current){window.AppLoading?.end(e.body);e.request=null;}}
         }
         async function load(){
@@ -81,7 +85,7 @@
                 if(data.infolets.length)window.DashboardCharts?.render(chart,{type:'bar',height:240,title:l('chart'),integer:true,xLabel:l('title'),labels:data.infolets.map(item=>label(item.labelKey)),series:[{label:l('title'),values:data.infolets.map(item=>item.count)}]});else chart.replaceChildren();
                 const captured=new Date(data.capturedAt);if(!Number.isNaN(captured.getTime()))root.querySelector('[data-work-updated]').textContent=l('updated')+' '+new Intl.DateTimeFormat(document.documentElement.lang||'en',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit',timeZone:'Africa/Nairobi'}).format(captured);
                 for(const e of entries.values())if(e.minimumDays||Number(e.minimumAmount))void loadCard(e);
-            }catch(error){if(current===version){denied=error.workspaceDenied;status.textContent=denied ? error.message : general.loadError;status.setAttribute('role','alert');}}
+            }catch(error){if(current===version){denied=error.workspaceDenied;reportFailure(error);}}
             finally{clearTimeout(timeout);if(current===version){request=null;root.removeAttribute('aria-busy');window.AppLoading?.end(canvas);clearTimeout(timer);if(visible()&&!denied)timer=setTimeout(load,5000);}}
         }
         const stop=()=>{version++;request?.abort();request=null;clearTimeout(timer);root.removeAttribute('aria-busy');window.AppLoading?.end(canvas);for(const e of entries.values()){e.version++;e.request?.abort();e.request=null;window.AppLoading?.end(e.body);}};

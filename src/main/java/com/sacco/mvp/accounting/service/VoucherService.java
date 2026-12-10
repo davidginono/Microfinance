@@ -252,8 +252,11 @@ public class VoucherService {
     public Preview approvalPreview(AppUserPrincipal actor,Type type,Form form){
         approvals.authorize(actor,"VOUCHER_WORKSPACE_VIEW");
         authorize(actor,type,"VIEW");
-        String claim=java.util.stream.Stream.of("VOUCHER_WORKSPACE_VALIDATE","VOUCHER_APPROVAL_APPROVE","VOUCHER_APPROVAL_ESCALATED_APPROVE","VOUCHER_APPROVAL_FORCE","VOUCHER_APPROVAL_INITIATE","VOUCHER_WORKSPACE_POST")
-            .filter(actor.getClaims()::contains).findFirst().orElseThrow(()->new org.springframework.security.access.AccessDeniedException("Voucher validation permission required"));
+        var alternatives = List.of(UserClaim.VOUCHER_WORKSPACE_VALIDATE, UserClaim.VOUCHER_APPROVAL_APPROVE,
+            UserClaim.VOUCHER_APPROVAL_ESCALATED_APPROVE, UserClaim.VOUCHER_APPROVAL_FORCE,
+            UserClaim.VOUCHER_APPROVAL_INITIATE, UserClaim.VOUCHER_WORKSPACE_POST);
+        String claim = alternatives.stream().map(UserClaim::name).filter(actor.getClaims()::contains)
+            .findFirst().orElseThrow(() -> new MissingPermissionException(alternatives, true));
         approvals.authorize(actor,claim);validate(form,type,clock.today());return plan(actor,type,form);
     }
     @Transactional

@@ -2297,6 +2297,12 @@
             .then(function (response) {
                 if(response.redirected || response.status===401 || response.status===403) {
                     notificationSessionExpired = true;
+                    const denial=window.WorkspaceNavigation?.denial?.(response);
+                    if(denial && notificationPanelBody.isConnected){
+                        const notice=document.createElement('div');
+                        window.WorkspaceNavigation.renderDenial(notice,denial);
+                        notificationPanelBody.replaceChildren(notice);
+                    }
                     return null;
                 }
                 if (!response.ok) {

@@ -22,8 +22,9 @@ public class SharedCreditExposureService {
     public void requireKnown(SharedCreditExposure facts){if(!facts.known())throw new IllegalStateException(message("sharedCreditHistory"));}
     @Transactional(propagation=org.springframework.transaction.annotation.Propagation.MANDATORY)
     public SharedCreditExposure lockForRecording(com.sacco.mvp.security.AppUserPrincipal actor,UUID client){
-        if(actor==null||!actor.isStaffSession()||!actor.getClaims().contains(com.sacco.mvp.domain.UserClaim.LOAN_RECORDING_CREATE.name())
-            ||!exposure.lock(actor.getSaccoId(),actor.getStationId(),client))throw new org.springframework.security.access.AccessDeniedException("Credit scope required");
+        if(actor==null||!actor.isStaffSession())throw new org.springframework.security.access.AccessDeniedException("Credit scope required");
+        actor.requireClaims(com.sacco.mvp.domain.UserClaim.LOAN_RECORDING_CREATE);
+        if(!exposure.lock(actor.getSaccoId(),actor.getStationId(),client))throw new org.springframework.security.access.AccessDeniedException("Credit scope required");
         var facts=summary(actor.getSaccoId(),client,actor.getStationId());
         if(!facts.known())throw new IllegalArgumentException("recording.error.sharedCreditHistory");
         if(facts.pending()>0)throw new IllegalArgumentException("recording.error.sharedApplicationPending");

@@ -11,7 +11,7 @@
                 try{
                     var response=await fetch(panel.dataset.url,{method:'POST',credentials:'same-origin',body:data,headers:{Accept:'application/json'}});
                     const denial=window.WorkspaceNavigation?.denial?.(response);
-                    if(denial){status.textContent=denial.message;return;}
+                    if(denial){window.WorkspaceNavigation.inlineDenial(status,denial);return;}
                     if(!response.ok)throw new Error('delivery');status.textContent=panel.dataset.sent;
                 }
                 catch(error){status.textContent=panel.dataset.error;}

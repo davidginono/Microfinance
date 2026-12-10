@@ -132,7 +132,7 @@ function initializeReceiptBatches() {
         const headers = {Accept:'application/json'};if(csrf)headers[csrfHeader] = csrf;if(body !== undefined)headers['Content-Type'] = 'application/json';
         const response = await fetch(url, {method, headers, body:body === undefined ? undefined : JSON.stringify(body), cache:'no-store', credentials:'same-origin', signal});
         const denial=window.WorkspaceNavigation?.denial?.(response);
-        if(denial)throw Object.assign(new Error(denial.message),{workspaceDenied:true,code:denial.code});
+        if(denial)throw Object.assign(new Error(denial.message),{workspaceDenied:denial,code:denial.code});
         if(response.redirected || !response.headers.get('Content-Type')?.includes('application/json'))throw new Error(t('error.failed'));
         const data = await response.json();if(!response.ok){const error = new Error(data.message || t('error.failed'));error.code = data.code;throw error;}return data;
     }
@@ -150,7 +150,7 @@ function initializeReceiptBatches() {
                 const response = await fetch(choiceUrl + '?' + params,{headers:{Accept:'application/json'},credentials:'same-origin',cache:'no-store',signal:controller.signal});
                 if(current !== sequence || !select.isConnected)return;
                 const denial=window.WorkspaceNavigation?.denial?.(response);
-                if(denial){issue(denial.message);return;}
+                if(denial){globalError({workspaceDenied:denial});ui.more.hidden=true;return;}
                 if(!response.ok || response.redirected)throw new Error(t('lookupFailed'));const data = await response.json();
                 if(current !== sequence || !select.isConnected)return;
                 const value = select.value, selected = select.selectedOptions[0]?.cloneNode(true);
@@ -173,7 +173,19 @@ function initializeReceiptBatches() {
         if(autoSelect)load();return dispose;
     }
     const editor = document.querySelector('[data-receipt-batch]');
-    const globalError = message => {const target = document.querySelector('[data-batch-error]');if(target){target.hidden = !message;target.textContent = message;}};
+    function globalError(error) {
+        const target = document.querySelector('[data-batch-error]');
+        if (!target) return;
+        target.hidden = !error;
+        if (error?.workspaceDenied) {
+            window.WorkspaceNavigation.renderDenial(target,error.workspaceDenied);
+            target.scrollIntoView?.({block:'nearest'});
+            return;
+        }
+        target.classList.remove('workspace-permission-notice');
+        delete target.dataset.workspaceDenial;
+        target.textContent = error?.message ?? error;
+    }
     document.querySelectorAll('[data-batch-choice]').forEach(select => picker(select,select.dataset.batchChoice,()=>null,()=>{},globalError));
     initializeRepaymentTemplate();
     if(!editor)return;
@@ -230,6 +242,8 @@ function initializeReceiptBatches() {
         binding.issue.textContent = t('field.' + key);binding.issue.hidden = false;binding.issue.dataset.state = checking?'checking':'error';syncField(binding);
     }
     function showIssue(item,message,checking = false,code = '',field){
+        if(message?.workspaceDenied){globalError(message);return;}
+        message = message?.message ?? message;
         if(!item.fields)return;item.fields.forEach(binding=>{binding.issue.hidden = true;binding.issue.textContent = '';binding.issue.removeAttribute('title');if(binding.link)binding.link.hidden=true;syncField(binding);});
         item.referenceIssue.hidden = true;
         if(!message)return;
@@ -308,15 +322,23 @@ function initializeReceiptBatches() {
                 if(generation === item.generation && snapshot.clientId && snapshot.moneyAccountId && snapshot.effectiveDate && snapshot.rows.every(r=>r.loanId && r.amount)){
                     showIssue(item,t('field.checking'),true);
                     try {const estimate = await api(url + '/items/' + item.id + '/estimate','POST');if(generation === item.generation){item.preview = estimate;item.estimated = true;showIssue(item,'');paintReceiptBalance(item);}}
-                    catch(error){if(generation === item.generation)showIssue(item,error.message,false,error.code);}
+                    catch(error){if(generation === item.generation)showIssue(item,error,false,error.code);}
                 }
                 paintStatus(item);
-            }catch(error){dirty.add(item.id);if(generation === item.generation)showIssue(item,error.message,false,error.code);if(!error.workspaceDenied)globalError(t('saveFailed'));}
+            }catch(error){dirty.add(item.id);if(generation === item.generation)showIssue(item,error,false,error.code);if(error.workspaceDenied)return error;globalError(t('saveFailed'));}
             finally {pending.delete(item.id);item.saving = null;if(!pending.size && !dirty.size && editor.querySelector('[data-batch-error]')?.textContent === t('saveFailed'))globalError('');saveStatus();controls();}
-        })();await item.saving;
+        })();
+        const denied = await item.saving;
+        if(denied)return denied;
         if(dirty.has(item.id) && item.generation !== generation)return save(item);
     }
-    async function flush(){for(const item of rows.values())if(dirty.has(item.id) || item.saving)await save(item);if(dirty.size)throw new Error(t('saveFailed'));}
+    async function flush(){
+        for(const item of rows.values())if(dirty.has(item.id) || item.saving){
+            const denied = await save(item);
+            if(denied)throw denied;
+        }
+        if(dirty.size)throw new Error(t('saveFailed'));
+    }
     async function linkConfiguredAccounts(item,trigger){
         if(trigger.disabled)return;trigger.disabled=true;
         try{
@@ -326,7 +348,7 @@ function initializeReceiptBatches() {
             const estimate=await api(url+'/items/'+item.id+'/estimate','POST');
             if(generation===item.generation){item.preview=estimate;item.estimated=true;showIssue(item,'');paintReceiptBalance(item);paintStatus(item);}
             await refreshSummary();
-        }catch(error){showIssue(item,error.message,false,error.code);}
+        }catch(error){showIssue(item,error,false,error.code);}
         finally{pending.delete(item.id);trigger.disabled=false;saveStatus();controls();}
     }
     function paintStatus(item){if(!item.status)return;const state=el('span',t('state.' + item.state));state.dataset.resourceStatus=item.state;item.status.replaceChildren(state,item.referenceIssue);}
@@ -390,7 +412,7 @@ function initializeReceiptBatches() {
         try {
             const [balance] = await api(base + '/loan-context?' + new URLSearchParams({loanId,date}));
             if(current())paintBalance(target,balance || {});
-        }catch(error){if(current()){paintBalance(target,{});showIssue(item,error.message,false,error.code || 'recording.error.state');}}
+        }catch(error){if(current()){paintBalance(target,{});showIssue(item,error,false,error.code || 'recording.error.state');}}
     }
     async function removeReceipt(item){
         if(loading || removing || !canRemove(item))return;
@@ -414,7 +436,7 @@ function initializeReceiptBatches() {
             if(!rows.size && !hasNext && page > 0)page--;
             rerender();
             await load();
-        }catch(error){globalError(error.message);}
+        }catch(error){globalError(error);}
         finally {
             item.discarding = false;row.inert = false;removing = false;saveStatus();controls();
             if(rows.has(item.id))item.removeButton.focus();
@@ -534,7 +556,10 @@ function initializeReceiptBatches() {
             rows.clear();data.rows.forEach(item=>rows.set(item.id,{...item,persisted:true}));
             hasNext = data.hasNext;rerender();loadedRows = true;loadedBusy = busy();globalError('');
         }catch(error){
-            if(!signal.aborted && editor.isConnected)globalError(error.message);
+            if(!signal.aborted && editor.isConnected){
+                if(error.workspaceDenied)clearInterval(poll);
+                globalError(error);
+            }
         }finally{
             if(rowRequest === controller){
                 rowRequest = null;loading = false;window.AppLoading?.end(tableRegion);
@@ -548,11 +573,11 @@ function initializeReceiptBatches() {
         for(const item of rows.values())if(item.form.rows.length === 1 && item.state !== 'POSTED' && !item.form.moneyAccountId){item.form.moneyAccountId = account.value;item.labels ||= {};item.labels[account.value] = account.selectedOptions[0].textContent;mark(item);}
         rerender();
     });
-    editor.querySelector('[data-batch-add]').addEventListener('click',async()=>{try{await flush();if(filter || hasNext || rows.size>=25){filter = '';editor.querySelector('[data-batch-filter]').value = '';page = Math.floor(summary.receipts/25);await load();}const account = editor.querySelector('[data-default-account]'), item = {id:crypto.randomUUID(),version:0,state:'DRAFT',labels:{},form:{clientId:null,effectiveDate:editor.querySelector('[data-default-date]').value,moneyAccountId:account.value || null,description:'',evidence:'',rows:[{loanId:null,amount:null,description:''}]}};if(account.value)item.labels[account.value] = account.selectedOptions[0].textContent;rows.set(item.id,item);mark(item);rerender();focusReceipt(item);await save(item);}catch(error){globalError(error.message);}});
-    editor.querySelector('[data-batch-save]').addEventListener('click',()=>flush().catch(error=>globalError(error.message)));
+    editor.querySelector('[data-batch-add]').addEventListener('click',async()=>{try{await flush();if(filter || hasNext || rows.size>=25){filter = '';editor.querySelector('[data-batch-filter]').value = '';page = Math.floor(summary.receipts/25);await load();}const account = editor.querySelector('[data-default-account]'), item = {id:crypto.randomUUID(),version:0,state:'DRAFT',labels:{},form:{clientId:null,effectiveDate:editor.querySelector('[data-default-date]').value,moneyAccountId:account.value || null,description:'',evidence:'',rows:[{loanId:null,amount:null,description:''}]}};if(account.value)item.labels[account.value] = account.selectedOptions[0].textContent;rows.set(item.id,item);mark(item);rerender();focusReceipt(item);await save(item);}catch(error){globalError(error);}});
+    editor.querySelector('[data-batch-save]').addEventListener('click',()=>flush().catch(error=>globalError(error)));
     tableRegion.addEventListener('resource-table:refresh',event=>{event.preventDefault();if(removing)return;if(!dirty.size && !pending.size){load();return;}openConfirm(t('reloadTitle'),t('reloadMessage'),t('reload'),async()=>{for(const item of rows.values()){item.discarding = true;clearTimeout(item.timer);}await Promise.allSettled([...rows.values()].map(item=>item.saving).filter(Boolean));dirty.clear();await load();});});
-    tableRegion.addEventListener('resource-table:page',async event=>{if(loading || removing)return;try{await flush();page = event.detail.page;await load();}catch(error){globalError(error.message);}});
-    batchFilter.addEventListener('change',async event=>{if(loading || removing)return;try{await flush();filter = event.target.value;page = 0;await load();}catch(error){globalError(error.message);}});
+    tableRegion.addEventListener('resource-table:page',async event=>{if(loading || removing)return;try{await flush();page = event.detail.page;await load();}catch(error){globalError(error);}});
+    batchFilter.addEventListener('change',async event=>{if(loading || removing)return;try{await flush();filter = event.target.value;page = 0;await load();}catch(error){globalError(error);}});
     async function action(kind,version){
         if(activeAction || leaving)return;
         activeAction = kind;
@@ -566,8 +591,8 @@ function initializeReceiptBatches() {
             await load();
         }finally{activeAction = null;controls();}
     }
-    actionButtons.validate.addEventListener('click',()=>action('validate').catch(error=>globalError(error.message)));
-    actionButtons.stop.addEventListener('click',()=>action('stop').catch(error=>globalError(error.message)));
+    actionButtons.validate.addEventListener('click',()=>action('validate').catch(error=>globalError(error)));
+    actionButtons.stop.addEventListener('click',()=>action('stop').catch(error=>globalError(error)));
     const modal = document.querySelector('[data-batch-confirm]');document.body.append(modal);const dialog = modal.querySelector('[role="dialog"]');let priorOverflow,reviewedVersion,confirmedAction,modalBusy = false;
     const close = () => {if(modalBusy)return;modal.hidden = true;modal.classList.remove('is-open');document.body.style.overflow = priorOverflow;lastFocus?.focus();};
     const openConfirm = (title,message,actionText,action) => {confirmedAction = action;lastFocus = document.activeElement;priorOverflow = document.body.style.overflow;document.body.style.overflow = 'hidden';modal.hidden = false;modal.classList.add('is-open');modal.querySelector('#batch-confirm-title').textContent = title;modal.querySelector('[data-confirm-message]').textContent = message;modal.querySelector('[data-confirm-post]').textContent = actionText;modal.querySelector('.app-modal-actions [data-confirm-cancel]').focus();};
@@ -577,15 +602,15 @@ function initializeReceiptBatches() {
         const button = event.currentTarget;
         button.disabled = true;modalBusy = true;modal.querySelectorAll('[data-confirm-cancel]').forEach(b=>b.disabled = true);
         const finish = window.AppLoading?.action(button);
-        try{await confirmedAction();}catch(error){globalError(error.message);}
+        try{await confirmedAction();}catch(error){globalError(error);}
         finally{finish?.();modalBusy = false;button.disabled = false;modal.querySelectorAll('[data-confirm-cancel]').forEach(b=>b.disabled = false);close();}
     });
     modal.addEventListener('keydown',event=>{if(modalBusy && (event.key === 'Escape' || event.key === 'Tab')){event.preventDefault();dialog.focus();return;}if(event.key === 'Escape'){event.preventDefault();close();}if(event.key === 'Tab'){const buttons = [...dialog.querySelectorAll('button:not([disabled])')],first = buttons[0],last = buttons.at(-1);if(event.shiftKey && document.activeElement === first){event.preventDefault();last.focus();}else if(!event.shiftKey && document.activeElement === last){event.preventDefault();first.focus();}}});
     editor.addEventListener('keydown',event=>{if(event.key === 'Enter' && event.target.matches('input,select'))event.preventDefault();if(event.altKey && event.key.toLowerCase() === 'n'){event.preventDefault();editor.querySelector('[data-batch-add]').click();}});
     window.addEventListener('beforeunload',event=>{if(dirty.size || pending.size || removing){event.preventDefault();event.returnValue = '';}});
-    document.addEventListener('click',event=>{const a = event.target.closest('a[href]');if(!a || a.target === '_blank' || (!dirty.size && !pending.size && !removing) || event.ctrlKey || event.metaKey)return;event.preventDefault();if(!removing)flush().then(()=>a.click()).catch(error=>globalError(error.message));});
-    document.addEventListener('workspace:before-navigate',event=>{if(dirty.size || pending.size || removing){event.preventDefault();if(!removing)flush().then(event.detail.resume).catch(error=>globalError(error.message));}});
-    const poll = setInterval(async()=>{if(!editor.isConnected){clearInterval(poll);return;}if(loading || removing || activeAction || leaving || dirty.size || pending.size || document.hidden)return;try{await refreshSummary();if(!removing && !leaving && (busy() || loadedBusy))await load();}catch(error){globalError(error.message);}},2500);
+    document.addEventListener('click',event=>{const a = event.target.closest('a[href]');if(!a || a.target === '_blank' || (!dirty.size && !pending.size && !removing) || event.ctrlKey || event.metaKey)return;event.preventDefault();if(!removing)flush().then(()=>a.click()).catch(error=>globalError(error));});
+    document.addEventListener('workspace:before-navigate',event=>{if(dirty.size || pending.size || removing){event.preventDefault();if(!removing)flush().then(event.detail.resume).catch(error=>globalError(error));}});
+    const poll = setInterval(async()=>{if(!editor.isConnected){clearInterval(poll);return;}if(loading || removing || activeAction || leaving || dirty.size || pending.size || document.hidden)return;try{await refreshSummary();if(!removing && !leaving && (busy() || loadedBusy))await load();}catch(error){if(error.workspaceDenied)clearInterval(poll);globalError(error);}},2500);
     window.addEventListener('pagehide',()=>{
         rowRequest?.abort();rowRequest = null;loading = false;window.AppLoading?.end(tableRegion);
         clearInterval(poll);cleanups.forEach(fn=>fn());rows.forEach(item=>clearTimeout(item.timer));

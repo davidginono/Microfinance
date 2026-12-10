@@ -80,7 +80,9 @@
     function htmlDenial(page){
         const notice=page.querySelector('[data-workspace-denial][role="alert"]');
         if(!notice)return null;
-        const data={code:notice.dataset.workspaceDenial,message:notice.textContent.trim()};
+        const data={code:notice.dataset.workspaceDenial,
+            title:notice.querySelector('.workspace-permission-title')?.textContent.trim(),
+            message:(notice.querySelector('[data-permission-message]') || notice).textContent.trim()};
         return isDenial(data) ? data : null;
     }
     function denial(response){
@@ -94,7 +96,7 @@
     async function readDenial(response){
         if(!denial(response))return null;
         const type=response.headers?.get?.('Content-Type');
-        if(type?.includes('application/problem+json')){
+        if(response.clone && (type?.includes('application/problem+json') || type?.includes('application/json'))){
             const data=await response.clone().json().catch(()=>null);
             if(isDenial(data))denials.set(response,data);
         }else if(type?.includes('text/html') && response.clone){
@@ -112,11 +114,44 @@
         requestHeaders.set('X-Workspace-Request','1');
         return requestHeaders;
     }
+    function renderDenial(notice,failure,content=notice){
+        if(!notice || !content)return;
+        content.textContent=failure.message;
+        notice.setAttribute('role','alert');
+        notice.dataset.workspaceDenial=failure.code;
+        notice.classList.toggle('workspace-permission-notice',failure.code==='MISSING_PERMISSION');
+        if(failure.code!=='MISSING_PERMISSION')return;
+        const labels=document.getElementById('workspace-access-labels')?.dataset;
+        const title=document.createElement('strong');
+        title.className='workspace-permission-title';
+        title.textContent=labels?.permissionTitle || failure.title || 'You need permissions';
+        const message=document.createElement('span');
+        message.dataset.permissionMessage='';
+        message.textContent=failure.message;
+        content.replaceChildren(title,message);
+        if(labels?.permissionHelp)content.append(' '+labels.permissionHelp);
+        notice.classList.add('console-message');
+        notice.dataset.messageType='error';
+    }
+    // Field feedback is replaced by its next value. Keep the alert inside that lifecycle.
+    function inlineDenial(field,failure){
+        if(!field)return;
+        if(failure.code!=='MISSING_PERMISSION'){field.textContent=failure.message;return;}
+        const notice=document.createElement('span');
+        renderDenial(notice,failure);
+        field.replaceChildren(notice);
+    }
     function showDenial(response,region){
         const failure=denial(response);
         if(!failure)return false;
-        if(region && window.AppLoading?.fail)window.AppLoading.fail(region,{label:failure.message});
-        else window.showToast?.('error',failure.message);
+        if(region && window.AppLoading?.fail){
+            const notice=window.AppLoading.fail(region,{label:failure.message});
+            renderDenial(notice,failure,notice?.querySelector('span'));
+        }else{
+            const notice=window.showToast?.('error',failure.message)?.element;
+            if(notice)renderDenial(notice,failure,notice.querySelector('[data-toast-text]'));
+            else feedback(true,location.href,{denial:failure});
+        }
         return true;
     }
     window.fetch=async(url,options={})=>{
@@ -191,7 +226,9 @@
             main.classList.add('is-workspace-pending');main.setAttribute('aria-busy','true');
         }else{
             box.className='workspace-navigation-feedback';box.setAttribute('role','alert');
-            const label=document.createElement('span');label.textContent=options.denial?.message || document.body.dataset.navigationError;
+            const label=document.createElement('span');
+            if(options.denial)renderDenial(box,options.denial,label);
+            else label.textContent=document.body.dataset.navigationError;
             const actions=document.createElement('div');actions.className='workspace-navigation-actions';
             const retry=document.createElement('button');retry.type='button';retry.className='app-btn btn-neutral';retry.textContent=document.body.dataset.navigationRetry;
             retry.onclick=()=>{
@@ -214,9 +251,10 @@
         const breadcrumb = failed && main.querySelector(':scope > .erp-page-path');
         if (breadcrumb) breadcrumb.after(box);
         else main.prepend(box);
+        if(options.denial)box.scrollIntoView?.({block:'nearest',behavior:'instant'});
     };
     const allowed=(url,resume)=>document.dispatchEvent(new CustomEvent('workspace:before-navigate',{cancelable:true,detail:{url,resume}}));
-    function formError(form,message,action){
+    function formError(form,message,action,failure){
         clearFeedback();
         form.inert=false;
         let alert=form.querySelector('[data-workspace-form-error]');
@@ -230,7 +268,12 @@
                 || (group && group!==form && !group.querySelector('input:not([type="hidden"]),select,textarea') ? group : submitter);
             if(actions)actions.before(alert);else form.append(alert);
         }
-        alert.textContent=message;
+        if(failure)renderDenial(alert,failure);
+        else{
+            alert.classList.remove('workspace-permission-notice');
+            delete alert.dataset.workspaceDenial;
+            alert.textContent=message;
+        }
         if(action){
             const href=new URL(action.getAttribute('href'),location.href);
             if(href.origin===location.origin){
@@ -362,7 +405,7 @@
             if(version!==generation)return true;
             if(accessFailure){
                 if(options.pop)undoPop(options.previous,options.pop);
-                if(options.submission)formError(options.submission.form,accessFailure.message);
+                if(options.submission)formError(options.submission.form,accessFailure.message,null,accessFailure);
                 else feedback(true,url.href,{denial:accessFailure});
                 return true;
             }
@@ -461,7 +504,7 @@
         }
         return true;
     }
-    window.WorkspaceNavigation={visit,navigate,handles,handlesForm,onReady,prepare,denial,showDenial,rememberSidebar(value){collapsed=value;},get sidebarCollapsed(){return collapsed;},get restoring(){return committing;}};
+    window.WorkspaceNavigation={visit,navigate,handles,handlesForm,onReady,prepare,denial,showDenial,renderDenial,inlineDenial,rememberSidebar(value){collapsed=value;},get sidebarCollapsed(){return collapsed;},get restoring(){return committing;}};
     native.add.call(window,'click',event=>{
         if(event.defaultPrevented || event.button!==0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)return;
         const link=event.target.closest?.('a[href]');if(!handles(link))return;

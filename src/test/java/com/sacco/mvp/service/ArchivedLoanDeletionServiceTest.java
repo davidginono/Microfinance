@@ -31,7 +31,7 @@ class ArchivedLoanDeletionServiceTest {
     @BeforeEach
     @SuppressWarnings("unchecked")
     void setup() {
-        when(access.canAccessDisbursementArea(actor)).thenReturn(true);
+        when(access.hasDisbursementAreaIdentity(actor)).thenReturn(true);
         when(access.has(actor, "DISBURSEMENT_QUEUE_DISBURSE")).thenReturn(true);
         when(actor.getStationId()).thenReturn("AR704");
         when(actor.getSaccoId()).thenReturn("S1");
@@ -70,7 +70,8 @@ class ArchivedLoanDeletionServiceTest {
     void unauthorizedActorCannotLookupOrDelete() {
         when(access.has(actor, "DISBURSEMENT_QUEUE_DISBURSE")).thenReturn(false);
         assertThatThrownBy(() -> service.delete(id, actor))
-            .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
+            .isInstanceOfSatisfying(com.sacco.mvp.security.MissingPermissionException.class, denied ->
+                assertThat(denied.options()).containsExactly(java.util.List.of(com.sacco.mvp.domain.UserClaim.DISBURSEMENT_QUEUE_DISBURSE)));
         verifyNoInteractions(em, transactions);
     }
 

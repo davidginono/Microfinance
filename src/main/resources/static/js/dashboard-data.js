@@ -46,8 +46,11 @@
                 if((response.status===401||response.status===403||response.redirected)&&current===version){blocked=true;end();targets.forEach(target=>{target.textContent=target.matches('[data-live-chart]')?'':'—';});}
                 if(current!==version || !visible())return;
                 const denial=window.WorkspaceNavigation?.denial?.(response);
-                if(denial && status){
-                    status.hidden=false;status.classList.add('dashboard-data-error');status.setAttribute('role','alert');status.textContent=denial.message;
+                if(denial){
+                    if(retry)retry.hidden=true;
+                    if(!status){window.WorkspaceNavigation.showDenial(response);return;}
+                    status.hidden=false;status.classList.add('dashboard-data-error');
+                    window.WorkspaceNavigation.renderDenial(status,denial);
                     return;
                 }
                 if(!response.ok || response.redirected)throw new Error('request');const payload=await response.json();

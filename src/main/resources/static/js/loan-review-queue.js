@@ -29,7 +29,12 @@
         let target, preview, saving=false, loaded=false, refreshOnClose=false;
 
         function feedback(message,canReload=false) {
-            error.textContent=message;
+            if(message?.code)window.WorkspaceNavigation.renderDenial(error,message);
+            else{
+                error.classList.remove('workspace-permission-notice');
+                delete error.dataset.workspaceDenial;
+                error.textContent=message;
+            }
             error.hidden=!message;
             reload.hidden=!canReload;
         }
@@ -53,7 +58,7 @@
                 const response=await fetch(url,{signal,headers:{Accept:'text/html'}});
                 if(preview!==pending)return;
                 const denial=window.WorkspaceNavigation?.denial?.(response);
-                if(denial){feedback(denial.message);return;}
+                if(denial){feedback(denial);return;}
                 if(response.status===409 || response.status===403){
                     refreshOnClose=true;
                     feedback(region.dataset.reviewChanged,response.status===409);
@@ -147,7 +152,7 @@
                 });
                 if(!region.isConnected)return;
                 const denial=window.WorkspaceNavigation?.denial?.(response);
-                if(denial){loaded=false;feedback(denial.message);return;}
+                if(denial){loaded=false;feedback(denial);return;}
                 const result=response.headers.get('Content-Type')?.includes('application/json')?await response.json():null;
                 if(!region.isConnected)return;
                 if(response.ok && !response.redirected && result?.message){

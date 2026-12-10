@@ -5,7 +5,9 @@ import com.sacco.mvp.accounting.approval.dto.VoucherWorkflowDtos.Invalid;
 import com.sacco.mvp.accounting.approval.repository.VoucherWorkflowRepository;
 import com.sacco.mvp.accounting.dto.VoucherDtos.*;
 import com.sacco.mvp.accounting.service.GeneralLedgerService;
+import com.sacco.mvp.domain.UserClaim;
 import com.sacco.mvp.security.AppUserPrincipal;
+import com.sacco.mvp.security.MissingPermissionException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
@@ -27,6 +29,18 @@ public class VoucherApprovalGate {
     }
     static boolean canSendAnyIndividual(AppUserPrincipal actor) {
         return canSendIndividual(actor,Type.JOURNAL) || canSendIndividual(actor,Type.RECEIPT);
+    }
+    static void requirePostingCandidate(AppUserPrincipal actor, boolean allowWorkspaceView) {
+        if (actor == null || !actor.isStaffSession()) throw new AccessDeniedException("Voucher workspace unavailable");
+        if (canSendAnyIndividual(actor) || (allowWorkspaceView && actor.getClaims().contains("VOUCHER_WORKSPACE_VIEW"))) return;
+        var options = new ArrayList<List<UserClaim>>();
+        if (allowWorkspaceView) options.add(List.of(UserClaim.VOUCHER_WORKSPACE_VIEW));
+        for (Type type : List.of(Type.JOURNAL, Type.RECEIPT)) {
+            String prefix = voucherClaimPrefix(type);
+            options.add(List.of("VIEW", "CREATE").stream().map(action -> prefix + action)
+                .filter(name -> !actor.getClaims().contains(name)).map(UserClaim::valueOf).toList());
+        }
+        throw new MissingPermissionException(options);
     }
     private static String voucherClaimPrefix(Type type) {
         return type==Type.JOURNAL?"ACCOUNTING_JOURNALS_":"ACCOUNTING_BUSINESS_";

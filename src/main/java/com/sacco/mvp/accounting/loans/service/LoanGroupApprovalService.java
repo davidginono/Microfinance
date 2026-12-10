@@ -5,6 +5,7 @@ import com.sacco.mvp.accounting.loans.repository.LoanRecordingRepository;
 import com.sacco.mvp.accounting.service.GeneralLedgerService;
 import com.sacco.mvp.domain.*;
 import com.sacco.mvp.security.AppUserPrincipal;
+import com.sacco.mvp.security.MissingPermissionException;
 import com.sacco.mvp.service.*;
 import com.sacco.mvp.staffoffice.dto.OfficeWork;
 import com.sacco.mvp.staffoffice.model.StaffOffice;
@@ -42,14 +43,18 @@ public class LoanGroupApprovalService {
 
     private void requireOfficeReview(AppUserPrincipal a,Position group) {
         access.requireActor(a,"LOAN_RECORDING_VIEW");
-        try {
-            access.requireActor(a,"LOAN_RECORDING_APPROVE");
-        } catch(AccessDeniedException noApproval) {
-            try { access.requireActor(a,"LOAN_RECORDING_REJECT"); }
-            catch(AccessDeniedException noRejection) { access.requireActor(a,"LOAN_RECORDING_VERIFY"); }
+        var alternatives = List.of(UserClaim.LOAN_RECORDING_APPROVE, UserClaim.LOAN_RECORDING_REJECT, UserClaim.LOAN_RECORDING_VERIFY);
+        for (var claim : alternatives) {
+            try {
+                access.requireActor(a,claim.name());
+            } catch (MissingPermissionException missing) {
+                continue;
+            }
+            if(StaffOffice.assigned(currentGroups(a)).stream().noneMatch(o->o.getGroup()==group))
+                throw new AccessDeniedException("Current approval group required");
+            return;
         }
-        if(StaffOffice.assigned(currentGroups(a)).stream().noneMatch(o->o.getGroup()==group))
-            throw new AccessDeniedException("Current approval group required");
+        throw new MissingPermissionException(alternatives, true);
     }
     @Transactional(readOnly=true,isolation=org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
     public com.sacco.mvp.accounting.loans.dto.LoanRecordingDtos.ReviewArchive archive(AppUserPrincipal actor, String search, String sort, int page) {

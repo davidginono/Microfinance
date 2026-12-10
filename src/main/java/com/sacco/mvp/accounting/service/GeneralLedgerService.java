@@ -478,7 +478,9 @@ public class GeneralLedgerService {
     }
     private Version findVersion(AppUserPrincipal actor,UUID id) {
         requireActor(actor,"ACCOUNTING_ACCOUNTS_VIEW");var v=books.version(actor.getSaccoId(),id).orElseThrow(()->new AccessDeniedException("Account version unavailable"));
-        if(!Set.of("BASELINE","APPROVED").contains(v.state()) && !owner(actor,v) && !institutionReview(actor))throw new AccessDeniedException("Institution review permission required");return v;
+        if(!Set.of("BASELINE","APPROVED").contains(v.state()) && !owner(actor,v))
+            requireActor(actor,"ACCOUNTING_ACCOUNT_APPROVAL_VIEW");
+        return v;
     }
     private void versionEvent(AppUserPrincipal actor,Version v,String action,String reason) {
         books.accountVersionEvent(actor.getSaccoId(),v,action,actor.getMemberId(),actor.getStationId(),reason,clock.now());

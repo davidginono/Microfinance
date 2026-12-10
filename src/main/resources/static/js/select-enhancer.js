@@ -154,7 +154,9 @@
             select.dispatchEvent(new CustomEvent('neo-select:render', { detail: { menu: state.menu } }));
 
             if (state.lookupError && !state.loading) {
-                const error = document.createElement('div');error.className = 'neo-select-empty';error.setAttribute('role','alert');error.textContent = state.lookupError;state.list.append(error);
+                const error = document.createElement('div');error.className = 'neo-select-empty';error.setAttribute('role','alert');if(state.lookupError.code)window.WorkspaceNavigation.renderDenial(error,state.lookupError);
+                else error.textContent = state.lookupError;
+                state.list.append(error);
                 if (state.wrapper.classList.contains('neo-select--open')) positionMenu(state);
                 return;
             }

@@ -67,10 +67,12 @@ public class ArchivedLoanDeletionService {
     }
 
     private LoanApplication load(UUID id, AppUserPrincipal actor, boolean lock) {
-        if (!access.canAccessDisbursementArea(actor) || !access.has(actor, "DISBURSEMENT_QUEUE_DISBURSE")
+        if (!access.hasDisbursementAreaIdentity(actor)
             || actor.getStationId() == null || actor.getStationId().isBlank()) {
             throw new org.springframework.security.access.AccessDeniedException("Deletion is not permitted.");
         }
+        if (!access.has(actor, "DISBURSEMENT_QUEUE_DISBURSE"))
+            throw new com.sacco.mvp.security.MissingPermissionException(UserClaim.DISBURSEMENT_QUEUE_DISBURSE);
         var query = entityManager.createQuery("""
             select l from LoanApplication l where l.id = :id and l.saccoId = :sacco
             and lower(l.stationId) = lower(:station)

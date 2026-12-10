@@ -24,7 +24,11 @@
         const response = await fetch((box.dataset.choiceUrl || root + '/finance/loan-recording/choices/' + box.dataset.category) + ((box.dataset.choiceUrl || '').includes('?') ? '&' : '?') + new URLSearchParams({search: query, page: targetPage}), {headers: {Accept: 'application/json'}, signal:controller.signal, cache:'no-store', credentials:'same-origin'});
         if(version !== request || controller.signal.aborted || !select.isConnected)return;
         const denial=window.WorkspaceNavigation?.denial?.(response);
-        if(denial){showError(true,denial.message);more.hidden=true;binding.cancel();return;}
+        if(denial){
+          failed=true;picker.setError(denial);
+          if(!lazy)window.WorkspaceNavigation.inlineDenial(error,denial);
+          more.hidden=true;binding.cancel();return;
+        }
         if (!response.ok || response.redirected) throw new Error('Lookup failed');
         const choices = await response.json(); if (version !== request || controller.signal.aborted || !select.isConnected) return;
         const value = select.value, selected = select.selectedOptions[0]?.cloneNode(true);
@@ -52,9 +56,11 @@
     if(box.hasAttribute('data-hydrate-selection') && select.value){
       const value=select.value;
       fetch(box.dataset.choiceUrl+'?'+new URLSearchParams({selected:value}),{headers:{Accept:'application/json'},credentials:'same-origin',cache:'no-store'})
-        .then(response=>{const denial=window.WorkspaceNavigation?.denial?.(response);if(denial)throw Object.assign(new Error(denial.message),{workspaceDenied:true});if(!response.ok || response.redirected)throw new Error('Lookup failed');return response.json();})
+        .then(response=>{const denial=window.WorkspaceNavigation?.denial?.(response);if(denial)throw Object.assign(new Error(denial.message),{workspaceDenied:denial});if(!response.ok || response.redirected)throw new Error('Lookup failed');return response.json();})
         .then(choices=>{if(select.value===value && select.isConnected){const choice=choices.find(c=>c.id===value);if(choice){select.selectedOptions[0].textContent=choice.label;window.refreshEnhancedSelects?.(box);}else error.textContent=error.dataset.error;}})
-        .catch(failure=>{if(select.isConnected && select.value===value && failure.name!=='AbortError')error.textContent=failure.workspaceDenied ? failure.message : error.dataset.error;});
+        .catch(failure=>{if(!select.isConnected || select.value!==value || failure.name==='AbortError')return;
+          if(failure.workspaceDenied)window.WorkspaceNavigation.inlineDenial(error,failure.workspaceDenied);
+          else error.textContent=error.dataset.error;});
     }
     if (!lazy) load();
   });
@@ -106,7 +112,7 @@
     try{const response=await fetch(root+'/finance/loan-recording/loans/'+encodeURIComponent(disbursementSelect.value),{headers:{Accept:'application/json'},credentials:'same-origin',cache:'no-store',signal:controller.signal});
       if(version!==sequence)return;
       const denial=window.WorkspaceNavigation?.denial?.(response);
-      if(denial){form.querySelector('[data-choice-error]').textContent=denial.message;return;}
+      if(denial){window.WorkspaceNavigation.inlineDenial(form.querySelector('[data-choice-error]'),denial);return;}
       if(!response.ok || response.redirected)return;const data=await response.json();if(version!==sequence)return;form.elements.amount.value=data.amount;form.elements.firstPaymentDate.value=data.firstPaymentDate;
     }catch(error){if(error.name!=='AbortError')form.querySelector('[data-choice-error]').textContent=form.querySelector('[data-choice-error]').dataset.error;}
   });}
@@ -190,7 +196,7 @@
           const response = await fetch(recordForm.dataset.quoteUrl || root + '/finance/loan-recording/quote', {method:'POST',body:data,headers:{Accept:'application/json'},signal:controller.signal,credentials:'same-origin',cache:'no-store'});
           if(current !== version)return;
           const denial=window.WorkspaceNavigation?.denial?.(response);
-          if(denial)throw new Error(denial.message);
+          if(denial)throw Object.assign(new Error(denial.message),{workspaceDenied:denial});
           if(response.redirected)throw new Error(region.dataset.error);
           const quote = await response.json();if(current !== version)return;
           if(!response.ok)throw new Error(quote.error || region.dataset.error);
@@ -216,6 +222,7 @@
             output.textContent='—';description.textContent=error.message || region.dataset.error;description.hidden=false;
             if(schedule){schedule.hidden=true;rows.replaceChildren();summary.textContent='';}
             recordForm.dispatchEvent(new CustomEvent('loan:quote-error',{detail:description.textContent}));
+            if(error.workspaceDenied)window.WorkspaceNavigation.inlineDenial(description,error.workspaceDenied);
           }
         }
         finally {if(current === version){controller=null;quoteLoading(false);recordForm.dispatchEvent(new CustomEvent('loan:quote-settled'));}}
@@ -286,7 +293,7 @@ window.WorkspaceNavigation?.onReady(function () {
             const response = await fetch(url, {signal: abort.signal, headers: {Accept: 'application/json'}});
             if(abort.signal.aborted)return;
             const denial=window.WorkspaceNavigation?.denial?.(response);
-            if(denial){next.textContent=denial.message;return;}
+            if(denial){window.WorkspaceNavigation.inlineDenial(next,denial);return;}
             if (!response.ok || response.redirected) throw new Error();
             const result = await response.json();
             if (abort.signal.aborted) return;

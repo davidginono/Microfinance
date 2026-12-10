@@ -5,6 +5,7 @@ import com.sacco.mvp.domain.AuditEventStatus;
 import com.sacco.mvp.domain.MemberStatus;
 import com.sacco.mvp.domain.Position;
 import com.sacco.mvp.domain.RegisteredSacco;
+import com.sacco.mvp.domain.UserClaim;
 import com.sacco.mvp.repository.MemberRepository;
 import com.sacco.mvp.repository.RegisteredSaccoRepository;
 import com.sacco.mvp.repository.SaccoStationRepository;
@@ -136,7 +137,9 @@ public class MemberRegistrationService {
     /** Boolean-only check against the same system-wide contact keys used when saving. */
     @Transactional(readOnly=true)
     public boolean contactRegistered(com.sacco.mvp.security.AppUserPrincipal actor,UUID excludedClient,String field,String value) {
-        if(actor==null || !actor.isStaffSession() || !actor.getClaims().contains("CLIENT_ONBOARDING_VIEW") || !actor.getClaims().contains(excludedClient==null?"CLIENT_ONBOARDING_CREATE":"CLIENT_ONBOARDING_UPDATE"))throw new org.springframework.security.access.AccessDeniedException("Client unavailable");
+        if(actor==null || !actor.isStaffSession())throw new org.springframework.security.access.AccessDeniedException("Client unavailable");
+        actor.requireClaims(UserClaim.CLIENT_ONBOARDING_VIEW,
+            excludedClient == null ? UserClaim.CLIENT_ONBOARDING_CREATE : UserClaim.CLIENT_ONBOARDING_UPDATE);
         if(excludedClient!=null) {
             var current=memberRepository.findByIdAndSaccoIdAndStationIdIgnoreCase(excludedClient,actor.getSaccoId(),actor.getStationId()).orElseThrow(()->new org.springframework.security.access.AccessDeniedException("Client unavailable"));
             if(!current.getStaffRolesResolved().isEmpty())throw new org.springframework.security.access.AccessDeniedException("Client unavailable");

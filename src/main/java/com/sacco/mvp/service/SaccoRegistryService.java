@@ -4,6 +4,7 @@ import com.sacco.mvp.domain.RegisteredSacco;
 import com.sacco.mvp.domain.SaccoAccessStatus;
 import com.sacco.mvp.domain.SaccoSettings;
 import com.sacco.mvp.domain.SaccoStation;
+import com.sacco.mvp.domain.UserClaim;
 import com.sacco.mvp.repository.RegisteredSaccoRepository;
 import com.sacco.mvp.repository.SaccoSettingsRepository;
 import com.sacco.mvp.repository.SaccoStationRepository;
@@ -89,9 +90,10 @@ public class SaccoRegistryService {
     }
 
     private void requirePlatformSettingsView(AppUserPrincipal actor) {
-        if (actor == null || !actor.isPlatformIdentity() || !actor.getClaims().contains("PLATFORM_SETTINGS_VIEW")) {
+        if (actor == null || !actor.isPlatformIdentity()) {
             throw new AccessDeniedException("Platform settings access required");
         }
+        actor.requireClaims(UserClaim.PLATFORM_SETTINGS_VIEW);
     }
 
     private List<RegisteredSaccoView> loadRegisteredSaccos() {

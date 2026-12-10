@@ -96,6 +96,28 @@ async function setup(estimate,patch={},realWidgets=false,initialState='DRAFT',re
 }
 const visible=d=>[...d.querySelectorAll('.batch-field-error:not([hidden])')];
 
+test('a denied receipt save preserves the edited amount and reports the missing permission once', async()=>{
+  const {dom,w,d,edit}=await setup(response=>Promise.resolve(response({lines:[]})));
+  try{
+    const denial={code:'MISSING_PERMISSION',message:'You need the Receipt batches – Edit permission to continue.'};
+    w.WorkspaceNavigation={
+      denial:response=>response.status===403?denial:null,
+      renderDenial(target,failure){target.dataset.workspaceDenial=failure.code;target.textContent=failure.message;}
+    };
+    let writes=0;
+    w.fetch=async(url,options)=>{if(options.method==='PUT')writes++;return {status:403};};
+    await edit('680.00');
+    d.querySelector('[data-batch-save]').click();
+    await settle();
+    const alert=d.querySelector('[data-batch-error]');
+    assert.equal(alert.hidden,false);
+    assert.equal(alert.dataset.workspaceDenial,denial.code);
+    assert.equal(alert.textContent,denial.message);
+    assert.equal(d.querySelector('input[type="number"]').value,'680.00');
+    assert.equal(writes,1);
+  }finally{dom.window.close();}
+});
+
 test('receipt rows load beneath the live editor and recover locally on failure or page exit',async()=>{
   const requests=[];
   const {dom,w,d}=await setup(response=>Promise.resolve(response({lines:[]})),{},true,'DRAFT',(result,signal)=>new Promise((resolve,reject)=>requests.push({result,signal,resolve,reject})));

@@ -43,7 +43,12 @@
                 const response=await fetch(url,{credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'},signal:active.signal});
                 if(current!==version)return;
                 const denial=window.WorkspaceNavigation?.denial?.(response);
-                if(denial)throw new Error(denial.message);
+                if(denial){
+                    if(error){error.hidden=false;window.WorkspaceNavigation.renderDenial(error,denial);}
+                    else window.WorkspaceNavigation.showDenial(response);
+                    form.dispatchEvent(new Event('funding:error'));
+                    return;
+                }
                 if(response.redirected)throw new Error(form.dataset.fundingError);
                 const quote=await response.json();if(current!==version)return;
                 if(!response.ok)throw new Error(quote.error || form.dataset.fundingError);

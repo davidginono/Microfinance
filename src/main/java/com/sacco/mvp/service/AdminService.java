@@ -270,8 +270,9 @@ public class AdminService {
 
     @Transactional
     public void delegateBranchAdministration(com.sacco.mvp.security.AppUserPrincipal actor,String institution,UUID id,boolean enabled) {
-        if(actor==null || !actor.isPlatformIdentity() || !actor.getClaims().containsAll(Set.of("SACCO_REGISTRY_UPDATE","USER_ACCESS_UPDATE")))
+        if(actor==null || !actor.isPlatformIdentity())
             throw new org.springframework.security.access.AccessDeniedException("Platform administration required");
+        actor.requireClaims(UserClaim.SACCO_REGISTRY_UPDATE, UserClaim.USER_ACCESS_UPDATE);
         var current=memberRepository.findById(actor.getMemberId())
             .filter(m -> m.getStatus()==MemberStatus.ACTIVE && m.getActiveStaffRolesResolved().contains(Position.ADMIN))
             .orElseThrow(() -> new org.springframework.security.access.AccessDeniedException("Platform administration required"));
@@ -321,11 +322,11 @@ public class AdminService {
     @Transactional(readOnly = true, timeout = 5)
     public boolean staffContactAvailable(com.sacco.mvp.security.AppUserPrincipal actor, String field, String value) {
         if (actor == null || !actor.isStaffSession() || actor.isPlatformIdentity()
-            || !actor.getClaims().contains(UserClaim.USER_ACCESS_CREATE.name())
             || actor.getSaccoId() == null || actor.getSaccoId().isBlank()
             || actor.getStationId() == null || actor.getStationId().isBlank()) {
             throw new org.springframework.security.access.AccessDeniedException("Staff registration unavailable");
         }
+        actor.requireClaims(UserClaim.USER_ACCESS_CREATE);
         memberRepository.findById(actor.getMemberId())
             .filter(member -> member.getStatus() == MemberStatus.ACTIVE && member.isStaffAccessActive())
             .filter(member -> java.util.Objects.equals(actor.getSaccoId(), member.getSaccoId())

@@ -22,7 +22,7 @@
                     if((response.status===403||response.status===401||response.redirected)&&current===version){blocked=true;end();targets.forEach(t=>t.textContent='—');}
                     if(current!==version||!visible())return;
                     const denial=window.WorkspaceNavigation?.denial?.(response);
-                    if(denial){status.setAttribute('role','alert');status.textContent=denial.message;return;}
+                    if(denial){window.WorkspaceNavigation.renderDenial(status,denial);return;}
                     if(!response.ok||response.redirected)throw new Error('request');
                     const payload=await response.json();
                     if(current!==version||!visible())return;

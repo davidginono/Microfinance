@@ -68,7 +68,11 @@
                     headers:{Accept:'application/json'}, credentials:'same-origin', cache:'no-store'});
                 if (signal.aborted) return false;
                 const denial=window.WorkspaceNavigation?.denial?.(response);
-                if(denial){sectionError(index,denial.message);return false;}
+                if(denial){
+                    sectionError(index,denial.message);
+                    window.WorkspaceNavigation.renderDenial(panels[index].querySelector('[data-recording-step-error]'),denial);
+                    return false;
+                }
                 if (response.status === 204 && !response.redirected) {
                     window.FormValidation?.applyServerErrors(form, [], panel);
                     return true;

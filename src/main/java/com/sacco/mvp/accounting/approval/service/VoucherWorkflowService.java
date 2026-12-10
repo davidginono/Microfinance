@@ -216,8 +216,7 @@ public class VoucherWorkflowService {
         require(comments!=null && comments.length()<=1000 && Set.of("SEND","INITIATE","RESUBMIT","WITHDRAW","HOLD","APPROVE","REJECT","FORCE").contains(action),"input");
         boolean send=action.equals("SEND");
         if(send){
-            if(a==null || !a.isStaffSession() || !(a.getClaims().contains("VOUCHER_WORKSPACE_VIEW") || VoucherApprovalGate.canSendAnyIndividual(a)))
-                throw new AccessDeniedException("Voucher approval access required");
+            VoucherApprovalGate.requirePostingCandidate(a, true);
         }else{
             String claim=switch(action){case "APPROVE"->"VOUCHER_WORKSPACE_VIEW";case "RESUBMIT"->"VOUCHER_APPROVAL_INITIATE";default->"VOUCHER_APPROVAL_"+action;};
             authorize(a,claim);
@@ -247,7 +246,8 @@ public class VoucherWorkflowService {
             var c=repository.configuration(a,w.type());require(w.modelVersion()<2 && w.forceAllowed() && c.forceAllowed() && w.validation().equals("VALIDATED"),"force");
             require(!status.approved(),"transition");checkPlans(a,w);status=Approval.MANUALLY_APPROVED;stage=stages.size();
         } else {
-            require(assigned(a,w) && !w.owner().equals(a.getMemberId()),"assignment");authorize(a,w.stages().get(w.stage()).claim());
+            require(!w.owner().equals(a.getMemberId()) && assignedToStage(a,w,false),"assignment");
+            authorize(a,w.stages().get(w.stage()).claim());
             require(!repository.alreadyApproved(w,a.getMemberId()),"independent");
             if(action.equals("REJECT"))status=Approval.REJECTED;
             else {checkPlans(a,w);long votes=repository.responses(w).getOrDefault(stage,0L)+1;if(votes>=stages.get(stage).required())stage++;status=stage==stages.size()?Approval.WORKFLOW_APPROVED:Approval.INITIATED;}
@@ -265,8 +265,12 @@ public class VoucherWorkflowService {
         require(matches.size()==1,"noRule");return matches.getFirst();
     }
     private boolean assigned(AppUserPrincipal a,Workflow w) {
+        return assignedToStage(a,w,true);
+    }
+    private boolean assignedToStage(AppUserPrincipal a,Workflow w,boolean checkClaim) {
         if(w.approval()!=Approval.INITIATED || w.stage()>=w.stages().size())return false;
-        var step=w.stages().get(w.stage());if(!a.getClaims().contains(step.claim()))return false;
+        var step=w.stages().get(w.stage());
+        if(checkClaim && !a.getClaims().contains(step.claim()))return false;
         if(step.role()==null)return step.memberId()==null || a.getMemberId().equals(step.memberId());
         var member=members.find(a.getMemberId()).orElse(null);
         return member!=null && member.isStaffAccessActive() && member.getStatus()==com.sacco.mvp.domain.MemberStatus.ACTIVE
