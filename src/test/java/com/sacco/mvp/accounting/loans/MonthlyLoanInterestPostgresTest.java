@@ -6,6 +6,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -219,6 +221,48 @@ class MonthlyLoanInterestPostgresTest {
             assertThat(fixture.ledger.paymentBalance(loan,fixture.actor,FIRST_DUE.plusDays(1)).dueInterest()).isEqualByComparingTo("15.00");
         } finally {
             ReflectionTestUtils.setField(prepayments,"monthlyInterestEnabled",false);
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"DAILY,10.00,0.00", "PERIODIC,20.00,20.00"})
+    void accruedInterestPayoffUsesSavedAccrualAndExcludesInterestAfterPayoff(
+            InterestAccrualMode mode, String accruedFirst, String accruedSecond) {
+        var prepayments = fixture.context.getBean(LoanPrepaymentService.class);
+        ReflectionTestUtils.setField(prepayments, "monthlyInterestEnabled", true);
+        try {
+            fixture.jdbc.update("""
+                update loan_product_settings
+                set early_payoff_interest='ACCRUED_INTEREST', interest_accrual_mode=?,
+                    tenure_unit='YEARS', min_tenure=1, max_tenure=1
+                where id=?
+                """, mode.name(), fixture.product);
+            var form = fixture.form();
+            form.setMonths(null);
+            form.setTenureUnit("YEARS");
+            form.setTenureValue(1);
+            UUID loan = fixture.service.save(fixture.actor, form);
+            fixture.jdbc.update("""
+                update loan_product_settings set early_payoff_interest='EXCLUDE_OPEN_PERIOD', interest_accrual_mode=null
+                where id=?
+                """, fixture.product);
+            fixture.service.disburse(fixture.actor, fixture.post(loan, "1000.00", "D-ACCRUED-" + loan));
+
+            LocalDate payoffDate = DISBURSED.plusDays(15);
+            assertThat(earned(loan, 1, payoffDate)).isEqualByComparingTo(accruedFirst);
+            assertThat(earned(loan, 2, payoffDate)).isEqualByComparingTo(accruedSecond);
+            var quote = fixture.ledger.settlementQuote(loan, fixture.actor, payoffDate);
+            assertThat(quote.interest()).isEqualByComparingTo("10.00");
+            assertThat(quote.total()).isEqualByComparingTo("1010.00");
+            assertThat(fixture.ledger.settlementQuote(loan, fixture.actor, FIRST_DUE).interest()).isEqualByComparingTo("20.00");
+
+            var posted = fixture.service.postMonthlyPayoff(fixture.actor, loan, UUID.randomUUID(), payoffDate,
+                quote.sequence(), quote.total(), quote.refundDue(), fixture.cash, null, "Verified payoff receipt");
+            assertThat(netDebit(posted.journal(), fixture.cash)).isEqualByComparingTo(quote.total());
+            assertThat(netDebit(posted.journal(), fixture.interest)).isEqualByComparingTo("-10.00");
+            assertThat(fixture.ledger.paymentBalance(loan, fixture.actor, payoffDate).outstandingPrincipal()).isZero();
+        } finally {
+            ReflectionTestUtils.setField(prepayments, "monthlyInterestEnabled", false);
         }
     }
 

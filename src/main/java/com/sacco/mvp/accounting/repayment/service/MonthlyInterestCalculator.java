@@ -35,14 +35,14 @@ public final class MonthlyInterestCalculator {
     }
 
     public record Instalment(LocalDate dueDate, BigDecimal netScheduledInterest, BigDecimal paidInterest,
-                             BigDecimal elapsedInterest) {}
+                             BigDecimal openPeriodPayoffInterest) {}
 
     public static InterestPart payoffInterest(LocalDate date, EarlyPayoffInterest rule, Instalment row) {
         BigDecimal earned = row.netScheduledInterest();
         if (date.isBefore(row.dueDate())) {
-            earned = rule == EarlyPayoffInterest.ELAPSED_DAYS
-                ? row.elapsedInterest().setScale(2, RoundingMode.HALF_UP).max(ZERO).min(earned)
-                : ZERO;
+            earned = rule == EarlyPayoffInterest.EXCLUDE_OPEN_PERIOD
+                ? ZERO
+                : row.openPeriodPayoffInterest().setScale(2, RoundingMode.HALF_UP).max(ZERO).min(earned);
         }
         BigDecimal difference = earned.subtract(row.paidInterest());
         return new InterestPart(difference.max(ZERO),difference.negate().max(ZERO),row.netScheduledInterest().subtract(earned));

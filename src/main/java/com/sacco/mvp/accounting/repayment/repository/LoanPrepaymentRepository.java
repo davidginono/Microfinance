@@ -86,15 +86,21 @@ public class LoanPrepaymentRepository {
             """,ledger.getLoanApplicationId(),terms.effectiveDate(),terms.firstInstallment(),terms.payoffInterest().name(),
             terms.actor(),terms.requestKey(),terms.agreementReference(),terms.approvalReference(),now);
     }
-    public Map<UUID,BigDecimal> elapsedInterest(LoanLedger ledger, LocalDate date) {
-        var result = new HashMap<UUID,BigDecimal>();
+    public Map<UUID, BigDecimal> openPeriodPayoffInterest(LoanLedger ledger, LocalDate date, boolean useAccrualMode) {
+        var result = new HashMap<UUID, BigDecimal>();
+        // Periodic accrual can include interest for time after the payoff date.
         jdbc.query("""
-            select i.id,loan_interest_daily_net_of_waivers(i.id,?,null) earned
-            from loan_ledger_installments i join loan_ledgers l on l.loan_application_id=i.loan_application_id
-            where i.loan_application_id=? and l.sacco_id=? and l.station_id=?
+            select i.id, case when ? then least(
+                loan_interest_earned_exact(i.id, payoff.date),
+                loan_interest_daily_net_of_waivers(i.id, payoff.date, null)
+            ) else loan_interest_daily_net_of_waivers(i.id, payoff.date, null) end as earned
+            from loan_ledger_installments i
+            join loan_ledgers l on l.loan_application_id=i.loan_application_id
+            cross join (select cast(? as date) as date) payoff
+            where i.loan_application_id=? and l.sacco_id=? and l.station_id=? and i.due_date > payoff.date
             order by i.installment_number limit 600
-            """,r -> {result.put(r.getObject("id",UUID.class),r.getBigDecimal("earned"));},
-            date,ledger.getLoanApplicationId(),ledger.getSaccoId(),ledger.getStationId());
+            """, r -> { result.put(r.getObject("id", UUID.class), r.getBigDecimal("earned")); },
+            useAccrualMode, date, ledger.getLoanApplicationId(), ledger.getSaccoId(), ledger.getStationId());
         return result;
     }
     public LocalDate latestDate(UUID loan) {return jdbc.queryForObject("select max(effective_date) from loan_interest_waiver where loan_id=?",LocalDate.class,loan);}

@@ -3105,6 +3105,9 @@ public class AdminService {
                 Map.of("interestAccrualMode", form.getInterestAccrualMode().name()));
         }
         if (form != null && form.getEarlyPayoffInterest() != null && form.getEarlyPayoffInterest() != product.getEarlyPayoffInterest()) {
+            if (form.getEarlyPayoffInterest() == EarlyPayoffInterest.ACCRUED_INTEREST && product.getInterestAccrualMode() == null) {
+                throw new IllegalArgumentException("prepayment.error.accrualMode");
+            }
             var previous = product.getEarlyPayoffInterest();
             product.setEarlyPayoffInterest(form.getEarlyPayoffInterest());
             auditService.log("LOAN_PRODUCT", product.getId(), "ADMIN_CONFIGURE_EARLY_PAYOFF_INTEREST", adminId,

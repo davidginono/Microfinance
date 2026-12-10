@@ -23,8 +23,11 @@
                     <label><spring:message code="prepayment.amendDate" /><input class="aws-control" type="date" value="${interestTermsDate}" readonly /></label>
                     <label><spring:message code="prepayment.payoffRule" />
                         <select name="payoffInterest" class="aws-control" required>
-                            <option value="EXCLUDE_OPEN_PERIOD" ${interestTermsRule ne 'ELAPSED_DAYS'?'selected':''}><spring:message code="prepayment.payoffRule.exclude" /></option>
-                            <option value="ELAPSED_DAYS" ${interestTermsRule eq 'ELAPSED_DAYS'?'selected':''}><spring:message code="prepayment.payoffRule.elapsed" /></option>
+                            <option value="EXCLUDE_OPEN_PERIOD"><spring:message code="prepayment.payoffRule.exclude" /></option>
+                            <option value="ACCRUED_INTEREST" ${interestTermsRule eq 'ACCRUED_INTEREST' ? 'selected' : ''}><spring:message code="prepayment.payoffRule.accrued" /></option>
+                            <c:if test="${interestTermsRule eq 'ELAPSED_DAYS'}">
+                                <option value="ELAPSED_DAYS" selected><spring:message code="prepayment.payoffRule.elapsed" /></option>
+                            </c:if>
                         </select>
                     </label>
                     <label><spring:message code="prepayment.amendApproval" /><input name="approvalReference" class="aws-control" maxlength="160" required value="<c:out value='${interestTermsApproval}' />" /></label>

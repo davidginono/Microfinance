@@ -100,8 +100,11 @@
                             <select name="earlyPayoffInterest" class="aws-control ${empty earlyPayoffInterestError ? '' : 'field-error-input'}"
                                     aria-invalid="${not empty earlyPayoffInterestError}"
                                     aria-describedby="${empty earlyPayoffInterestError ? '' : 'early-payoff-interest-error'}">
-                                <option value="EXCLUDE_OPEN_PERIOD" ${product.earlyPayoffInterest ne 'ELAPSED_DAYS' ? 'selected' : ''}><spring:message code="prepayment.payoffRule.exclude" /></option>
-                                <option value="ELAPSED_DAYS" ${product.earlyPayoffInterest eq 'ELAPSED_DAYS' ? 'selected' : ''}><spring:message code="prepayment.payoffRule.elapsed" /></option>
+                                <option value="EXCLUDE_OPEN_PERIOD"><spring:message code="prepayment.payoffRule.exclude" /></option>
+                                <option value="ACCRUED_INTEREST" ${product.earlyPayoffInterest eq 'ACCRUED_INTEREST' ? 'selected' : ''}><spring:message code="prepayment.payoffRule.accrued" /></option>
+                                <c:if test="${product.earlyPayoffInterest eq 'ELAPSED_DAYS'}">
+                                    <option value="ELAPSED_DAYS" selected><spring:message code="prepayment.payoffRule.elapsed" /></option>
+                                </c:if>
                             </select>
                             <c:if test="${not empty earlyPayoffInterestError}">
                                 <span id="early-payoff-interest-error" class="field-error-text" role="alert"><c:out value="${earlyPayoffInterestError}" /></span>

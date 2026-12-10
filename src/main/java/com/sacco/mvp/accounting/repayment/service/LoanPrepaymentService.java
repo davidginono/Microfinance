@@ -94,12 +94,15 @@ public class LoanPrepaymentService {
         var terms = repository.monthlyTerms(ledger,date,null);
         if (terms.isEmpty()) return Optional.empty();
         var rule = terms.get().payoffInterest();
-        var elapsedInterest = rule == EarlyPayoffInterest.ELAPSED_DAYS
-            ? repository.elapsedInterest(ledger,date) : Map.<UUID,BigDecimal>of();
+        var openPeriodInterest = switch (rule) {
+            case EXCLUDE_OPEN_PERIOD -> Map.<UUID, BigDecimal>of();
+            case ELAPSED_DAYS -> repository.openPeriodPayoffInterest(ledger, date, false);
+            case ACCRUED_INTEREST -> repository.openPeriodPayoffInterest(ledger, date, true);
+        };
         var instalments = new LinkedHashMap<UUID,MonthlyInterestCalculator.Instalment>();
         rows.forEach(row -> instalments.put(row.getId(),new MonthlyInterestCalculator.Instalment(row.getDueDate(),
             row.getInterest().subtract(row.getInterestExcluded()).subtract(row.getInterestWaived()),
-            row.getInterestPaid(),elapsedInterest.getOrDefault(row.getId(),BigDecimal.ZERO))));
+            row.getInterestPaid(),openPeriodInterest.getOrDefault(row.getId(),BigDecimal.ZERO))));
         var totals=MonthlyInterestCalculator.payoff(date,rule,ledger.getPrincipal().subtract(ledger.getPrincipalPaid()),
             outstandingCharges,List.copyOf(instalments.values()));
         var parts = new LinkedHashMap<UUID,MonthlyInterestCalculator.InterestPart>();
