@@ -1,4 +1,5 @@
 html {
+    --console-button-radius: 4px;
     overflow-x: clip;
 }
 body {
@@ -17,7 +18,7 @@ button {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    border-radius: 0.28rem;
+    border-radius: var(--console-button-radius);
     padding: 0.45rem 0.8rem;
     font-size: 0.76rem;
     font-weight: 600;
@@ -208,7 +209,7 @@ button:active {
     height: var(--shell-topbar-control-height);
     padding: 0;
     border: 1px solid rgba(255,255,255,0.55);
-    border-radius: 0.28rem;
+    border-radius: var(--console-button-radius);
     background: rgba(255,255,255,0.96);
     color: #475569;
     font-size: 1rem;
@@ -566,52 +567,6 @@ button:active {
 }
 .erp-section-muted {
     padding: 0.9rem 1rem;
-}
-.skeleton {
-    opacity: 0.72;
-    animation: skeleton-loading 1s linear infinite alternate;
-}
-.skeleton-text,
-.skeleton-title {
-    display: block;
-    background-color: hsl(200, 20%, 78%);
-}
-.skeleton-text {
-    width: 100%;
-    height: 0.5rem;
-    margin-bottom: 0.35rem;
-    border-radius: 0.125rem;
-}
-.skeleton-title {
-    width: 62%;
-    height: 0.85rem;
-    margin-bottom: 0.55rem;
-    border-radius: 0.18rem;
-}
-.skeleton-table {
-    display: grid;
-    gap: 0.55rem;
-}
-.skeleton-table-row {
-    display: grid;
-    gap: 0.6rem;
-    grid-template-columns: minmax(7rem, 0.7fr) minmax(0, 1fr);
-}
-@media (max-width: 639px) {
-    .skeleton-table-row {
-        grid-template-columns: minmax(0, 1fr);
-    }
-}
-@media (prefers-reduced-motion: reduce) {
-    .skeleton { animation: none; }
-}
-@keyframes skeleton-loading {
-    0% {
-        background-color: hsl(200, 20%, 72%);
-    }
-    100% {
-        background-color: hsl(200, 20%, 94%);
-    }
 }
 @keyframes component-request-spin {
     to {
@@ -985,7 +940,7 @@ body.aws-console {
 }
 
 .app-topbar .erp-icon-btn {
-    border-radius: 2px !important;
+    border-radius: var(--console-button-radius) !important;
     transform: none !important;
 }
 
@@ -1358,7 +1313,7 @@ body.aws-console {
 .aws-console button:not(.neo-select-button,.workspace-flashbar-toggle),
 .app-icon-button {
     min-height: 32px;
-    border-radius: 2px !important;
+    border-radius: var(--console-button-radius) !important;
     padding: 0 10px;
     box-shadow: none !important;
     font-family: inherit;
@@ -2052,9 +2007,6 @@ body.aws-console table.erp-table :is(th, td).text-center {
     font-family: "Brush Script MT", "Segoe Script", "Lucida Handwriting", cursive;
 }
 
-.aws-console .aws-skeleton-wide {
-    width: 72%;
-}
 
 .aws-console .aws-mobile-menu-button {
     border-color: rgba(255, 255, 255, 0.6);
@@ -2587,7 +2539,7 @@ body.aws-console {
 .aws-disclosure-button {
     min-height: var(--sacco-control-height) !important;
     border: 1px solid var(--aws-line-dark) !important;
-    border-radius: 2px !important;
+    border-radius: var(--console-button-radius) !important;
     background: #ffffff !important;
     padding: 5px 8px !important;
     color: var(--aws-ink) !important;
@@ -2956,7 +2908,7 @@ body.aws-console {
     height: var(--shell-topbar-control-height) !important;
     min-height: var(--shell-topbar-control-height) !important;
     max-height: var(--shell-topbar-control-height) !important;
-    border-radius: 2px !important;
+    border-radius: var(--console-button-radius) !important;
 }
 
 .app-topbar-actions .app-notification-control,

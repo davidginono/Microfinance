@@ -4,7 +4,7 @@
 .aws-console [data-resource-table] .resource-table-actions { display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-end; gap:8px; margin-left:auto; min-width:0; padding:0 !important; }
 .aws-console [data-resource-table] .resource-table-actions form { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:0; }
 .aws-console [data-resource-table] .resource-table-actions .app-btn,
-.aws-console [data-resource-table] .resource-table-actions .app-icon-button { min-height:30px !important; height:auto !important; min-width:0; width:auto; flex:0 0 auto; padding:4px 12px; border-radius:4px !important; font-size:14px!important; line-height:20px; font-weight:700; box-shadow:none; }
+.aws-console [data-resource-table] .resource-table-actions .app-icon-button { box-sizing:border-box; min-height:32px !important; height:auto !important; min-width:0; width:auto; flex:0 0 auto; padding:4px 12px; border-radius:var(--console-button-radius) !important; font-size:14px!important; line-height:20px; font-weight:700; box-shadow:none; }
 .aws-console [data-resource-table] .resource-table-actions .btn-neutral { background:#fff; border:1px solid #545b64; color:#545b64; }
 .aws-console [data-resource-table] .resource-table-actions :disabled { background:#fff !important; border-color:#d5dbdb !important; color:#aab7b8 !important; opacity:1; cursor:default; }
 .aws-console [data-resource-table] .resource-table-actions .btn-launch { order:10; }
@@ -22,20 +22,52 @@
 .aws-console [data-resource-table] .erp-table tr[hidden] { display:none !important; }
 .aws-console .resource-table-utilities { display:flex; align-items:center; justify-content:flex-end; gap:6px; margin-left:auto; flex:0 0 auto; min-height:30px; }
 .aws-console .resource-table-pagination { display:flex; align-items:center; gap:2px; }
-.aws-console .resource-table-page { display:inline-flex; align-items:center; justify-content:center; width:28px; min-width:28px; height:28px; padding:4px; border:0; background:transparent; color:#414d5c; border-radius:2px; }
+.aws-console .resource-table-page { display:inline-flex; align-items:center; justify-content:center; width:28px; min-width:28px; height:28px; padding:4px; border:0; background:transparent; color:#414d5c; border-radius:var(--console-button-radius); }
 .aws-console .resource-table-page:disabled { color:#aab7b8; cursor:default; }
 .aws-console .resource-table-page:hover:not(:disabled) { background:#f1f3f3; color:#0073bb; }
 .aws-console .resource-table-page-number { width:auto; min-width:24px; text-align:center; font-weight:400; color:#504d47; font-variant-numeric:tabular-nums; }
 .aws-console .resource-table-page-number[aria-current] { font-weight:700; color:#16191f; }
 .aws-console .erp-table .resource-table-groups th {border-bottom:1px solid #dedbd7;text-align:left;white-space:nowrap;}
-.aws-console .erp-table:has(.resource-table-groups) thead {position:sticky;top:var(--resource-header-offset,0px);z-index:4;background:var(--table-header-background,#f9f9f9);}
 .aws-console .resource-table-icon svg,.aws-console .resource-table-page svg { width:16px; height:16px; flex:none; }
-.aws-console [data-resource-table] .resource-table-actions .resource-table-icon { padding:4px 9px; order:-1; }
-.aws-console .resource-table-preferences-button { border:0 !important; border-left:1px solid #d5dbdb !important; border-radius:0 !important; background:transparent !important; padding:5px 8px 5px 12px; min-width:32px; min-height:28px; }
+.aws-console .resource-table-refresh {
+    display:inline-flex;align-items:center;justify-content:flex-end;gap:8px;order:-1;max-width:100%;min-width:0;
+}
+.aws-console .resource-table-updated {
+    display:flex;flex-direction:column;text-align:right;color:#716d65;font-size:12px;font-weight:500;
+    line-height:16px;white-space:normal;overflow-wrap:anywhere;
+}
+.aws-console .resource-table-updated[hidden] {display:none;}
+.aws-console .resource-table-refresh :is([data-resource-refresh],[data-table-reload]) {
+    display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;
+    flex:none;width:32px!important;min-width:32px;height:32px!important;padding:0!important;
+    border:1px solid #969189;border-radius:var(--console-button-radius)!important;
+}
+.aws-console .resource-table-refresh svg {width:18px;height:18px;}
+@media print {.resource-table-refresh {display:none!important;}}
+.aws-console .resource-table-preferences-button { border:0 !important; border-left:1px solid #d5dbdb !important; border-radius:var(--console-button-radius) !important; background:transparent !important; padding:5px 8px 5px 12px; min-width:32px; min-height:28px; }
 .aws-console [data-resource-table] > .resource-table-description {margin:0 var(--card-inset) 8px;overflow-wrap:anywhere;}
 
 @media screen {
-    .aws-console [data-resource-table] .erp-table:not(:has(.resource-table-groups)) thead th {top:var(--resource-header-offset,0px);}
+    /* Stick the whole heading so grouped and single-row headers scroll as one. */
+    .aws-console .erp-table-scroll .erp-table thead {
+        position:sticky;top:var(--resource-header-offset,0px);z-index:4;
+    }
+    .aws-console .erp-table-scroll .erp-table thead th {top:auto;}
+    .aws-console .erp-table-scroll.table-scrolled-down .erp-table thead {
+        box-shadow:0 8px 12px -6px rgb(15 20 25 / 24%);
+    }
+    .aws-console [data-resource-table] .erp-table .resource-table-sticky {
+        position:sticky;left:var(--sticky-offset);z-index:1;
+        box-shadow:var(--pin-shadow,none);
+    }
+    .aws-console [data-resource-table] .erp-table .resource-table-sticky-end {left:auto;right:var(--sticky-offset);}
+    .aws-console [data-resource-table] .erp-table th.resource-table-sticky {z-index:3;}
+    .aws-console .table-scrolled-right .resource-table-pin-edge:not(.resource-table-sticky-end) {
+        --pin-shadow:7px 0 10px -6px rgb(15 20 25 / 26%);
+    }
+    .aws-console .table-more-right .resource-table-pin-edge.resource-table-sticky-end {
+        --pin-shadow:-7px 0 10px -6px rgb(15 20 25 / 26%);
+    }
     .aws-console [data-table-cell-vertical-align="top"] .erp-table tbody td {vertical-align:top!important;}
     .aws-console [data-table-cell-vertical-align="middle"] .erp-table tbody td {vertical-align:middle!important;}
     .aws-console [data-table-cell-vertical-align="bottom"] .erp-table tbody td {vertical-align:bottom!important;}
@@ -45,14 +77,6 @@
     .aws-console [data-table-variant="embedded"] {padding:0;}
     .aws-console [data-table-variant="stacked"] {border-top:0;border-start-start-radius:0;border-start-end-radius:0;}
     .aws-console .resource-table-footer {padding:12px 20px;border-top:1px solid #dedbd7;}
-    .aws-console .erp-table tbody tr.app-loading-row > td:has(.resource-table-skeleton) {padding:0!important;vertical-align:top!important;}
-    .aws-console .resource-table-skeleton {display:grid;align-items:center;row-gap:16px;width:100%;padding-block:8px;}
-    .aws-console .resource-table-skeleton > span {min-width:0;margin-inline:10px;overflow:hidden;}
-    .aws-console .resource-table-skeleton > span:empty:not(.resource-table-skeleton-empty) {height:12px;border-radius:3px;background:#e3e5e8;}
-    @media (prefers-reduced-motion:no-preference) {
-        .aws-console .resource-table-skeleton > span:empty:not(.resource-table-skeleton-empty) {animation:resource-table-pulse 1.4s ease-in-out infinite alternate;}
-        @keyframes resource-table-pulse {to {opacity:.45;}}
-    }
 }
 /* Inset the viewport itself so sticky columns, empty states and the scrollbar align with the tools. */
 @media screen {
@@ -174,6 +198,7 @@
     .resource-table-selected,.coa-row-selected,.voucher-row-selected,.is-selected,[aria-selected=true],
     :has(> td:first-child input[type=checkbox]:checked)
 ) {
+    --selected-line:var(--selection-blue);
     outline:1px solid var(--selection-blue);
     outline-offset:-1px;
     border-radius:4px;
@@ -185,9 +210,13 @@
     background:#f4f7ff!important;
     border-bottom-color:transparent!important;
 }
-.aws-console [data-resource-table] .erp-table .resource-table-sticky {position:sticky;left:var(--sticky-offset);z-index:1;box-shadow:1px 0 #d5dbdb;}
-.aws-console [data-resource-table] .erp-table .resource-table-sticky-end {left:auto;right:var(--sticky-offset);box-shadow:-1px 0 #d5dbdb;}
-.aws-console [data-resource-table] .erp-table th.resource-table-sticky {z-index:3;}
+/* Sticky cells paint above the row outline. Carry its rules across the pinned surface. */
+.aws-console [data-resource-table] .erp-table tbody td.resource-table-sticky {
+    box-shadow:inset 0 1px var(--selected-line,transparent),inset 0 -1px var(--selected-line,transparent),
+        inset var(--pin-cap,0) 0 var(--selected-line,transparent),var(--pin-shadow,0 0 transparent);
+}
+.aws-console .resource-table-sticky:first-child {--pin-cap:1px;}
+.aws-console .resource-table-sticky-end:last-child {--pin-cap:-1px;}
 .aws-console [data-resource-table] .erp-table .resource-table-selection {padding-left:12px!important;padding-right:12px!important;text-align:center!important;}
 .aws-console [data-resource-table] input[type=checkbox] {width:16px!important;height:16px!important;}
 .aws-console .resource-table-filters :is(input,select,.neo-select-button) {border:1px solid #aab7b8;border-radius:2px!important;background-color:white;min-height:32px;box-shadow:none;}
@@ -287,7 +316,7 @@
 .resource-table-menu {position:absolute;top:calc(100% + 2px);right:0;z-index:50;min-width:180px;background:#fff;border:1px solid #879596;box-shadow:0 2px 4px #0003;padding:4px 0;}
 .resource-table-menu[hidden],.resource-table-menu [hidden] {display:none!important;}
 .aws-console [data-resource-table] .resource-table-menu form {display:block;padding:0;}
-.aws-console [data-resource-table] .resource-table-actions .resource-table-menu :is(button,a.app-btn) {display:flex;width:100%;justify-content:flex-start;border:1px solid transparent!important;border-radius:0!important;background:#fff!important;color:#16191f!important;padding:5px 15px;font-size:14px!important;font-weight:400!important;white-space:normal;overflow-wrap:anywhere;text-align:left;box-shadow:none!important;transform:none!important;cursor:pointer;}
+.aws-console [data-resource-table] .resource-table-actions .resource-table-menu :is(button,a.app-btn) {display:flex;width:100%;justify-content:flex-start;border:1px solid transparent!important;border-radius:var(--console-button-radius)!important;background:#fff!important;color:#16191f!important;padding:5px 15px;font-size:14px!important;font-weight:400!important;white-space:normal;overflow-wrap:anywhere;text-align:left;box-shadow:none!important;transform:none!important;cursor:pointer;}
 .aws-console [data-resource-table] .resource-table-actions .resource-table-menu :is(button,a.app-btn):not(:disabled):not([aria-disabled="true"]):is(:hover,:focus-visible) {background:#f1faff!important;border-color:#0073bb!important;color:#0073bb!important;}
 .aws-console [data-resource-table] .resource-table-actions .resource-table-menu :is(button,a.app-btn):focus-visible {outline:2px solid #0073bb!important;outline-offset:-2px;}
 .aws-console [data-resource-table] .resource-table-actions .resource-table-menu :is(button,a.app-btn):is(:disabled,[aria-disabled="true"]) {background:#fff!important;border-color:transparent!important;color:#aab7b8!important;cursor:default;}
@@ -333,7 +362,6 @@
     }
     .aws-console [data-table-workspace] .resource-table-action-menu > button {gap:10px;}
     .aws-console [data-table-workspace] .resource-table-menu {border-radius:4px;border-color:#b9b5ae;box-shadow:0 4px 18px #17141020;padding:0;}
-    .aws-console [data-table-workspace] .resource-table-menu [role=menuitem] {border-radius:3px!important;}
     .aws-console [data-table-workspace] .resource-table-filters :is(input[type=search],input[name=search]) {
         border-radius:4px!important;border-color:#969189;
     }
@@ -385,8 +413,8 @@
     .aws-console [data-table-workspace] .resource-split-header h2 {font-size:18px;line-height:24px;color:#191816;}
     .aws-console [data-table-workspace] .resource-split-commands {gap:4px;}
     .aws-console [data-table-workspace] .resource-split-commands button {
-        display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;color:var(--register-muted);
-        background:transparent;border:0;border-radius:2px;
+        display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;color:var(--register-muted);
+        background:transparent;border:0;border-radius:var(--console-button-radius);
     }
     .aws-console [data-table-workspace] .resource-split-commands button:hover {background:#ecebe9;}
     .aws-console [data-table-workspace] .resource-split-commands button:last-child {border-left:1px solid var(--register-line);}

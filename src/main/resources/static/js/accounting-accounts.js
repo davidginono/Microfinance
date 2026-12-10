@@ -73,7 +73,7 @@
         hasMore:(row,parent)=>row.dataset.treeParent===parent.dataset.id && row.hasAttribute('data-coa-more'),
         pending(parent) {
             const row=branchMessage(parent,'',false);
-            const spinner=window.AppLoading?.status(register.dataset.loading,true);
+            const spinner=window.AppLoading?.status(register.dataset.loading);
             if (spinner) {spinner.classList.add('coa-branch-loading');row.cells[0].append(spinner);}
             return row;
         },

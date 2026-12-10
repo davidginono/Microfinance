@@ -322,7 +322,7 @@ body.aws-auth-shell .error-action {
     min-height: 32px !important;
     height: 32px !important;
     border: 1px solid var(--aws-line-dark) !important;
-    border-radius: 2px !important;
+    border-radius: var(--console-button-radius, 4px) !important;
     box-shadow: none !important;
     font-family: inherit !important;
     font-size: 13px !important;
@@ -606,7 +606,7 @@ body.aws-auth-shell .error-btn {
     align-items: center;
     justify-content: center;
     border: 1px solid var(--aws-line-dark);
-    border-radius: 2px !important;
+    border-radius: var(--console-button-radius, 4px) !important;
     background: #ffffff;
     padding: 0 10px;
     color: var(--aws-ink);

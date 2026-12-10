@@ -20,7 +20,7 @@
 <div><dt><spring:message code="batch.failed" /></dt><dd><c:out value="${summary.failed}" /></dd></div>
 </dl></section>
 <div class="console-message" data-message-type="error" role="alert" tabindex="-1" data-batch-error hidden></div>
-<section class="erp-table-wrap" data-resource-table="receipt-batch-entries" data-table-track-by="item" data-table-cell-vertical-align="top" data-table-pagination-mode="external" data-table-selection="single"><div class="app-table-titlebar"><h2><spring:message code="batch.receiptRows" /></h2><div class="accounting-actions">
+<section class="erp-table-wrap" data-resource-table="receipt-batch-entries" data-table-await-load data-table-track-by="item" data-table-cell-vertical-align="top" data-table-pagination-mode="external" data-table-selection="single"><div class="app-table-titlebar"><h2><spring:message code="batch.receiptRows" /></h2><div class="accounting-actions">
 <button type="button" class="app-btn btn-neutral" data-batch-refresh data-aws-table-refresh><spring:message code="common.refresh" /></button>
 <button type="button" class="app-btn btn-neutral" data-table-command data-batch-view disabled><spring:message code="common.view" /></button>
 <button type="button" class="app-btn btn-neutral" data-batch-save disabled><spring:message code="batch.saveDraft" /></button>

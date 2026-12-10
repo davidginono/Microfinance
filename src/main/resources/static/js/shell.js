@@ -346,6 +346,7 @@
                     const refresh = document.createElement('button');
                     refresh.type = 'button';
                     refresh.className = 'app-icon-button btn-neutral';
+                    refresh.dataset.tableReload = '';
                     refresh.setAttribute('aria-label', document.body.dataset.shellRefresh || 'Refresh table');
                     refresh.appendChild(createConsoleIcon([
                         'M20 11a8.1 8.1 0 0 0-15.5-2M4 4v5h5',

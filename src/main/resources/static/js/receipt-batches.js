@@ -560,6 +560,7 @@ function initializeReceiptBatches() {
             if(discard)dirty.clear();
             rows.clear();data.rows.forEach(item=>rows.set(item.id,{...item,persisted:true}));
             hasNext = data.hasNext;rerender();loadedRows = true;loadedBusy = busy();globalError('');
+            tableRegion.dispatchEvent(new CustomEvent('resource-table:updated',{bubbles:true}));
         }catch(error){
             if(!signal.aborted && editor.isConnected){
                 if(error.workspaceDenied)clearInterval(poll);

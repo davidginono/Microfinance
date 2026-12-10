@@ -747,6 +747,19 @@ test('main workspace creation links and programmatic subgroup actions load witho
  }finally{dom.window.close();}
 });
 
+test('an explicit report refresh fetches the same URL again',async()=>{
+ const {dom,d,pages}=await setup();
+ try {
+  const link=d.createElement('a');
+  link.href=d.location.href;
+  link.dataset.tableReload='';
+  d.querySelector('main').append(link);
+  pages.set(d.location.pathname+d.location.search,html('Refreshed report'));
+  link.click();
+  await until(()=>d.querySelector('h1').textContent==='Refreshed report');
+ } finally {dom.window.close();}
+});
+
 test('GET report generation serializes repeated criteria and the clicked submitter without a document reload',async()=>{
  const {dom,w,d,pages,requests}=await setup();try{
   const destination='/reports/run?branch=one&branch=two&through=2026-10-20&run=true';pages.set(destination,html('Generated report'));

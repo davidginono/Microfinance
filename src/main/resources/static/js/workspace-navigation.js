@@ -508,7 +508,11 @@
     native.add.call(window,'click',event=>{
         if(event.defaultPrevented || event.button!==0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)return;
         const link=event.target.closest?.('a[href]');if(!handles(link))return;
-        event.preventDefault();void visit(link.href,{sidebarLink:link.closest('.shell-sidebar-scroll')?link:undefined});
+        event.preventDefault();
+        void visit(link.href,{
+            force:link.hasAttribute('data-table-reload'),
+            sidebarLink:link.closest('.shell-sidebar-scroll')?link:undefined
+        });
     });
     native.add.call(window,'submit',event=>{
         const form=event.target,submitter=event.submitter;

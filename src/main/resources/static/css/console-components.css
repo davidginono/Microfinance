@@ -369,7 +369,6 @@ dialog::backdrop {
         min-height: var(--sacco-control-height, 32px) !important;
         max-height: var(--sacco-control-height, 32px) !important;
         margin: 0 !important;
-        border-radius: 2px !important;
     }
 
     .admin-users-filter-form input {
@@ -3183,7 +3182,7 @@ html.session-timeout-active,
 
     .app-modal-actions .app-btn {
         min-width: 0;
-        border-radius: 2px;
+        border-radius: var(--console-button-radius);
         padding: 4px 12px;
     }
 

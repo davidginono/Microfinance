@@ -15,7 +15,7 @@
 .aws-console .dashboard-widget>.erp-panel-header {position:relative;display:flex;flex:none;align-items:center;gap:12px;min-height:48px;}
 .dashboard-widget>.erp-panel-header>div:not(.dashboard-widget-controls):not(.dashboard-widget-menu):not(.dashboard-widget-preferences) {min-width:0;flex:1;}
 .dashboard-widget-controls {margin-left:auto;display:flex;align-items:center;flex:none;}
-.aws-console .dashboard-icon-button {display:inline-flex;justify-content:center;align-items:center;flex:none;width:32px;min-width:32px;height:32px;padding:7px;border:1px solid transparent;border-radius:2px;background:transparent;color:#545b64;cursor:pointer;}
+.aws-console .dashboard-icon-button {display:inline-flex;justify-content:center;align-items:center;flex:none;width:32px;min-width:32px;height:32px;padding:7px;border:1px solid transparent;border-radius:var(--console-button-radius);background:transparent;color:#545b64;cursor:pointer;}
 .aws-console .dashboard-icon-button:is(:hover,:focus-visible) {background:#eaeded;border-color:#aab7b8;}
 .aws-console .dashboard-icon-button:disabled {color:#aab7b8;cursor:default;background:transparent;border-color:transparent;}
 .aws-console .dashboard-icon-button:focus-visible,.dashboard-palette :focus-visible {outline:2px solid #0073bb;outline-offset:2px;}

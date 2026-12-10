@@ -1204,7 +1204,7 @@ test('controlled multi-selection excludes disabled records and emits only static
     } finally {dom.window.close();}
 });
 
-test('group paths, cell styles, exact root range, footer and skeleton respect table lifecycle',async()=>{
+test('group paths, cell styles, exact root range, footer and spinner respect table lifecycle',async()=>{
     const {dom,d,w,region,api}=await configuredTable({
         groupDefinitions:[{id:'main',header:'Loans'},{id:'terms',header:'Terms'}],
         columnDisplay:[{type:'group',id:'main',children:[{id:'ref'},{type:'group',id:'terms',children:[{id:'amount'},{id:'status'}]}]}],
@@ -1213,7 +1213,7 @@ test('group paths, cell styles, exact root range, footer and skeleton respect ta
         footer:'End of records',stickyHeaderVerticalOffset:31,variant:'embedded',cellVerticalAlign:'top',
         totalItemsCount:15,firstIndex:4,renderAriaLive:info=>[info.firstIndex,info.lastIndex,info.totalItemsCount].join('/'),
         styleClassNames:{headerCell:({type})=>'head-'+type,footer:'end',root:'custom'},stickyColumns:{first:1,last:1},
-        loadingText:'Please wait',skeleton:{totalRows:2,renderCell:column=>column.id==='amount'?'Wait':undefined}
+        loadingText:'Please wait'
     });
     try {
         assert.equal(d.querySelectorAll('.resource-table-groups').length,2);
@@ -1228,9 +1228,10 @@ test('group paths, cell styles, exact root range, footer and skeleton respect ta
         assert.equal(api.getState(region).columnDefinitions.length,3);
         assert.equal(d.querySelectorAll('tbody tr:first-child .resource-table-sticky').length,2);
         w.AppLoading.begin(region);await settle();
-        const skeleton=d.querySelector('.resource-table-skeleton');
-        assert.equal(skeleton.childElementCount,6);assert.equal(skeleton.textContent,'WaitWait');
-        assert.equal(skeleton.getAttribute('aria-label'),'Please wait');assert.equal(api.getLoadingStatus(region),'loading');
+        const status=d.querySelector('.app-loading-row [role=status]');
+        assert.equal(status.querySelectorAll('.app-loading-spinner').length,1);
+        assert.equal(status.textContent,'');
+        assert.equal(status.getAttribute('aria-label'),'Please wait');assert.equal(api.getLoadingStatus(region),'loading');
         w.AppLoading.end(region);await settle();
         assert.equal(d.querySelectorAll('tbody tr:not([hidden])').length,3);assert.equal(api.getLoadingStatus(region),'finished');
     } finally {dom.window.close();}
@@ -1259,8 +1260,8 @@ test('cell navigation pages through records and never submits a cell control',as
     } finally {dom.window.close();}
 });
 
-test('external page totals, auto placeholders and keyboard opt-out remain request scoped',async()=>{
-    const {dom,region,d,w,api}=await configuredTable({enableKeyboardNavigation:false,skeleton:{totalRows:'auto',minAutoRows:2,maxAutoRows:2}},'data-table-pagination-mode="external"');
+test('external page totals, spinners and keyboard opt-out remain request scoped',async()=>{
+    const {dom,region,d,w,api}=await configuredTable({enableKeyboardNavigation:false},'data-table-pagination-mode="external"');
     try {
         const scroller=region.querySelector('.erp-table-scroll');scroller.focus();
         scroller.dispatchEvent(new w.KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true}));
@@ -1269,7 +1270,7 @@ test('external page totals, auto placeholders and keyboard opt-out remain reques
         assert.equal(region.querySelectorAll('.resource-table-page-number').length,3);
         assert.equal(api.getState(region).range.firstIndex,4);
         w.AppLoading.begin(region);
-        assert.equal(d.querySelector('.resource-table-skeleton').childElementCount,6);
+        assert.equal(d.querySelectorAll('.app-loading-row .app-loading-spinner').length,1);
         w.AppLoading.end(region);
         api.setPage(region,{page:1,pageSize:3,hasNext:false});
         assert.equal(api.getState(region).range.totalItemsCount,undefined);
@@ -1297,5 +1298,61 @@ test('dedicated sorting keeps native filter tokens, emits priorities and preserv
         d.querySelector('.resource-table-page-number:not([aria-current])').click();await settle();await settle();
         assert.equal(urls[1].searchParams.get('page'),'1');
         assert.equal(urls[1].searchParams.get('tableThen[native]'),'amount:asc');
+    } finally {dom.window.close();}
+});
+
+test('scroll shadows track the header and only the exposed edges of pinned columns',async()=>{
+    const {dom,w,region}=await configuredTable({stickyColumns:{first:1,last:1}});
+    try {
+        const scroll=region.querySelector('.erp-table-scroll');
+        Object.defineProperties(scroll,{clientWidth:{value:500},scrollWidth:{value:900}});
+        const move=(x,y)=>{
+            scroll.scrollLeft=x;
+            scroll.scrollTop=y;
+            scroll.dispatchEvent(new w.Event('scroll'));
+            return ['table-scrolled-right','table-scrolled-down','table-more-right'].map(name=>scroll.classList.contains(name));
+        };
+        assert.equal(region.querySelectorAll('thead .resource-table-pin-edge').length,2);
+        assert.equal(region.querySelectorAll('tbody tr:first-child .resource-table-sticky-end.resource-table-pin-edge').length,1);
+        assert.deepEqual(move(0,0),[false,false,true]);
+        assert.deepEqual(move(125,50),[true,true,true]);
+        assert.deepEqual(move(400,0),[true,false,false]);
+    } finally {dom.window.close();}
+});
+
+test('refresh time follows successful updates of its own table and survives failure',async()=>{
+    const i18nStrings={lastUpdated:'Last updated',justUpdated:'less than a minute ago'};
+    const {dom,w,region,api}=await configuredTable({i18nStrings});
+    try {
+        api.init();
+        const refresh=region.querySelector('[data-resource-refresh]');
+        const group=refresh.closest('.resource-table-refresh');
+        const time=group.querySelector('time');
+        assert.equal(region.querySelectorAll('.resource-table-updated').length,1);
+        assert.equal(time.textContent,i18nStrings.justUpdated);
+        assert.ok(time.title);
+        const first=time.dateTime;
+        w.Date.now=()=>Date.parse(first)+120000;
+        refresh.dispatchEvent(new w.CustomEvent('resource-table:updated',{bubbles:true}));
+        assert.equal(time.dateTime,first);
+        w.fetch=async()=>({ok:false});
+        refresh.click();
+        await settle();
+        assert.ok(region.querySelector('.resource-table-load-error'));
+        assert.equal(time.dateTime,first);
+        region.dispatchEvent(new w.CustomEvent('resource-table:updated'));
+        assert.equal(Date.parse(time.dateTime),w.Date.now());
+    } finally {dom.window.close();}
+});
+
+test('externally populated tables wait for data before reporting an update',async()=>{
+    const i18nStrings={lastUpdated:'Ilisasishwa',justUpdated:'sasa hivi'};
+    const {dom,w,region}=await configuredTable({i18nStrings},'data-table-await-load');
+    try {
+        const caption=region.querySelector('.resource-table-updated');
+        assert.equal(caption.hidden,true);
+        region.dispatchEvent(new w.CustomEvent('resource-table:updated'));
+        assert.equal(caption.hidden,false);
+        assert.equal(caption.querySelector('time').textContent,i18nStrings.justUpdated);
     } finally {dom.window.close();}
 });

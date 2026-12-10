@@ -13,6 +13,56 @@
         if (text) element.textContent = text;
         return element;
     };
+    // One clock per mounted table. Only a successful response advances its data timestamp.
+    function mountRefresh(region,control,l,signal) {
+        if (!l.lastUpdated || control.closest('.resource-table-refresh')) return;
+        const group=node('span','resource-table-refresh');
+        const caption=node('span','resource-table-updated');
+        const time=node('time');
+        caption.append(node('span','',l.lastUpdated),time);
+        control.before(group);
+        group.append(caption,control);
+        const locale=document.documentElement.lang || undefined;
+        const relative=new Intl.RelativeTimeFormat(locale,{numeric:'always'});
+        const absolute=new Intl.DateTimeFormat(locale,{dateStyle:'medium',timeStyle:'medium'});
+        let stamp,timer;
+        function render() {
+            clearTimeout(timer);
+            if (!time.isConnected || signal?.aborted || stamp===undefined) return;
+            const elapsed=Math.max(0,Date.now()-stamp), minutes=Math.floor(elapsed/60000);
+            time.textContent=minutes===0 ? l.justUpdated :
+                minutes<60 ? relative.format(-minutes,'minute') :
+                minutes<1440 ? relative.format(-Math.floor(minutes/60),'hour') :
+                relative.format(-Math.floor(minutes/1440),'day');
+            timer=setTimeout(render,60000-elapsed%60000);
+        }
+        function updated(event) {
+            if (event && event.target!==region) return;
+            stamp=Date.now();
+            caption.hidden=false;
+            time.dateTime=new Date(stamp).toISOString();
+            time.title=absolute.format(stamp);
+            render();
+        }
+        if (region.hasAttribute('data-table-await-load')) caption.hidden=true;
+        else updated();
+        region.addEventListener('resource-table:updated',updated,{signal});
+        signal?.addEventListener('abort',()=>clearTimeout(timer));
+    }
+
+    const scrollRegions=new WeakMap();
+    function watchScroll(scroller) {
+        if (!scroller || scrollRegions.has(scroller)) return;
+        const update=()=>{
+            const left=Math.abs(scroller.scrollLeft);
+            scroller.classList.toggle('table-scrolled-down',scroller.scrollTop>0);
+            scroller.classList.toggle('table-scrolled-right',left>0);
+            scroller.classList.toggle('table-more-right',left+scroller.clientWidth<scroller.scrollWidth-1);
+        };
+        scrollRegions.set(scroller,update);
+        scroller.addEventListener('scroll',update,{passive:true});
+        update();
+    }
     // Runtime options belong to a single mounted region, never to a shared storage key.
     const optionsByRegion = new WeakMap();
     const configure = (region, options) => {
@@ -40,7 +90,6 @@
         if (Number.isFinite(offset) && offset>=0) table.style.setProperty('--resource-header-offset',offset+'px');
         if (options.enableKeyboardNavigation===false) table.dataset.tableKeyboard='false';
         if (options.loadingText || l.loading) d.tableLoadingText=options.loadingText || d.tableLoadingText || l.loading;
-        if (options.skeleton) d.tableSkeleton='true';
         const classes=options.styleClassNames || {};
         const applied=new WeakMap();
         const style=(element,name,args)=>{
@@ -774,7 +823,11 @@
         else if (region.dataset.awsNoRefresh !== 'true') {
             refresh = iconButton('refresh', l.refresh); actions.prepend(refresh);
         }
-        if (refresh) refresh.dataset.resourceRefresh = 'true';
+        if (refresh) {
+            refresh.dataset.resourceRefresh = 'true';
+            mountRefresh(region,refresh,l,signal);
+        }
+        watchScroll(scroller);
         const tools = node('div', 'resource-table-tools'), showTools = region.dataset.tableTools !== 'none';
         if (showTools) titlebar.after(tools);
         let filters = region.querySelector(':scope > form:not([method="post"]), :scope > .aws-filter-toolbar') || [...document.querySelectorAll('[data-table-filter-for]')].find(candidate => candidate.dataset.tableFilterFor === region.dataset.resourceTable);
@@ -1398,7 +1451,7 @@
         const defaultOrder = headers.map((_, index) => index);
         const pinLimit=Math.max(0,headers.length-(selectable || batch ? 2 : 1));
         const pinCount=n=>Number.isInteger(n) ? Math.min(pinLimit,Math.max(0,n)) : 0;
-        let settings = {hidden: [], compact: true, wrap: false, striped: false, skeleton:region.dataset.tableSkeleton==='true',
+        let settings = {hidden: [], compact: true, wrap: false, striped: false,
             sticky:pinCount(options.stickyColumns?.first), stickyEnd:pinCount(options.stickyColumns?.last), order: defaultOrder};
         try {
             const stored = showTools ? JSON.parse(localStorage.getItem(key)) : null;
@@ -1409,19 +1462,22 @@
                 order: Array.isArray(stored.order) && stored.order.length === headers.length && new Set(stored.order).size === headers.length && stored.order.every(n => defaultOrder.includes(n)) ? stored.order : defaultOrder};
         } catch { /* Storage may be disabled. */ }
         const stickyOffsets = () => {
+            scrollRegions.get(scroller)?.();
             if (!settings.sticky && !settings.stickyEnd && !head.querySelector('.resource-table-sticky')) return;
             const visible = [...head.cells].filter(cell => !cell.hidden);
             const offsets = new Map();
             // Leave room to scroll the unpinned columns, even with the details pane open.
             let room = scroller.clientWidth ? scroller.clientWidth - 96 : Infinity;
             const pin = (list,count,side) => {
-                let offset = 0;
+                let offset = 0, edge;
                 for (const cell of list.slice(0,count)) {
                     const width = cell.getBoundingClientRect().width;
                     if (width > room || offsets.has(cell) || offsets.size>=visible.length-1) break;
-                    offsets.set(cell,{side,offset});
+                    edge={side,offset};
+                    offsets.set(cell,edge);
                     offset += width; room -= width;
                 }
+                if (edge) edge.edge=true;
             };
             pin(visible,settings.sticky && settings.sticky + (selectable || batch ? 1 : 0),'left');
             pin(visible.reverse(),settings.stickyEnd,'right');
@@ -1431,6 +1487,7 @@
                     if (!pin && !cell.classList.contains('resource-table-sticky')) return;
                     cell.classList.toggle('resource-table-sticky', !!pin);
                     cell.classList.toggle('resource-table-sticky-end', pin?.side === 'right');
+                    cell.classList.toggle('resource-table-pin-edge',!!pin?.edge);
                     if (pin) cell.style.setProperty('--sticky-offset', pin.offset + 'px');
                     else cell.style.removeProperty('--sticky-offset');
                 });
@@ -1446,7 +1503,6 @@
             settings.order = defaultOrder.map(index => locked.has(index) ? index : movable.shift());
             region.classList.toggle('resource-table-compact', settings.compact); region.classList.toggle('resource-table-wrap-lines', settings.wrap);
             region.classList.toggle('resource-table-striped', settings.striped);
-            if (settings.skeleton) region.dataset.tableSkeleton='true';else delete region.dataset.tableSkeleton;
             [...table.rows].forEach(row => {
                 if (row.classList.contains('resource-table-groups') || row.cells.length !== headers.length || [...row.cells].some(cell => cell.colSpan > 1)) return;
                 decorate(row);
@@ -1484,7 +1540,6 @@
             const sizes = region.dataset.tablePageSizeOptions ? region.dataset.tablePageSizeOptions.split(' ').map(Number) : [10,30,50];
             const pageSize = region.dataset.tablePageSize ? radioGroup(l.pageSize, sizes.map(size => [size, size + ' ' + l.records.toLocaleLowerCase()]), Number(region.dataset.tablePageSize), 'pageSize') : [];
             const wrap = check(display, l.wrap, settings.wrap), striped = check(display, l.striped, settings.striped), compact = check(display, l.compact, settings.compact);
-            const skeleton = workspace && !externalPaging && l.skeleton && check(display,l.skeleton,settings.skeleton);
             const pinChoices=(one,two)=>Array.from({length:pinLimit+1},(_,n)=>[n,[l.none,one,two][n] || n+' '+(l.columnUnits || '')]);
             const sticky = radioGroup(l.sticky, pinChoices(l.firstColumn,l.firstTwoColumns), settings.sticky, 'sticky');
             const stickyEnd = radioGroup(l.stickyEnd, pinChoices(l.lastColumn,l.lastTwoColumns), settings.stickyEnd, 'stickyEnd');
@@ -1542,7 +1597,7 @@
             dialog.addEventListener('close', () => { document.body.style.overflow = oldBodyOverflow; document.documentElement.style.overflow = oldRootOverflow; dialog.remove(); preferences.focus(); });
             close.addEventListener('click', () => dialog.close()); cancel.addEventListener('click', () => dialog.close());
             form.addEventListener('submit', event => {
-                event.preventDefault(); settings = {skeleton:skeleton ? skeleton.checked : settings.skeleton,compact:compact.checked, wrap:wrap.checked, striped:striped.checked, sticky:Number(sticky.find(input => input.checked).value), stickyEnd:Number(stickyEnd.find(input => input.checked).value), order, hidden:choices.flatMap((choice,index) => choice && !choice.checked ? [index] : [])};
+                event.preventDefault(); settings = {compact:compact.checked, wrap:wrap.checked, striped:striped.checked, sticky:Number(sticky.find(input => input.checked).value), stickyEnd:Number(stickyEnd.find(input => input.checked).value), order, hidden:choices.flatMap((choice,index) => choice && !choice.checked ? [index] : [])};
                 if (resetWidths?.checked) columnsLayout.reset();
                 clearSelection(); apply(); try { localStorage.setItem(key, JSON.stringify(settings)); } catch { /* Preferences still apply for this view. */ }
                 dialog.close();
@@ -1655,8 +1710,6 @@
     }
     window.ResourceTable = {branchLoader, configure, getLoadingStatus,
         setExpandedItems(region,items) {treeByRegion.get(region)?.setExpandedItems(items);},
-        loadingOptions:region=>optionsByRegion.get(region)?.skeleton,
-        columnFor:header=>columnByHeader.get(header),
         async submitEdit(region,key,commit) {
             const detail={key};
             const submit=optionsByRegion.get(region)?.submitEdit;
@@ -1690,6 +1743,18 @@
             lifetime.controller.abort(); lifetime.observers.forEach(observer=>observer.disconnect()); lifetimes.delete(region);
         }
         (root || document).querySelectorAll('[data-resource-table]').forEach(init);
+        (root || document).querySelectorAll('[data-table-reload]').forEach(button=>{
+            const region=button.closest('.erp-table-wrap, .report-page-actions');
+            if (!region || button.closest('.resource-table-refresh')) return;
+            const l=labels();
+            if (l.refresh) {
+                button.setAttribute('aria-label',l.refresh);
+                button.title=l.refresh;
+                button.replaceChildren(icon('refresh'));
+            }
+            mountRefresh(region,button,l);
+        });
+        (root || document).querySelectorAll('.erp-table-scroll').forEach(watchScroll);
         (root || document).querySelectorAll('.erp-table-wrap:not([data-resource-table]),[data-dashboard-widget]').forEach(initSummaryCount);
         (root || document).querySelectorAll('table[data-table-sort-mode="local"]').forEach(table => {
             if (localSorts.has(table) || !table.tHead?.rows.length) return;

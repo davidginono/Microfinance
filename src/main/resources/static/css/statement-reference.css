@@ -14,7 +14,7 @@
 .reference-table .reference-heading td { padding-top: 22px; text-transform: uppercase; }
 .reference-table .reference-total td { font-weight: bold; padding-bottom: 7px; }
 .reference-total .reference-amount { text-decoration: underline; text-underline-offset: 3px; }
-.reference-detail-button { display: inline-block; font: 16px/1 "Courier New", Courier, monospace; color: #000; background: #eee; border: 1px solid #777; border-radius: 0; padding: 1px 3px; text-decoration: underline; white-space: nowrap; }
+.reference-detail-button { display: inline-block; font: 16px/1 "Courier New", Courier, monospace; color: #000; background: #eee; border: 1px solid #777; border-radius: var(--console-button-radius, 4px); padding: 1px 3px; text-decoration: underline; white-space: nowrap; }
 .reference-detail-button:hover { background: #ddd; }
 .reference-detail-button:focus-visible, .reference-scroll:focus-visible { outline: 2px solid #0073bb; outline-offset: 2px; }
 .reference-notes { margin-top: 24px; font-size: 12px; overflow-wrap: anywhere; }

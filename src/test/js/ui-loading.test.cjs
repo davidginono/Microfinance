@@ -28,7 +28,10 @@ test('sidebar and dashboard regions never acquire component spinners',async()=>{
     const {dom,w,d}=await setup('<nav id="appSidebar"><a href="/app">Navigation</a></nav><section id="card" aria-busy="true">Summary</section>');
     w.AppLoading.begin(d.querySelector('a'),{table:false});w.AppLoading.begin(d.querySelector('#card'),{table:false});
     assert.equal(d.querySelector('.app-loading-spinner'),null);assert.equal(d.querySelector('.app-loading-status'),null);
-    assert.equal(w.AppLoading.status('Loading').textContent,'Loading');dom.window.close();
+    const status=w.AppLoading.status('Loading');
+    assert.equal(status.textContent,'');
+    assert.equal(status.getAttribute('aria-label'),'Loading');
+    assert.equal(status.querySelectorAll('.app-loading-spinner').length,1);dom.window.close();
 });
 
 test('opted-in async previews keep native controls and clear local feedback on completion and restoration',async()=>{

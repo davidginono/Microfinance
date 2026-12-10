@@ -13,8 +13,8 @@
         <c:param name="viewAs" value="${viewAs}" />
     </c:url>
     <c:url var="staffAnalyticsRefreshUrl" value="/staff/analytics">
-        <c:param name="fromDate" value="${fromDate}" />
-        <c:param name="toDate" value="${toDate}" />
+        <c:param name="fromDate" value="${fromDateInput}" />
+        <c:param name="toDate" value="${toDateInput}" />
         <c:param name="loanProductId" value="${loanProductId}" />
         <c:param name="loanType" value="${loanType}" />
         <c:param name="viewAs" value="${viewAs}" />
@@ -25,7 +25,7 @@
     <div class="report-page-actions" data-aws-action-pin="true" role="group" aria-label="<spring:message code='staff.analytics.reportActions' />">
         <a href="${staffPdfExportUrl}" class="app-btn btn-neutral" data-print-action="true"><report:reportExport format="print" /></a>
         <a href="${staffPdfExportUrl}" class="app-btn btn-neutral" data-download-action="true"><report:reportExport format="pdf" /></a>
-        <a href="${staffAnalyticsRefreshUrl}" class="app-btn btn-neutral"><spring:message code="common.refresh" /></a>
+        <a href="${staffAnalyticsRefreshUrl}" class="app-icon-button btn-neutral" data-table-reload><spring:message code="common.refresh" /></a>
     </div>
 </div>
 

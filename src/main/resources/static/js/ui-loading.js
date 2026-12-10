@@ -3,39 +3,17 @@
     'use strict';
     const pending = new Map();
     const actions = new Map();
-    const status = (label, animate=false, size='medium', tag='div') => {
+    const status = (label, size='medium', tag='div') => {
         const element=document.createElement(tag);element.className='app-loading-status';
         element.dataset.loadingSize=size;
         element.setAttribute('role','status');element.setAttribute('aria-label',label || document.body.dataset.shellLoading);
-        if(animate){const spinner=document.createElement('span');spinner.className='app-loading-spinner';spinner.dataset.loadingSize=size;spinner.setAttribute('aria-hidden','true');element.append(spinner);}
-        else element.textContent=label || document.body.dataset.shellLoading;
+        const spinner=document.createElement('span');
+        spinner.className='app-loading-spinner';
+        spinner.dataset.loadingSize=size;
+        spinner.setAttribute('aria-hidden','true');
+        element.append(spinner);
         return element;
     };
-    function loadingRows(region,columns,label) {
-        const options=window.ResourceTable?.loadingOptions?.(region) || {totalRows:'auto',maxAutoRows:25};
-        const grid=document.createElement('div');
-        grid.className='resource-table-skeleton';
-        grid.setAttribute('role','status');
-        grid.setAttribute('aria-label',label || document.body.dataset.shellLoading);
-        grid.style.gridTemplateColumns=columns.map(th=>Math.max(1,th.getBoundingClientRect().width)+'fr').join(' ');
-        const min=Math.max(1,Math.trunc(options.minAutoRows) || 1);
-        const max=Math.max(min,Math.trunc(options.maxAutoRows) || 50);
-        const scroller=columns[0].closest('.erp-table-scroll');
-        const available=Math.min(scroller?.clientHeight || 160,window.innerHeight) -
-            (columns[0].closest('thead')?.offsetHeight || 0);
-        const count=options.totalRows==='auto' ? Math.max(min,Math.min(max,Math.floor(available/28)))
-            : Math.max(1,Math.trunc(options.totalRows) || 3);
-        for (let r=0;r<count;r++) for (const [c,header] of columns.entries()) {
-            const cell=document.createElement('span');
-            cell.setAttribute('aria-hidden','true');
-            const column=window.ResourceTable?.columnFor?.(header);
-            const content=options.renderCell?.({...column,rowIndex:r,columnIndex:c,header:column?.header || header});
-            if (content===null) cell.classList.add('resource-table-skeleton-empty');
-            else if (content!==undefined) cell.append(content);
-            grid.append(cell);
-        }
-        return grid;
-    }
     function begin(region, options={}) {
         if(!region || !region.isConnected || pending.has(region))return;
         const table=options.table===false ? null : region.matches('table') ? region : region.querySelector('table');
@@ -51,8 +29,7 @@
             cell.style.height=Math.max(96,Math.min(height,scroller?.clientHeight ? scroller.clientHeight-(table.tHead?.getBoundingClientRect().height || 0) : height))+'px';
             const owner=table.closest('[data-resource-table]') || region;
             const label=options.label || owner.dataset.tableLoadingText;
-            cell.append(owner.dataset.tableSkeleton==='true' && columns.length
-                ? loadingRows(owner,columns,label) : status(label,true,options.size));
+            cell.append(status(label,options.size));
             row.append(cell);
             [...body.rows].filter(item=>!item.hidden).forEach(item=>{item.hidden=true;state.placeholders.push(item);});
             body.prepend(row);state.loader=row;
@@ -61,7 +38,7 @@
                 state.content=document.createElement('span');state.content.hidden=true;
                 state.content.append(...region.childNodes);region.append(state.content);
             }
-            state.loader=status(options.label,true,options.size);
+            state.loader=status(options.label,options.size);
             state.loader.dataset.uiLoadingIndicator='true';
             const heading=region.querySelector(':scope > h2,:scope > h3');
             if(heading)heading.after(state.loader);else region.prepend(state.loader);
@@ -78,7 +55,7 @@
     function action(control,{label:statusLabel}={}){
         if(!control?.isConnected)return ()=>{};
         actions.get(control)?.();
-        const loader=status(statusLabel,true,'small','span'),busy=control.getAttribute('aria-busy');
+        const loader=status(statusLabel,'small','span'),busy=control.getAttribute('aria-busy');
         loader.classList.add('app-action-loading');loader.dataset.uiActionLoading='true';
         let label;
         if(control.matches('button,a,[role="button"]')){
