@@ -199,6 +199,7 @@ public class SimpleGroupLoanService {
         var memberIds=s.people().stream().map(Person::id).toList();
         if(submitting){
             var guarantees=resolveGuarantors(a,f,memberIds);
+            if(!product.isMonthlyMinimum())guarantees.forEach(guarantor->guarantor.setSignedAmountCap(null));
             var locks=new HashSet<UUID>(memberIds);guarantees.forEach(x->locks.add(x.getClientId()));records.lockClients(a,locks.stream().sorted().toList());
         }
         var rows=records.profiles(a,s.groupId(),clock.today());check(rows.size()==s.people().size(),"members");
@@ -299,7 +300,7 @@ public class SimpleGroupLoanService {
         ids.stream().sorted().forEach(id->records.lockGuarantor(a,id));
         var cap=records.totalPayable(loan);
         validateGuarantorCapacity(a,f,people,cap,loan);
-        people.forEach(g->records.guarantor(loan,g,cap));
+        people.forEach(g->records.guarantor(loan,g,cap==null?g.getSignedAmountCap():cap));
     }
 
     public void validateSigningDate(RecordForm f) {
@@ -345,7 +346,13 @@ public class SimpleGroupLoanService {
                 || (policy.guarantorDefaultLimit()!=null && e.riskLoans()>=policy.guarantorDefaultLimit())
                 || (policy.guaranteeCountLimit()!=null && e.guaranteeCount()>=policy.guaranteeCountLimit()))
                 throw new FieldValidation(guarantorField(index,"clientNumber"),"recording.validation.guarantorEligibility");
-            if(e.reserved().add(cap).compareTo(g.getGuaranteeBudget())>0)
+            var liability=cap;
+            if(liability==null) {
+                check(f.getMonthlyPrincipalMinimum()!=null,"guarantee");
+                liability=g.getSignedAmountCap();
+                if(!validMoney(liability,true))throw new FieldValidation(guarantorField(index,"signedAmountCap"),"recording.error.amount");
+            }
+            if(e.reserved().add(liability).compareTo(g.getGuaranteeBudget())>0)
                 throw new FieldValidation(guarantorField(index,"guaranteeBudget"),"recording.validation.guaranteeCapacity");
         }
     }

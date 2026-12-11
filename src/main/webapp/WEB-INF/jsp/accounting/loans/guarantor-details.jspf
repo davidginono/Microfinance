@@ -23,7 +23,7 @@
                     <td><c:out value="${empty guarantor.relationship ? '—' : guarantor.relationship}" /></td>
                     <td><c:out value="${empty guarantor.business ? '—' : guarantor.business}" /></td>
                     <td><c:out value="${empty guarantor.location ? '—' : guarantor.location}" /></td>
-                    <td><c:choose><c:when test="${empty guarantor.guaranteeBudget}">—</c:when><c:otherwise><fmt:formatNumber value="${guarantor.guaranteeBudget}" minFractionDigits="2" maxFractionDigits="2" /></c:otherwise></c:choose></td>
+                    <td><c:choose><c:when test="${not empty guarantor.signedAmountCap}"><fmt:formatNumber value="${guarantor.signedAmountCap}" minFractionDigits="2" maxFractionDigits="2" /></c:when><c:when test="${empty guarantor.guaranteeBudget}">—</c:when><c:otherwise><fmt:formatNumber value="${guarantor.guaranteeBudget}" minFractionDigits="2" maxFractionDigits="2" /></c:otherwise></c:choose></td>
                     <td><c:out value="${empty guarantor.signedOn ? '—' : appTime:display(guarantor.signedOn)}" /></td>
                     <td><c:out value="${empty guarantor.guaranteeEvidence ? '—' : guarantor.guaranteeEvidence}" /></td>
                 </tr>

@@ -40,7 +40,7 @@ public class ManagementReportRepository {
     // Run the evidence checks on the selected loan cohort.
     private static final String LOAN_SOURCE_TEMPLATE="""
         WITH %scohort AS (
-          SELECT l.loan_application_id,l.sacco_id,l.station_id,l.loan_id,l.applicant_member_id,l.disbursement_date,l.principal, a.station_id application_branch,a.sacco_id application_institution,
+          SELECT l.loan_application_id,l.sacco_id,l.station_id,l.loan_id,l.applicant_member_id,l.disbursement_date,l.principal,l.monthly_principal_minimum, a.station_id application_branch,a.sacco_id application_institution,
             a.applicant_member_id application_client,a.top_up_source_loan_id,a.repayment_schedule_json contract
           FROM loan_ledgers l JOIN loan_applications a ON a.id=l.loan_application_id
           LEFT JOIN accountant_loan_record r ON r.loan_id=a.id AND r.sacco_id=l.sacco_id AND r.station_id=l.station_id
@@ -59,13 +59,14 @@ public class ManagementReportRepository {
           WHERE j.transaction_id IS NULL AND j.posted_at<=:cutoff AND j.effective_date<=:through
           GROUP BY c.loan_application_id
         ), transactions AS (
-          SELECT t.*,CASE WHEN t.kind='PAYMENT' THEN 1 ELSE -1 END sign
+          SELECT t.*,CASE WHEN t.kind IN ('PAYMENT','PAYOFF') THEN 1 ELSE -1 END sign
           FROM loan_repayment_transactions t JOIN cohort c ON c.loan_application_id=t.loan_application_id
           WHERE t.posted_at<=:cutoff AND t.payment_date<=:through
         ), transaction_allocations AS (
           SELECT t.id,sum(a.principal_amount) principal,sum(a.interest_amount) interest,sum(a.interest_excluded) excluded,
-            bool_and(i.loan_application_id=t.loan_application_id) owned
-          FROM transactions t LEFT JOIN loan_repayment_allocations a ON a.transaction_id=t.id
+            bool_and(i.loan_application_id=t.loan_application_id OR EXISTS(SELECT 1 FROM loan_monthly_minimum_allocation m
+              WHERE m.transaction_id=t.id AND m.cycle_id=a.installment_id)) owned
+          FROM transactions t LEFT JOIN loan_payoff_allocation_evidence a ON a.transaction_id=t.id
           LEFT JOIN loan_ledger_installments i ON i.id=a.installment_id GROUP BY t.id
         ), transaction_journals AS (
           SELECT t.id,count(j.id) lines,sum(j.debit-j.credit) net,
@@ -79,20 +80,20 @@ public class ManagementReportRepository {
           FROM transactions t LEFT JOIN loan_journal_entries j ON j.transaction_id=t.id AND j.posted_at<=:cutoff GROUP BY t.id
         ), payments AS (
           SELECT c.loan_application_id,coalesce(sum(t.sign*t.principal_amount),0) principal,
-            coalesce(sum(t.sign*t.interest_amount),0) interest,
+            coalesce(sum(t.sign*(t.interest_amount-t.interest_returned)),0) interest,
             coalesce(sum(CASE WHEN t.payment_date>=:from THEN t.sign*t.principal_amount ELSE 0 END),0) collected_principal,
-            coalesce(sum(CASE WHEN t.payment_date>=:from THEN t.sign*t.interest_amount ELSE 0 END),0) collected_interest,
+            coalesce(sum(CASE WHEN t.payment_date>=:from THEN t.sign*(t.interest_amount-t.interest_returned) ELSE 0 END),0) collected_interest,
             coalesce(bool_and(t.sacco_id=c.sacco_id AND t.station_id=c.station_id AND t.payment_date>=c.disbursement_date
               AND a.owned IS TRUE AND a.principal=t.principal_amount AND a.interest=t.interest_amount AND a.excluded=t.future_interest_excluded
-              AND j.owned IS TRUE AND j.lines=1+(CASE WHEN t.principal_amount>0 THEN 1 ELSE 0 END)+(CASE WHEN t.interest_amount>0 THEN 1 ELSE 0 END)
+              AND j.owned IS TRUE AND ((t.kind IN ('PAYOFF','PAYOFF_UNDO') AND c.monthly_principal_minimum IS NOT NULL AND EXISTS(SELECT FROM loan_payoff_post p WHERE p.transaction_id=t.id AND p.loan_id=t.loan_application_id AND p.recorded_at<=:cutoff)) OR (j.lines=1+(CASE WHEN t.principal_amount>0 THEN 1 ELSE 0 END)+(CASE WHEN t.interest_amount>0 THEN 1 ELSE 0 END)
               AND j.net=0 AND j.principal=-t.sign*t.principal_amount AND j.receiving=t.sign*t.amount
               AND j.interest=-t.sign*t.interest_amount
               AND (t.kind='PAYMENT' OR (r.kind='PAYMENT' AND r.loan_application_id=t.loan_application_id
                 AND r.sacco_id=t.sacco_id AND r.station_id=t.station_id AND r.posted_at<=t.posted_at
-                AND r.principal_amount=t.principal_amount AND r.interest_amount=t.interest_amount AND r.future_interest_excluded=t.future_interest_excluded AND r.amount=t.amount))) FILTER(WHERE t.id IS NOT NULL),true) valid
+                AND r.principal_amount=t.principal_amount AND r.interest_amount=t.interest_amount AND r.future_interest_excluded=t.future_interest_excluded AND r.amount=t.amount))))) FILTER(WHERE t.id IS NOT NULL),true) valid
           FROM cohort c LEFT JOIN transactions t ON t.loan_application_id=c.loan_application_id
           LEFT JOIN transaction_allocations a ON a.id=t.id LEFT JOIN transaction_journals j ON j.id=t.id
-          LEFT JOIN loan_repayment_transactions r ON r.id=t.reverses_transaction_id GROUP BY c.loan_application_id
+          LEFT JOIN loan_repayment_transactions r ON r.id=t.reverses_transaction_id GROUP BY c.loan_application_id,c.monthly_principal_minimum
         ), installment_allocations AS (
           SELECT a.installment_id,sum(t.sign*a.principal_amount) principal,sum(t.sign*a.interest_amount) interest,sum(t.sign*a.interest_excluded) excluded
           FROM loan_repayment_allocations a JOIN transactions t ON t.id=a.transaction_id GROUP BY a.installment_id
@@ -110,6 +111,10 @@ public class ManagementReportRepository {
             ELSE '[]'::jsonb END) WITH ORDINALITY n(item,number)
         ), contract_counts AS (
           SELECT loan_application_id,count(*) total FROM contract_terms GROUP BY loan_application_id
+        ), recurring_cycles AS (
+          SELECT c.loan_application_id,i.* FROM cohort c
+          CROSS JOIN LATERAL loan_monthly_minimum_cycles(c.loan_application_id,:through,:cutoff) i
+          WHERE c.monthly_principal_minimum IS NOT NULL
         ), terms AS (
           SELECT c.loan_application_id,count(i.id) installments,sum(i.principal) scheduled_principal,
             sum(i.interest) scheduled_interest,coalesce(sum(a.excluded),0) excluded_interest,coalesce(sum(w.waived),0) waived_interest,max(i.principal+i.interest) periodic_payment,max(i.due_date) maturity,
@@ -125,7 +130,15 @@ public class ManagementReportRepository {
           LEFT JOIN installment_allocations a ON a.installment_id=i.id
           LEFT JOIN waiver_allocations w ON w.installment_id=i.id
           LEFT JOIN contract_terms ct ON ct.loan_application_id=c.loan_application_id AND ct.number=i.installment_number
-          LEFT JOIN contract_counts cc ON cc.loan_application_id=c.loan_application_id GROUP BY c.loan_application_id,cc.total
+          LEFT JOIN contract_counts cc ON cc.loan_application_id=c.loan_application_id WHERE c.monthly_principal_minimum IS NULL GROUP BY c.loan_application_id,cc.total
+          UNION ALL
+          SELECT c.loan_application_id,NULL::bigint,NULL::numeric,sum(m.interest),sum(m.excluded),0::numeric,
+              NULL::numeric,NULL::date,c.contract->>'calculationVersion'='MONTHLY_MINIMUM_V1',NULL::bigint,
+              coalesce(sum(m.principal-m.principal_paid) FILTER(WHERE m.due_date<:through),0),
+              coalesce(sum(m.interest-m.interest_paid-m.excluded) FILTER(WHERE m.due_date<:through),0),
+              min(m.due_date) FILTER(WHERE m.due_date<:through AND m.principal+m.interest>m.principal_paid+m.interest_paid+m.excluded)
+          FROM cohort c JOIN recurring_cycles m USING(loan_application_id)
+          GROUP BY c.loan_application_id,c.contract
         ), lifecycle AS (
           SELECT c.loan_application_id,coalesce(sum(q.principal_change),0) principal_change,
             coalesce(-sum(q.principal_change) FILTER(WHERE q.kind IN ('WRITE_OFF','WRITE_BACK')),0) written_off,
@@ -135,7 +148,7 @@ public class ManagementReportRepository {
           WHERE j.state='POSTED' AND q.effective_date<=:through AND j.posted_at<=:cutoff
           GROUP BY c.loan_application_id
         ), exposure AS MATERIALIZED (
-          SELECT c.loan_application_id,c.loan_id,c.station_id,c.disbursement_date,c.principal original_principal,
+          SELECT c.loan_application_id,c.loan_id,c.station_id,c.disbursement_date,c.principal original_principal,c.monthly_principal_minimum,
             c.principal-p.principal+coalesce(x.principal_change,0) principal,
             greatest(0,t.overdue_principal-coalesce(x.written_off,0)-coalesce(x.cancelled,0)) overdue_principal,
             CASE WHEN coalesce(x.written_off,0)+coalesce(x.cancelled,0)>0 THEN 0 ELSE t.overdue_interest END overdue_interest,
@@ -148,7 +161,7 @@ public class ManagementReportRepository {
                 WHERE f.loan_id=c.loan_application_id AND f.sacco_id=c.sacco_id AND f.station_id=c.station_id AND f.signed_at<=:cutoff))
               AND o.lines=2 AND o.vouchers=1 AND o.net=0 AND o.principal=c.principal AND o.cleared=c.principal AND o.dates
               AND p.valid AND p.principal>=0 AND p.principal<=c.principal
-              AND t.installments>0 AND t.installments<=600 AND t.contract_count=t.installments AND t.scheduled_principal=c.principal AND t.valid
+              AND (c.monthly_principal_minimum IS NOT NULL OR (t.installments>0 AND t.installments<=600 AND t.contract_count=t.installments AND t.scheduled_principal=c.principal)) AND t.valid
               AND NOT EXISTS(SELECT 1 FROM accounting_archive.accounting_business_document b WHERE b.loan_id=c.loan_application_id
                 AND b.state='POSTED' AND b.posted_at<=:cutoff AND b.effective_date<=:through
                 AND (b.sacco_id<>c.sacco_id OR b.station_id<>c.station_id OR
@@ -669,7 +682,7 @@ public class ManagementReportRepository {
                     and l.account_id=p.money_account_id) as "netDisbursed",
                 case when jsonb_typeof(a.financial_snapshot->'interestRate')='number'
                      then round((a.financial_snapshot->>'interestRate')::numeric*100,2) end as "loanRate",
-                case when e.complete then e.scheduled_interest end as "totalInterest",
+                case when e.complete and e.monthly_principal_minimum is null then e.scheduled_interest end as "totalInterest",
                 case when e.complete then e.periodic_payment end as instalment,
                 a.repayment_frequency as frequency,e.disbursement_date as "disbursementDate",
                 case when e.complete then e.maturity end as maturity,case when e.complete then e.installments end as periods,
@@ -695,7 +708,12 @@ public class ManagementReportRepository {
                 i.principal-coalesce(pa.principal,0)+i.interest-coalesce(pa.interest,0)-coalesce(pa.excluded,0)-coalesce(w.waived,0) as "expectedTotal"
               from exposure e
             """+CLIENT_JOINS+"""
-              join loan_ledger_installments i on i.loan_application_id=e.loan_application_id
+              join lateral (
+                select id,due_date,principal,interest from loan_ledger_installments where loan_application_id=e.loan_application_id
+                union all
+                select id,due_date,principal-principal_paid,interest-interest_paid-excluded from recurring_cycles
+                  where loan_application_id=e.loan_application_id
+              ) i on true
               left join installment_allocations pa on pa.installment_id=i.id
               left join waiver_allocations w on w.installment_id=i.id
               where e.complete and not exists(select 1 from lifecycle x where x.loan_application_id=e.loan_application_id and (x.written_off<>0 or x.cancelled<>0))
@@ -708,7 +726,7 @@ public class ManagementReportRepository {
         var candidates=jdbc.query(loanSource(parameters)+"""
             select m.member_no as "clientNumber",m.full_name as name,e.loan_id as "loanId",
               a.id as "loanApplicationId",r.loan_id as "recordedLoanId",
-              coalesce(r.product_name,a.loan_type) product,initial.due_date as "startDate",
+              coalesce(r.product_name,a.loan_type) product,coalesce(initial.due_date,a.first_repayment_date) as "startDate",
               case when e.complete then e.original_principal end disbursed,case when e.complete then e.principal end as "principalBalance",
               case when e.complete then e.scheduled_interest-e.paid_interest-e.excluded_interest-e.waived_interest end as "interestBalance"
             from exposure e
@@ -764,7 +782,7 @@ public class ManagementReportRepository {
                 t.sign*t.amount as payment,v.balance as "closingPrincipal",
                 e.scheduled_interest-b.reduced as "closingInterest",e.original_principal disbursed,e.principal as "principalBalance",
                 e.scheduled_interest-e.paid_interest-e.excluded_interest-e.waived_interest as "interestBalance",
-                m.member_no as "clientNumber",m.full_name name,e.loan_id as "loanId",coalesce(r.product_name,a.loan_type) product,initial.due_date as "startDate"
+                m.member_no as "clientNumber",m.full_name name,e.loan_id as "loanId",coalesce(r.product_name,a.loan_type) product,coalesce(initial.due_date,a.first_repayment_date) as "startDate"
               from exposure e
             """+CLIENT_JOINS+"""
               join transactions t on t.loan_application_id=e.loan_application_id
@@ -781,9 +799,9 @@ public class ManagementReportRepository {
     private static String loans(String loanSource){
         String band="case when e.dpd<=30 then 0 when e.dpd<=90 then 1 when e.dpd<=180 then 2 when e.dpd<=365 then 3 else 4 end";
         var values=new LinkedHashMap<String,String>();
-        values.put("disbursed","e.original_principal");values.put("contractTotal","e.original_principal+e.scheduled_interest");values.put("instalment","e.periodic_payment");
+        values.put("disbursed","e.original_principal");values.put("contractTotal","case when e.monthly_principal_minimum is null then e.original_principal+e.scheduled_interest end");values.put("instalment","e.periodic_payment");
         values.put("principalBalance","e.principal");values.put("interestBalance","e.scheduled_interest-e.paid_interest-e.excluded_interest-e.waived_interest");values.put("totalPrincipal","e.original_principal");
-        values.put("principalPaid","e.paid_principal");values.put("principalArrears","e.overdue_principal");values.put("totalInterest","e.scheduled_interest");values.put("interestPaid","e.paid_interest");values.put("interestArrears","e.overdue_interest");
+        values.put("principalPaid","e.paid_principal");values.put("principalArrears","e.overdue_principal");values.put("totalInterest","case when e.monthly_principal_minimum is null then e.scheduled_interest end");values.put("interestPaid","e.paid_interest");values.put("interestArrears","e.overdue_interest");
         for(int i=0;i<5;i++)values.put("band"+i,"case when "+band+"="+i+" then e.principal else 0 end");
         values.put("overdue","e.overdue_principal+e.overdue_interest");
         values.put("referenceProvision","round(e.principal*(case when e.dpd<=30 then 0 when e.dpd<=90 then .10 when e.dpd<=180 then .30 when e.dpd<=365 then .50 else 1 end),2)");

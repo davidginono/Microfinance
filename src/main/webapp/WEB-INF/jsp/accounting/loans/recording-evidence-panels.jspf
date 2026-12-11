@@ -30,6 +30,7 @@
         <div class="loan-form-grid">
             <label><spring:message code="simpleGroup.clientNumber" /><form:input path="applicationDetails.guarantors[${i.index}].clientNumber" data-field="clientNumber" cssClass="aws-control" maxlength="255" /></label>
             <label><spring:message code="simpleGroup.guaranteeBudget" /><form:input path="applicationDetails.guarantors[${i.index}].guaranteeBudget" data-field="guaranteeBudget" cssClass="aws-control" type="number" data-amount-input="true" min="0.01" step="0.01" /></label>
+            <label data-signed-cap hidden><spring:message code="minimumLoan.guaranteeCap" /><form:input path="applicationDetails.guarantors[${i.index}].signedAmountCap" data-field="signedAmountCap" cssClass="aws-control" type="number" min="0.01" step="0.01" /></label>
             <label><spring:message code="simpleGroup.budgetEvidence" /><form:input path="applicationDetails.guarantors[${i.index}].guaranteeEvidence" data-field="guaranteeEvidence" cssClass="aws-control" maxlength="500" /></label>
             <label><spring:message code="simpleGroup.signedOn" /><form:input path="applicationDetails.guarantors[${i.index}].signedOn" data-field="signedOn" cssClass="aws-control" type="date" /></label>
         </div>
@@ -42,6 +43,7 @@
         <div class="loan-form-grid">
             <label><spring:message code="simpleGroup.clientNumber" /><input data-field="clientNumber" class="aws-control" maxlength="255" /></label>
             <label><spring:message code="simpleGroup.guaranteeBudget" /><input data-field="guaranteeBudget" class="aws-control" type="number" data-amount-input="true" min="0.01" step="0.01" /></label>
+            <label data-signed-cap hidden><spring:message code="minimumLoan.guaranteeCap" /><input data-field="signedAmountCap" class="aws-control" type="number" min="0.01" step="0.01" /></label>
             <label><spring:message code="simpleGroup.budgetEvidence" /><input data-field="guaranteeEvidence" class="aws-control" maxlength="500" /></label>
             <label><spring:message code="simpleGroup.signedOn" /><input data-field="signedOn" class="aws-control" type="date" /></label>
         </div>

@@ -20,6 +20,7 @@ public class LoanLedger {
     @Column(nullable = false, precision = 18, scale = 2) private BigDecimal principal;
     @Column(name = "principal_paid", nullable = false, precision = 18, scale = 2) private BigDecimal principalPaid;
     @Column(name = "interest_paid", nullable = false, precision = 18, scale = 2) private BigDecimal interestPaid;
+    @Column(name = "monthly_principal_minimum", precision = 18, scale = 2) private BigDecimal monthlyPrincipalMinimum;
     @Column(name = "last_payment_date") private LocalDate lastPaymentDate;
     @Column(name = "next_sequence", nullable = false) private long nextSequence;
     @Column(name = "created_at", nullable = false) private OffsetDateTime createdAt;

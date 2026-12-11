@@ -88,12 +88,14 @@
                     const amount=field(memberPanel.dataset.amountLabel,base+'principal',old?.amount.value??model?.dataset.amount,'number');
                     amount.input.setAttribute('aria-label',person.name+' · '+memberPanel.dataset.amountLabel);
                     amount.input.required=true;amount.input.min='0.01';amount.input.step='0.01';
+                    const minimum=field(memberPanel.dataset.minimumLabel,base+'monthlyPrincipalMinimum',old?.minimum?.value??model?.dataset.minimum,'number');
+                    minimum.input.min='0.01';minimum.input.step='0.01';minimum.wrap.dataset.memberMinimum='';
                     const details=document.createElement('details'), summary=document.createElement('summary'), rules=document.createElement('div');
                     summary.textContent=memberPanel.dataset.evidenceLabel;
                     const consent=field(memberPanel.dataset.declarationLabel,base+'details.declarationAccepted','true','checkbox');
                     consent.input.checked=model?.dataset.consent==='true';
-                    details.append(summary,consent.wrap,rules);node.append(member,hidden,amount.wrap,details);
-                    const row={id:person.id,index,node,amount:amount.input,rules,saved:model,
+                    details.append(summary,consent.wrap,rules);node.append(member,hidden,amount.wrap,minimum.wrap,details);
+                    const row={id:person.id,index,node,amount:amount.input,minimum:minimum.input,rules,saved:model,
                         savedFields:new Map([...(model?.querySelectorAll('[data-member-field]')||[])].map(input=>[input.dataset.memberField,input.textContent]))};
                     addEvidence(row,index);roster.append(node);schedule.add(new Option(person.name,person.id));return row;
                 });
@@ -111,13 +113,15 @@
                 const total=memberRows.reduce((sum,row)=>sum+cents(row.amount.value),0n);
                 memberPanel.querySelector('[data-member-total]').value=new Intl.NumberFormat(document.documentElement.lang||'en').format(total/100n)+'.'+String(total%100n).padStart(2,'0');
                 const preview=form.querySelector('#principal');
-                preview.value=memberRows.find(row=>row.id===schedule.value)?.amount.value||'';
+                const selected=memberRows.find(row=>row.id===schedule.value);
+                preview.value=selected?.amount.value||'';
+                if(form.elements.monthlyPrincipalMinimum)form.elements.monthlyPrincipalMinimum.value=selected?.minimum?.value||'';
                 preview.dispatchEvent(new Event('input',{bubbles:true}));
             }
 
             if(memberPanel){
                 renderPeople([...roster.querySelectorAll('[data-member-source]')].map(node=>node.dataset),true);
-                roster.addEventListener('input',event=>{if(event.target.name?.endsWith('.principal'))refreshTotals();});
+                roster.addEventListener('input',event=>{if(event.target.name?.endsWith('.principal') || event.target.name?.endsWith('.monthlyPrincipalMinimum'))refreshTotals();});
                 roster.addEventListener('invalid',event=>{
                     const details=event.target.closest('details');
                     if(details)details.open=true;

@@ -323,17 +323,18 @@ public class LoanRecordingService {
     @Transactional(propagation=Propagation.MANDATORY)
     public void lockReceiptLoans(AppUserPrincipal a,List<UUID> ids,UUID client){authorize(a,"VIEW");check(ids!=null && !ids.isEmpty() && ids.size()<=50 && new HashSet<>(ids).size()==ids.size(),"request");check(records.lockReceiptLoans(a,ids,client).size()==ids.size(),"client");}
     @Transactional(readOnly=true)
-    public Map<UUID,ReceiptInstalment> receiptInstalments(AppUserPrincipal actor, List<UUID> ids) {
+    public Map<UUID,ReceiptInstalment> receiptInstalments(AppUserPrincipal actor, List<UUID> ids,Map<UUID,ReceiptInstalment> expected) {
         authorize(actor, "VIEW");
         check(!ids.isEmpty() && ids.size() <= 1000, "request");
-        return records.receiptInstalments(actor, ids);
+        check(expected!=null && expected.size()<=ids.size(),"request");
+        return records.receiptInstalments(actor,ids,expected);
     }
     @Transactional(readOnly=true)
     public List<ReceiptEntryLoan> receiptEntryLoans(AppUserPrincipal actor, String search, List<String> numbers) {
         authorize(actor, "VIEW");
         check(search != null && search.length() <= 100 && numbers.size() <= 1000, "request");
         if(actor.getClaims().contains("GROUP_LENDING_POST"))requireGroupRepaymentAccess(actor);
-        return records.receiptEntryLoans(actor, search.strip(), numbers);
+        return records.receiptEntryLoans(actor, search.strip(), numbers, clock.today());
     }
 
     @Transactional(readOnly=true)
@@ -578,6 +579,7 @@ public class LoanRecordingService {
         money(f.getPrincipal());check(Set.of("CONFIGURED","CUSTOM").contains(f.getLoanMode()),"terms");
         if("CONFIGURED".equals(f.getLoanMode()) && f.getTenureValue()==null){
             check(f.getProductId()!=null,"product");var p=products.findByIdAndSaccoId(f.getProductId(),a.getSaccoId()).orElseThrow(()->new IllegalArgumentException("recording.error.product"));
+            if(p.isMonthlyMinimum())return product(a,f);
             f.setTenureUnit(p.getResolvedTenureUnit());f.setTenureValue(p.getResolvedMinimumTenure());
         }
         if(f.getTenureValue()==null){check(f.getCustomMethod()!=InterestMethod.REDUCING_BALANCE && (!"ANNUAL".equals(f.getInterestBasis()) || "AMOUNT".equals(f.getInterestEntry())),"terms");f.setTenureUnit("MONTHS");f.setTenureValue(1);}
@@ -585,19 +587,19 @@ public class LoanRecordingService {
     }
     private Quote interestQuote(RecordForm f,LoanProductSetting p){
         var result=calculate(f,p);
-        return new Quote(p.getDisplayName(),p.getInterestRate(),p.getInterestMethod().name(),p.getResolvedRepaymentFrequency().name(),result.installment(),result.totalInterest(),scheduleRows(result,null),tenure(f).unit(),tenure(f).value());
+        return new Quote(p.getDisplayName(),p.getInterestRate(),p.getInterestMethod().name(),p.getResolvedRepaymentFrequency().name(),result.installment(),result.totalInterest(),scheduleRows(result,null),p.isMonthlyMinimum()?"OPEN":tenure(f).unit(),p.isMonthlyMinimum()?0:tenure(f).value());
     }
     @Transactional(readOnly=true)
     public Quote preview(AppUserPrincipal a,RecordForm f){authorize(a,"CREATE");if(f.getTopUpSourceLoanId()!=null)deriveTopUp(a,f);boolean group="GROUP".equals(f.getLoanFor());
         if(group && resolveGroupLoanModel(a,f,false,false)==GroupLoanModel.MEMBER) {
             var terms=memberTerms(a,f,false);
-            var selected=terms.amounts().values().stream().filter(row->f.getPrincipal()!=null && f.getPrincipal().compareTo(row.getPrincipal())==0)
+            var selected=terms.amounts().values().stream().filter(row->f.getPrincipal()!=null && f.getPrincipal().compareTo(row.getPrincipal())==0 && (f.getMonthlyPrincipalMinimum()==null || row.getMonthlyPrincipalMinimum()!=null && f.getMonthlyPrincipalMinimum().compareTo(row.getMonthlyPrincipalMinimum())==0))
                 .findFirst().orElse(terms.amounts().values().iterator().next());
             var child=memberForm(f,selected);
             return interestQuote(child,product(a,child));
         }
         validateRecord(f,group);check(group||records.client(a,f.getClientId()).isPresent(),"client");var product=product(a,f);var result=calculate(f,product);if(group)simpleGroups.prepare(a,f,product,false);
-        return new Quote(product.getDisplayName(),product.getInterestRate(),product.getInterestMethod().name(),product.getResolvedRepaymentFrequency().name(),result.installment(),result.totalInterest(),List.of(),tenure(f).unit(),tenure(f).value());}
+        return new Quote(product.getDisplayName(),product.getInterestRate(),product.getInterestMethod().name(),product.getResolvedRepaymentFrequency().name(),result.installment(),result.totalInterest(),List.of(),product.isMonthlyMinimum()?"OPEN":tenure(f).unit(),product.isMonthlyMinimum()?0:tenure(f).value());}
 
     @Transactional(readOnly=true)
     public void validateStep(AppUserPrincipal actor,RecordForm form,String step,List<org.springframework.web.multipart.MultipartFile> files,
@@ -623,7 +625,8 @@ public class LoanRecordingService {
                     calculate(child,product);
                 }catch(IllegalArgumentException ex){
                     int index=form.getGroupApplication().getMembers().indexOf(row);
-                    throw new FieldValidation("groupApplication.members["+index+"].principal",ex.getMessage());
+                    String field="minimumLoan.error.minimum".equals(ex.getMessage())?"monthlyPrincipalMinimum":"principal";
+                    throw new FieldValidation("groupApplication.members["+index+"]."+field,ex.getMessage());
                 }
             }
             return;
@@ -695,7 +698,8 @@ public class LoanRecordingService {
             if(!form.getApplicationDetails().getGuarantors().isEmpty()){
                 var selected=product(actor,form);
                 var plan=charges.validateRecordingQuote(actor,form,selected,false);
-                var cap=calculate(form,selected).totalRepayment().add(plan.total());
+                var calculation=calculate(form,selected);
+                var cap=calculation.totalRepayment()==null?null:calculation.totalRepayment().add(plan.total());
                 simpleGroups.validateGuarantors(actor,form,cap,editingId);
             }
         }
@@ -860,6 +864,7 @@ public class LoanRecordingService {
         child.setGroupRequestHash(null);child.setGroupAgreementChecksum(null);
         child.setApplicationId(null);child.setExpectedVersion(0);child.setClientId(row.getClientId());
         child.setFirstPaymentDate(null);
+        child.setMonthlyPrincipalMinimum(row.getMonthlyPrincipalMinimum());
         child.setPrincipal(row.getPrincipal());child.setRequestedPrincipal(row.getPrincipal());
         child.setApplicationDetails(json.convertValue(row.getDetails(),ApplicationDetails.class));
         child.setRequestKey(memberCommandKey(form.getRequestKey(),row.getClientId(),"RECORD"));
@@ -1120,10 +1125,13 @@ public class LoanRecordingService {
         var penalty=editing!=null && !hasPenaltyAgreement(editing)?null:
             penalties.agreement(a,f,product.getResolvedRepaymentFrequency(),true);
         if(penalty!=null)snapshot.put("penalty",penalty);
-        tenure(f).snapshot(snapshot);snapshot.put("interestEntry",f.getInterestEntry());snapshot.put("interestBasis",f.getInterestBasis());snapshot.put("interestPercent",f.getInterestPercent());snapshot.put("loanMode",f.getLoanMode());snapshot.put("tenorMonths",f.getMonths());snapshot.put("numberOfPayments",calculation.rows().size());snapshot.put("periodicRepaymentAmount",calculation.installment());
+        if (product.isMonthlyMinimum()) {
+            snapshot.putAll(LoanAmortizationCalculator.monthlyMinimumTerms(product,f.getPrincipal(),f.getMonthlyPrincipalMinimum()));
+        } else tenure(f).snapshot(snapshot);
+        snapshot.put("interestEntry",f.getInterestEntry());snapshot.put("interestBasis",f.getInterestBasis());snapshot.put("interestPercent",f.getInterestPercent());snapshot.put("loanMode",f.getLoanMode());snapshot.put("tenorMonths",f.getMonths());if(!product.isMonthlyMinimum())snapshot.put("numberOfPayments",calculation.rows().size());snapshot.put("periodicRepaymentAmount",calculation.installment());
         snapshot.put("maximumInstallmentAmount",calculation.maximumInstallment());snapshot.put("interestAmount",calculation.totalInterest());snapshot.put("recordingSource","ACCOUNTANT_DIRECT");
         var selectedProduct=products.findByIdAndSaccoId(product.getId(),a.getSaccoId()).orElseThrow();
-        snapshot.put("prepaymentTerms","GROUP".equals(f.getLoanFor())?LoanPrepaymentTerms.defaults().snapshot():repayments.contractInterestTerms(product,tenure(f)));
+        if (!product.isMonthlyMinimum()) snapshot.put("prepaymentTerms","GROUP".equals(f.getLoanFor())?LoanPrepaymentTerms.defaults().snapshot():repayments.contractInterestTerms(product,tenure(f)));
         if(f.getGroupDisclosure()!=null)snapshot.put("groupDisclosure",f.getGroupDisclosure());
         if(settlement!=null){snapshot.put("topUpSourceLoanId",settlement.sourceId().toString());snapshot.put("topUpSourceLoanNumber",settlement.sourceNumber());snapshot.put("topUpSettlementAmount",settlement.total());snapshot.put("topUpRequestedAmount",f.getPrincipal().subtract(settlement.total()).subtract(chargePlan.deductions()));snapshot.put("topUpAdditionalAmount",f.getPrincipal().subtract(settlement.total()));snapshot.put("topUpSettlementCharges",settlement.charges());snapshot.put("topUpChargeSequence",settlement.chargeSequence());snapshot.put("topUpSettlementPrincipal",settlement.principal());snapshot.put("topUpSettlementInterest",settlement.interest());snapshot.put("topUpQuoteDate",settlement.date().toString());}
         boolean group="GROUP".equals(f.getLoanFor());
@@ -1140,7 +1148,7 @@ public class LoanRecordingService {
         if(!collection.isEmpty())snapshot.put("chargeCollection",collection);
         var plannedDeductions=charges.fundingDeductions(chargePlan,plannedDeductions(chargePlan,collection));
         check(f.getPrincipal().compareTo(plannedDeductions)>0,"disbursementAmount");
-        snapshot.put("recordedCharges",chargePlan);snapshot.put("recordedChargeTotal",chargePlan.total());snapshot.put("recordedChargeDeductions",plannedDeductions);snapshot.put("recordedNetCashEstimate",f.getPrincipal().subtract(settlement==null?ZERO:settlement.total()).subtract(plannedDeductions));snapshot.put("recordedTotalPayable",f.getPrincipal().add(calculation.totalInterest()).add(chargePlan.total()));policy.put("recordedChargePolicy",Objects.toString(chargePlan.policyId(),""));
+        snapshot.put("recordedCharges",chargePlan);snapshot.put("recordedChargeTotal",chargePlan.total());snapshot.put("recordedChargeDeductions",plannedDeductions);snapshot.put("recordedNetCashEstimate",f.getPrincipal().subtract(settlement==null?ZERO:settlement.total()).subtract(plannedDeductions));if(calculation.totalInterest()!=null)snapshot.put("recordedTotalPayable",f.getPrincipal().add(calculation.totalInterest()).add(chargePlan.total()));policy.put("recordedChargePolicy",Objects.toString(chargePlan.policyId(),""));
         var existing=editing==null?existingDraft:editing;
         long number=existing==null?numbers.nextFor(a.getSaccoId()):existing.getApplicationNumber();
         var loan=LoanApplication.builder().id(existing==null?UUID.randomUUID():existing.getId()).applicationNumber(number).saccoId(a.getSaccoId()).stationId(a.getStationId())
@@ -1221,7 +1229,7 @@ public class LoanRecordingService {
             :scheduleRows(calc,loan.getFirstRepaymentDate()==null?null:loan);
         return new Detail(records.loan(a,id,clock.today()),record.get("sacco_name").toString(),record.get("branch_name").toString(),record.get("actor_name").toString(),time(record.get("recorded_at")),
             f.getPurpose(),f.getBusiness(),f.getIncome(),f.getOtherDebt(),f.getInformationSource(),f.getGuarantors(),f.getCollateral(),f.getEvidence(),f.getNotes(),
-            new BigDecimal(snapshot.get("interestRate").toString()),snapshot.get("interestMethod").toString(),snapshot.get("repaymentFrequency").toString(),loan.getTenorMonths(),loan.getFirstRepaymentDate(),calc.installment(),calc.totalInterest(),schedule,tenure(f).unit(),tenure(f).value(),f.getInterestBasis(),f.getLoanMode(),f.getInterestEntry());
+            new BigDecimal(snapshot.get("interestRate").toString()),snapshot.get("interestMethod").toString(),snapshot.get("repaymentFrequency").toString(),Objects.requireNonNullElse(loan.getTenorMonths(),0),loan.getFirstRepaymentDate(),calc.installment(),calc.totalInterest(),schedule,loan.getTenorMonths()==null?"OPEN":tenure(f).unit(),loan.getTenorMonths()==null?0:tenure(f).value(),f.getInterestBasis(),f.getLoanMode(),f.getInterestEntry(),f.getMonthlyPrincipalMinimum(),Objects.toString(snapshot.get("accrualMode"),null));
     }
 
     @Transactional(readOnly=true)
@@ -1249,7 +1257,7 @@ public class LoanRecordingService {
         var loan=loans.findById(id).orElseThrow();
         var snapshot=schedules.parseSummary(loan.getFinancialSnapshot());
         var policy=schedules.parseSummary(loan.getPolicySnapshot());
-        var tenure=LoanTenure.fromSnapshot(snapshot,loan.getTenorMonths());
+        var tenure=loan.getTenorMonths()==null?null:LoanTenure.fromSnapshot(snapshot,loan.getTenorMonths());
         var plan=charges.quotedTerms(actor,id);
         var methods=collectionMethods(loan);
         var fees=plan.terms().stream().map(term->new ReviewCharge(term.kind(),term.amount(),
@@ -1261,10 +1269,10 @@ public class LoanRecordingService {
         return new QueueReviewEvidence(application,supportingGuarantors(actor,application),stored.getIncome(),stored.getOtherDebt(),
             stored.getInformationSource(),fixed?null:reviewMoney(snapshot,"interestRate"),basis,
             fixed?reviewMoney(snapshot,"interestAmount"):null,Objects.toString(snapshot.get("interestMethod"),null),
-            tenure.value(),tenure.unit(),Objects.toString(snapshot.get("repaymentFrequency"),null),loan.getInstallmentAmount(),
+            tenure==null?null:tenure.value(),tenure==null?"OPEN":tenure.unit(),Objects.toString(snapshot.get("repaymentFrequency"),null),loan.getInstallmentAmount(),
             policy.get("collateralRequired") instanceof Boolean required?required:null,reviewDocuments(actor,loan),files,fees,
             reviewMoney(snapshot,"recordedChargeDeductions"),reviewMoney(snapshot,"recordedNetCashEstimate"),
-            simpleGroups.contract(actor,id).orElse(null),snapshot.get("penalty"));
+            simpleGroups.contract(actor,id).orElse(null),snapshot.get("penalty"),reviewMoney(snapshot,"monthlyPrincipalMinimum"),Objects.toString(snapshot.get("accrualMode"),null));
     }
 
     @Transactional(readOnly=true)
@@ -1356,6 +1364,7 @@ public class LoanRecordingService {
         form.setTenureValue(previousForm.getTenureValue());
         form.setTenureUnit(previousForm.getTenureUnit());
         form.setMonths(previousForm.getMonths());
+        form.setMonthlyPrincipalMinimum(previousForm.getMonthlyPrincipalMinimum());
         form.setPurpose(previousForm.getPurpose());
         form.setLoanMode(previousForm.getLoanMode());
         form.setInterestEntry(previousForm.getInterestEntry());
@@ -1408,8 +1417,8 @@ public class LoanRecordingService {
                 if(issue==null)issue=lock?loans.collateralError(id,a.getSaccoId(),a.getStationId(),date)
                     :records.collateralPreviewError(a,id,date);
                 if(issue==null && !fundingFeesReady(a,loan))issue="recording.error.upfrontFee";
-                var tenure=LoanTenure.fromSnapshot(schedules.parseSummary(loan.getFinancialSnapshot()),loan.getTenorMonths());
-                first=tenure.firstDate(date,loan.getRepaymentFrequency());
+                first=loan.getTenorMonths()==null?Objects.requireNonNullElse(loan.getFirstRepaymentDate(),date.plusMonths(1)):
+                    LoanTenure.fromSnapshot(schedules.parseSummary(loan.getFinancialSnapshot()),loan.getTenorMonths()).firstDate(date,loan.getRepaymentFrequency());
                 if(issue==null && (date.isBefore(((java.sql.Date)record.get("application_date")).toLocalDate())
                     || loan.getFirstRepaymentDate()!=null && !loan.getFirstRepaymentDate().equals(first)))issue="recording.error.batchDate";
                 var plan=charges.frozen(a,id);
@@ -1623,8 +1632,8 @@ public class LoanRecordingService {
         var policy=schedules.parseSummary(loan.getPolicySnapshot());
         if(Boolean.TRUE.equals(policy.get("disbursementProofRequired")))check(files.stream().anyMatch(file->!file.isEmpty()),"attachments");
         check(f.getAmount().compareTo(loan.getAmount())==0,"disbursementAmount");LocalDate first=f.getFirstPaymentDate()!=null?f.getFirstPaymentDate():loan.getFirstRepaymentDate();
-        var fundingTenure=LoanTenure.fromSnapshot(schedules.parseSummary(loan.getFinancialSnapshot()),loan.getTenorMonths());
-        if("WEEKS".equals(fundingTenure.unit())){
+        var fundingTenure=loan.getTenorMonths()==null?null:LoanTenure.fromSnapshot(schedules.parseSummary(loan.getFinancialSnapshot()),loan.getTenorMonths());
+        if(fundingTenure!=null && "WEEKS".equals(fundingTenure.unit())){
             var weeklyFirst=fundingTenure.firstDate(f.getEffectiveDate(),loan.getRepaymentFrequency());
             check(f.getFirstPaymentDate()==null || weeklyFirst.equals(f.getFirstPaymentDate()),"weeklyDate");
             first=weeklyFirst;
@@ -1632,6 +1641,7 @@ public class LoanRecordingService {
         check(first!=null,"date");
         if(loan.getApplicantMemberId()==null&&loan.getFirstRepaymentDate()!=null)check(Objects.equals(first,loan.getFirstRepaymentDate()),"terms");
         check(!f.getEffectiveDate().isBefore(((java.sql.Date)record.get("application_date")).toLocalDate()) && first.isAfter(f.getEffectiveDate()),"date");
+        if(fundingTenure==null)check(!first.isAfter(f.getEffectiveDate().plusMonths(1)),"date");
         UUID period=periods.period(a.getSaccoId(),f.getEffectiveDate(),a.getMemberId(),clock.now());
         var pendingCharges=charges.pending(loan);
         var chargePlan=charges.frozen(a,loan.getId());
@@ -1911,6 +1921,14 @@ public class LoanRecordingService {
         var p=products.findByIdAndSaccoId(f.getProductId(),a.getSaccoId()).orElseThrow(()->new IllegalArgumentException("recording.error.product"));check(p.isAvailableForApplications() && p.getInterestRate()!=null && p.getInterestMethod()!=null,"product");
         if(f.getTopUpSourceLoanId()!=null)check(p.isTopUpAllowed() && !p.isCustomRecordingConfiguration(),"topUpReplacementProduct");
         check((p.getMinimumAmount()==null || f.getPrincipal().compareTo(p.getMinimumAmount())>=0) && (p.getMaximumAmount()==null || f.getPrincipal().compareTo(p.getMaximumAmount())<=0),"productLimits");
+        if (p.isMonthlyMinimum()) {
+            LoanAmortizationCalculator.monthlyMinimumQuote(f.getPrincipal(), f.getMonthlyPrincipalMinimum(), p.getInterestRate(), p.getInterestAccrualMode());
+            f.setMonths(null);
+            f.setTenureUnit(null);
+            f.setTenureValue(null);
+            return p;
+        }
+        f.setMonthlyPrincipalMinimum(null);
         try {
             Integer value=f.getTenureValue();
             if(value==null && "MONTHS".equals(p.getResolvedTenureUnit()))value=f.getMonths();
@@ -1928,6 +1946,8 @@ public class LoanRecordingService {
         return new LoanTenure(unit==null?"MONTHS":unit,value);
     }
     private LoanAmortizationCalculator.Result calculate(RecordForm f,LoanProductSetting p){
+        if (p.isMonthlyMinimum()) return LoanAmortizationCalculator.monthlyMinimumQuote(
+            f.getPrincipal(), f.getMonthlyPrincipalMinimum(), p.getInterestRate(), p.getInterestAccrualMode());
         var term=tenure(f);BigDecimal flat=term.flatInterest(f.getPrincipal(),p.getInterestRate());
         if("CUSTOM".equals(f.getLoanMode()))flat="AMOUNT".equals(f.getInterestEntry())?f.getInterestAmount():"WHOLE_LOAN".equals(f.getInterestBasis())?f.getPrincipal().multiply(p.getInterestRate()).setScale(2,RoundingMode.HALF_UP):flat;
         return term.calculate(f.getPrincipal(),p.getInterestRate(),p.getInterestMethod(),p.getResolvedRepaymentFrequency(),null,flat,
@@ -1936,7 +1956,7 @@ public class LoanRecordingService {
     private List<ScheduleRow> scheduleRows(LoanAmortizationCalculator.Result calculation,LoanApplication loan){
         var result=new ArrayList<ScheduleRow>(calculation.rows().size());
         var balance=calculation.totalRepayment();
-        var term=loan==null?null:LoanTenure.fromSnapshot(schedules.parseSummary(loan.getFinancialSnapshot()),loan.getTenorMonths());
+        var term=loan==null || calculation.rows().isEmpty()?null:LoanTenure.fromSnapshot(schedules.parseSummary(loan.getFinancialSnapshot()),loan.getTenorMonths());
         for(var row:calculation.rows()){
             var ending=balance.subtract(row.amount());
             var date=loan==null?null:term.dueDate(loan.getDisbursementDate(),loan.getFirstRepaymentDate(),loan.getRepaymentFrequency(),row.number(),calculation.rows().size());
@@ -1977,7 +1997,7 @@ public class LoanRecordingService {
     private void validateRecord(RecordForm f,boolean organization){if(f!=null&&organization)f.setFirstPaymentDate(null);check(f!=null && f.getRequestKey()!=null && (organization?f.getClientId()==null:f.getClientId()!=null) && ("CUSTOM".equals(f.getLoanMode()) || f.getProductId()!=null) && Set.of("CONFIGURED","CUSTOM").contains(f.getLoanMode()),"request");
         money(f.getTopUpSourceLoanId()!=null && f.getTopUpAdditionalAmount()!=null?f.getTopUpAdditionalAmount():f.getPrincipal());
         f.setRequestedPrincipal(f.getPrincipal());
-        check(f.getTenureValue()!=null || f.getMonths()!=null,"terms");
+        check(f.getMonthlyPrincipalMinimum()!=null || f.getTenureValue()!=null || f.getMonths()!=null,"terms");
         // Preserve the default for legacy month-only and customised submissions.
         if(f.getTenureUnit()==null && (f.getTenureValue()==null || "CUSTOM".equals(f.getLoanMode())))f.setTenureUnit("MONTHS");
         if(f.getTenureUnit()!=null && !f.getTenureUnit().isBlank() && (f.getTenureValue()!=null || f.getMonths()!=null)){

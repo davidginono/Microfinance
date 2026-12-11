@@ -314,7 +314,10 @@ public class LoanPresentationService {
             if (tenorMonths == null) {
                 tenorMonths = fallbackTenorMonths;
             }
-            if(raw.containsKey("tenureUnit"))putValue(calculations,financialMessage("tenure","Loan tenure"),tenureText(raw,tenorMonths));
+            if(LoanAmortizationCalculator.MONTHLY_MINIMUM_VERSION.equals(raw.get("calculationVersion"))){
+                putValue(calculations,financialMessage("tenure","Loan tenure"),message("recording.tenure.OPEN"));
+                addFinancialRow(calculations,message("minimumLoan.principal")+" (TZS)",raw.get("monthlyPrincipalMinimum"));
+            } else if(raw.containsKey("tenureUnit"))putValue(calculations,financialMessage("tenure","Loan tenure"),tenureText(raw,tenorMonths));
             else putValue(calculations, "Loan Period in Years", formatYears(tenorMonths));
             putValue(calculations, "Number of Payments", firstNonNull(raw.get("numberOfPayments"), tenorMonths));
             putValue(calculations, financialMessage("frequency", "Repayment Frequency"), repaymentFrequencyLabel(raw.get("repaymentFrequency")));
@@ -644,6 +647,7 @@ public class LoanPresentationService {
             Map<String, Object> display = new LinkedHashMap<>();
             putMoney(display, "Loan Amount", app.getAmount());
             putValue(display, financialMessage("tenure","Loan tenure"), tenureText(raw,app.getTenorMonths()));
+            if(raw.containsKey("monthlyPrincipalMinimum"))putMoney(display,message("minimumLoan.principal")+" (TZS)",raw.get("monthlyPrincipalMinimum"));
             putValue(display, "Interest Method", humanizeInterestMethod(raw.get("interestMethod")));
             putSnapshotInterestRate(display, raw);
             if(!raw.containsKey("tenureUnit"))putValue(display, "Loan Period in Years", formatYears(app.getTenorMonths()));
@@ -995,7 +999,7 @@ public class LoanPresentationService {
         return label + " (" + percent + "%)";
     }
 
-    private String tenureText(Map<String,Object> snapshot,Integer fallback){if(fallback==null)return null;var tenure=LoanTenure.fromSnapshot(snapshot,fallback);return tenure.value()+" "+messageSource.getMessage("recording.tenure."+tenure.unit(),null,tenure.unit(),LocaleContextHolder.getLocale());}
+    private String tenureText(Map<String,Object> snapshot,Integer fallback){if(LoanAmortizationCalculator.MONTHLY_MINIMUM_VERSION.equals(snapshot.get("calculationVersion")))return message("recording.tenure.OPEN");if(fallback==null)return null;var tenure=LoanTenure.fromSnapshot(snapshot,fallback);return tenure.value()+" "+messageSource.getMessage("recording.tenure."+tenure.unit(),null,tenure.unit(),LocaleContextHolder.getLocale());}
     private String formatYears(Integer tenorMonths) {
         if (tenorMonths == null || tenorMonths <= 0) {
             return null;

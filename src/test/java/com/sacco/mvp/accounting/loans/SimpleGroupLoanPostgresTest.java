@@ -124,6 +124,33 @@ class SimpleGroupLoanPostgresTest {
             .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.EnumSource(GroupLoanModel.class)
+    void monthlyMinimumIsRetainedForEachGroupContract(GroupLoanModel model) {
+        f.jdbc.update("update loan_product_settings set interest_method='REDUCING_BALANCE',monthly_minimum=true,interest_accrual_mode='DAILY' where id=?",f.product);
+        branchModel(model);
+        var form=application();
+        form.setExpectedGroupLoanModel(model);
+        form.setMonths(null);
+        form.setTenureValue(null);
+        if(model==GroupLoanModel.SHARED) {
+            form.setMonthlyPrincipalMinimum(new BigDecimal("100000.00"));
+            var id=f.service.saveGroup(f.actor,form,List.of(),paper());
+            assertThat(f.service.detail(f.actor,id).tenureUnit()).isEqualTo("OPEN");
+        } else {
+            for (var client:clients) {
+                var member=new MemberAmount();
+                member.setClientId(client);
+                member.setPrincipal(new BigDecimal("200000.00"));
+                member.setMonthlyPrincipalMinimum(new BigDecimal("10000.00"));
+                member.getDetails().setDeclarationAccepted(true);
+                form.getGroupApplication().getMembers().add(member);
+            }
+            var groupLoan=f.service.saveMemberGroup(f.actor,form);
+            assertThat(f.service.memberLoans(f.actor,groupLoan)).hasSize(clients.size());
+        }
+    }
+
     @Test void memberAmountsPostAsSeparateLoansAndReconcileGroupRepayment() {
         branchModel(GroupLoanModel.MEMBER);
         var form=application();
@@ -598,11 +625,18 @@ class SimpleGroupLoanPostgresTest {
         for(var amount:List.of("400000.00","100000.00")){var payment=f.post(loan,amount,"P-RISK-"+amount);payment.setEffectiveDate(today);payment.setSharedPayer("Group treasurer");f.service.repay(f.actor,payment);}assertThat(credit.summary(f.institution,clients.getFirst(),"B1").risk()).isZero();assertThat(f.jdbc.queryForObject("select status from loan_applications where id=?",String.class,loan)).isEqualTo("DISBURSED");
     }
 
-    @Test void aSeparateSignedGuarantorKeepsItsOwnCapacityAndNoBorrowerShare(){
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans={false,true})
+    void aSeparateSignedGuarantorKeepsItsOwnCapacityAndNoBorrowerShare(boolean openEnded){
         var registration=new CreateForm();registration.getProfile().setFirstName("External");registration.getProfile().setLastName("Guarantor");registration.getProfile().setPhone("+255712"+String.format("%06d",++phone));UUID guarantor=f.context.getBean(OnboardingService.class).create(f.actor,registration);
         f.jdbc.update("update loan_product_settings set guarantors_required=1 where id=?",f.product);var form=application();if(form.getApplicationDetails()==null)form.setApplicationDetails(new ApplicationDetails());
         var person=new com.sacco.mvp.clients.applications.dto.ClientApplicationDtos.Guarantor();person.setFullName("External Guarantor");person.setClientNumber(f.jdbc.queryForObject("select member_no from members where id=?",String.class,guarantor));person.setGuaranteeBudget(new BigDecimal("10000000.00"));person.setGuaranteeEvidence("Synthetic checked independent guarantee capacity");person.setSignedOn(DAY);form.getApplicationDetails().getGuarantors().add(person);form.getApplicationDetails().setDocumentTypes(List.of("GUARANTOR_CONSENT"));form.getApplicationDetails().setDocumentNames(List.of("Synthetic signed external guarantee"));
         var evidence=new com.sacco.mvp.accounting.loans.service.LoanRecordingEvidenceService(new com.sacco.mvp.accounting.loans.repository.LoanRecordingRepository(f.jdbc),f.context.getBean(com.sacco.mvp.accounting.service.GeneralLedgerService.class),new com.sacco.mvp.service.FormSchemaService(f.context.getBean(com.sacco.mvp.repository.LoanProductSettingRepository.class),f.context.getBean(tools.jackson.databind.ObjectMapper.class)),new com.sacco.mvp.service.LoanProductRequiredAttachmentService(f.context.getBean(com.sacco.mvp.repository.LoanProductRequiredAttachmentRepository.class)),mock(com.sacco.mvp.clients.applications.service.ClientApplicationService.class),f.context.getBean(OnboardingService.class));
+        if(openEnded){
+            f.jdbc.update("update loan_product_settings set interest_method='REDUCING_BALANCE',monthly_minimum=true,interest_accrual_mode='DAILY' where id=?",f.product);
+            form.setMonthlyPrincipalMinimum(new BigDecimal("100000.00"));
+            person.setSignedAmountCap(new BigDecimal("500000.00"));
+        }
         Object target=org.springframework.test.util.AopTestUtils.getUltimateTargetObject(f.service);Object previous=org.springframework.test.util.ReflectionTestUtils.getField(target,"evidence");org.springframework.test.util.ReflectionTestUtils.setField(target,"evidence",evidence);
         try{
             f.service.validateStep(f.actor,application(),"guarantors",List.of(),null);
@@ -621,6 +655,7 @@ class SimpleGroupLoanPostgresTest {
             assertThat(f.jdbc.queryForObject("select count(*) from staff_group_loan where sacco_id=?",Integer.class,f.institution)).isZero();
             UUID loan=f.service.saveGroup(f.actor,form,List.of(consent),null);
             assertThat(f.jdbc.queryForObject("select count(*) from staff_group_guarantor where loan_id=? and client_id=?",Integer.class,loan,guarantor)).isEqualTo(1);
+            if(openEnded)assertThat(f.jdbc.queryForObject("select amount_cap from staff_group_guarantor where loan_id=?",BigDecimal.class,loan)).isEqualByComparingTo("500000");
             assertThat(service.contract(f.actor,loan).orElseThrow().borrowers()).hasSize(5);
             assertThat(f.jdbc.queryForObject("select loan_group_related(?,?)",Boolean.class,loan,guarantor)).isTrue();
             assertThat(service.guaranteesReady(f.actor,loan)).isTrue();

@@ -9,6 +9,7 @@ public final class LoanRepaymentReportingSql {
     public static String dueBeforePayment() {
         return """
         left join lateral (
+            select sum(d.principal_due) principal_due,sum(d.interest_due) interest_due from (
             select sum(case when i.due_date<=t.payment_date then i.principal-coalesce(p.principal,0) else 0 end) principal_due,
                 sum(greatest(0,round(earned.amount,2)-coalesce(p.interest,0))) interest_due
             from loan_repayment_transactions t
@@ -58,6 +59,14 @@ public final class LoanRepaymentReportingSql {
             ) earned
             where t.id=r.transaction_id and t.loan_application_id=r.loan_application_id
                 and t.sacco_id=:institution and t.station_id=:branch and t.kind='PAYMENT'
+            union all
+            select sum(case when c.due_date<=t.payment_date then c.principal-c.principal_paid else 0 end),
+                   sum(c.interest-c.interest_paid-c.excluded)
+            from loan_repayment_transactions t join loan_ledgers l on l.loan_application_id=t.loan_application_id
+            cross join lateral loan_monthly_minimum_cycles(t.loan_application_id,t.payment_date,t.posted_at,'[]',t.sequence) c
+            where t.id=r.transaction_id and t.loan_application_id=r.loan_application_id and l.monthly_principal_minimum is not null
+                and t.sacco_id=:institution and t.station_id=:branch and t.kind='PAYMENT'
+            ) d
         ) repayment_due on true
             """;
     }

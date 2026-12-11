@@ -125,6 +125,9 @@ public class LoanProductSetting {
     @Column(name = "early_payoff_interest", length = 32, nullable = false)
     private EarlyPayoffInterest earlyPayoffInterest = EarlyPayoffInterest.EXCLUDE_OPEN_PERIOD;
 
+    @Column(name = "monthly_minimum", nullable = false)
+    private boolean monthlyMinimum;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "interest_accrual_mode", length = 16)
     private InterestAccrualMode interestAccrualMode;

@@ -16,5 +16,6 @@ public class LoanProductRepaymentForm {
     private boolean topUpProcessingFee;
     private LoanProductSetting.TopUpPercentageBasis topUpPercentageBasis;
     private EarlyPayoffInterest earlyPayoffInterest;
+    private Boolean monthlyMinimum;
     private InterestAccrualMode interestAccrualMode;
 }

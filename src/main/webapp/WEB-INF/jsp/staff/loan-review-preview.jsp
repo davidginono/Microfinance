@@ -71,6 +71,7 @@
             <strong><c:out value="${not empty guarantor.fullName ? guarantor.fullName : evidence.guarantorNames[guarantor.clientId]}" default="${unavailable}" /></strong>
             <c:if test="${not empty guarantor.guaranteeBudget}"> · TZS <fmt:formatNumber value="${guarantor.guaranteeBudget}" minFractionDigits="2" maxFractionDigits="2" /></c:if>
             · <spring:message code="${not empty guarantor.guaranteeEvidence ? 'office.reviewEvidenceOnFile' : 'office.reviewNoEvidence'}" />
+            <c:if test="${not empty guarantor.signedAmountCap}"> · <spring:message code="minimumLoan.guaranteeCap" /> <fmt:formatNumber value="${guarantor.signedAmountCap}" minFractionDigits="2" maxFractionDigits="2" /></c:if>
             <c:if test="${not empty guarantor.guaranteeEvidence}"> · <c:out value="${guarantor.guaranteeEvidence}" /></c:if>
             <c:if test="${not empty guarantor.signedOn}"> · ${appTime:display(guarantor.signedOn)}</c:if>
         </li></c:forEach></ul></c:otherwise></c:choose>

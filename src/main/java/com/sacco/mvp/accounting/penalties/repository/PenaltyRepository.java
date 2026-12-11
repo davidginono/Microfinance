@@ -67,8 +67,8 @@ public class PenaltyRepository {
                     select min(due) due from (
                         select case when policy.terms->>'scope'='LOAN' then 0 else installment_number end part,
                                min(due_date) due,min(due_date)+1+(policy.terms->>'graceDays')::int starts
-                        from loan_ledger_installments where loan_application_id=a.id
-                          and due_date+(policy.terms->>'graceDays')::int < ?
+                        from (select ?::date as_of) cutoff cross join lateral loan_obligations_on(a.id,cutoff.as_of)
+                        where due_date+(policy.terms->>'graceDays')::int < cutoff.as_of
                           and (principal>principal_paid or (policy.terms->>'basis' is distinct from 'PRINCIPAL'
                             and interest>interest_paid+interest_excluded+interest_waived))
                         group by 1
@@ -102,24 +102,23 @@ public class PenaltyRepository {
                 rs.getObject(5,LocalDate.class),rs.getBigDecimal(6),rs.getObject(7,UUID.class),rs.getString(8)),args.toArray()),page);
     }
 
-    public List<Instalment> schedule(UUID id) {
+    public List<Instalment> schedule(UUID id,LocalDate through) {
         return jdbc.query("""
-            select installment_number,due_date,principal,interest from loan_ledger_installments
-            where loan_application_id=? order by installment_number limit 601
-            """,(rs,n)->new Instalment(rs.getInt(1),rs.getObject(2,LocalDate.class),rs.getBigDecimal(3),rs.getBigDecimal(4)),id);
+            select installment_number,due_date,principal,interest from loan_obligations_on(?,?) order by installment_number limit 601
+            """,(rs,n)->new Instalment(rs.getInt(1),rs.getObject(2,LocalDate.class),rs.getBigDecimal(3),rs.getBigDecimal(4)),id,through);
     }
-    public List<Change> changes(UUID id) {
+    public List<Change> changes(UUID id,LocalDate through) {
         return jdbc.query("""
             select i.installment_number,m.d,sum(m.principal),sum(m.interest) from (
              select p.installment_id,t.payment_date d,
                 case when t.reverses_transaction_id is null then 1 else -1 end * p.principal_amount principal,
                 case when t.reverses_transaction_id is null then 1 else -1 end * (p.interest_amount+p.interest_excluded-p.interest_returned) interest
-             from loan_repayment_transactions t join loan_repayment_allocations p on p.transaction_id=t.id
+             from loan_repayment_transactions t join loan_payoff_allocation_evidence p on p.transaction_id=t.id
              where t.loan_application_id=?
              union all select p.installment_id,w.effective_date,0,case when w.reverses_id is null then p.amount else -p.amount end
              from loan_interest_waiver w join loan_interest_waiver_part p on p.waiver_id=w.id where w.loan_id=?
-            ) m join loan_ledger_installments i on i.id=m.installment_id group by 1,2 limit 20001
-            """,(rs,n)->new Change(rs.getInt(1),rs.getObject(2,LocalDate.class),rs.getBigDecimal(3),rs.getBigDecimal(4)),id,id);
+            ) m join loan_obligations_on(?,?) i on i.id=m.installment_id group by 1,2 limit 20001
+            """,(rs,n)->new Change(rs.getInt(1),rs.getObject(2,LocalDate.class),rs.getBigDecimal(3),rs.getBigDecimal(4)),id,id,id,through);
     }
     public Set<Period> charged(UUID loan) {
         return new HashSet<>(jdbc.query("select instalment,charge_date from loan_penalty_period where loan_id=? limit 20001",

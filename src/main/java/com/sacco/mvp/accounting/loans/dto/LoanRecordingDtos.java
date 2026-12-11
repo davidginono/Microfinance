@@ -88,7 +88,7 @@ public final class LoanRecordingDtos {
         String method,Integer tenure,String tenureUnit,String frequency,BigDecimal installment,
         Boolean collateralRequired,ReviewDocuments documents,List<Map<String,Object>> files,
         List<ReviewCharge> fees,BigDecimal deductions,BigDecimal payout,
-        com.sacco.mvp.grouplending.dto.SimpleGroupLoanDtos.Contract sharedGroup, Object penalty) {}
+        com.sacco.mvp.grouplending.dto.SimpleGroupLoanDtos.Contract sharedGroup, Object penalty,BigDecimal monthlyPrincipalMinimum,String accrualMode) {}
     public record ReviewCharge(String kind,BigDecimal amount,String collection) {}
     public record ChargeField(String code,String percentage,String amount) {}
     public record ChargeQuote(com.sacco.mvp.accounting.charges.dto.LoanChargeDtos.Plan plan,List<ChargeField> fields) {}
@@ -127,6 +127,8 @@ public final class LoanRecordingDtos {
         private BigDecimal derivedTopUpAdditionalAmount;
         private UUID productId;
         @DateTimeFormat(iso=DateTimeFormat.ISO.DATE) private LocalDate applicationDate;
+        @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+        private BigDecimal monthlyPrincipalMinimum;
         private BigDecimal requestedPrincipal;
         private BigDecimal principal;
         private Integer months;
@@ -215,7 +217,8 @@ public final class LoanRecordingDtos {
         }
     }
     public record Choice(UUID id, String label, String purpose, String tenureUnit,
-        String minimumAmount, String maximumAmount, Integer minimumTenure, Integer maximumTenure) {
+        String minimumAmount, String maximumAmount, Integer minimumTenure, Integer maximumTenure, boolean monthlyMinimum) {
+        public Choice(UUID id,String label,String purpose,String tenureUnit,String minimumAmount,String maximumAmount,Integer minimumTenure,Integer maximumTenure){this(id,label,purpose,tenureUnit,minimumAmount,maximumAmount,minimumTenure,maximumTenure,false);}
         public Choice(UUID id,String label,String purpose,String tenureUnit){this(id,label,purpose,tenureUnit,null,null,null,null);}
         public Choice(UUID id,String label,String purpose){this(id,label,purpose,null);}
     }
@@ -282,8 +285,8 @@ public final class LoanRecordingDtos {
         String informationSource, String guarantors, String collateral, String evidence, String notes,
         BigDecimal rate, String method, String frequency, int months, LocalDate firstPaymentDate,
         BigDecimal installment, BigDecimal contractualInterest, List<ScheduleRow> schedule,
-        String tenureUnit,int tenureValue,String interestBasis,String loanMode,String interestEntry) {
-        public Detail(LoanRow loan,String institution,String branch,String recordedBy,OffsetDateTime recordedAt,String purpose,String business,BigDecimal income,BigDecimal otherDebt,String informationSource,String guarantors,String collateral,String evidence,String notes,BigDecimal rate,String method,String frequency,int months,LocalDate firstPaymentDate,BigDecimal installment,BigDecimal contractualInterest,List<ScheduleRow> schedule){this(loan,institution,branch,recordedBy,recordedAt,purpose,business,income,otherDebt,informationSource,guarantors,collateral,evidence,notes,rate,method,frequency,months,firstPaymentDate,installment,contractualInterest,schedule,"MONTHS",months,"ANNUAL","CONFIGURED","PERCENTAGE");}
+        String tenureUnit,int tenureValue,String interestBasis,String loanMode,String interestEntry,BigDecimal monthlyPrincipalMinimum,String accrualMode) {
+        public Detail(LoanRow loan,String institution,String branch,String recordedBy,OffsetDateTime recordedAt,String purpose,String business,BigDecimal income,BigDecimal otherDebt,String informationSource,String guarantors,String collateral,String evidence,String notes,BigDecimal rate,String method,String frequency,int months,LocalDate firstPaymentDate,BigDecimal installment,BigDecimal contractualInterest,List<ScheduleRow> schedule){this(loan,institution,branch,recordedBy,recordedAt,purpose,business,income,otherDebt,informationSource,guarantors,collateral,evidence,notes,rate,method,frequency,months,firstPaymentDate,installment,contractualInterest,schedule,"MONTHS",months,"ANNUAL","CONFIGURED","PERCENTAGE",null,null);}
     }
     public record DetailPage(Detail detail, Page<ScheduleRow> repaymentSchedule, Page<RepaymentHistoryRow> repaymentHistory) {}
     public record RepaymentHistoryRow(UUID postingId, LocalDate date, String kind, String reference, boolean reversed,

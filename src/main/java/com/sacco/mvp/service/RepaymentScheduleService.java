@@ -34,6 +34,20 @@ public class RepaymentScheduleService {
                                         BigDecimal installmentOverride,
                                         String disbursementReference,
                                         String disbursementNotes) {
+        if (app != null && app.getTenorMonths() == null) {
+            var terms = parseSummary(app.getFinancialSnapshot());
+            if (!LoanAmortizationCalculator.MONTHLY_MINIMUM_VERSION.equals(terms.get("calculationVersion"))
+                    || frequency != RepaymentFrequency.MONTHLY || installmentOverride != null
+                    || firstRepaymentDate == null || !firstRepaymentDate.isAfter(disbursementDate)) {
+                throw new IllegalArgumentException("recording.error.terms");
+            }
+            var quote = LoanAmortizationCalculator.estimate(app.getAmount(), null, terms);
+            if (quote.installment().compareTo(app.getInstallmentAmount()) != 0)
+                throw new IllegalArgumentException("recording.error.terms");
+            return new ScheduleResult(objectMapper.writeValueAsString(Map.of("calculationVersion",
+                LoanAmortizationCalculator.MONTHLY_MINIMUM_VERSION, "firstDueDate", firstRepaymentDate.toString())),
+                null, quote.installment(), 0);
+        }
         if (app == null || app.getTenorMonths() == null || app.getTenorMonths() < 1
             || app.getTenorMonths() > LoanAmortizationCalculator.MAX_PAYMENTS || frequency == null
             || disbursementDate == null || firstRepaymentDate == null || !firstRepaymentDate.isAfter(disbursementDate)) {

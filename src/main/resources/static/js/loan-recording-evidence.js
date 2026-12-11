@@ -224,6 +224,12 @@
                         for (const control of evidence.querySelectorAll('[data-field]')) {
                             control.name = 'applicationDetails.guarantors[' + index + '].' + control.dataset.field;
                             control.required = true;
+                            if(control.dataset.field==='signedAmountCap'){
+                                const enabled=form.elements.productId?.selectedOptions[0]?.dataset.monthlyMinimum==='true';
+                                control.closest('label').hidden=!enabled;
+                                control.disabled=!enabled;
+                                control.required=enabled;
+                            }
                         }
                         evidenceRows.push(evidence);
                     }
@@ -247,6 +253,10 @@
                 if (actions) actions.append(button);
                 else list.after(button);
             }
+            form.elements.productId?.addEventListener('change',()=>{
+                const list=root.querySelector('[data-repeat-list="guarantors"]');
+                if(list)reindex(list);
+            });
             root.querySelectorAll('[data-repeat-list]').forEach(function (list) { ensurePreview(list); reindex(list); });
             form.elements.loanFor?.addEventListener('change', () => root.querySelectorAll('[data-repeat-list]').forEach(reindex));
             ['input','change'].forEach(type => root.addEventListener(type, function (event) {

@@ -29,6 +29,8 @@ public final class SimpleGroupLoanDtos {
     }
     @Data public static class MemberAmount {
         private UUID clientId;
+        @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+        private BigDecimal monthlyPrincipalMinimum;
         private BigDecimal principal;
         private com.sacco.mvp.accounting.loans.dto.LoanRecordingDtos.ApplicationDetails details=
             new com.sacco.mvp.accounting.loans.dto.LoanRecordingDtos.ApplicationDetails();

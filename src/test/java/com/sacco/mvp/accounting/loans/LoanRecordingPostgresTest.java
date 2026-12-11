@@ -1896,6 +1896,79 @@ class LoanRecordingPostgresTest {
         var institutions=context.getBean(SaccoRegistryService.class);when(institutions.findActiveSacco(institution)).thenReturn(Optional.of(RegisteredSacco.builder().saccoId(institution).active(true).build()));when(institutions.findStation(eq(institution),anyString())).thenAnswer(i->Optional.of(SaccoStation.builder().active(true).accessStatus(SaccoAccessStatus.ACTIVE).saccoId(institution).stationId(i.getArgument(1)).build()));
         when(context.getBean(UserClaimService.class).effectiveClaims(any(),anyCollection(),anyBoolean())).thenReturn(EnumSet.allOf(UserClaim.class));
     }
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings={"DAILY","PERIODIC"})
+    void monthlyMinimumSurvivesFundingAdvanceAndReversal(String mode) {
+        jdbc.update("update loan_product_settings set interest_method='REDUCING_BALANCE',monthly_minimum=true,interest_accrual_mode=? where id=?",mode,product);
+        var application=form();
+        application.setMonths(null);
+        application.setMonthlyPrincipalMinimum(new BigDecimal("100.00"));
+        UUID loan=service.save(actor,application);
+        assertThat(jdbc.queryForMap("select tenor_months,final_due_date from loan_applications where id=?",loan))
+            .containsEntry("tenor_months",null).containsEntry("final_due_date",null);
+        var funding=post(loan,"1000.00","D-minimum");
+        funding.setFirstPaymentDate(LocalDate.of(2026,10,1));
+        service.disburse(actor,funding);
+        var reports=new ManagementReportRepository(new org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate(jdbc));
+        var cutoff=new com.sacco.mvp.accounting.management.dto.ManagementReports.Parameters(
+            LocalDate.of(2026,9,1),TODAY,OffsetDateTime.now().plusSeconds(1),null,null,client,"",0,product);
+        var expected=reports.read(actor,com.sacco.mvp.accounting.management.dto.ManagementReports.Kind.EXPECTED_REPAYMENTS,cutoff,false);
+        assertThat(expected.excluded()).isZero();
+        assertThat(expected.count()).isEqualTo(1);
+        assertThat((BigDecimal)expected.rows().getFirst().get("principalDue")).isEqualByComparingTo("100");
+        assertThat(service.detail(actor,loan).loan().arrears()).isEqualByComparingTo(mode.equals("DAILY")?"119.73":"120.00");
+        var payment=post(loan,"250.00","R-minimum");
+        payment.setEffectiveDate(LocalDate.of(2026,10,1));
+        payment.setInterestAccountId(interest);
+        var paid=service.repay(actor,payment);
+        assertThat(paid.interest()).isEqualByComparingTo(mode.equals("DAILY")?"19.73":"20.00");
+        assertThat(service.repay(actor,payment).id()).isEqualTo(paid.id());
+        assertThat(jdbc.queryForObject("select principal-principal_paid from loan_monthly_minimum_cycles(?,date '2026-11-01') where number=2",BigDecimal.class,loan)).isEqualByComparingTo("100");
+        var correction=service.reverse(operator("B1"),paid.id(),UUID.randomUUID(),payment.getEffectiveDate(),"Wrong collection");
+        assertThat(correction.principalBalance()).isEqualByComparingTo("1000.00");
+        assertThat(jdbc.queryForObject("select sum(principal-principal_paid) from loan_monthly_minimum_cycles(?,date '2026-11-01')",BigDecimal.class,loan)).isEqualByComparingTo("200");
+    }
+
+    @Test void dailyMinimumUsesTheActualMidCycleBalanceAndCarriesUnpaidDues() {
+        jdbc.update("update loan_product_settings set interest_method='REDUCING_BALANCE',monthly_minimum=true,interest_accrual_mode='DAILY' where id=?",product);
+        var application=form();
+        application.setMonthlyPrincipalMinimum(new BigDecimal("100.00"));
+        var loan=service.save(actor,application);
+        service.disburse(actor,post(loan,"1000.00","D-daily"));
+        var payment=post(loan,"209.21","R-daily");
+        payment.setEffectiveDate(LocalDate.of(2026,9,15));
+        var paid=service.repay(actor,payment);
+        assertThat(paid.interest()).isEqualByComparingTo("9.21");
+        assertThat(paid.principal()).isEqualByComparingTo("200");
+        var due=ledger.paymentBalance(loan,actor,LocalDate.of(2026,10,1));
+        assertThat(due.duePrincipal()).isEqualByComparingTo("100");
+        assertThat(due.dueInterest()).isEqualByComparingTo("8.41");
+        var aged=jdbc.queryForMap("select sum(principal-principal_paid) due,max(number) cycles from loan_monthly_minimum_cycles(?,date '2029-10-01')",loan);
+        assertThat((BigDecimal)aged.get("due")).isEqualByComparingTo("800");
+        assertThat(aged.get("cycles")).isEqualTo(37);
+        assertThat(service.detail(actor,loan).loan().status()).isEqualTo("DISBURSED");
+    }
+
+    @Test void recurringPayoffCreditsOpenPeriodInterestAndCanBeCorrected() {
+        jdbc.update("update loan_product_settings set interest_method='REDUCING_BALANCE',monthly_minimum=true,interest_accrual_mode='PERIODIC',early_payoff_interest='EXCLUDE_OPEN_PERIOD' where id=?",product);
+        var application=form();
+        application.setMonthlyPrincipalMinimum(new BigDecimal("100.00"));
+        var loan=service.save(actor,application);
+        service.disburse(actor,post(loan,"1000.00","D-open"));
+        var date=LocalDate.of(2026,9,15);
+        var payment=post(loan,"220.00","R-open");
+        payment.setEffectiveDate(date);
+        var paid=service.repay(actor,payment);
+        assertThat(paid.interest()).isEqualByComparingTo("20");
+        var quote=ledger.settlementQuote(loan,actor,date);
+        assertThat(quote.interestCredit()).isEqualByComparingTo("20");
+        assertThat(quote.total()).isEqualByComparingTo("780");
+        var payoff=service.postMonthlyPayoff(actor,loan,UUID.randomUUID(),date,quote.sequence(),quote.total(),quote.refundDue(),cash,null,"Payoff receipt");
+        assertThat(ledger.paymentBalance(loan,actor,date).outstandingPrincipal()).isZero();
+        service.reverseMonthlyPayoff(operator("B1"),loan,payoff.id(),UUID.randomUUID(),date,"Incorrect collection");
+        assertThat(ledger.paymentBalance(loan,actor,date).outstandingPrincipal()).isEqualByComparingTo("800");
+    }
+
     @Test void recordingDoesNotMoveMoneyAndFrozenProductTermsSurviveProductChanges(){
         var f=form();var id=service.save(actor,f);assertThat(service.save(actor,f)).isEqualTo(id);assertThat(service.detail(actor,id).loan().outstandingPrincipal()).isZero();
         assertThat(jdbc.queryForObject("select count(*) from gl_journal where sacco_id=?",Integer.class,institution)).isZero();

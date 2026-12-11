@@ -372,9 +372,13 @@ public class LoanRecordingRepository {
             from member_group_loan m
             join loan_applications l on (l.id,l.sacco_id,l.station_id)=(m.loan_id,m.sacco_id,m.station_id)
             left join loan_ledgers b on b.loan_application_id=l.id
+            cross join (select ?::date today) cutoff
             left join lateral (
-                select sum(i.principal-i.principal_paid+i.interest-i.interest_paid-i.interest_excluded-i.interest_waived) arrears
-                from loan_ledger_installments i where i.loan_application_id=l.id and i.due_date<?
+                select sum(amount) arrears from (
+                  select i.principal-i.principal_paid+i.interest-i.interest_paid-i.interest_excluded-i.interest_waived amount
+                  from loan_ledger_installments i where i.loan_application_id=l.id and i.due_date<cutoff.today
+                  union all select principal-principal_paid+interest-interest_paid-excluded from loan_monthly_minimum_cycles(l.id,cutoff.today)
+                  where due_date<cutoff.today and b.monthly_principal_minimum is not null) obligations
             ) d on b.loan_application_id is not null
             where m.application_id=? and m.sacco_id=? and m.station_id=? order by m.line_no limit 50
             """,(row,n)->new MemberGroupLoan(row.getObject("loan_id",UUID.class),row.getObject("client_id",UUID.class),
@@ -592,20 +596,29 @@ public class LoanRecordingRepository {
     private static final String LOANS="""
         select (l.loan_application_id is not null) has_ledger,coalesce(c.outstanding,0) charges,coalesce((select outstanding from loan_penalty_balance where loan_id=a.id),0) penalties,(loan_cancellation_error(a.id) is null) cancel_eligible,a.id,coalesce(a.loan_id,a.application_number::text) loan_id,m.party_id client_id,m.full_name,m.member_no,case when m.kind='CLIENT' then 'INDIVIDUAL' else 'GROUP' end loan_for,r.product_name,r.application_date,r.requested_principal,
         a.amount,a.status,review.review_group,case when a.status in ('DISBURSEMENT_REVERSED','PAID') then 0 else coalesce(d.accrued,0) end accrued_interest,
-        (m.kind='CLIENT' and coalesce(product.top_up_allowed and not product.custom_recording_configuration,false)
+        (m.kind='CLIENT' and l.monthly_principal_minimum is null and coalesce(product.top_up_allowed and not product.custom_recording_configuration,false)
          and a.top_up_source_loan_id is null and a.status='DISBURSED' and coalesce(l.principal-l.principal_paid,0)>0 and coalesce((select loan_top_up_enabled from sacco_settings where sacco_id=a.sacco_id),true) and not exists(select 1 from loan_applications child where child.top_up_source_loan_id=a.id and child.status not in ('WITHDRAWN','MANAGER_REJECTED','LOAN_OFFICER_REJECTED','CHAIRPERSON_REJECTED','BOARD_REJECTED','CREDIT_COMMITTEE_REJECTED','ACCOUNTANT_REJECTED','REJECTED','DISBURSEMENT_REVERSED','PAID'))) topup_eligible,case when a.status='DISBURSEMENT_REVERSED' then 0 else coalesce(l.principal-l.principal_paid,0) end outstanding,coalesce(l.principal_paid,0) principal_paid,
         coalesce(l.interest_paid,0) interest_paid,case when a.status='DISBURSEMENT_REVERSED' or exists(select 1 from accountant_loan_topup ts where ts.source_id=a.id and ts.reverses_id is null and not exists(select 1 from accountant_loan_topup tr where tr.reverses_id=ts.id)) then 0 else coalesce(d.interest,0) end due_interest,case when a.status='DISBURSEMENT_REVERSED' or exists(select 1 from accountant_loan_topup ts where ts.source_id=a.id and ts.reverses_id is null and not exists(select 1 from accountant_loan_topup tr where tr.reverses_id=ts.id)) then 0 else coalesce(d.arrears,0) end arrears,case when a.status='DISBURSEMENT_REVERSED' or exists(select 1 from accountant_loan_topup ts where ts.source_id=a.id and ts.reverses_id is null and not exists(select 1 from accountant_loan_topup tr where tr.reverses_id=ts.id)) then 0 else coalesce(d.future,0) end future_interest
         from accountant_loan_record r join loan_applications a on a.id=r.loan_id join loan_borrower_directory m on m.party_id=a.borrower_party_id and m.sacco_id=a.sacco_id
         left join loan_product_settings product on product.id=a.loan_product_setting_id and product.sacco_id=a.sacco_id
         left join loan_charge_balance c on c.loan_id=a.id and c.sacco_id=r.sacco_id and c.station_id=r.station_id
         left join loan_ledgers l on l.loan_application_id=a.id
-        left join lateral (select sum(loan_interest_due(i.id,cutoff.collect_on)) interest,sum(accrual.unpaid) accrued,
-        sum(case when i.due_date<cutoff.arrears_on then principal-principal_paid+interest-interest_paid-interest_excluded-interest_waived else 0 end) arrears,
-        sum(greatest(0,interest-interest_paid-interest_excluded-interest_waived-accrual.unpaid)) future
-        from loan_ledger_installments i
         cross join (select ?::date collect_on,?::date arrears_on,?::date accrue_on) cutoff
-        cross join lateral (select loan_interest_unpaid(i.id,cutoff.accrue_on,false) unpaid) accrual
-        where i.loan_application_id=a.id) d on true
+        left join lateral (
+          select sum(v.collectible) interest,sum(v.earned) accrued,
+                 sum(case when v.due_date<cutoff.arrears_on then v.overdue else 0 end) arrears,sum(v.future) future
+          from (
+            select i.due_date,loan_interest_due(i.id,cutoff.collect_on) collectible,accrual.unpaid earned,
+              principal-principal_paid+interest-interest_paid-interest_excluded-interest_waived overdue,
+              greatest(0,interest-interest_paid-interest_excluded-interest_waived-accrual.unpaid) future
+            from loan_ledger_installments i
+            cross join lateral (select loan_interest_unpaid(i.id,cutoff.accrue_on,false) unpaid) accrual
+            where i.loan_application_id=a.id
+            union all
+            select m.due_date,m.interest-m.interest_paid-m.excluded,m.interest-m.interest_paid-m.excluded,
+                m.principal-m.principal_paid+m.interest-m.interest_paid-m.excluded,0
+            from loan_monthly_minimum_cycles(a.id,cutoff.accrue_on) m where l.monthly_principal_minimum is not null
+          ) v) d on true
         """+currentReviewJoin("a");
     private static final String APPLICATION_LOANS=LOANS.replace("from accountant_loan_record r join loan_applications a", """
         from (select loan_id,sacco_id,station_id,product_name,application_date,requested_principal from accountant_loan_record
@@ -683,7 +696,7 @@ public class LoanRecordingRepository {
         var args=new ArrayList<Object>();args.add(a.getSaccoId());args.add(a.getStationId());args.add(client);args.add(client);args.addAll(ids);
         return jdbc.query("select r.loan_id from accountant_loan_record r join loan_applications l on l.id=r.loan_id where r.sacco_id=? and r.station_id=? and (?::uuid is null or l.borrower_party_id=?::uuid) and r.loan_id in ("+String.join(",",Collections.nCopies(ids.size(),"?"))+") order by r.loan_id for update of r",(r,n)->r.getObject(1,UUID.class),args.toArray());
     }
-    public Map<UUID,ReceiptInstalment> receiptInstalments(AppUserPrincipal actor, List<UUID> ids) {
+    public Map<UUID,ReceiptInstalment> receiptInstalments(AppUserPrincipal actor, List<UUID> ids,Map<UUID,ReceiptInstalment> expected) {
         var args = new ArrayList<Object>(List.of(actor.getSaccoId(), actor.getStationId()));
         args.addAll(ids);
         String sql = """
@@ -694,9 +707,29 @@ public class LoanRecordingRepository {
         var result = new HashMap<UUID,ReceiptInstalment>();
         jdbc.query(sql, row -> { result.put(row.getObject(1,UUID.class),
             new ReceiptInstalment(row.getObject(2,UUID.class),row.getObject(3,LocalDate.class))); }, args.toArray());
+        if(!expected.isEmpty() && result.size()<ids.size()) {
+            var values=new ArrayList<String>();
+            var parameters=new ArrayList<Object>();
+            expected.forEach((id,item)->{
+                values.add("(?::uuid,?::uuid,?::date)");
+                Collections.addAll(parameters,id,item.loanId(),item.dueDate());
+            });
+            Collections.addAll(parameters,actor.getSaccoId(),actor.getStationId());
+            jdbc.query("""
+                with imported(id,loan,due) as (values %s)
+                select v.id,l.loan_application_id,v.due from imported v join loan_ledgers l on l.loan_application_id=v.loan
+                join loan_applications a on a.id=v.loan
+                cross join lateral (select (extract(year from v.due)::int-extract(year from a.first_repayment_date)::int)*12+
+                    extract(month from v.due)::int-extract(month from a.first_repayment_date)::int months) n
+                where l.sacco_id=? and l.station_id=? and l.monthly_principal_minimum is not null and n.months>=0
+                and v.due=(a.first_repayment_date+n.months*interval '1 month')::date
+                and v.id=md5(v.loan::text||'/'||(n.months+1))::uuid
+                """.formatted(String.join(",",values)),row->{result.put(row.getObject(1,UUID.class),
+                    new ReceiptInstalment(row.getObject(2,UUID.class),row.getObject(3,LocalDate.class)));},parameters.toArray());
+        }
         return result;
     }
-    public List<ReceiptEntryLoan> receiptEntryLoans(AppUserPrincipal actor, String search, List<String> numbers) {
+    public List<ReceiptEntryLoan> receiptEntryLoans(AppUserPrincipal actor, String search, List<String> numbers, LocalDate today) {
         var parameters = new ArrayList<Object>();
         parameters.add(actor.getSaccoId());
         parameters.add(actor.getStationId());
@@ -714,6 +747,7 @@ public class LoanRecordingRepository {
                 """;
             parameters.add(search.toLowerCase(Locale.ROOT));
         }
+        parameters.add(today);
         return jdbc.query("""
             with scoped_loans as (
                 select l.id, m.party_id, l.loan_id, m.full_name, m.member_no, r.product_name, b.disbursement_date, m.kind
@@ -733,11 +767,12 @@ public class LoanRecordingRepository {
                 order by loan_id,id limit 1001
             ) eligible
             left join lateral (
-                select due_date, principal-principal_paid+interest-interest_paid-interest_excluded-interest_waived amount
+                select * from (select due_date, principal-principal_paid+interest-interest_paid-interest_excluded-interest_waived amount
                 from loan_ledger_installments
                 where loan_application_id=eligible.id
                   and (principal>principal_paid or interest>interest_paid+interest_excluded+interest_waived)
-                order by due_date,installment_number limit 1
+                union all select due_date,principal-principal_paid+interest-interest_paid-excluded from loan_monthly_minimum_cycles(eligible.id,?)
+                where principal>principal_paid or interest>interest_paid+excluded) obligations order by due_date limit 1
             ) i on true
             order by eligible.loan_id,eligible.id
             """, (row, index) -> new ReceiptEntryLoan(row.getObject("id", UUID.class),
@@ -758,8 +793,13 @@ public class LoanRecordingRepository {
             left join loan_product_account_binding ab on ab.loan_id=l.id and ab.sacco_id=r.sacco_id and ab.station_id=r.station_id
             left join gl_account pa on pa.id=ab.principal_account_id and pa.sacco_id=r.sacco_id and pa.active and pa.kind in ('POSTING','CONTROL')
             left join gl_account ia on ia.id=ab.interest_account_id and ia.sacco_id=r.sacco_id and ia.active and ia.kind in ('POSTING','CONTROL')
-            left join lateral(select sum(case when due_date<=? then principal-principal_paid else 0 end) principal,sum(loan_interest_due(id,?)) interest
-              from loan_ledger_installments where loan_application_id=l.id) d on true
+            cross join (select ?::date principal_on,?::date interest_on) cutoff
+            left join lateral(select sum(case when due_date<=cutoff.principal_on then unpaid else 0 end) principal,sum(collectible) interest from (
+              select i.due_date,i.principal-i.principal_paid unpaid,loan_interest_due(i.id,cutoff.interest_on) collectible
+              from loan_ledger_installments i where i.loan_application_id=l.id
+              union all select due_date,principal-principal_paid,interest-interest_paid-excluded
+              from loan_monthly_minimum_cycles(l.id,cutoff.interest_on) where b.monthly_principal_minimum is not null
+            ) obligations) d on true
             where r.sacco_id=? and r.station_id=? and l.id in (
             """+String.join(",",Collections.nCopies(ids.size(),"?"))+") order by l.id",(r,n)->new ReceiptLoan(r.getObject("id",UUID.class),r.getObject("applicant_member_id",UUID.class),r.getString("loan_id"),r.getString("full_name"),r.getString("member_no"),r.getBigDecimal("due_principal"),r.getBigDecimal("due_interest"),r.getBigDecimal("outstanding"),r.getObject("disbursement_date",LocalDate.class),r.getObject("last_payment_date",LocalDate.class),r.getString("status"),r.getBigDecimal("charges"),r.getString("product_name"),r.getObject("principal_account_id",UUID.class),r.getString("principal_account"),r.getObject("interest_account_id",UUID.class),r.getString("interest_account"),r.getBigDecimal("penalties")),args.toArray());
     }
@@ -849,7 +889,7 @@ public class LoanRecordingRepository {
         String institution=actor.getSaccoId(), branch=actor.getStationId();
         var args=new ArrayList<Object>(List.of(institution,branch,institution,branch,institution,branch,search.toLowerCase(Locale.ROOT)));
         if(!sortByStatus)args.add(page*25);
-        args.add(today);args.add(institution);args.add(branch);args.add(institution);args.add(branch);
+        args.add(today);args.add(today);args.add(institution);args.add(branch);args.add(institution);args.add(branch);
         if(sortByStatus)args.add(page*25);
         return jdbc.query("""
             with borrowers as materialized (
@@ -864,6 +904,8 @@ public class LoanRecordingRepository {
                         a.status in ('PAR','DEFAULTED') or (a.status='DISBURSED' and exists(
                             select 1 from loan_ledger_installments i where i.loan_application_id=l.loan_application_id
                               and i.due_date<? and i.principal-i.principal_paid+i.interest-i.interest_paid-i.interest_excluded-i.interest_waived>0
+                            union all select 1 from (select ?::date today) cutoff cross join lateral loan_monthly_minimum_cycles(l.loan_application_id,cutoff.today) m
+                            where l.monthly_principal_minimum is not null and m.due_date<cutoff.today and m.principal+m.interest>m.principal_paid+m.interest_paid+m.excluded
                         )))) then 'OVERDUE'
                     when bool_or(l.loan_application_id is null and a.status in ('DISBURSED','PAR','DEFAULTED','PAID','WRITTEN_OFF'))
                         then 'CHECK_RECORDS'
@@ -948,7 +990,7 @@ public class LoanRecordingRepository {
     }
     public List<StatementTerms> statementTerms(AppUserPrincipal a,UUID client,UUID loan){return jdbc.query("""
         select coalesce((a.financial_snapshot->'recordedCharges')::text,'') charge_snapshot,a.id,a.tenor_months,coalesce(a.first_repayment_date,r.first_payment_date) first_payment_date,a.final_due_date,
-        coalesce(a.financial_snapshot->>'tenureUnit','MONTHS') tenure_unit,
+        case when a.financial_snapshot->>'calculationVersion'='MONTHLY_MINIMUM_V1' then 'OPEN' else coalesce(a.financial_snapshot->>'tenureUnit','MONTHS') end tenure_unit,
         coalesce((a.financial_snapshot->>'tenureValue')::integer,a.tenor_months) tenure_value,
         case when a.financial_snapshot->>'loanMode'='CUSTOM' then case when a.financial_snapshot->>'interestEntry'='AMOUNT' then 'AMOUNT' else coalesce(a.financial_snapshot->>'interestBasis','WHOLE_LOAN') end else 'ANNUAL' end rate_basis,
         (a.financial_snapshot::jsonb->>'interestRate')::numeric rate,
@@ -967,12 +1009,12 @@ public class LoanRecordingRepository {
             r.getInt("tenor_months"),r.getInt("installments"),r.getObject("first_payment_date",LocalDate.class),
             r.getBigDecimal("installment"),r.getString("sacco_name"),r.getString("branch_name"),r.getString("rate_basis"),r.getString("tenure_unit"),r.getInt("tenure_value"),r.getObject("final_due_date",LocalDate.class),r.getString("charge_snapshot"),r.getBigDecimal("fixed_interest")),client,a.getSaccoId(),a.getStationId(),loan,loan);}
     public List<Choice> products(AppUserPrincipal a,String search,int page,boolean topUp){return jdbc.query("""
-        select id,coalesce(product_name,loan_type) label,coalesce(tenure_unit,'MONTHS') tenure_unit,minimum_amount,maximum_amount,
+        select id,coalesce(product_name,loan_type) label,coalesce(tenure_unit,'MONTHS') tenure_unit,minimum_amount,maximum_amount,monthly_minimum,
         coalesce(min_tenure,case when min_repayment_months>0 then min_repayment_months else 1 end) minimum_tenure,
         coalesce(max_tenure,max_repayment_months,600) maximum_tenure from loan_product_settings where sacco_id=? and active and not custom_recording_configuration
         and coalesce(product_status,'ACTIVE')='ACTIVE' and (not ? or top_up_allowed) and strpos(lower(coalesce(product_name,loan_type)),?)>0
         order by coalesce(display_order,2147483647),id limit 26 offset ?
-        """,(r,n)->new Choice(r.getObject("id",UUID.class),r.getString("label"),"",r.getString("tenure_unit"),r.getString("minimum_amount"),r.getString("maximum_amount"),r.getInt("minimum_tenure"),r.getInt("maximum_tenure")),a.getSaccoId(),topUp,search.toLowerCase(Locale.ROOT),page*25);}
+        """,(r,n)->new Choice(r.getObject("id",UUID.class),r.getString("label"),"",r.getString("tenure_unit"),r.getString("minimum_amount"),r.getString("maximum_amount"),r.getInt("minimum_tenure"),r.getInt("maximum_tenure"),r.getBoolean("monthly_minimum")),a.getSaccoId(),topUp,search.toLowerCase(Locale.ROOT),page*25);}
     public List<Choice> filterProducts(AppUserPrincipal a,String search,int page){return jdbc.query("""
         select id,coalesce(product_name,loan_type) label from loan_product_settings where sacco_id=?
         and strpos(lower(coalesce(product_name,loan_type)),?)>0
@@ -980,10 +1022,10 @@ public class LoanRecordingRepository {
         """,(r,n)->new Choice(r.getObject("id",UUID.class),r.getString("label"),""),a.getSaccoId(),search.toLowerCase(Locale.ROOT),page*25);}
 
     public Optional<Choice> filterProduct(AppUserPrincipal a,UUID id){return jdbc.query("""
-        select id,coalesce(product_name,loan_type) label,coalesce(tenure_unit,'MONTHS') tenure_unit,minimum_amount,maximum_amount,
+        select id,coalesce(product_name,loan_type) label,coalesce(tenure_unit,'MONTHS') tenure_unit,minimum_amount,maximum_amount,monthly_minimum,
         coalesce(min_tenure,case when min_repayment_months>0 then min_repayment_months else 1 end) minimum_tenure,
         coalesce(max_tenure,max_repayment_months,600) maximum_tenure from loan_product_settings where sacco_id=? and id=?
-        """,(r,n)->new Choice(r.getObject("id",UUID.class),r.getString("label"),"",r.getString("tenure_unit"),r.getString("minimum_amount"),r.getString("maximum_amount"),r.getInt("minimum_tenure"),r.getInt("maximum_tenure")),a.getSaccoId(),id).stream().findFirst();}
+        """,(r,n)->new Choice(r.getObject("id",UUID.class),r.getString("label"),"",r.getString("tenure_unit"),r.getString("minimum_amount"),r.getString("maximum_amount"),r.getInt("minimum_tenure"),r.getInt("maximum_tenure"),r.getBoolean("monthly_minimum")),a.getSaccoId(),id).stream().findFirst();}
     public List<Choice> accounts(AppUserPrincipal a,String purpose,String search,int page){return jdbc.query("""
         select id,code||' - '||name label,purpose from gl_account where sacco_id=? and active and
         ((? in ('FUNDING_MONEY','MONEY') and gl_loan_disbursement_account(id,sacco_id))
@@ -1062,6 +1104,8 @@ public class LoanRecordingRepository {
             ) p cross join contract c left join running b on b.transaction_id=p.transaction_id
             cross join lateral (
                 select case
+                    when exists(select from loan_ledgers l where l.loan_application_id=p.loan_id and l.monthly_principal_minimum is not null)
+                      then (select sum(interest-interest_paid-excluded) from loan_monthly_minimum_cycles(p.loan_id,p.effective_date,p.recorded_at,'[]',case when p.kind='DISBURSEMENT' then 1 else b.sequence+1 end))
                     when c.opening_interest is null then null
                     when p.kind='DISBURSEMENT' then c.opening_interest
                     when p.kind='FUNDING_UNDO' then 0

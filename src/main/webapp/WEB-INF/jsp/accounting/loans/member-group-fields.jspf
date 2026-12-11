@@ -1,4 +1,5 @@
 <section class="accounting-section" data-member-amounts hidden
+    data-minimum-label="<spring:message code='minimumLoan.principal' htmlEscape='true'/>"
     data-amount-label="<spring:message code='memberGroup.amount' htmlEscape='true'/>"
     data-evidence-label="<spring:message code='memberGroup.evidence' htmlEscape='true'/>"
     data-document-label="<spring:message code='memberGroup.applicationPaper' htmlEscape='true'/>"
@@ -18,7 +19,7 @@
         </c:forEach>
     </div>
     <c:forEach items="${recordForm.groupApplication.members}" var="row" varStatus="memberIndex">
-        <span data-member-saved data-id="<c:out value='${row.clientId}' />" data-amount="<c:out value='${row.principal}' />"
+        <span data-member-saved data-minimum="<c:out value='${row.monthlyPrincipalMinimum}'/>" data-id="<c:out value='${row.clientId}' />" data-amount="<c:out value='${row.principal}' />"
             data-consent="${row.details.declarationAccepted}" hidden>
             <c:forEach items="${row.details.fields}" var="field"><span data-member-field="<c:out value='${field.key}'/>"><c:out value="${field.value}"/></span></c:forEach>
             <c:forEach items="${row.details.guarantors}" var="guarantor"><span data-member-guarantor data-name="<c:out value='${guarantor.fullName}'/>" data-phone="<c:out value='${guarantor.phone}'/>"></span></c:forEach>

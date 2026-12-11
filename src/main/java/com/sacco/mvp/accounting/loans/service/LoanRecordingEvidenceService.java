@@ -228,7 +228,7 @@ public class LoanRecordingEvidenceService {
         var form=draft.getRecordingDraft()==null?new RecordForm():draft.getRecordingDraft();
         form.setRequestKey(draft.getRequestKey());form.setApplicationId(id);form.setExpectedVersion(draft.getExpectedVersion());
         form.setClientId(draft.getClientId());form.setProductId(draft.getProductId());form.setLoanMode("CONFIGURED");
-        form.setPrincipal(draft.getAmount());form.setApplicationDate(draft.getApplicationDate());form.setTenureUnit(draft.getTenureUnit());form.setTenureValue(draft.getTenureValue());
+        form.setMonthlyPrincipalMinimum(draft.getMonthlyPrincipalMinimum());form.setPrincipal(draft.getAmount());form.setApplicationDate(draft.getApplicationDate());form.setTenureUnit(draft.getTenureUnit());form.setTenureValue(draft.getTenureValue());
         form.setPurpose(draft.getPurpose());form.setBusiness(draft.getBusiness());form.setIncome(draft.getIncome());form.setExpenses(null);form.setOtherDebt(null);
         var details=form.getApplicationDetails()==null?new ApplicationDetails():form.getApplicationDetails();
         details.setUseOfFunds(draft.getUseOfFunds());
@@ -281,7 +281,7 @@ public class LoanRecordingEvidenceService {
         var draft=new ClientApplicationDtos.Form();
         draft.setApplicationId(form.getApplicationId());draft.setExpectedVersion(form.getExpectedVersion());
         draft.setRequestKey(form.getRequestKey());draft.setClientId(form.getClientId());draft.setProductId(form.getProductId());
-        draft.setAmount(form.getPrincipal());draft.setApplicationDate(form.getApplicationDate());
+        draft.setMonthlyPrincipalMinimum(form.getMonthlyPrincipalMinimum());draft.setAmount(form.getPrincipal());draft.setApplicationDate(form.getApplicationDate());
         draft.setTenureUnit(form.getTenureUnit());draft.setTenureValue(form.getTenureValue());draft.setPurpose(form.getPurpose());
         draft.setBusiness(form.getBusiness());draft.setIncome(form.getIncome());
         var details=form.getApplicationDetails();
@@ -298,7 +298,8 @@ public class LoanRecordingEvidenceService {
     public Map<String,Object> applicationSnapshot(AppUserPrincipal actor,RecordForm form) {
         accounting.requireActor(actor,"LOAN_RECORDING_CREATE");
         applications.details(actor,form.getApplicationId());
-        return applications.quote(actor,application(form));
+        var snapshot=applications.quote(actor,application(form));
+        return LoanAmortizationCalculator.MONTHLY_MINIMUM_VERSION.equals(snapshot.get("calculationVersion")) ? null : snapshot;
     }
 
     public LoanRecordingService.Quote applicationQuote(AppUserPrincipal actor,RecordForm form,Map<String,Object> snapshot) {

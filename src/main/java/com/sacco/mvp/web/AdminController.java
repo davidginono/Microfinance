@@ -119,7 +119,7 @@ public class AdminController {
             "penalty.limit","penalty.cap","penalty.repeat","penalty.income","penalty.receivable",
             "penalty.posting[*].group","penalty.posting[*].count","penalty.resume[*].group","penalty.resume[*].count",
             "topUpSettingsPresent", "topUpAllowed", "topUpFeesEnabled", "topUpApplicationFee",
-            "topUpInsuranceFee", "topUpProcessingFee", "topUpPercentageBasis", "earlyPayoffInterest", "interestAccrualMode");
+            "topUpInsuranceFee", "topUpProcessingFee", "topUpPercentageBasis", "earlyPayoffInterest", "interestAccrualMode", "monthlyMinimum");
     }
 
     @InitBinder("groupRuleForm")
@@ -1237,8 +1237,8 @@ public class AdminController {
                                     @RequestParam BigDecimal annualInterestPercent,
                                     @RequestParam(defaultValue = "FLAT_RATE") InterestMethod interestMethod,
                                     @RequestParam(defaultValue = "MONTHS") String tenureUnit,
-                                    @RequestParam Integer minRepaymentMonths,
-                                    @RequestParam Integer maxRepaymentMonths,
+                                    @RequestParam(required=false) Integer minRepaymentMonths,
+                                    @RequestParam(required=false) Integer maxRepaymentMonths,
                                     @RequestParam(defaultValue = "false") boolean allowApplicationWithActiveLoan,
                                     @RequestParam(required = false) Integer maximumActiveLoans,
 
@@ -1261,6 +1261,7 @@ public class AdminController {
             if(repaymentErrors.hasFieldErrors("earlyPayoffInterest"))throw new IllegalArgumentException("prepayment.error.payoffRule");
             if(repaymentErrors.hasFieldErrors("interestAccrualMode"))throw new IllegalArgumentException("prepayment.error.accrualMode");
             if(repaymentErrors.hasFieldErrors("penalty.*"))throw new IllegalArgumentException("penalty.error.terms");
+            if(repaymentErrors.hasFieldErrors("monthlyMinimum"))throw new IllegalArgumentException("minimumLoan.error.product");
             if(repaymentErrors.hasErrors())throw new IllegalArgumentException("loanTopUp.error.settings");
             BigDecimal processingFeeRate = percentToRatio(processingFeePercent);
             BigDecimal insuranceRate = percentToRatio(insurancePercent);
@@ -1332,8 +1333,8 @@ public class AdminController {
                                               @RequestParam BigDecimal annualInterestPercent,
                                               @RequestParam(defaultValue = "FLAT_RATE") InterestMethod interestMethod,
                                               @RequestParam(defaultValue = "MONTHS") String tenureUnit,
-                                    @RequestParam Integer minRepaymentMonths,
-                                              @RequestParam Integer maxRepaymentMonths,
+                                    @RequestParam(required=false) Integer minRepaymentMonths,
+                                              @RequestParam(required=false) Integer maxRepaymentMonths,
                                               @RequestParam(defaultValue = "false") boolean allowApplicationWithActiveLoan,
                                               @RequestParam(required = false) Integer maximumActiveLoans,
 
@@ -1357,6 +1358,7 @@ public class AdminController {
                 if (repaymentErrors.hasFieldErrors("earlyPayoffInterest")) throw new IllegalArgumentException("prepayment.error.payoffRule");
                 if (repaymentErrors.hasFieldErrors("interestAccrualMode")) throw new IllegalArgumentException("prepayment.error.accrualMode");
                 if (repaymentErrors.hasFieldErrors("penalty.*")) throw new IllegalArgumentException("penalty.error.terms");
+                if (repaymentErrors.hasFieldErrors("monthlyMinimum"))throw new IllegalArgumentException("minimumLoan.error.product");
                 if (repaymentErrors.hasErrors()) throw new IllegalArgumentException("loanTopUp.error.settings");
                 LoanProductSetting product = adminService.createLoanProductTenure(
                 adminScopeService.currentSaccoId(principal),
@@ -1539,9 +1541,9 @@ public class AdminController {
             ra.addFlashAttribute("penaltyError",message);
             return;
         }
-        if ("prepayment.error.payoffRule".equals(message) || "prepayment.error.accrualMode".equals(message)) {
-            ra.addFlashAttribute("productErrorTab", "pricing");
-            ra.addFlashAttribute("loanSettingsFieldErrors", Map.of("prepayment.error.accrualMode".equals(message) ? "interestAccrualMode" : "earlyPayoffInterest",
+        if ("prepayment.error.payoffRule".equals(message) || "prepayment.error.accrualMode".equals(message) || "minimumLoan.error.product".equals(message)) {
+            ra.addFlashAttribute("productErrorTab", "minimumLoan.error.product".equals(message)?"eligibility":"pricing");
+            ra.addFlashAttribute("loanSettingsFieldErrors", Map.of("minimumLoan.error.product".equals(message)?"monthlyMinimum":"prepayment.error.accrualMode".equals(message) ? "interestAccrualMode" : "earlyPayoffInterest",
                 messages.getMessage(message, null, org.springframework.context.i18n.LocaleContextHolder.getLocale())));
             return;
         }

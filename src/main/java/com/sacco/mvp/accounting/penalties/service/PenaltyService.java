@@ -54,8 +54,8 @@ public class PenaltyService {
 
     private Proposal preview(Loan loan,LocalDate through) {
         if(!loan.active() || loan.stopped()!=null)return new Proposal(through,loan.sequence(),loan.charges(),loan.events(),List.of());
-        var schedule=records.schedule(loan.id());
-        var changes=records.changes(loan.id());
+        var schedule=records.schedule(loan.id(),through);
+        var changes=records.changes(loan.id(),through);
         var charged=records.charged(loan.id());
         require(!schedule.isEmpty() && schedule.size()<=600 && changes.size()<=20000 && charged.size()<=20000,"history");
         return PenaltyCalculator.calculate(loan,schedule,changes,charged,through);

@@ -3,7 +3,8 @@
 <dl class="erp-detail-facts">
     <div><dt><spring:message code="recording.principal" /> (TZS)</dt><dd><fmt:formatNumber value="${target.loan.amount}" minFractionDigits="2" maxFractionDigits="2" /></dd></div>
     <div><dt><spring:message code="recording.tenureUnit" /></dt><dd>${evidence.tenure} <spring:message code="recording.tenure.${evidence.tenureUnit}" text="—" /></dd></div>
-    <div><dt><spring:message code="recording.installment" /> (TZS)</dt><dd>
+    <c:if test="${not empty evidence.monthlyPrincipalMinimum}"><div><dt><spring:message code="minimumLoan.principal" /> (TZS)</dt><dd><fmt:formatNumber value="${evidence.monthlyPrincipalMinimum}" minFractionDigits="2" maxFractionDigits="2" /></dd></div><div><dt><spring:message code="prepayment.accrualMode" /></dt><dd><spring:message code="prepayment.accrualMode.${evidence.accrualMode eq 'DAILY' ? 'daily' : 'periodic'}" /></dd></div></c:if>
+    <div><dt><spring:message code="${empty evidence.monthlyPrincipalMinimum ? 'recording.installment' : 'minimumLoan.estimate'}" /> (TZS)</dt><dd>
         <c:choose><c:when test="${not empty evidence.installment}"><fmt:formatNumber value="${evidence.installment}" minFractionDigits="2" maxFractionDigits="2" /></c:when><c:otherwise>—</c:otherwise></c:choose>
         <c:if test="${not empty evidence.frequency}"> · <spring:message code="recording.frequency.${evidence.frequency}" text="—" /></c:if>
     </dd></div>

@@ -3023,11 +3023,22 @@ public class AdminService {
                                   Integer maximumActiveLoans, String tenureUnit, UUID principalGlAccountId, UUID interestGlAccountId,boolean collateralRequired,BigDecimal collateralCoveragePercent,
                                   com.sacco.mvp.service.dto.LoanProductDocumentsForm documents,
                                   com.sacco.mvp.service.dto.LoanProductRepaymentForm repaymentForm) {
+        if (repaymentForm!=null && Boolean.TRUE.equals(repaymentForm.getMonthlyMinimum())) {
+            // Legacy product limits do not enter an open-ended loan contract.
+            tenureUnit="MONTHS";
+            minRepaymentMonths=1;
+            maxRepaymentMonths=600;
+        } else if (minRepaymentMonths==null || maxRepaymentMonths==null) {
+            throw new IllegalArgumentException("recording.error.terms");
+        }
         var minimum = new LoanTenure(tenureUnit,minRepaymentMonths);
         var maximum = new LoanTenure(tenureUnit,maxRepaymentMonths);
         if(minimum.months().compareTo(maximum.months())>0)throw new IllegalArgumentException("recording.error.terms");
         var adminId=actor.getMemberId();
         var current=loanProduct(saccoId,productId);
+        if(current.isMonthlyMinimum() && repaymentForm!=null && Boolean.FALSE.equals(repaymentForm.getMonthlyMinimum())) {
+            setMonthlyMinimum(current,adminId,false);
+        }
         BigDecimal coverage=collateralCoverage(collateralRequired,collateralCoveragePercent);
         boolean applicationChanged=increasedOrChangedPositive(normalizeApplicationFee(applicationFee),
             current.getApplicationFee()==null?settings(saccoId).getResolvedApplicationFee():current.getApplicationFee());
@@ -3083,6 +3094,14 @@ public class AdminService {
                                                 com.sacco.mvp.service.dto.LoanProductRepaymentForm repaymentForm) {
         if (actor == null || !saccoId.equals(actor.getSaccoId()) || !adminId.equals(actor.getMemberId()))
             throw new org.springframework.security.access.AccessDeniedException("Product scope mismatch");
+        if (repaymentForm!=null && Boolean.TRUE.equals(repaymentForm.getMonthlyMinimum())) {
+            // Legacy product limits do not enter an open-ended loan contract.
+            tenureUnit="MONTHS";
+            minRepaymentMonths=1;
+            maxRepaymentMonths=600;
+        } else if (minRepaymentMonths==null || maxRepaymentMonths==null) {
+            throw new IllegalArgumentException("recording.error.terms");
+        }
         var minimum = new LoanTenure(tenureUnit,minRepaymentMonths);
         var maximum = new LoanTenure(tenureUnit,maxRepaymentMonths);
         if(minimum.months().compareTo(maximum.months())>0)throw new IllegalArgumentException("recording.error.terms");
@@ -3111,6 +3130,12 @@ public class AdminService {
         return product;
     }
 
+    private void setMonthlyMinimum(LoanProductSetting product,UUID adminId,boolean enabled) {
+        auditService.log("LOAN_PRODUCT",product.getId(),"ADMIN_CONFIGURE_MONTHLY_MINIMUM",adminId,
+            Map.of("monthlyMinimum",product.isMonthlyMinimum()),Map.of("monthlyMinimum",enabled));
+        product.setMonthlyMinimum(enabled);
+    }
+
     private void configureProductRepayment(LoanProductSetting product, UUID adminId, com.sacco.mvp.service.dto.LoanProductRepaymentForm form) {
         if (form != null && form.getInterestAccrualMode() != null && form.getInterestAccrualMode() != product.getInterestAccrualMode()) {
             var previous = product.getInterestAccrualMode();
@@ -3118,6 +3143,14 @@ public class AdminService {
             auditService.log("LOAN_PRODUCT", product.getId(), "ADMIN_CONFIGURE_INTEREST_ACCRUAL", adminId,
                 Map.of("interestAccrualMode", previous == null ? "" : previous.name()),
                 Map.of("interestAccrualMode", form.getInterestAccrualMode().name()));
+        }
+        if (form != null && form.getMonthlyMinimum() != null) {
+            if (form.getMonthlyMinimum() && (product.getInterestMethod() != InterestMethod.REDUCING_BALANCE
+                    || product.getResolvedRepaymentFrequency() != RepaymentFrequency.MONTHLY
+                    || product.getInterestAccrualMode() == null || product.isCustomRecordingConfiguration())) {
+                throw new IllegalArgumentException("minimumLoan.error.product");
+            }
+            if (form.getMonthlyMinimum() != product.isMonthlyMinimum()) setMonthlyMinimum(product,adminId,form.getMonthlyMinimum());
         }
         if (form != null && form.getEarlyPayoffInterest() != null && form.getEarlyPayoffInterest() != product.getEarlyPayoffInterest()) {
             if (form.getEarlyPayoffInterest() == EarlyPayoffInterest.ACCRUED_INTEREST && product.getInterestAccrualMode() == null) {

@@ -123,8 +123,10 @@ public class PayrollRepository {
               from candidates c left join lateral (
                 select sum(i.principal-i.principal_paid) principal,
                  sum(greatest(0,i.interest-i.interest_paid-i.interest_excluded-i.interest_waived)) interest
-                from loan_ledger_installments i where i.loan_application_id=c.loan_id and i.due_date<=?::date
-                 and (? or i.due_date>=?::date)
+                from (select ?::date due_on) cutoff cross join lateral (
+                   select due_date,principal,principal_paid,interest,interest_paid,interest_excluded,interest_waived from loan_ledger_installments where loan_application_id=c.loan_id
+                   union all select due_date,principal,principal_paid,interest,interest_paid,excluded,0 from loan_monthly_minimum_cycles(c.loan_id,cutoff.due_on)
+                 ) i where i.due_date<=cutoff.due_on and (? or i.due_date>=?::date)
               ) d on true
             ) select *,case when issue='' then least(monthly_limit,principal+interest) else 0 end amount
               from amounts order by employee_number,client_id,loan_number,id

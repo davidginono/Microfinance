@@ -36,7 +36,7 @@
         const pinned = [...select.options].filter(option => option.dataset.choicePinned === 'true').map(option => option.cloneNode(true));
         const previous = targetPage ? [...select.options].filter(option => option.value && option.dataset.choicePinned !== 'true' && option.dataset.searchQuery === normalized) : [];
         const options = new Map(previous.map(option => [option.value, option]));
-        const productFields = ['tenureUnit','minimumAmount','maximumAmount','minimumTenure','maximumTenure'];
+        const productFields = ['tenureUnit','minimumAmount','maximumAmount','minimumTenure','maximumTenure','monthlyMinimum'];
         choices.slice(0, 25).forEach(choice => {const option = new Option(choice.label, choice.id); option.dataset.searchQuery = normalized;if(box.dataset.category === 'clients')option.dataset.clientKind=choice.purpose;productFields.forEach(key=>{if(choice[key]!=null)option.dataset[key]=choice[key];}); options.set(choice.id, option);});
         const visible = [...options.values()].filter(option => !pinned.some(fixed => fixed.value === option.value)).slice(-100); select.replaceChildren(blank, ...pinned, ...visible);
         if (value && ![...select.options].some(option => option.value === value) && selected) select.add(selected);
@@ -156,7 +156,18 @@
       if (monthly) monthly.disabled = weekly;
       if (weekly) frequency.value = 'WEEKLY';
       window.refreshEnhancedSelects?.(recordForm.querySelector('[data-custom-terms]'));
-      show(recordForm.querySelector('[data-tenure-number]'), !!unit.value);
+      const recurring=!custom && product.selectedOptions[0]?.dataset.monthlyMinimum==='true';
+      const memberGroup=recordForm.elements.loanFor?.value==='GROUP' && recordForm.dataset.groupLoanModel==='MEMBER';
+      const minimum=recordForm.elements.monthlyPrincipalMinimum;
+      if(minimum){
+        minimum.closest('label').hidden=!recurring || memberGroup;
+        minimum.disabled=!recurring;
+        minimum.required=recurring && !memberGroup;
+      }
+      recordForm.querySelectorAll('[data-member-minimum]').forEach(box=>{show(box,recurring && memberGroup);box.querySelector('input').required=recurring && memberGroup;});
+      const quoteLabel=region.querySelector('[data-quote-label]');
+      if(quoteLabel)quoteLabel.textContent=recurring?quoteLabel.dataset.monthly:quoteLabel.dataset.interest;
+      show(recordForm.querySelector('[data-tenure-number]'), !!unit.value && !recurring);
       const tenureLabel = recordForm.querySelector('[data-tenure-label]');
       tenureLabel.textContent = tenureLabel.dataset[unit.value.toLowerCase()] || tenureLabel.dataset.empty;
       const selected = !custom && product.value ? product.selectedOptions[0]?.dataset : null;
@@ -170,7 +181,7 @@
         amountLimits.querySelector('[data-limit-max]').textContent = maximum ? money(maximum) : amountLimits.dataset.unavailable;
       }
       if(tenureLimits){
-        tenureLimits.hidden = !selected?.minimumTenure || !selected?.maximumTenure || !unit.value;
+        tenureLimits.hidden = recurring || !selected?.minimumTenure || !selected?.maximumTenure || !unit.value;
         tenureLimits.querySelector('[data-limit-min]').textContent = selected?.minimumTenure || '';
         tenureLimits.querySelector('[data-limit-max]').textContent = selected?.maximumTenure || '';
         tenureLimits.querySelector('[data-limit-unit]').textContent = region.dataset[unit.value.toLowerCase()] || '';
@@ -178,7 +189,7 @@
       clearTimeout(timer); controller?.abort(); ++version;
       if(!spinner.hidden)recordForm.dispatchEvent(new CustomEvent('loan:quote-settled'));
       quoteLoading(false);
-      const ready=recordForm.querySelector('#principal').value && unit.value && recordForm.querySelector('#tenureValue').value
+      const ready=recordForm.querySelector('#principal').value && (recurring ? minimum?.value : unit.value && tenureValue.value)
         && (custom ? recordForm.querySelector(amount ? '#interestAmount' : '#interestPercent').value : recordForm.querySelector('#productId').value);
       if (!ready) {
         recordForm.dispatchEvent(new CustomEvent('loan:quote-reset'));
@@ -201,7 +212,8 @@
           const quote = await response.json();if(current !== version)return;
           if(!response.ok)throw new Error(quote.error || region.dataset.error);
           description.hidden=true;
-          recordForm.dispatchEvent(new CustomEvent('loan:quote',{detail:quote}));output.textContent = money(quote.interest);
+          recordForm.dispatchEvent(new CustomEvent('loan:quote',{detail:quote}));output.textContent = money(recurring ? quote.installment : quote.interest);
+          if(recurring && schedule){schedule.hidden=true;rows.replaceChildren();summary.textContent='';}
           const approvedRate=recordForm.querySelector('[data-approved-rate]');if(approvedRate){approvedRate.hidden=custom;if(!custom)approvedRate.textContent=approvedRate.dataset.label+': '+quote.ratePercent+'% · '+approvedRate.dataset.basis;}
           if(schedule && quote.schedule?.length){
             principalTotal.textContent=money(quote.scheduleTotals.principal);
@@ -254,7 +266,7 @@
         showEvidence();
       });
     }
-    const pricing = new Set(['loanMode','productId','principal','topUpAdditionalAmount','tenureUnit','tenureValue','interestEntry','interestBasis','interestPercent','interestAmount','customFrequency','customMethod','applicationDate','customApplicationCharge','customProcessingCharge','insurancePremium','customProcessingPercent','customInsurancePercent','evidence']);
+    const pricing = new Set(['loanMode','productId','principal','monthlyPrincipalMinimum','topUpAdditionalAmount','tenureUnit','tenureValue','interestEntry','interestBasis','interestPercent','interestAmount','customFrequency','customMethod','applicationDate','customApplicationCharge','customProcessingCharge','insurancePremium','customProcessingPercent','customInsurancePercent','evidence']);
     const changed = event => {if(pricing.has(event.target.name))refresh();};
     recordForm.addEventListener('input', changed); recordForm.addEventListener('change', changed);
     recordForm.addEventListener('loan:quote-retry',refresh);

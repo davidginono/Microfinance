@@ -94,23 +94,24 @@ public class CreditControlRepository {
           b.principal-b.principal_paid principal,s.due_interest,s.future_interest,coalesce(c.outstanding,0) charges,s.arrears,s.oldest_due,s.next_due
         from loan_applications l left join members m on m.id=l.applicant_member_id and m.sacco_id=l.sacco_id left join loan_borrower_directory party on party.party_id=l.borrower_party_id and party.sacco_id=l.sacco_id
         left join loan_ledgers b on b.loan_application_id=l.id and b.sacco_id=l.sacco_id and b.station_id=l.station_id
-        left join lateral(select count(*) installments,coalesce(sum(loan_interest_due(i.id,?::date)),0) due_interest,
-          coalesce(sum(greatest(0,i.interest-i.interest_paid-i.interest_excluded-i.interest_waived-loan_interest_due(i.id,?::date))),0) future_interest,
-          coalesce(sum(i.principal-i.principal_paid+i.interest-i.interest_paid-i.interest_excluded-i.interest_waived) filter(where i.due_date<?::date),0) arrears,
-          min(i.due_date) filter(where i.due_date<?::date and (i.principal>i.principal_paid or i.interest>i.interest_paid+i.interest_excluded+i.interest_waived)) oldest_due,
+        cross join (select ?::date as_of) cutoff
+        left join lateral(select count(*) installments,coalesce(sum(i.due_interest),0) due_interest,
+          coalesce(sum(greatest(0,i.interest-i.interest_paid-i.interest_excluded-i.interest_waived-i.due_interest)),0) future_interest,
+          coalesce(sum(i.principal-i.principal_paid+i.interest-i.interest_paid-i.interest_excluded-i.interest_waived) filter(where i.due_date<cutoff.as_of),0) arrears,
+          min(i.due_date) filter(where i.due_date<cutoff.as_of and (i.principal>i.principal_paid or i.interest>i.interest_paid+i.interest_excluded+i.interest_waived)) oldest_due,
           min(i.due_date) filter(where i.principal-i.principal_paid+i.interest-i.interest_paid-i.interest_excluded-i.interest_waived>0) next_due
-          from loan_ledger_installments i where i.loan_application_id=l.id) s on true
+          from loan_obligations_on(l.id,cutoff.as_of) i) s on true
         left join loan_charge_balance c on c.loan_id=l.id where l.sacco_id=? and l.station_id=?
         """;
     private static final RowMapper<Loan> LOAN=(r,n)->new Loan(r.getObject("id",UUID.class),r.getString("number"),r.getString("borrower"),r.getString("status"),r.getBigDecimal("principal"),r.getBigDecimal("due_interest"),r.getBigDecimal("future_interest"),r.getBigDecimal("charges"),r.getBigDecimal("arrears"),r.getObject("oldest_due",LocalDate.class),r.getObject("next_due",LocalDate.class),r.getBoolean("tracked"));
-    public Loan loan(AppUserPrincipal a,UUID id,LocalDate day,boolean lock){if(lock)one(jdbc.query("select id from loan_applications where id=? and sacco_id=? and station_id=? for update",(r,n)->r.getObject(1,UUID.class),id,a.getSaccoId(),a.getStationId()));return one(jdbc.query(LOANS+" and l.id=?",LOAN,day,day,day,day,a.getSaccoId(),a.getStationId(),id));}
-    public List<Loan> loans(AppUserPrincipal a,String search,int page,LocalDate day,boolean overdue){return jdbc.query(LOANS+" and l.status not in ('WITHDRAWN','DISBURSEMENT_REVERSED') and (lower(coalesce(l.loan_id,l.application_number::text,'')) like ? or lower(coalesce(m.full_name,party.full_name,'')) like ?)"+(overdue?" and b.loan_application_id is not null and s.arrears>0":"")+" order by "+ResourceTableSort.order("credit-loan-picker",Map.of("loan","number","borrower","borrower","arrears","s.arrears"),"l.id","l.created_at desc,l.id")+" limit 26 offset ?",LOAN,day,day,day,day,a.getSaccoId(),a.getStationId(),like(search),like(search),page*25);}
+    public Loan loan(AppUserPrincipal a,UUID id,LocalDate day,boolean lock){if(lock)one(jdbc.query("select id from loan_applications where id=? and sacco_id=? and station_id=? for update",(r,n)->r.getObject(1,UUID.class),id,a.getSaccoId(),a.getStationId()));return one(jdbc.query(LOANS+" and l.id=?",LOAN,day,a.getSaccoId(),a.getStationId(),id));}
+    public List<Loan> loans(AppUserPrincipal a,String search,int page,LocalDate day,boolean overdue){return jdbc.query(LOANS+" and l.status not in ('WITHDRAWN','DISBURSEMENT_REVERSED') and (lower(coalesce(l.loan_id,l.application_number::text,'')) like ? or lower(coalesce(m.full_name,party.full_name,'')) like ?)"+(overdue?" and b.loan_application_id is not null and s.arrears>0":"")+" order by "+ResourceTableSort.order("credit-loan-picker",Map.of("loan","number","borrower","borrower","arrears","s.arrears"),"l.id","l.created_at desc,l.id")+" limit 26 offset ?",LOAN,day,a.getSaccoId(),a.getStationId(),like(search),like(search),page*25);}
     private static final String CASES="""
         select c.*,coalesce(l.loan_id,l.application_number::text,l.id::text) loan_number,coalesce(m.full_name,party.full_name,'') borrower,
           case when lifecycle.kind in ('CLOSE','DISPUTE') then lifecycle.kind else 'OPEN' end state,coalesce(assignment.assigned_to,c.assigned_to) current_officer,
           officer.full_name officer,case when lifecycle.kind='CLOSE' then null else coalesce(last.next_action,c.next_action) end action_on,coalesce(last.sequence,0) sequence,
           lending_coverage_due(l.id,?::date) arrears,
-          (select min(i.due_date) from loan_ledger_installments i where i.loan_application_id=l.id and i.due_date<?::date and (i.principal>i.principal_paid or i.interest>i.interest_paid+i.interest_excluded+i.interest_waived)) oldest_due
+          (select min(i.due_date) from (select ?::date as_of) cutoff cross join lateral loan_obligations_on(l.id,cutoff.as_of) i where i.due_date<cutoff.as_of and (i.principal>i.principal_paid or i.interest>i.interest_paid+i.interest_excluded+i.interest_waived)) oldest_due
         from lending_collection_case c join loan_applications l on l.id=c.loan_id left join members m on m.id=l.applicant_member_id and m.sacco_id=l.sacco_id
         left join loan_borrower_directory party on party.party_id=l.borrower_party_id and party.sacco_id=l.sacco_id
         left join lateral(select * from lending_collection_event e where e.case_id=c.id order by sequence desc limit 1) last on true

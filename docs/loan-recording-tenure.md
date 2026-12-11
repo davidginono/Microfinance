@@ -1,5 +1,17 @@
 # Loan tenure and recording
 
+## Monthly minimum loans
+
+Staff can select **Monthly minimum** in Create or Edit Loan Product. The product uses reducing-balance interest and monthly repayments. At recording, staff enter a fixed monthly principal minimum in TZS for the individual loan, for each member loan, or for the group's joint loan. The minimum and the product's annual rate, accrual mode and early-payoff rule are saved with the loan under `MONTHLY_MINIMUM_V1`.
+
+Each monthly due amount includes the principal minimum capped at the remaining unbilled principal, plus outstanding interest for that cycle. Unpaid amounts stay attached to their original due dates. An extra principal payment reduces the balance immediately. Later monthly minimums continue while principal remains. The first due date anchors later months, including the last available day in shorter months. The contract has no scheduled end date or lifetime interest total. For an external guarantor on a joint loan, staff record the signed guarantee limit and check it against verified capacity.
+
+Daily accrual uses the actual outstanding principal for each elapsed day and a 365-day year. Periodic accrual uses the opening principal and one twelfth of the annual rate. The estimated monthly payment at recording uses 31 days for daily accrual. The full payoff quote applies the retained early-payoff rule and credits eligible interest already collected. A posted payoff closes the loan. A linked correction reopens it.
+
+Before live issuance, confirm the institution's approved loan agreement covers the open-ended schedule. The Bank of Tanzania's September 2026 guidance sets out how to submit changes to lending policy and loan agreements. [BoT Tier 2 submission guidance, sections 19–20](https://www.bot.go.tz/Publications/Acts%2C%20Regulations%2C%20Circulars%2C%20Guidelines/Guidelines/en/2026092118400398.pdf#page=10)
+
+## Fixed-term loans
+
 New product settings and loan forms capture a tenure unit (days, months or years) and a positive whole number. Existing month contracts are retained. The compatibility `tenor_months` field contains the ceiling month equivalent; new quotes retain the exact unit/value in their server-generated snapshot and use that snapshot for pricing and disbursement.
 
 Month and year quotes preserve the existing periodic calculation. Day quotes use a fixed 365-day annual basis, with up to `ceil(days * 12 / 365)` monthly or `ceil(days * 52 / 365)` weekly payments. Reducing-balance day quotes distribute the annual rate over those periods proportionally to the exact duration. Flat annual interest uses the same duration basis. Day-loan monthly affordability scales the largest payment by the payment count divided by the exact month-equivalent duration, rounded upward. A short day loan cannot use a full month of declared cash flow for each payment. These are application conventions, not a regulatory or institutional-policy approval. They do not change an existing disbursed contract.

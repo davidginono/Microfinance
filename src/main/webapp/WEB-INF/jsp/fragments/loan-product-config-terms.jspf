@@ -34,6 +34,12 @@
                             <input name="maximumAmount" type="text" inputmode="decimal" data-money-input="true" class="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm text-slate-800" value="${product.maximumAmount}" placeholder='<spring:message code="admin.settings.loanProducts.maximumAmountPlaceholder" text="Leave blank if there is no maximum amount" />' />
                         </label>
 
+                        <label><spring:message code="minimumLoan.schedule"/>
+                            <select name="monthlyMinimum" class="aws-control" aria-invalid="${not empty loanSettingsFieldErrors.monthlyMinimum}">
+                                <option value="false"><spring:message code="minimumLoan.fixed"/></option>
+                                <option value="true" ${product.monthlyMinimum ? 'selected' : ''}><spring:message code="minimumLoan.monthly"/></option>
+                            </select><c:if test="${not empty loanSettingsFieldErrors.monthlyMinimum}"><span class="field-error-text" role="alert"><c:out value="${loanSettingsFieldErrors.monthlyMinimum}" /></span></c:if>
+                        </label>
                         <c:set var="tenureProduct" value="${product}" /><%@ include file="loan-tenure-fields.jspf" %>
 
                         <c:set var="eligibilityProduct" value="${product}" />

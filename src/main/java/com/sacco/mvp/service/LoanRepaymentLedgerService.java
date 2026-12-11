@@ -100,7 +100,7 @@ public class LoanRepaymentLedgerService {
     @Transactional(readOnly=true)
     public boolean monthlyPayoffRequired(UUID loan,AppUserPrincipal who,LocalDate date) {
         var ledger=readableLedger(loan,who);
-        return prepayments.monthlyActive(ledger,date);
+        return ledger.getMonthlyPrincipalMinimum()!=null || prepayments.monthlyActive(ledger,date);
     }
 
     // Called only by the actual disbursement transaction; never infer an opening balance for an old loan.
@@ -125,13 +125,16 @@ public class LoanRepaymentLedgerService {
         require(!ledgers.existsById(loan.getId()), "duplicate");
         BigDecimal principal = money(loan.getAmount());
         require(principal.signum() > 0, "amount");
-        List<LoanLedgerInstallment> rows = parseSchedule(loan);
-        require(rows.stream().map(LoanLedgerInstallment::getPrincipal).reduce(ZERO, BigDecimal::add)
+        var terms = mapper.readValue(loan.getFinancialSnapshot(), new TypeReference<Map<String,Object>>() {});
+        boolean recurring = LoanAmortizationCalculator.MONTHLY_MINIMUM_VERSION.equals(terms.get("calculationVersion"));
+        List<LoanLedgerInstallment> rows = recurring ? List.of() : parseSchedule(loan);
+        require(recurring || rows.stream().map(LoanLedgerInstallment::getPrincipal).reduce(ZERO, BigDecimal::add)
             .compareTo(principal) == 0, "schedule");
         LoanLedger ledger = LoanLedger.builder().loanApplicationId(loan.getId()).saccoId(loan.getSaccoId())
             .stationId(loan.getStationId()).loanId(loan.getLoanId()).applicantMemberId(loan.getApplicantMemberId())
             .disbursementDate(loan.getDisbursementDate()).principal(principal).principalPaid(ZERO)
             .interestPaid(ZERO).nextSequence(1).createdAt(clock.now()).build();
+        if (recurring) ledger.setMonthlyPrincipalMinimum(new BigDecimal(terms.get("monthlyPrincipalMinimum").toString()));
         ledgers.saveAndFlush(ledger);
         installments.saveAll(rows);
         installments.flush();
@@ -152,6 +155,7 @@ public class LoanRepaymentLedgerService {
     public PaymentBalance paymentBalance(UUID id, AppUserPrincipal actor, LocalDate effectiveDate) {
         LoanLedger ledger = readableLedger(id, actor);
         require(effectiveDate != null && !effectiveDate.isBefore(ledger.getDisbursementDate()) && !effectiveDate.isAfter(clock.today()), "date");
+        if (ledger.getMonthlyPrincipalMinimum()!=null) return minimumBalance(minimumCycles(id,effectiveDate,List.of()), effectiveDate);
         Totals t = totals(rows(id), effectiveDate);
         if(transactions.settledThroughTopUp(id))return new PaymentBalance(ZERO,ZERO,ZERO);
         return new PaymentBalance(t.duePrincipal(), t.dueInterest(), ledger.getPrincipal().subtract(ledger.getPrincipalPaid()));
@@ -173,6 +177,11 @@ public class LoanRepaymentLedgerService {
         var status=loans.findById(id).orElseThrow().getStatus();require(Set.of(LoanStatus.DISBURSED,LoanStatus.PAR,LoanStatus.DEFAULTED).contains(status),"state");
         var rows=rows(id);var principal=l.getPrincipal().subtract(l.getPrincipalPaid());var policy=prepayments.terms(id);
         var fees=prepayments.charges(l);
+        if (l.getMonthlyPrincipalMinimum()!=null) {
+            var totals=minimumPayoff(minimumCycles(id,date,List.of()),principal,fees);
+            return new SettlementQuote(id,l.getLoanId(),date,l.getNextSequence(),principal,totals.interestDue(),totals.cancelledInterest(),
+                fees,totals.cashDue(),null,false,totals.appliedCredit(),totals.refundDue(),true,prepayments.penalties(l));
+        }
         var monthly=prepayments.monthlyPayoff(l,rows,date,fees);
         if(monthly.isPresent()){
             var payoff=monthly.get();
@@ -271,6 +280,7 @@ public class LoanRepaymentLedgerService {
     @Transactional(readOnly=true)
     public PaymentPreview previewPayment(UUID id,AppUserPrincipal actor,LocalDate date,BigDecimal amount,List<StagedPayment> prior,BigDecimal charges){
         var l=readableLedger(id,actor);require(date!=null && !date.isBefore(l.getDisbursementDate()) && !date.isAfter(clock.today()),"date");
+        if (l.getMonthlyPrincipalMinimum()!=null) return minimumPayment(l,date,amount,prior,charges);
         var rows=rows(id).stream().map(r->new LoanLedgerInstallment(r.getId(),r.getLoanApplicationId(),r.getInstallmentNumber(),r.getDueDate(),r.getPrincipal(),r.getInterest(),r.getPrincipalPaid(),r.getInterestPaid(),r.getInterestExcluded(),r.getInterestWaived())).toList();
         var collectible=new HashMap<>(prepayments.collectible(id,date));var policy=prepayments.terms(id);
         var dates=new LinkedHashSet<LocalDate>();
@@ -346,7 +356,11 @@ public class LoanRepaymentLedgerService {
     @Transactional(readOnly = true)
     public Page<InstallmentRow> schedule(UUID loanId, AppUserPrincipal actor, int page) {
         require(page >= 0 && page < MAX_INSTALLMENTS / 25, "schedule");
-        readableLedger(loanId, actor);
+        if(readableLedger(loanId, actor).getMonthlyPrincipalMinimum()!=null){
+            var all=minimumSchedule(loanId);
+            int start=Math.min(page*25,all.size());
+            return new PageImpl<>(all.subList(start,Math.min(start+25,all.size())),PageRequest.of(page,25),all.size());
+        }
         var stored=installments.findAllByLoanApplicationIdOrderByInstallmentNumber(loanId, PageRequest.of(page, 25));
         if(stored.isEmpty())return stored.map(r->new InstallmentRow(r.getInstallmentNumber(),r.getDueDate(),r.getPrincipal(),r.getInterest(),r.getPrincipalPaid(),r.getInterestPaid()));
         var beginning=installments.scheduledAmountFrom(loanId,stored.getContent().getFirst().getInstallmentNumber());
@@ -355,7 +369,7 @@ public class LoanRepaymentLedgerService {
 
     @Transactional(readOnly = true)
     public List<InstallmentRow> schedule(UUID loanId, AppUserPrincipal actor) {
-        readableLedger(loanId,actor);
+        if(readableLedger(loanId,actor).getMonthlyPrincipalMinimum()!=null) return minimumSchedule(loanId);
         var rows=rows(loanId);
         var beginning=rows.stream().map(row->row.getPrincipal().add(row.getInterest())).reduce(ZERO,BigDecimal::add);
         return scheduleRows(rows,beginning);
@@ -365,7 +379,7 @@ public class LoanRepaymentLedgerService {
     public LedgerView view(UUID loanId, AppUserPrincipal actor, int page, int schedulePage) {
         LoanLedger ledger = readableLedger(loanId, actor);
         List<LoanLedgerInstallment> rows = rows(loanId);
-        Totals totals = totals(rows, clock.today());
+        Totals totals = ledgerTotals(ledger,rows, clock.today());
         String financialState=loans.findById(loanId).map(l->l.getStatus().name()).orElse("");
         boolean cancelled=financialState.equals("DISBURSEMENT_REVERSED");
         if(cancelled || transactions.settledThroughTopUp(loanId))totals=new Totals(ZERO,ZERO,ZERO,ZERO,null);
@@ -380,10 +394,10 @@ public class LoanRepaymentLedgerService {
             PageRequest.of(0, 30)).stream().map(e -> new JournalRow(e.getVoucherId(), e.getEffectiveDate(),
                 e.getAccountCode(), e.getDebit(), e.getCredit())).toList();
         PageRequest scheduleRequest = PageRequest.of(Math.max(0, Math.min(schedulePage, 10000)), 25);
-        int from = (int) Math.min(scheduleRequest.getOffset(), rows.size());
         var displayRows=scheduleRows(rows,rows.stream().map(row->row.getPrincipal().add(row.getInterest())).reduce(BigDecimal.ZERO,BigDecimal::add));
+        if(ledger.getMonthlyPrincipalMinimum()!=null) displayRows=minimumSchedule(loanId);
         displayRows=com.sacco.mvp.support.ResourceTableSort.rows("repayments-loan-2",displayRows,Map.<String,java.util.Comparator<InstallmentRow>>of("number",java.util.Comparator.comparing(InstallmentRow::number),"due",java.util.Comparator.comparing(InstallmentRow::dueDate),"beginning",java.util.Comparator.comparing(InstallmentRow::beginningBalance),"payment",java.util.Comparator.comparing(InstallmentRow::scheduledPayment),"principal",java.util.Comparator.comparing(InstallmentRow::principal),"interest",java.util.Comparator.comparing(InstallmentRow::interest),"ending",java.util.Comparator.comparing(InstallmentRow::endingBalance),"principalPaid",java.util.Comparator.comparing(InstallmentRow::principalPaid),"interestPaid",java.util.Comparator.comparing(InstallmentRow::interestPaid)),java.util.Comparator.comparing(InstallmentRow::number));
-        Page<InstallmentRow> schedule = new PageImpl<>(displayRows.subList(from, Math.min(from + 25, rows.size())), scheduleRequest, rows.size());
+        Page<InstallmentRow> schedule = new PageImpl<>(displayRows.subList(Math.min((int)scheduleRequest.getOffset(),displayRows.size()), Math.min((int)scheduleRequest.getOffset()+25,displayRows.size())), scheduleRequest, displayRows.size());
         return new LedgerView(loanId, ledger.getLoanId(), ledger.getStationId(), clock.today(),
             cancelled?ZERO:ledger.getPrincipal().subtract(ledger.getPrincipalPaid()), ledger.getPrincipalPaid(), ledger.getInterestPaid(),
             totals.duePrincipal(), totals.dueInterest(), totals.futureInterest(), totals.oldestOverdue(),
@@ -437,14 +451,16 @@ public class LoanRepaymentLedgerService {
         var collectible=prepayments.collectible(loanId,date);
         var configured=prepayments.accrualFractions(loanId,List.of(date),false).getOrDefault(date,Map.of());
         var accrued=configured.isEmpty()?collectible:prepayments.earned(loanId,date);
-        var preview=calculatePayment(ledger,rows,date,amount,collectible,accrued,configured,prepayments.terms(loanId),command.principalFirst(),ZERO);
+        boolean recurring=ledger.getMonthlyPrincipalMinimum()!=null;
+        var preview=recurring?minimumPayment(ledger,date,amount,List.of(),ZERO):calculatePayment(ledger,rows,date,amount,collectible,accrued,configured,prepayments.terms(loanId),command.principalFirst(),ZERO);
         UUID id = UUID.randomUUID();
         Map<UUID, BigDecimal[]> parts = new LinkedHashMap<>();
         BigDecimal principal=preview.principal(),interest=preview.interest(),excluded=ZERO;
         var byId=new HashMap<UUID,LoanLedgerInstallment>();rows.forEach(r->byId.put(r.getId(),r));
         for(var part:preview.allocations()){
             parts.put(part.installmentId(),new BigDecimal[]{part.principal(),part.interest(),part.excluded()});
-            var row=byId.get(part.installmentId());row.setInterestExcluded(row.getInterestExcluded().add(part.excluded()));excluded=excluded.add(part.excluded());
+            if(!recurring){var row=byId.get(part.installmentId());row.setInterestExcluded(row.getInterestExcluded().add(part.excluded()));}
+            excluded=excluded.add(part.excluded());
         }
         LoanRepaymentTransaction transaction = LoanRepaymentTransaction.builder().id(id).loanApplicationId(loanId)
             .saccoId(ledger.getSaccoId()).stationId(ledger.getStationId()).sequence(ledger.getNextSequence())
@@ -454,7 +470,8 @@ public class LoanRepaymentLedgerService {
             .loanStatusBefore(loan.getStatus()).postedAt(clock.now()).allocationPolicyId(command.policyId()).build();
         // The UUID references are deliberately not JPA associations, so flush the parent before child inserts.
         transactions.saveAndFlush(transaction);
-        allocations.saveAll(parts.entrySet().stream().map(p -> LoanRepaymentAllocation.builder().id(UUID.randomUUID())
+        if (recurring) ledgers.recordMinimumAllocations(id,minimumParts(date,preview.allocations()));
+        else allocations.saveAll(parts.entrySet().stream().map(p -> LoanRepaymentAllocation.builder().id(UUID.randomUUID())
             .transactionId(id).installmentId(p.getKey()).principalAmount(p.getValue()[0]).interestAmount(p.getValue()[1]).interestExcluded(p.getValue()[2]).build()).toList());
         installments.saveAll(rows);
         ledger.setPrincipalPaid(ledger.getPrincipalPaid().add(principal));
@@ -463,7 +480,7 @@ public class LoanRepaymentLedgerService {
         ledger.setNextSequence(ledger.getNextSequence() + 1);
         writePaymentJournal(ledger, transaction, false);
         allocations.flush();installments.flush();
-        if (totals(rows, LocalDate.MAX).remaining().signum() == 0) {
+        if (recurring ? preview.principalBalance().signum()==0 : totals(rows, LocalDate.MAX).remaining().signum() == 0) {
             loan.setStatus(LoanStatus.PAID);
             loan.setPaidAt(clock.now());
             loan.setPaidMarkedByManagerId(actor.getMemberId());
@@ -536,7 +553,8 @@ public class LoanRepaymentLedgerService {
         Map<UUID, LoanLedgerInstallment> byId = new HashMap<>();
         rows.forEach(r -> byId.put(r.getId(), r));
         List<LoanRepaymentAllocation> originalParts = allocations.findByTransactionId(paymentId, PageRequest.of(0, MAX_INSTALLMENTS));
-        require(originalParts.stream().map(p -> p.getPrincipalAmount().add(p.getInterestAmount())).reduce(ZERO, BigDecimal::add)
+        boolean recurring=ledger.getMonthlyPrincipalMinimum()!=null;
+        require(recurring || originalParts.stream().map(p -> p.getPrincipalAmount().add(p.getInterestAmount())).reduce(ZERO, BigDecimal::add)
             .compareTo(original.getAmount()) == 0, "schedule");
         originalParts.forEach(p -> {
             LoanLedgerInstallment row = byId.get(p.getInstallmentId());
@@ -547,12 +565,13 @@ public class LoanRepaymentLedgerService {
             row.setInterestExcluded(row.getInterestExcluded().subtract(p.getInterestExcluded()));
         });
         transactions.saveAndFlush(reversal);
+        if (recurring) ledgers.reverseMinimumAllocations(id,paymentId);
         allocations.saveAll(originalParts.stream().map(p -> LoanRepaymentAllocation.builder().id(UUID.randomUUID())
             .transactionId(id).installmentId(p.getInstallmentId()).principalAmount(p.getPrincipalAmount()).interestAmount(p.getInterestAmount()).interestExcluded(p.getInterestExcluded()).build()).toList());
         installments.saveAll(rows);
         ledger.setPrincipalPaid(ledger.getPrincipalPaid().subtract(original.getPrincipalAmount()));
         ledger.setInterestPaid(ledger.getInterestPaid().subtract(original.getInterestAmount()));
-        ledger.setLastPaymentDate(transactions.latestUnreversed(loanId, PageRequest.of(0, 1)).stream()
+        ledger.setLastPaymentDate(recurring?reversal.getPaymentDate():transactions.latestUnreversed(loanId, PageRequest.of(0, 1)).stream()
             .map(LoanRepaymentTransaction::getPaymentDate).findFirst().orElse(null));
         ledger.setNextSequence(ledger.getNextSequence() + 1);
         writePaymentJournal(ledger, reversal, true);
@@ -572,8 +591,8 @@ public class LoanRepaymentLedgerService {
         return ledgers.findById(loanId).map(l -> {
             if(transactions.settledThroughTopUp(loanId))return new RiskBalance(ZERO,ZERO,null);
             if(loans.findById(loanId).map(a->a.getStatus()==LoanStatus.DISBURSEMENT_REVERSED).orElse(false))return new RiskBalance(ZERO,ZERO,null);
-            Totals t = totals(rows(loanId), today);
-            return new RiskBalance(l.getPrincipal().subtract(l.getPrincipalPaid()).add(t.dueInterest()),
+            Totals t = ledgerTotals(l,rows(loanId), today);
+            return new RiskBalance(l.getMonthlyPrincipalMinimum()!=null?t.remaining():l.getPrincipal().subtract(l.getPrincipalPaid()).add(t.dueInterest()),
                 t.remaining(), t.oldestOverdue());
         });
     }
@@ -650,6 +669,90 @@ public class LoanRepaymentLedgerService {
     private BigDecimal earnedInterest(LoanLedgerInstallment r,LocalDate date,Map<UUID,BigDecimal> earned){
         return earned.getOrDefault(r.getId(),r.getDueDate().isAfter(date)?ZERO:r.getInterest().subtract(r.getInterestExcluded()).subtract(r.getInterestWaived())).setScale(2,RoundingMode.HALF_UP);
     }
+    private List<LoanLedgerRepository.MinimumCycle> minimumCycles(UUID loan, LocalDate date, List<StagedPayment> staged) {
+        var input = new ArrayList<Map<String,Object>>();
+        for (var payment : staged) {
+            require(!payment.date().isAfter(date), "date");
+            for (var part : payment.allocations()) input.add(minimumPart(payment.date(), part));
+        }
+        var result = new ArrayList<LoanLedgerRepository.MinimumCycle>();
+        for (int page = 0; ; page++) {
+            var rows = ledgers.minimumCycles(loan,date,mapper.writeValueAsString(input), PageRequest.of(page, 256));
+            result.addAll(rows);
+            if (rows.size()<256) return result;
+        }
+    }
+
+    private Map<String,Object> minimumPart(LocalDate date, PreviewAllocation part) {
+        return Map.of("dt",date.toString(),"cycle_id",part.installmentId(),"principal",part.principal(),
+            "interest",part.interest(),"excluded",part.excluded());
+    }
+
+    private String minimumParts(LocalDate date,List<PreviewAllocation> parts) {
+        return mapper.writeValueAsString(parts.stream().map(p->minimumPart(date,p)).toList());
+    }
+
+    private PaymentBalance minimumBalance(List<LoanLedgerRepository.MinimumCycle> cycles, LocalDate date) {
+        BigDecimal principal=ZERO, interest=ZERO;
+        for(var cycle:cycles) {
+            if(!cycle.dueDate().isAfter(date)) principal=principal.add(cycle.principal().subtract(cycle.principalPaid()));
+            interest=interest.add(cycle.interest().subtract(cycle.interestPaid()).subtract(cycle.excluded()).max(ZERO));
+        }
+        return new PaymentBalance(principal,interest,cycles.isEmpty()?ZERO:cycles.getLast().closingBalance());
+    }
+
+    private PaymentPreview minimumPayment(LoanLedger ledger, LocalDate date, BigDecimal amount,List<StagedPayment> staged,BigDecimal charges) {
+        var cycles=minimumCycles(ledger.getLoanApplicationId(),date,staged);
+        var before=minimumBalance(cycles,date);
+        require(money(amount).signum()>0,"amount");
+        require(amount.compareTo(before.outstandingPrincipal().add(before.dueInterest()).add(charges))<0,"fullPayoff");
+        var fee=com.sacco.mvp.accounting.repayment.service.RepaymentAllocationCalculator.chargePortion(
+            amount,before.dueInterest(),before.outstandingPrincipal(),charges);
+        var interest=amount.min(before.dueInterest());
+        var principal=amount.subtract(interest).subtract(fee);
+        var left=principal;
+        var interestLeft=interest;
+        var parts=new ArrayList<PreviewAllocation>();
+        for(var cycle:cycles) {
+            var p=cycle.dueDate().isAfter(date)?ZERO:left.min(cycle.principal().subtract(cycle.principalPaid()).max(ZERO));
+            var i=interestLeft.min(cycle.interest().subtract(cycle.interestPaid()).subtract(cycle.excluded()).max(ZERO));
+            if(p.add(i).signum()>0) parts.add(new PreviewAllocation(cycle.id(),p,i,ZERO));
+            left=left.subtract(p);
+            interestLeft=interestLeft.subtract(i);
+        }
+        if(left.signum()>0) parts.add(new PreviewAllocation(ledger.getLoanApplicationId(),left,ZERO,ZERO));
+        return new PaymentPreview(before,principal,interest,before.outstandingPrincipal().subtract(principal),parts,fee);
+    }
+
+    private com.sacco.mvp.accounting.repayment.service.MonthlyInterestCalculator.Payoff minimumPayoff(
+            List<LoanLedgerRepository.MinimumCycle> cycles, BigDecimal principal, BigDecimal fees) {
+        BigDecimal due=ZERO,returned=ZERO,excluded=ZERO;
+        for (var cycle:cycles) {
+            var difference=cycle.payoffInterest().subtract(cycle.interestPaid());
+            due=due.add(difference.max(ZERO));
+            returned=returned.add(difference.negate().max(ZERO));
+            excluded=excluded.add(cycle.interest().subtract(cycle.payoffInterest()).subtract(cycle.excluded()).max(ZERO));
+        }
+        var gross=principal.add(fees).add(due);
+        var credit=gross.min(returned);
+        return new com.sacco.mvp.accounting.repayment.service.MonthlyInterestCalculator.Payoff(due,excluded,returned,credit,gross.subtract(credit),returned.subtract(credit));
+    }
+
+    private List<InstallmentRow> minimumSchedule(UUID loan) {
+        return minimumCycles(loan,clock.today(),List.of()).stream().map(c->new InstallmentRow(c.number(),c.dueDate(),
+            c.principal(),c.interest(),c.principalPaid(),c.interestPaid(),c.openingBalance(),c.closingBalance(),c.excluded(),ZERO)).toList();
+    }
+
+    private Totals ledgerTotals(LoanLedger l,List<LoanLedgerInstallment> rows,LocalDate date) {
+        if(l.getMonthlyPrincipalMinimum()==null) return totals(rows,date);
+        var cycles=minimumCycles(l.getLoanApplicationId(),date,List.of());
+        var balance=minimumBalance(cycles,date);
+        var oldest=cycles.stream().filter(c->c.dueDate().isBefore(date) && c.principal().add(c.interest())
+            .compareTo(c.principalPaid().add(c.interestPaid()).add(c.excluded()))>0).findFirst();
+        return new Totals(balance.duePrincipal(),balance.dueInterest(),ZERO,balance.outstandingPrincipal().add(balance.dueInterest()),
+            oldest.map(LoanLedgerRepository.MinimumCycle::dueDate).orElse(null));
+    }
+
     private Totals totals(List<LoanLedgerInstallment> rows, LocalDate asOf) {
         BigDecimal principal = ZERO, interest = ZERO, future = ZERO, remaining = ZERO;
         LocalDate oldest = null;
@@ -672,7 +775,7 @@ public class LoanRepaymentLedgerService {
         try {
             Map<String, Object> snapshot = loan.getFinancialSnapshot() == null || loan.getFinancialSnapshot().isBlank()
                 ? new LinkedHashMap<>() : new LinkedHashMap<>(mapper.readValue(loan.getFinancialSnapshot(), new TypeReference<Map<String, Object>>() {}));
-            Totals due = totals(rows, clock.today());
+            Totals due = ledgerTotals(ledger,rows, clock.today());
             boolean cancelled=loan.getStatus()==LoanStatus.DISBURSEMENT_REVERSED;
             if(cancelled || transactions.settledThroughTopUp(loan.getId()))due=new Totals(ZERO,ZERO,ZERO,ZERO,null);
             BigDecimal principal = cancelled?ZERO:ledger.getPrincipal().subtract(ledger.getPrincipalPaid());
@@ -736,6 +839,27 @@ public class LoanRepaymentLedgerService {
             && ledger.getNextSequence()==sequence && !transactions.settledThroughTopUp(id),"conflict");
         requirePayoffDate(ledger,date);
         var schedule=rows(id);
+        if(ledger.getMonthlyPrincipalMinimum()!=null) {
+            var cycles=minimumCycles(id,date,List.of());
+            var principal=ledger.getPrincipal().subtract(ledger.getPrincipalPaid());
+            var totals=minimumPayoff(cycles,principal,chargeAmount);
+            require(money(cash).compareTo(totals.cashDue())==0,"amount");
+            var move=payoffMovement(ledger,loan,actor,source,key,date,principal,totals.interestDue(),totals.interestToReturn(),totals.cancelledInterest(),null,null);
+            var parts=new ArrayList<Map<String,Object>>();
+            var remaining=principal;
+            for(var cycle:cycles) {
+                var capital=cycle.dueDate().isAfter(date)?ZERO:cycle.principal().subtract(cycle.principalPaid()).max(ZERO).min(remaining);
+                remaining=remaining.subtract(capital);
+                var difference=cycle.payoffInterest().subtract(cycle.interestPaid());
+                var excluded=cycle.interest().subtract(cycle.payoffInterest()).subtract(cycle.excluded()).max(ZERO);
+                if(capital.add(difference.abs()).add(excluded).signum()>0)
+                    parts.add(Map.of("cycle_id",cycle.id(),"principal",capital,"interest",difference.max(ZERO),"returned",difference.negate().max(ZERO),"excluded",excluded));
+            }
+            if(remaining.signum()>0)parts.add(Map.of("cycle_id",id,"principal",remaining,"interest",ZERO,"excluded",ZERO));
+            ledgers.recordMinimumAllocations(move.getId(),mapper.writeValueAsString(parts));
+            finishPayoff(ledger,loan,schedule,move,List.of(),chargeAmount,cash,totals.refundDue());
+            return move;
+        }
         var plan=prepayments.monthlyPayoffPlan(ledger,schedule,date,chargeAmount)
             .orElseThrow(() -> new IllegalArgumentException("prepayment.error.state"));
         require(money(cash).compareTo(plan.totals().cashDue())==0,"amount");
@@ -769,6 +893,7 @@ public class LoanRepaymentLedgerService {
         var move=payoffMovement(ledger,loan,actor,source,key,date,original.getPrincipalAmount(),original.getInterestAmount(),
             original.getInterestReturned(),original.getFutureInterestExcluded(),original.getId(),reason);
         var schedule=rows(id);
+        if(ledger.getMonthlyPrincipalMinimum()!=null)ledgers.reverseMinimumAllocations(move.getId(),transaction);
         var byId=new HashMap<UUID,LoanLedgerInstallment>();
         schedule.forEach(row -> byId.put(row.getId(),row));
         var parts=new ArrayList<LoanRepaymentAllocation>();

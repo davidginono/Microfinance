@@ -73,7 +73,7 @@ function fixture(withCharges=false) {
   const dom = new JSDOM(`<html lang="en"><form data-loan-form>
     <input name="_csrf" value="token"><select id="loanMode" name="loanMode"><option>CONFIGURED</option><option>CUSTOM</option></select>
     <div data-configured-product><select id="productId" name="productId"><option value="product" data-tenure-unit="MONTHS" data-minimum-amount="1000.00" data-maximum-amount="9007199254740991.01" data-minimum-tenure="3" data-maximum-tenure="24">Business loan</option><option value="daily-product" data-tenure-unit="DAYS" data-minimum-amount="500.00" data-maximum-amount="5000.00" data-minimum-tenure="7" data-maximum-tenure="30">Day loan</option><option value="yearly-product" data-tenure-unit="YEARS">Year loan</option><option value="weekly-product" data-tenure-unit="WEEKS" data-minimum-tenure="2" data-maximum-tenure="8">Week loan</option></select></div>
-    <input id="principal" name="principal"><small data-product-amount-limits data-unavailable="Unavailable" hidden><span data-limit-min></span> to <span data-limit-max></span></small><label data-tenure-type><select id="tenureUnit" name="tenureUnit"><option value=""></option><option>DAYS</option><option>WEEKS</option><option>MONTHS</option><option>YEARS</option></select></label>
+    <label><input id="monthlyPrincipalMinimum" name="monthlyPrincipalMinimum"></label><input id="principal" name="principal"><small data-product-amount-limits data-unavailable="Unavailable" hidden><span data-limit-min></span> to <span data-limit-max></span></small><label data-tenure-type><select id="tenureUnit" name="tenureUnit"><option value=""></option><option>DAYS</option><option>WEEKS</option><option>MONTHS</option><option>YEARS</option></select></label>
     <label data-tenure-number><span data-tenure-label data-empty="Number of" data-days="Number of days" data-weeks="Number of weeks" data-months="Number of months" data-years="Number of years"></span><input id="tenureValue" name="tenureValue"><small data-product-tenure-limits hidden><span data-limit-min></span> to <span data-limit-max></span> <span data-limit-unit></span></small></label>
     <div data-custom-terms><select id="customMethod" name="customMethod"><option value="FLAT_RATE">Flat rate</option><option value="REDUCING_BALANCE">Reducing balance</option></select><select id="interestEntry" name="interestEntry"><option value="PERCENTAGE">PERCENTAGE</option><option value="AMOUNT">AMOUNT</option></select>
     <label data-custom-percentage><input id="interestPercent" name="interestPercent"></label>
@@ -101,6 +101,24 @@ function fixture(withCharges=false) {
   const respond=(index,interest,ok=true,schedule=[],method='FLAT_RATE',frequency='MONTHLY',scheduleTotals={principal:'0.00',interest})=>requests[index].resolve({ok,redirected:false,json:async()=>ok?{interest,method,product:'Business loan',tenureUnit:'MONTHS',tenureValue:6,frequency,schedule,scheduleTotals}:{error:'Invalid loan terms'}});
   return {w,set,run,respond,requests,dom};
 }
+
+test('monthly minimum replaces the term and sends the entered principal minimum',async()=>{
+  const {w,set,run,requests,dom}=fixture();
+  const d=w.document,product=d.getElementById('productId');
+  product.selectedOptions[0].dataset.monthlyMinimum='true';
+  set('productId',product.value);set('principal','1000');set('monthlyPrincipalMinimum','100');
+  assert.equal(d.getElementById('monthlyPrincipalMinimum').required,true);
+  assert.equal(d.getElementById('tenureValue').disabled,true);
+  const pending=run();
+  assert.equal(requests[0].options.body.get('monthlyPrincipalMinimum'),'100');
+  assert.equal(requests[0].options.body.has('tenureValue'),false);
+  requests[0].resolve({ok:true,json:async()=>({installment:'120.00',ratePercent:'24',schedule:[],tenureUnit:'OPEN',frequency:'MONTHLY'})});
+  await pending;
+  set('productId','daily-product');
+  assert.equal(d.getElementById('monthlyPrincipalMinimum').disabled,true);
+  assert.equal(d.getElementById('tenureValue').disabled,false);
+  dom.window.close();
+});
 
 test('progressive tenure, custom modes and percentage basis send only active fields',async()=>{
   const {w,set,run,respond,requests,dom}=fixture();const d=w.document;

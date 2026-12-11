@@ -17,6 +17,8 @@ public final class ClientApplicationDtos {
         private String command="DRAFT",tenureUnit="MONTHS",purpose="",business="",useOfFunds="";
         @DateTimeFormat(iso=DateTimeFormat.ISO.DATE) private LocalDate applicationDate;
         private Integer tenureValue;
+        @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+        private BigDecimal monthlyPrincipalMinimum;
         private BigDecimal amount,income,otherDebt;
         private List<Guarantor> guarantors=new ArrayList<>();
         private List<Collateral> collateral=new ArrayList<>();
@@ -26,6 +28,8 @@ public final class ClientApplicationDtos {
     }
     @Data public static class Guarantor {
         private String clientNumber="";
+        @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+        private BigDecimal signedAmountCap;
         private BigDecimal guaranteeBudget;
         private String guaranteeEvidence="";
         @org.springframework.format.annotation.DateTimeFormat(iso=org.springframework.format.annotation.DateTimeFormat.ISO.DATE)

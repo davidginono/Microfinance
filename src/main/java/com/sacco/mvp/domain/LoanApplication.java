@@ -60,7 +60,7 @@ public class LoanApplication {
     @Column(nullable = false, precision = 18, scale = 2)
     private BigDecimal amount;
 
-    @Column(name = "tenor_months", nullable = false)
+    @Column(name = "tenor_months")
     private Integer tenorMonths;
 
     @Enumerated(EnumType.STRING)

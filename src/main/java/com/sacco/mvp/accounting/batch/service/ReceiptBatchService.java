@@ -124,8 +124,13 @@ public class ReceiptBatchService {
         var eligible = loans.receiptEntryLoans(actor, "", numbers).stream()
             .collect(java.util.stream.Collectors.groupingBy(ReceiptEntryLoan::number));
         var ids = rows.stream().map(ImportRow::instalmentId).filter(Objects::nonNull).distinct().toList();
-        var instalments = ids.isEmpty() ? Map.<UUID,ReceiptInstalment>of()
-            : loans.receiptInstalments(actor, ids);
+        var expected=new LinkedHashMap<UUID,ReceiptInstalment>();
+        for(var row:rows) {
+            var matches=eligible.getOrDefault(row.loanNumber(),List.of());
+            if(row.instalmentId()!=null && row.dueDate()!=null && matches.size()==1)
+                expected.put(row.instalmentId(),new ReceiptInstalment(matches.getFirst().id(),row.dueDate()));
+        }
+        var instalments = ids.isEmpty() ? Map.<UUID,ReceiptInstalment>of() : loans.receiptInstalments(actor,ids,expected);
         var itemIds = ids.isEmpty() ? Set.<UUID>of() : repository.existingItems(id);
         var drafts = new ArrayList<ImportedDraft>(rows.size());
         var today = clock.today();

@@ -10,7 +10,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
-/** Fixed-period estimates; dated contracts and posted payments remain separate records. */
+/** Contract payment estimates; dated contracts and posted payments remain separate records. */
 public final class LoanAmortizationCalculator {
     public static final String VERSION = "DECIMAL_PERIODIC_V1";
     public static final int MAX_PAYMENTS = 600;
@@ -56,7 +56,37 @@ public final class LoanAmortizationCalculator {
             .multiply(unusedFraction).setScale(2,RoundingMode.HALF_UP).min(limit).max(ZERO);
     }
 
-    public static Result estimate(BigDecimal principal, int months, Map<String, Object> snapshot) {
+    public static final String MONTHLY_MINIMUM_VERSION = "MONTHLY_MINIMUM_V1";
+
+    public static Map<String,Object> monthlyMinimumTerms(com.sacco.mvp.domain.LoanProductSetting product,
+            BigDecimal principal,BigDecimal minimum) {
+        var quote=monthlyMinimumQuote(principal,minimum,product.getInterestRate(),product.getInterestAccrualMode());
+        return Map.of("calculationVersion",MONTHLY_MINIMUM_VERSION,"principalAmount",principal,
+            "monthlyPrincipalMinimum",minimum,"interestRate",product.getInterestRate(),"interestMethod",product.getInterestMethod().name(),
+            "repaymentFrequency",RepaymentFrequency.MONTHLY.name(),"accrualMode",product.getInterestAccrualMode().name(),
+            "payoffInterest",product.getEarlyPayoffInterest().name(),"periodicRepaymentAmount",quote.installment());
+    }
+
+    public static Result monthlyMinimumQuote(BigDecimal principal, BigDecimal minimum, BigDecimal annualRate,
+                                           com.sacco.mvp.domain.InterestAccrualMode mode) {
+        if (principal == null || principal.signum() <= 0 || minimum == null || minimum.scale() > 2 || minimum.signum() <= 0 || minimum.compareTo(principal) > 0
+                || mode == null || annualRate == null || annualRate.signum() < 0) {
+            throw new IllegalArgumentException("minimumLoan.error.minimum");
+        }
+        BigDecimal annualInterest = principal.multiply(annualRate);
+        BigDecimal firstMonth = mode == com.sacco.mvp.domain.InterestAccrualMode.DAILY
+            ? annualInterest.multiply(BigDecimal.valueOf(31)).divide(BigDecimal.valueOf(365), PRECISION)
+            : annualInterest.divide(BigDecimal.valueOf(12), PRECISION);
+        BigDecimal estimatedPayment = minimum.add(firstMonth).setScale(2, RoundingMode.HALF_UP);
+        return new Result(estimatedPayment, estimatedPayment, null, null, List.of());
+    }
+
+    public static Result estimate(BigDecimal principal, Integer months, Map<String, Object> snapshot) {
+        if (MONTHLY_MINIMUM_VERSION.equals(snapshot.get("calculationVersion"))) {
+            return monthlyMinimumQuote(principal, decimal(snapshot.get("monthlyPrincipalMinimum"), null),
+                decimal(snapshot.get("interestRate"), null), com.sacco.mvp.domain.InterestAccrualMode.valueOf(
+                    String.valueOf(snapshot.get("accrualMode"))));
+        }
         boolean current = VERSION.equals(snapshot.get("calculationVersion"));
         RepaymentFrequency frequency = current
             ? RepaymentFrequency.valueOf(String.valueOf(snapshot.get("repaymentFrequency"))) : RepaymentFrequency.MONTHLY;
