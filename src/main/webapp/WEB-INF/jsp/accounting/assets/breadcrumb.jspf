@@ -1,0 +1,5 @@
+<nav class="erp-page-path" aria-label="<spring:message code='common.breadcrumb' />">
+    <a class="erp-page-path__link" href="<c:url value='/finance/fixed-assets' />"><spring:message code="asset.title" /></a>
+    <span aria-hidden="true">›</span><span aria-current="page"><spring:message code="${assetPageTitle}" /></span>
+</nav>
+<%@ include file="../../fragments/alerts.jspf" %>

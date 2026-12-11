@@ -74,6 +74,9 @@ public class VoucherService {
         authorize(actor,type,"REVERSE");vouchers.consumeNumber(actor.getSaccoId(),actor.getStationId(),requestKey,clock.now());
     }
     public void requireExport(AppUserPrincipal actor){ledger.requireActor(actor,"FINANCIAL_REPORTS_EXPORT");}
+    public boolean fixedAssetRequest(AppUserPrincipal actor,UUID key){
+        return vouchers.isFixedAssetRequest(actor.getSaccoId(),actor.getStationId(),key);
+    }
     @Transactional(propagation=org.springframework.transaction.annotation.Propagation.MANDATORY)
     public void requireInterestWaiverPeriod(AppUserPrincipal actor,LocalDate date){
         ledger.requireActor(actor,"LOAN_INTEREST_WAIVE");vouchers.period(actor.getSaccoId(),date,actor.getMemberId(),clock.now());
@@ -262,6 +265,10 @@ public class VoucherService {
     @Transactional
     public Voucher post(AppUserPrincipal actor,Type type,Form form){
         authorize(actor,type,"CREATE");authorizeEquitySelection(actor,form);validate(form,type,clock.today());
+        if(fixedAssetRequest(actor,form.getRequestKey())){
+            ledger.requireActor(actor,"FIXED_ASSETS_VIEW");
+            ledger.requireActor(actor,"FIXED_ASSETS_POST");
+        }
         String hash=hash(type,form);
         var completed=vouchers.byRequest(actor.getSaccoId(),actor.getStationId(),form.getRequestKey());
         if(completed.isPresent()){require(completed.get().type()==type && vouchers.sameRequest(completed.get().id(),hash,actor.getMemberId()),"","retry");return details(completed.get());}
@@ -284,6 +291,14 @@ public class VoucherService {
         require(date!=null && !date.isAfter(clock.today()),"effectiveDate","date");
         vouchers.lockRequest(actor.getSaccoId(),actor.getStationId(),key);
         var original=details(scoped(actor,type,originalId,true));
+        switch(vouchers.fixedAssetSource(actor.getSaccoId(),actor.getStationId(),original.journalId())){
+            case "OWNED" -> {
+                ledger.requireActor(actor,"FIXED_ASSETS_VIEW");
+                ledger.requireActor(actor,"FIXED_ASSETS_REVERSE");
+            }
+            case "LINKED" -> throw new IllegalArgumentException("asset.error.reverseOrder");
+            case null, default -> {}
+        }
         var f=new Form();f.setRequestKey(key);f.setEffectiveDate(date);f.setParty(original.party());f.setReference(original.number());
         f.setClientId(original.clientId());
         f.setDescription(reason.strip());f.setEvidence(original.evidence());f.setMoneyAccountId(original.moneyAccountId());f.setRows(List.of());
@@ -303,7 +318,17 @@ public class VoucherService {
         UUID moneyId=f.getMoneyAccountId();
         if(type!=Type.JOURNAL && reverses==null)moneyId=plan.rows().stream().flatMap(t->t.postings().stream()).filter(e->e.side().equals(type==Type.RECEIPT?"DEBIT":"CREDIT")).map(e->e.account().id()).findFirst().orElseThrow();
         var v=new Voucher(UUID.randomUUID(),number,type,f.getEffectiveDate(),f.getParty().strip(),f.postingReference(number),f.getDescription().strip(),f.getEvidence().strip(),moneyId,plan.total(),plan.rows().size(),UUID.randomUUID(),actor.getMemberId(),"",now,reverses,null,"","",plan.rows(),client==null?null:client.id(),client==null?null:client.number());
-        vouchers.insert(v,actor.getSaccoId(),actor.getStationId(),f,hash,period,journal);
+        try {
+            vouchers.insert(v,actor.getSaccoId(),actor.getStationId(),f,hash,period,journal);
+        } catch (org.springframework.dao.DataIntegrityViolationException failure) {
+            String message=failure.getMostSpecificCause().getMessage();
+            if(message!=null){
+                String first=message.lines().findFirst().orElse("");
+                if(first.matches("ERROR: asset\\.error\\.(changed|stale|reconcile|reverseOrder)"))
+                    throw new IllegalArgumentException(first.substring("ERROR: ".length()),failure);
+            }
+            throw failure;
+        }
         if (f.getPayoffRefundId()!=null && reverses==null) vouchers.linkPayoffRefund(f.getPayoffRefundId(),v.id());
         if(reverses!=null)equityMovements.inheritReversal(actor,type,journal,v.journalId(),f.getDescription());
         else if(plan.equityClassification()!=null)equityMovements.classifyPosted(actor,v.journalId(),plan.equityClassification(),f.getEquityReason());

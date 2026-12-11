@@ -1,6 +1,9 @@
 package com.sacco.mvp.accounting.service;
 
 import com.sacco.mvp.accounting.dto.VoucherDtos.*;
+import com.sacco.mvp.accounting.assets.dto.FixedAssets;
+import com.sacco.mvp.accounting.assets.repository.FixedAssetRepository;
+import com.sacco.mvp.accounting.assets.service.FixedAssetService;
 import com.sacco.mvp.accounting.repository.*;
 import com.sacco.mvp.accounting.approval.dto.VoucherWorkflowDtos.RuleForm;
 import com.sacco.mvp.accounting.approval.dto.VoucherWorkflowDtos.RuleRow;
@@ -18,6 +21,7 @@ import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import com.zaxxer.hikari.HikariDataSource;
 import org.springframework.jdbc.datasource.*;
 import org.springframework.transaction.annotation.AnnotationTransactionAttributeSource;
@@ -70,6 +74,118 @@ class VoucherPostgresTest {
   return transactional(new com.sacco.mvp.accounting.pettycash.service.PettyCashService(new com.sacco.mvp.accounting.pettycash.repository.PettyCashRepository(jdbc),ledger,clock,audit),tx.getTransactionManager());
  }
  void pettySetup(){petty().configure(actor,new com.sacco.mvp.accounting.pettycash.dto.PettyCashDtos.Setup(cash,"New unused fund evidence",true));}
+ FixedAssetService fixedAssets(){
+  var clock=mock(ApplicationClock.class);when(clock.today()).thenReturn(now.toLocalDate());when(clock.now()).thenReturn(now);
+  var ledger=new GeneralLedgerService(new GeneralLedgerRepository(jdbc),new AccessControlService(),audit,clock,claims,directory,institutions);
+  var gate=new com.sacco.mvp.accounting.approval.service.VoucherApprovalGate(workflowRepository,ledger);
+  return transactional(new FixedAssetService(new FixedAssetRepository(JdbcClient.create(jdbc)),ledger,service,gate,workflows,clock,audit,
+      JsonMapper.builder().findAndAddModules().build()),tx.getTransactionManager());
+ }
+ FixedAssets.AssetForm assetForm(){
+  var f=new FixedAssets.AssetForm();
+  f.setTag("EQ-001");f.setName("Synthetic equipment");f.setCategory("Equipment");f.setEvidence("Invoice 841");
+  f.setAcquiredOn(LocalDate.of(2026,8,16));f.setReadyOn(f.getAcquiredOn());f.setLifeMonths(12);
+  f.setCost(new BigDecimal("1200000.00"));f.setResidual(new BigDecimal("120000.00"));f.setConfirmed(true);
+  f.setCostAccount(account("PPE","ASSET","DEBIT","POSTING","FIXED_ASSET"));
+  f.setAccumulatedAccount(account("AD","ASSET","CREDIT","POSTING","FIXED_ASSET"));f.setExpenseAccount(expense);f.setPaymentAccount(cash);
+  return f;
+ }
+ @Test void fixedAssetLifecycleReconcilesAndKeepsLinkedCorrections(){
+  var fixed=fixedAssets();var form=assetForm();
+  var purchase=fixed.record(actor,form);assertThat(purchase.voucher()).isNotNull();
+  assertThat(fixed.record(actor,form)).isEqualTo(purchase);
+  assertThat(fixed.register(operator("B2"),day,"",0).rows()).isEmpty();
+  assertThatThrownBy(()->fixed.detail(operator("B2"),form.getRequestKey())).isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+  assertThat(fixed.preview(actor,"2026-09").blocked()).isTrue();
+  var august=fixed.preview(actor,"2026-08");
+  assertThat(august.total()).isEqualByComparingTo("46451.61");
+  var key=UUID.randomUUID();
+  var posted=fixed.depreciate(actor,"2026-08",key,august.fingerprint());
+  assertThat(fixed.depreciate(actor,"2026-08",key,august.fingerprint())).isEqualTo(posted);
+  assertThatThrownBy(()->fixed.depreciate(actor,"2026-08",UUID.randomUUID(),august.fingerprint())).hasMessage("asset.error.stale");
+  var september=fixed.preview(actor,"2026-09");
+  assertThat(september.total()).isEqualByComparingTo("90000.00");
+  fixed.depreciate(actor,"2026-09",UUID.randomUUID(),september.fingerprint());
+  assertThatThrownBy(()->service.reverse(actor,Type.JOURNAL,posted.voucher(),UUID.randomUUID(),LocalDate.of(2026,8,31),"Wrong month"))
+      .hasMessage("asset.error.reverseOrder");
+  assertThat(fixed.reconciliation(actor,day,0).rows()).hasSize(2).allSatisfy(r->assertThat(r.difference()).isZero());
+  assertThat(fixed.register(actor,LocalDate.of(2026,8,31),"EQ-00",0).rows()).singleElement()
+      .satisfies(a->assertThat(a.accumulated()).isEqualByComparingTo("46451.61"));
+  var sale=new FixedAssets.DisposalForm();sale.setDate(LocalDate.of(2026,10,5));sale.setEvidence("Sale 841");
+  sale.setProceeds(new BigDecimal("700000.00"));sale.setProceedsAccount(cash);sale.setLossAccount(expense);
+  var disposal=fixed.previewDisposal(actor,form.getRequestKey(),sale);sale.setPreview(disposal.fingerprint());
+  assertThat(disposal.due().charge()).isEqualByComparingTo("11612.91");
+  var sold=fixed.dispose(actor,form.getRequestKey(),sale);
+  assertThat(fixed.dispose(actor,form.getRequestKey(),sale)).isEqualTo(sold);
+  var disposalVoucher=service.view(actor,Type.JOURNAL,sold.voucher());
+  assertThat(disposalVoucher.transactions()).hasSize(2);
+  assertThat(fixed.detail(actor,form.getRequestKey()).state()).isEqualTo("DISPOSED");
+  assertThat(fixed.reconciliation(actor,now.toLocalDate(),0).rows()).hasSize(2).allSatisfy(r->assertThat(r.ledger()).isZero());
+  var reviewer=operator("B1");
+  service.reverse(reviewer,Type.JOURNAL,sold.voucher(),UUID.randomUUID(),sale.getDate(),"Incorrect sale date");
+  assertThat(fixed.detail(actor,form.getRequestKey()).state()).isEqualTo("ACTIVE");
+  assertThat(fixed.movements(actor,form.getRequestKey(),0).rows()).hasSize(3).anySatisfy(m->assertThat(m.reversedOn()).isEqualTo(sale.getDate()));
+ }
+ @Test void fixedAssetsUseConfiguredApprovalAndRecheckPostingPermission(){
+  var reviewer=approver(Position.MANAGER);configure(rule("SINGLE",false,Position.MANAGER,1));
+  var fixed=fixedAssets();var form=assetForm();
+  var pending=fixed.record(actor,form);assertThat(pending.voucher()).isNull();
+  assertThat(fixed.detail(actor,form.getRequestKey()).state()).isEqualTo("PENDING");
+  assertThat(fixed.preview(actor,"2026-08").rows()).isEmpty();
+  command(reviewer,pending.workflow(),"APPROVE");
+  var limited=EnumSet.allOf(UserClaim.class);limited.remove(UserClaim.FIXED_ASSETS_POST);
+  when(claims.effectiveClaims(eq(actor.getMemberId()),anyCollection(),anyBoolean())).thenReturn(limited);
+  assertThatThrownBy(()->workflowPosting.post(actor,pending.workflow(),version(pending.workflow())))
+      .isInstanceOf(com.sacco.mvp.security.MissingPermissionException.class);
+  when(claims.effectiveClaims(eq(actor.getMemberId()),anyCollection(),anyBoolean())).thenReturn(EnumSet.allOf(UserClaim.class));
+  workflowPosting.post(actor,pending.workflow(),version(pending.workflow()));
+  assertThat(fixed.detail(actor,form.getRequestKey()).state()).isEqualTo("ACTIVE");
+  var august=fixed.preview(actor,"2026-08");
+  var depreciation=fixed.depreciate(actor,"2026-08",UUID.randomUUID(),august.fingerprint());
+  assertThat(fixed.detail(actor,form.getRequestKey()).accumulated()).isZero();
+  assertThatThrownBy(()->fixed.depreciate(actor,"2026-08",UUID.randomUUID(),august.fingerprint())).hasMessage("asset.error.pending");
+  command(reviewer,depreciation.workflow(),"APPROVE");
+  workflowPosting.post(actor,depreciation.workflow(),version(depreciation.workflow()));
+  assertThat(fixed.detail(actor,form.getRequestKey()).accumulated()).isEqualByComparingTo("46451.61");
+ }
+ @Test void fixedAssetsReconcilePostedPurchasesBeforeDepreciatingAndRejectDuplicateCost(){
+  var fixed=fixedAssets();var asset=assetForm();
+  var purchase=form(Type.PAYMENT);purchase.setEffectiveDate(asset.getAcquiredOn());
+  var line=purchase.getRows().getFirst();line.setAmount(asset.getCost());line.setDebitAccountId(asset.getCostAccount());
+  purchase.setRows(List.of(line));var posted=service.post(actor,Type.PAYMENT,purchase);
+  assertThat(fixed.reconciliation(actor,day,0).rows()).singleElement()
+      .satisfies(r->assertThat(r.difference()).isEqualByComparingTo(asset.getCost()));
+  asset.setBasis(FixedAssets.Basis.VOUCHER);asset.setVoucherNumber(posted.number());
+  assertThat(fixed.record(actor,asset).voucher()).isNull();
+  assertThat(fixed.detail(actor,asset.getRequestKey()).acquisitionVoucher()).isEqualTo(posted.id());
+  asset.setRequestKey(UUID.randomUUID());asset.setTag("EQ-002");
+  assertThatThrownBy(()->fixed.record(actor,asset)).isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+  assertThatThrownBy(()->service.reverse(actor,Type.PAYMENT,posted.id(),UUID.randomUUID(),asset.getAcquiredOn(),"Correct invoice"))
+      .hasMessage("asset.error.reverseOrder");
+  asset.setTag("EQ-003");
+  assertThatThrownBy(()->fixed.record(operator("B2"),asset)).hasMessage("asset.error.source");
+ }
+ @Test void fixedAssetOpeningUsesRemainingLifeAndExactFinalRounding(){
+  var fixed=fixedAssets();var asset=assetForm();
+  asset.setBasis(FixedAssets.Basis.OPENING);asset.setAcquiredOn(LocalDate.of(2026,5,1));asset.setReadyOn(asset.getAcquiredOn());
+  asset.setLifeMonths(2);asset.setResidual(new BigDecimal("119999.99"));asset.setOpeningDepreciation(new BigDecimal("900000"));
+  var clock=mock(ApplicationClock.class);when(clock.today()).thenReturn(now.toLocalDate());when(clock.now()).thenReturn(now);
+  var ledger=new GeneralLedgerService(new GeneralLedgerRepository(jdbc),new AccessControlService(),audit,clock,claims,directory,institutions);
+  var openings=transactional(new OpeningBalanceService(new OpeningBalanceRepository(jdbc),new VoucherRepository(jdbc),ledger,audit,clock,
+      JsonMapper.builder().findAndAddModules().build()),tx.getTransactionManager());
+  var opening=new com.sacco.mvp.accounting.dto.OpeningBalanceDtos.Form();
+  opening.setDate(LocalDate.of(2026,7,31));opening.setApprovalRequired(false);
+  opening.setRows(List.of(new com.sacco.mvp.accounting.dto.OpeningBalanceDtos.RowForm("PPE","1200000",null),
+      new com.sacco.mvp.accounting.dto.OpeningBalanceDtos.RowForm("AD",null,"900000"),
+      new com.sacco.mvp.accounting.dto.OpeningBalanceDtos.RowForm("CAPITAL",null,"300000")));
+  openings.submit(actor,opening);
+  fixed.record(actor,asset);
+  var august=fixed.preview(actor,"2026-08");assertThat(august.total()).isEqualByComparingTo("90000.01");
+  fixed.depreciate(actor,"2026-08",UUID.randomUUID(),august.fingerprint());
+  var september=fixed.preview(actor,"2026-09");assertThat(september.total()).isEqualByComparingTo("90000.00");
+  fixed.depreciate(actor,"2026-09",UUID.randomUUID(),september.fingerprint());
+  assertThat(fixed.detail(actor,asset.getRequestKey()).bookValue()).isEqualByComparingTo(asset.getResidual());
+ }
  @Test void pettyCashMenuRequiresCheckedSavedSetupInTheCurrentBranch(){
   assertThat(petty().available(actor)).isFalse();
   assertThatThrownBy(()->petty().configure(actor,new com.sacco.mvp.accounting.pettycash.dto.PettyCashDtos.Setup(cash,"Evidence",false))).hasMessage("petty.error.enable");

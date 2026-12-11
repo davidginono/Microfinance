@@ -1,0 +1,11 @@
+<label>
+    <spring:message code="${accountTitle}" />
+    <form:select path="${accountPath}" cssClass="aws-control" data-searchable="true"
+                 data-asset-account="${accountRole}" data-url="${assetAccountsUrl}/${accountRole}" data-error="${accountLoadError}">
+        <form:option value=""><spring:message code="voucher.chooseAccount" /></form:option>
+        <c:if test="${not empty accountChoice}">
+            <form:option value="${accountChoice.id}" htmlEscape="true" label="${accountChoice.code} ${accountChoice.name}" />
+        </c:if>
+    </form:select>
+    <form:errors path="${accountPath}" cssClass="field-error" />
+</label>

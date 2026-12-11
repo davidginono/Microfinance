@@ -1,0 +1,16 @@
+<div data-table-pagination data-table-for="${tableId}" data-page="${result.page}">
+    <c:forEach items="${['previous','next']}" var="move">
+        <c:if test="${move eq 'previous' ? result.page gt 0 : result.hasNext}">
+            <c:url value="${pagePath}" var="pageUrl">
+                <c:param name="page" value="${result.page+(move eq 'previous' ? -1 : 1)}" />
+                <c:if test="${not empty through}"><c:param name="through" value="${through}" /></c:if>
+                <c:if test="${not empty search}"><c:param name="search" value="${search}" /></c:if>
+                <c:forEach items="${['tableSort','tableDirection','tableThen']}" var="sortKey">
+                    <c:set var="sortParam" value="${sortKey}[${tableId}]" />
+                    <c:if test="${not empty param[sortParam]}"><c:param name="${sortParam}" value="${param[sortParam]}" /></c:if>
+                </c:forEach>
+            </c:url>
+            <a data-page-direction="${move}" href="<c:out value='${pageUrl}' />"><spring:message code="common.${move}" /></a>
+        </c:if>
+    </c:forEach>
+</div>

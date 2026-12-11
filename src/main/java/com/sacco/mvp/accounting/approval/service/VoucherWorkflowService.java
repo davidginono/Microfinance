@@ -76,9 +76,11 @@ public class VoucherWorkflowService {
     public Details details(AppUserPrincipal a,UUID id) {
         boolean browse=canBrowseApprovals(a);
         var w=findForDetails(a,id,false,browse);var actions=new LinkedHashSet<String>();
+        var items=repository.items(id);
         boolean owner=w.owner().equals(a.getMemberId()), editable=!Set.of("POSTING","POSTED").contains(w.posting());
         if(editable && browse) {
-            if(owner && w.approval()!=Approval.INITIATED && a.getClaims().contains("VOUCHER_WORKSPACE_UPDATE"))actions.add("EDIT");
+            if(owner && w.approval()!=Approval.INITIATED && a.getClaims().contains("VOUCHER_WORKSPACE_UPDATE")
+                && (!"SINGLE".equals(w.scope()) || items.isEmpty() || !vouchers.fixedAssetRequest(a,items.getFirst().id())))actions.add("EDIT");
             if(owner && w.approval()!=Approval.INITIATED && a.getClaims().contains("VOUCHER_WORKSPACE_VALIDATE"))actions.add("VALIDATE");
 
             if(owner && w.approval()==Approval.INITIATED && a.getClaims().contains("VOUCHER_APPROVAL_WITHDRAW"))actions.add("WITHDRAW");
@@ -92,7 +94,7 @@ public class VoucherWorkflowService {
         if(editable && owner && w.approval()!=Approval.INITIATED && !w.approval().approved()
             && (w.scope().equals("SINGLE") ? VoucherApprovalGate.canSendIndividual(a,w.type())
                 : a.getClaims().containsAll(Set.of("VOUCHER_APPROVAL_INITIATE","VOUCHER_WORKSPACE_POST"))))actions.add("SEND");
-        return new Details(w,repository.items(id),repository.history(id),Set.copyOf(actions),repository.responses(w),browse);
+        return new Details(w,items,repository.history(id),Set.copyOf(actions),repository.responses(w),browse);
     }
     @Transactional
     public UUID capture(AppUserPrincipal a,Type type,Form source) {return capture(a,type,source,true);}
@@ -121,6 +123,7 @@ public class VoucherWorkflowService {
     public UUID save(AppUserPrincipal a,UUID id,UUID item,int expectedVersion,int itemVersion,Form source) {
         authorize(a,"VOUCHER_WORKSPACE_UPDATE");var w=editable(a,id,expectedVersion);vouchers.authorize(a,w.type(),"CREATE");
         var prior=repository.item(id,item).orElseThrow(()->new Invalid("unavailable"));
+        require(!vouchers.fixedAssetRequest(a,item),"changed");
         require(prior.version()==itemVersion,"stale");
         var form=gate.canonical(source,item);
         require(form.isEquity()==prior.form().isEquity(),"changed");
@@ -394,5 +397,5 @@ public class VoucherWorkflowService {
     }
     private static void owner(AppUserPrincipal a,Workflow w) {if(!a.getMemberId().equals(w.owner()))throw new AccessDeniedException("Voucher owner required");}
     private void event(AppUserPrincipal a,Workflow w,String action,String comments) {repository.history(a,w.id(),action,comments,clock.now());audit.logEvent("ACCOUNTING",w.id(),"VOUCHER_WORKFLOW_"+action,a.getMemberId(),AuditEventStatus.SUCCESS,"Voucher workflow","VOUCHER_WORKFLOW",w.number(),a.getSaccoId(),a.getStationId(),Map.of("action",action));}
-    public static String safeError(RuntimeException e) {String s=e.getMessage();return s!=null && s.length()<=160 && s.matches("(?:approval|voucher|accounting)\\.error\\.[A-Za-z0-9]+")?s:"approval.error.validation";}
+    public static String safeError(RuntimeException e) {String s=e.getMessage();return s!=null && s.length()<=160 && s.matches("(?:approval|voucher|accounting|asset)\\.error\\.[A-Za-z0-9]+")?s:"approval.error.validation";}
 }

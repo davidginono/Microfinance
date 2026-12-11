@@ -58,6 +58,20 @@ public class VoucherRepository {
         """;
     public void lockRequest(String institution,String branch,UUID key){jdbc.queryForList("select pg_advisory_xact_lock(hashtextextended(?,0))","CORE/"+institution+"/"+branch+"/"+key);}
     public Optional<Voucher> byRequest(String institution,String branch,UUID key){return jdbc.query(HEAD+" where v.sacco_id=? and v.station_id=? and v.request_key=?",this::voucher,institution,branch,key).stream().findFirst();}
+    public boolean isFixedAssetRequest(String institution,String branch,UUID key) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+            select exists(select 1 from fixed_asset_command where sacco_id=? and station_id=? and request_key=?)
+            """,Boolean.class,institution,branch,key));
+    }
+    public String fixedAssetSource(String institution,String branch,UUID journal) {
+        return jdbc.queryForObject("""
+            select case when exists(select 1 from fixed_asset where sacco_id=j.sacco_id and station_id=j.station_id
+                and source_journal=j.id) then 'LINKED'
+                when exists(select 1 from fixed_asset_command c where c.sacco_id=j.sacco_id and c.station_id=j.station_id
+                and c.request_key=j.request_key) then 'OWNED' else '' end
+            from gl_journal j where j.sacco_id=? and j.station_id=? and j.id=?
+            """,String.class,institution,branch,journal);
+    }
     public boolean sameRequest(UUID id,String hash,UUID actor){return Boolean.TRUE.equals(jdbc.queryForObject("select payload_hash=? and posted_by=? from accounting_voucher where id=?",Boolean.class,hash,actor,id));}
     public boolean loanRequestExists(String institution,String branch,UUID key){return Boolean.TRUE.equals(jdbc.queryForObject("select exists(select 1 from accountant_loan_receipt where sacco_id=? and station_id=? and request_key=?)",Boolean.class,institution,branch,key));}
     public Optional<Voucher> find(String institution,String branch,Type type,UUID id,boolean lock){return jdbc.query(HEAD+" where v.sacco_id=? and v.station_id=? and v.type=? and v.id=?"+(lock?" for update of v":""),this::voucher,institution,branch,type.name(),id).stream().findFirst();}

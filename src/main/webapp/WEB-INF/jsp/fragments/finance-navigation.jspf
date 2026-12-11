@@ -55,6 +55,14 @@
             </sec:authorize>
         </div>
     </sec:authorize>
+    <sec:authorize access="@access.has(principal, 'FIXED_ASSETS_VIEW')">
+        <h2 class="shell-sidebar-nav-heading" id="fixedAssetsHeading"><spring:message code="asset.title" /></h2>
+        <div class="shell-sidebar-group" role="group" aria-labelledby="fixedAssetsHeading">
+            <a href="<c:url value='/finance/fixed-assets' />" class="shell-sidebar-subitem ${fn:startsWith(requestUri,'/finance/fixed-assets') and requestUri ne '/finance/fixed-assets/depreciation' and requestUri ne '/finance/fixed-assets/reconciliation'?'shell-nav-active':''}"><spring:message code="asset.register" /></a>
+            <a href="<c:url value='/finance/fixed-assets/depreciation' />" class="shell-sidebar-subitem ${requestUri eq '/finance/fixed-assets/depreciation'?'shell-nav-active':''}"><spring:message code="asset.depreciation" /></a>
+            <a href="<c:url value='/finance/fixed-assets/reconciliation' />" class="shell-sidebar-subitem ${requestUri eq '/finance/fixed-assets/reconciliation'?'shell-nav-active':''}"><spring:message code="asset.reconciliation" /></a>
+        </div>
+    </sec:authorize>
     <sec:authorize access="@access.hasAny(principal, 'ACCOUNTING_ACCOUNTS_VIEW', 'ACCOUNTING_ACCOUNT_RULES_VIEW', 'ACCOUNTING_OPENING_BALANCES_VIEW', 'FINANCIAL_YEARS_VIEW')">
         <h2 class="shell-sidebar-nav-heading" id="accountingSetupHeading"><spring:message code="finance.nav.setup" /></h2>
         <div class="shell-sidebar-group" role="group" aria-labelledby="accountingSetupHeading">
