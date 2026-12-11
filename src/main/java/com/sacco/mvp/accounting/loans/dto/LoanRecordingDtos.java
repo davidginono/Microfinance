@@ -120,6 +120,8 @@ public final class LoanRecordingDtos {
         private UUID requestKey = UUID.randomUUID();
         private UUID clientId;
         @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+        private com.sacco.mvp.clients.onboarding.dto.OnboardingDtos.OfficerChange officerChange;
+        @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
         private UUID topUpSourceLoanId;
         @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
         private BigDecimal topUpAdditionalAmount;

@@ -95,7 +95,7 @@ public class ManagementReportService {
             String accountSelection=start==null?(end==null?"":"≤ "+end.label()):end==null?"≥ "+start.label():start.label()+" → "+end.label();
             var client=selectedClient(a,kind,p.clientId());
             var product=p.productId()==null?null:selectedProduct(a,kind,p.productId());
-            var staff=p.registeredByStaffId()==null?null:staffChoice(a,p.registeredByStaffId());
+            var staff=p.officerId()==null?null:staffChoice(a,p.officerId());
             var data=search.isEmpty()?reports.read(a,kind,p,export):reports.read(a,kind,p,search);
             check(data.groups().size()<=1000 && (!export || data.rows().size()<=5000),"large");
             var identity=reports.identity(a);
@@ -129,7 +129,7 @@ public class ManagementReportService {
     public Result branchReport(com.sacco.mvp.branches.service.BranchService.ReadScope scope,Kind kind,Parameters p) {
         scope.require(com.sacco.mvp.domain.UserClaim.FINANCIAL_REPORTS_VIEW);
         scope.require(viewClaim(kind));
-        check(p==null || p.registeredByStaffId()==null,"staff");
+        check(p==null || p.officerId()==null,"staff");
         validate(p,clock.today(),clock.now(),kind);
         check(p.startAccount()==null && p.endAccount()==null && p.clientId()==null && p.productId()==null,"parameters");
         return limiter.run(() -> {
@@ -146,7 +146,7 @@ public class ManagementReportService {
     }
     public static void validate(Parameters p,java.time.LocalDate today,java.time.OffsetDateTime now,Kind kind){
         check(p!=null && p.from()!=null && p.through()!=null && p.cutoff()!=null,"parameters");
-        check(p.registeredByStaffId()==null || kind==null || kind.supportsStaffFilter(),"staff");
+        check(p.officerId()==null || kind==null || kind.supportsStaffFilter(),"staff");
         check(kind==null || !kind.isMonthlyDisbursement() || p.clientId()==null,"parameters");
         check(p.from().getYear()>=1900 && !p.through().isBefore(p.from()) && !p.through().isAfter(p.from().plusDays(366))
             && !p.through().isAfter(kind==Kind.EXPECTED_REPAYMENTS?today.plusDays(366):today) && !p.cutoff().isAfter(now) && p.page()>=0 && p.page()<=10000,"parameters");

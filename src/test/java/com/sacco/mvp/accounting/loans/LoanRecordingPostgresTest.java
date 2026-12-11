@@ -1187,12 +1187,46 @@ class LoanRecordingPostgresTest {
         assertThat(reports.read(actor,com.sacco.mvp.accounting.management.dto.ManagementReports.Kind.CASHBOOK,noAccounts,false).count()).isZero();
     }
 
-    @Test void loanReportsFilterByTheOriginalClientRegistrarWithinTheRecordedBranch() {
-        var registrar=operator("B1");
+    static com.sacco.mvp.clients.onboarding.dto.OnboardingDtos.OfficerChange officerChange(UUID client,UUID officer,int revision) {
+        var change=new com.sacco.mvp.clients.onboarding.dto.OnboardingDtos.OfficerChange();
+        change.setClientId(client);change.setOfficerId(officer);change.setRevision(revision);change.setRole("ACCOUNTANT");
+        return change;
+    }
+
+    @Test void concurrentAssignmentsKeepOneOwnerAndFailedHandoversRollBackTheLoan() throws Exception {
+        var first=operator("B1");var second=operator("B1");
+        var owners=context.getBean(com.sacco.mvp.clients.onboarding.service.OnboardingService.class);
+        var start=new java.util.concurrent.CountDownLatch(1);
+        try(var pool=java.util.concurrent.Executors.newFixedThreadPool(2)) {
+            var attempts=List.of(first,second).stream().map(officer->pool.submit(()->{
+                start.await();
+                try {
+                    owners.assignOfficer(actor,client,UUID.randomUUID(),officerChange(client,officer.getMemberId(),0));
+                    return "assigned";
+                } catch(IllegalArgumentException ex) {return ex.getMessage();}
+            })).toList();
+            start.countDown();
+            assertThat(List.of(attempts.getFirst().get(),attempts.getLast().get()))
+                .containsExactlyInAnyOrder("assigned","recording.error.officerChanged");
+        }
+        var form=form();var transfer=officerChange(client,operator("B2").getMemberId(),1);
+        transfer.setConfirmed(true);form.setOfficerChange(transfer);
+        assertThatThrownBy(()->service.save(actor,form)).hasMessage("recording.error.officer");
+        assertThat(jdbc.queryForObject("select count(*) from loan_applications where applicant_member_id=?",Integer.class,client)).isZero();
+        transfer.setOfficerId(first.getMemberId());
+        when(context.getBean(UserClaimService.class).effectiveClaims(eq(actor.getMemberId()),anyCollection(),anyBoolean()))
+            .thenReturn(Set.of(UserClaim.LOAN_RECORDING_CREATE));
+        assertThatThrownBy(()->owners.assignOfficer(actor,client,UUID.randomUUID(),transfer))
+            .isInstanceOf(com.sacco.mvp.security.MissingPermissionException.class);
+        assertThat(owners.officerState(actor,client).revision()).isOne();
+    }
+
+    @Test void loanReportsFollowClientOfficerHistoryWithinTheRecordedBranch() {
+        var officer=operator("B1");
         var editor=operator("B1");
         var otherBranch=operator("B2");
-        String staffNumber=registrar.getMemberId().toString();
-        jdbc.update("update members set staff_no=?,full_name='Synthetic registrar' where id=?",staffNumber,registrar.getMemberId());
+        String staffNumber=officer.getMemberId().toString();
+        jdbc.update("update members set staff_no=?,full_name='Synthetic officer' where id=?",staffNumber,officer.getMemberId());
         UUID otherClient=UUID.randomUUID();
         jdbc.update("""
             insert into members(id,sacco_id,station_id,member_no,full_name,status,position,is_member,password_hash,created_at)
@@ -1200,13 +1234,19 @@ class LoanRecordingPostgresTest {
             """,otherClient,institution,otherClient.toString());
         var clock=context.getBean(ApplicationClock.class);
         var onboarding=new com.sacco.mvp.clients.onboarding.repository.OnboardingRepository(jdbc,context.getBean(ObjectMapper.class));
-        onboarding.creation(registrar,client,UUID.randomUUID(),UUID.randomUUID(),"fixture",clock.now());
+        onboarding.creation(actor,client,UUID.randomUUID(),UUID.randomUUID(),"fixture",clock.now());
         jdbc.update("""
             insert into client_onboarding_revision(id,client_id,sacco_id,station_id,sequence,mode,profile,request_key,payload_hash,actor_id,recorded_at)
             values(?,?,?,'B1',1,'RECORDED','{}'::jsonb,?,'fixture',?,?)
             """,UUID.randomUUID(),client,institution,UUID.randomUUID(),editor.getMemberId(),clock.now());
 
-        var firstId=service.save(actor,form());
+        var firstForm=form();
+        firstForm.setOfficerChange(officerChange(client,officer.getMemberId(),0));
+        var firstId=service.save(actor,firstForm);
+        assertThat(service.save(actor,firstForm)).isEqualTo(firstId);
+        assertThat(onboarding.officerState(actor,client).revision()).isOne();
+        assertThat(onboarding.registry(actor,"","",null,0,"officer_name",TODAY)).filteredOn(r->r.id().equals(client))
+            .extracting(r->r.officer()).containsExactly("Synthetic officer");
         var secondForm=form();
         secondForm.setClientId(otherClient);
         var secondId=service.save(actor,secondForm);
@@ -1216,8 +1256,8 @@ class LoanRecordingPostgresTest {
         String secondNumber;
         try {
             when(clock.now()).thenReturn(beforeFunding.plusSeconds(1));
-            firstNumber=service.disburse(actor,post(firstId,"1000.00","D-REGISTRAR-1")).loanNumber();
-            secondNumber=service.disburse(actor,post(secondId,"1000.00","D-REGISTRAR-2")).loanNumber();
+            firstNumber=service.disburse(actor,post(firstId,"1000.00","D-OFFICER-1")).loanNumber();
+            secondNumber=service.disburse(actor,post(secondId,"1000.00","D-OFFICER-2")).loanNumber();
             receiptService().post(actor,receiptForm(firstId));
             var secondReceipt=receiptForm(secondId);
             secondReceipt.setClientId(otherClient);
@@ -1225,27 +1265,43 @@ class LoanRecordingPostgresTest {
         } finally {
             when(clock.now()).thenReturn(fixtureTime);
         }
-        var beforeOtherRegistration=beforeFunding.plusSeconds(2);
-        var laterRegistration=beforeOtherRegistration.plusSeconds(1);
-        onboarding.creation(editor,otherClient,UUID.randomUUID(),UUID.randomUUID(),"fixture",laterRegistration);
+        var beforeOtherAssignment=beforeFunding.plusSeconds(2);
+        var laterAssignment=beforeOtherAssignment.plusSeconds(1);
+        var owners=context.getBean(com.sacco.mvp.clients.onboarding.service.OnboardingService.class);
+        when(clock.now()).thenReturn(laterAssignment);
+        owners.assignOfficer(actor,otherClient,UUID.randomUUID(),officerChange(otherClient,editor.getMemberId(),0));
+        var transfer=officerChange(client,editor.getMemberId(),1);
+        assertThatThrownBy(()->owners.assignOfficer(actor,client,UUID.randomUUID(),transfer)).hasMessage("recording.error.handover");
+        transfer.setConfirmed(true);
+        when(clock.today()).thenReturn(TODAY.plusDays(1));
+        when(clock.now()).thenReturn(laterAssignment.plusSeconds(1));
+        owners.assignOfficer(actor,client,UUID.randomUUID(),transfer);
+        assertThat(onboarding.officerState(actor,client).name()).isEqualTo("Synthetic accountant");
+        assertThatThrownBy(()->owners.assignOfficer(actor,client,UUID.randomUUID(),transfer)).hasMessage("recording.error.officerChanged");
+        assertThat(owners.officerChoices(actor,"ACCOUNTANT","",0,otherBranch.getMemberId())).isEmpty();
+        assertThat(owners.officerChoices(actor,"LOAN_OFFICER","",0,editor.getMemberId())).isEmpty();
+        assertThatThrownBy(()->owners.officerState(otherBranch,client)).isInstanceOf(AccessDeniedException.class);
+        when(clock.today()).thenReturn(TODAY);
+        when(clock.now()).thenReturn(fixtureTime);
 
         var reports=new ManagementReportRepository(new org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate(jdbc));
-        assertThat(reports.staff(actor,staffNumber,0,null)).extracting(choice->choice.id()).containsExactly(registrar.getMemberId());
-        assertThat(reports.staff(otherBranch,"",0,registrar.getMemberId())).isEmpty();
-        jdbc.update("update members set station_id='B2',status='INACTIVE' where id in (?,?)",registrar.getMemberId(),client);
-        assertThat(reports.staff(actor,"synthetic registrar",0,null)).extracting(choice->choice.id()).containsExactly(registrar.getMemberId());
+        assertThat(reports.staff(actor,staffNumber,0,null)).extracting(choice->choice.id()).containsExactly(officer.getMemberId());
+        assertThat(reports.staff(otherBranch,"",0,officer.getMemberId())).isEmpty();
+        jdbc.update("update members set station_id='B2',status='INACTIVE' where id in (?,?)",officer.getMemberId(),client);
+        assertThat(reports.staff(actor,"synthetic officer",0,null)).extracting(choice->choice.id()).containsExactly(officer.getMemberId());
         var foreign=mock(AppUserPrincipal.class);
         when(foreign.getSaccoId()).thenReturn("FOREIGN-"+institution);
         when(foreign.getStationId()).thenReturn("B1");
-        assertThat(reports.staff(foreign,"",0,registrar.getMemberId())).isEmpty();
+        assertThat(reports.staff(foreign,"",0,officer.getMemberId())).isEmpty();
 
         var from=TODAY.minusMonths(1).withDayOfMonth(1);
-        var cutoff=laterRegistration.plusSeconds(1);
-        var selected=new Parameters(from,TODAY,cutoff,null,null,null,"",0,product,registrar.getMemberId());
+        var cutoff=laterAssignment.plusSeconds(1);
+        var selected=new Parameters(from,TODAY,cutoff,null,null,null,"",0,product,officer.getMemberId());
         var other=new Parameters(from,TODAY,cutoff,null,null,null,"",0,product,editor.getMemberId());
-        var otherBeforeRegistration=new Parameters(from,TODAY,beforeOtherRegistration,null,null,null,"",0,product,editor.getMemberId());
+        var afterTransfer=new Parameters(from,TODAY.plusDays(1),cutoff,null,null,null,"",0,product,officer.getMemberId());
+        var otherBeforeAssignment=new Parameters(from,TODAY,beforeOtherAssignment,null,null,null,"",0,product,editor.getMemberId());
         var all=new Parameters(from,TODAY,cutoff,null,null,null,"",0,product);
-        var differentClient=new Parameters(from,TODAY,cutoff,null,null,otherClient,"",0,product,registrar.getMemberId());
+        var differentClient=new Parameters(from,TODAY,cutoff,null,null,otherClient,"",0,product,officer.getMemberId());
         for(var kind:List.of(Kind.DISBURSED_LOANS_AUDIT,Kind.EXPECTED_REPAYMENTS,Kind.LOAN_REPAYMENT_TRANSACTIONS,
                 Kind.LOAN_PORTFOLIO,Kind.PORTFOLIO_RISK,Kind.PORTFOLIO_ANALYSIS)){
             var preview=reports.read(actor,kind,selected,false);
@@ -1254,11 +1310,12 @@ class LoanRecordingPostgresTest {
             assertThat(reports.read(actor,kind,other,false).rows()).as(kind.name())
                 .extracting(row->row.get("loanId")).containsExactly(secondNumber);
             assertThat(reports.read(actor,kind,all,false).count()).as(kind.name()).isEqualTo(2);
-            assertThat(reports.read(actor,kind,otherBeforeRegistration,false).count()).as(kind.name()).isZero();
+            assertThat(reports.read(actor,kind,afterTransfer,false).count()).as(kind.name()).isZero();
+            assertThat(reports.read(actor,kind,otherBeforeAssignment,false).count()).as(kind.name()).isZero();
             assertThat(reports.read(actor,kind,differentClient,false).count()).as(kind.name()).isZero();
             assertThat(reports.read(otherBranch,kind,selected,false).count()).as(kind.name()).isZero();
         }
-        var selectedBeforeFunding=new Parameters(from,TODAY,beforeFunding,null,null,null,"",0,product,registrar.getMemberId());
+        var selectedBeforeFunding=new Parameters(from,TODAY,beforeFunding,null,null,null,"",0,product,officer.getMemberId());
         var allBeforeFunding=new Parameters(from,TODAY,beforeFunding,null,null,null,"",0,product);
         assertThat(reports.read(actor,Kind.DISBURSED_LOANS_AUDIT,selectedBeforeFunding,false).excluded()).isEqualTo(1);
         assertThat(reports.read(actor,Kind.DISBURSED_LOANS_AUDIT,allBeforeFunding,false).excluded()).isEqualTo(2);
@@ -2383,7 +2440,12 @@ class LoanRecordingPostgresTest {
         @Bean com.sacco.mvp.grouplending.service.SharedCreditExposureService sharedCredit(JdbcTemplate jdbc){var messages=new org.springframework.context.support.ResourceBundleMessageSource();messages.setBasename("messages");messages.setDefaultEncoding("UTF-8");return new com.sacco.mvp.grouplending.service.SharedCreditExposureService(new com.sacco.mvp.grouplending.repository.SharedCreditExposureRepository(jdbc),messages);}
         @Bean com.sacco.mvp.grouplending.service.GroupLendingService groupRegistry(JdbcTemplate jdbc,GeneralLedgerService access,ApplicationClock clock,AuditService audit,ObjectMapper json){return new com.sacco.mvp.grouplending.service.GroupLendingService(new com.sacco.mvp.grouplending.repository.GroupLendingRepository(jdbc),access,audit,clock,json);}
         @Bean com.sacco.mvp.grouplending.service.SimpleGroupLoanService simpleGroups(JdbcTemplate jdbc,GeneralLedgerService access,ApplicationClock clock,AuditService audit,ObjectMapper json){var qualification=mock(LoanQualificationPolicyService.class);when(qualification.groupPolicy(anyString(),anyString())).thenReturn(new LoanQualificationPolicyService.GroupQualificationPolicy(null,null,null));return new com.sacco.mvp.grouplending.service.SimpleGroupLoanService(new com.sacco.mvp.grouplending.repository.SimpleGroupLoanRepository(jdbc),access,clock,audit,json,qualification);}
-        @Bean com.sacco.mvp.accounting.loans.service.LoanRecordingEvidenceService recordingEvidence(){return mock(com.sacco.mvp.accounting.loans.service.LoanRecordingEvidenceService.class);}
+        @Bean com.sacco.mvp.accounting.loans.service.LoanRecordingEvidenceService recordingEvidence(com.sacco.mvp.clients.onboarding.service.OnboardingService onboarding) {
+            var evidence=mock(com.sacco.mvp.accounting.loans.service.LoanRecordingEvidenceService.class,
+                withSettings().useConstructor(null,null,null,null,null,onboarding));
+            doCallRealMethod().when(evidence).assignOfficer(any(),any());
+            return evidence;
+        }
         @Bean LoanRecordingService recording(JdbcTemplate j,LoanApplicationRepository loans,LoanProductSettingRepository products,LoanRepaymentLedgerService repayments,GeneralLedgerService accounting,ObjectMapper mapper,ApplicationClock clock,AuditService audit,com.sacco.mvp.repository.StoredUploadRepository uploadRepository,WorkflowRoutingService routing,com.sacco.mvp.repository.LoanProductBoardReviewerRepository contextReviewers,com.sacco.mvp.repository.ManagerReviewRepository contextReviews,MemberDirectoryService contextDirectory,com.sacco.mvp.grouplending.service.GroupSharedLoanService sharedLoans,com.sacco.mvp.grouplending.service.SharedCreditExposureService sharedCredit,com.sacco.mvp.grouplending.service.SimpleGroupLoanService simpleGroups,com.sacco.mvp.accounting.loans.service.LoanRecordingEvidenceService evidence,PlatformTransactionManager tx,com.sacco.mvp.repository.SaccoStationPolicyRepository stationPolicies,com.sacco.mvp.accounting.penalties.service.PenaltyPolicyService penalties){var storage=new StoredUploadStorageService(uploadRepository);org.springframework.test.util.ReflectionTestUtils.setField(storage,"uploadsRoot","target/request-upload-fixture");var numbers=mock(ApplicationNumberService.class);var next=new AtomicLong(1000000000);when(numbers.nextFor(anyString())).thenAnswer(i->next.incrementAndGet());return new LoanRecordingService(new LoanRecordingRepository(j),loans,products,numbers,new RepaymentScheduleService(mapper,products),repayments,accounting,new VoucherRepository(j),mapper,clock,audit,new LoanAttachmentService(mapper,mock(AdminAlertService.class),storage),new com.sacco.mvp.accounting.loans.service.LoanDisbursementNumberService(new com.sacco.mvp.accounting.loans.repository.LoanNumberRepository(j),new VoucherRepository(j),clock),routing,contextReviews,repaymentPolicy(j,accounting,clock,audit),chargeService(j,accounting,clock,audit,mapper),new com.sacco.mvp.accounting.loans.service.LoanProductAccountService(new com.sacco.mvp.accounting.loans.repository.LoanProductAccountRepository(j),clock,audit,accounting),sharedLoans,sharedCredit,simpleGroups,evidence,new LoanQualificationPolicyService(null,stationPolicies),tx,null,penalties);}
         @Bean com.sacco.mvp.accounting.service.VoucherService vouchers(JdbcTemplate j,GeneralLedgerService accounting,ApplicationClock clock,AuditService audit,ObjectMapper json){return new com.sacco.mvp.accounting.service.VoucherService(new VoucherRepository(j),accounting,clock,audit,(JsonMapper)json,new com.sacco.mvp.accounting.approval.service.VoucherApprovalGate(new com.sacco.mvp.accounting.approval.repository.VoucherWorkflowRepository(j,json),accounting),new com.sacco.mvp.accounting.statements.service.EquityMovementService(new com.sacco.mvp.accounting.statements.repository.StatementSetupRepository(j),accounting,audit,json));}
         @Bean com.sacco.mvp.accounting.loans.service.LoanGroupApprovalService groupApproval(JdbcTemplate jdbc,GeneralLedgerService accounting,MemberDirectoryService members,AuditService audit,ApplicationClock clock,ObjectMapper mapper,LoanRecordingService loans){return new com.sacco.mvp.accounting.loans.service.LoanGroupApprovalService(new LoanRecordingRepository(jdbc),accounting,members,audit,clock,mapper,loans,mock(SaccoConfigurationService.class),mock(OutboxService.class));}

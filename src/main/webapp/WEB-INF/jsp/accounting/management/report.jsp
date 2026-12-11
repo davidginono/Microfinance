@@ -18,7 +18,7 @@
       <c:param name="startAccount" value="${filter.startAccount}" /><c:param name="endAccount" value="${filter.endAccount}" />
       <c:param name="clientId" value="${filter.clientId}" /><c:param name="product" value="${filter.product}" /><c:param name="productId" value="${filter.productId}" />
       <c:if test="${kind.isMonthlyDisbursement()}"><c:param name="breakdown" value="${report.parameters.breakdown}" /></c:if>
-      <c:if test="${not empty filter.registeredByStaffId}"><c:param name="registeredByStaffId" value="${filter.registeredByStaffId}" /></c:if>
+      <c:if test="${not empty filter.officerId}"><c:param name="officerId" value="${filter.officerId}" /></c:if>
     </c:url>
     <div class="report-page-actions" data-aws-action-pin="true">
       <a class="app-btn btn-neutral" href="<c:out value='${parametersUrl}' />"><spring:message code="management.editParameters" /></a>
@@ -30,7 +30,7 @@
             <c:if test="${kind.isMonthlyDisbursement()}"><c:param name="breakdown" value="${report.parameters.breakdown}" /></c:if>
             <c:param name="startAccount" value="${filter.startAccount}" /><c:param name="endAccount" value="${filter.endAccount}" />
             <c:param name="clientId" value="${filter.clientId}" /><c:param name="product" value="${filter.product}" /><c:param name="productId" value="${filter.productId}" />
-            <c:if test="${not empty filter.registeredByStaffId}"><c:param name="registeredByStaffId" value="${filter.registeredByStaffId}" /></c:if>
+            <c:if test="${not empty filter.officerId}"><c:param name="officerId" value="${filter.officerId}" /></c:if>
           </c:url>
           <a class="app-btn btn-neutral" href="<c:out value='${outputUrl}' />" data-print-action="${output eq 'print'}"><report:reportExport format="${output}" /></a>
         </c:forEach>
@@ -84,9 +84,9 @@
     <c:if test="${kind.supportsStaffFilter()}">
       <c:url value="/reports/financial/operations/${reportName}/choices/staff" var="staffLookup" />
       <label data-loan-choice data-lazy-choice data-choice-url="<c:out value='${staffLookup}' />">
-        <spring:message code="management.registeredByStaff" />
-        <select class="aws-control" name="registeredByStaffId" data-choice-select data-searchable="true">
-          <option value="" data-empty-option="true"><spring:message code="management.allStaff" /></option>
+        <spring:message code="management.officer" />
+        <select class="aws-control" name="officerId" data-choice-select data-searchable="true">
+          <option value="" data-empty-option="true"><spring:message code="management.allOfficers" /></option>
           <c:if test="${not empty staffChoice}"><option selected value="${staffChoice.id}"><c:out value="${staffChoice.label}" /></option></c:if>
         </select>
         <%@ include file="../loans/choice-search.jspf" %>
@@ -119,7 +119,7 @@
           <c:if test="${kind.isMonthlyDisbursement()}"><c:param name="breakdown" value="${report.parameters.breakdown}" /></c:if>
           <c:param name="startAccount" value="${filter.startAccount}" /><c:param name="endAccount" value="${filter.endAccount}" />
           <c:param name="clientId" value="${filter.clientId}" /><c:param name="product" value="${filter.product}" /><c:param name="productId" value="${filter.productId}" />
-          <c:if test="${not empty filter.registeredByStaffId}"><c:param name="registeredByStaffId" value="${filter.registeredByStaffId}" /></c:if>
+          <c:if test="${not empty filter.officerId}"><c:param name="officerId" value="${filter.officerId}" /></c:if>
         </c:url>
         <a class="app-btn btn-neutral" data-report-preview-page href="<c:out value='${pageUrl}' />"><spring:message code="common.${move}" /></a>
       </c:if>

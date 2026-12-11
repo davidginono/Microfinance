@@ -50,7 +50,7 @@ class ReportProductChoicesTest {
     }
 
     @Test void staffLookupUsesReportClaimsAndRejectsUnsupportedReportsOrUnknownStaff(){
-        var choice=new Choice(UUID.randomUUID(),"10031","Synthetic registrar");
+        var choice=new Choice(UUID.randomUUID(),"10031","Synthetic officer");
         when(repository.staff(actor,"10031",1,null)).thenReturn(List.of(choice));
         assertThat(service.choices(actor,Kind.LOAN_PORTFOLIO,"staff","10031",1)).containsExactly(choice);
         verify(guard).requireActor(actor,"FINANCIAL_REPORTS_VIEW");

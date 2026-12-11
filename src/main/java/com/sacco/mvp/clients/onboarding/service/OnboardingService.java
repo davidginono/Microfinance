@@ -6,6 +6,7 @@ import com.sacco.mvp.accounting.service.GeneralLedgerService;
 import com.sacco.mvp.clients.onboarding.dto.OnboardingDtos.*;
 import com.sacco.mvp.clients.onboarding.repository.OnboardingRepository;
 import com.sacco.mvp.domain.AuditEventStatus;
+import com.sacco.mvp.domain.Position;
 import com.sacco.mvp.security.AppUserPrincipal;
 import com.sacco.mvp.service.*;
 import com.sacco.mvp.web.form.MemberRegistrationForm;
@@ -26,6 +27,8 @@ import java.util.*;
 @Service
 @RequiredArgsConstructor
 public class OnboardingService {
+    public static final List<Position> OFFICER_ROLES = Position.staffAssignableRoles()
+        .stream().filter(role->!role.isSuperAdminRole()).toList();
     public static final Set<String> IDENTITY_TYPES=Set.of("NATIONAL_ID","PASSPORT","VOTER_ID","DRIVING_LICENCE","OTHER");
     public static final Set<String> DOCUMENT_CATEGORIES=Set.of("IDENTITY","ADDRESS","ACTIVITY","CONSENT","PROFILE_PHOTO","SPOUSE_PHOTO");
     public static final Set<String> PHOTO_CATEGORIES=Set.of("PROFILE_PHOTO","SPOUSE_PHOTO");
@@ -43,6 +46,39 @@ public class OnboardingService {
     public void authorize(AppUserPrincipal a,String action) {
         access.requireActor(a,"CLIENT_ONBOARDING_VIEW");
         if(!action.equals("VIEW"))access.requireActor(a,"CLIENT_ONBOARDING_"+action);
+    }
+
+    @Transactional(readOnly=true)
+    public OfficerState officerState(AppUserPrincipal actor,UUID client) {
+        access.requireActor(actor,"LOAN_RECORDING_CREATE");
+        return records.officerState(actor,client);
+    }
+
+    @Transactional(readOnly=true)
+    public List<OfficerChoice> officerChoices(AppUserPrincipal actor,String role,String search,int page,UUID selected) {
+        access.requireActor(actor,"LOAN_RECORDING_CREATE");
+        check(OFFICER_ROLES.stream().anyMatch(r->r.name().equals(role)) && search.length()<=100,"query");
+        page(page);
+        return records.officerChoices(actor,role,search.strip(),page,selected,false);
+    }
+
+    @Transactional
+    public void assignOfficer(AppUserPrincipal actor,UUID client,UUID key,OfficerChange change) {
+        access.requireActor(actor,"LOAN_RECORDING_CREATE");
+        if(client==null || !client.equals(change.getClientId()) || change.getOfficerId()==null || change.getRevision()==null
+                || change.getRevision()<0 || OFFICER_ROLES.stream().noneMatch(r->r.name().equals(change.getRole())))
+            throw new IllegalArgumentException("recording.error.officer");
+        if(change.getRevision()>0) {
+            access.requireActor(actor,"CLIENT_ONBOARDING_UPDATE");
+            if(!change.isConfirmed())throw new IllegalArgumentException("recording.error.handover");
+        }
+        records.lockOfficerClient(actor,client);
+        if(records.assignedByRequest(actor,key,change))return;
+        if(records.officerState(actor,client).revision()!=change.getRevision())
+            throw new IllegalArgumentException("recording.error.officerChanged");
+        if(records.officerChoices(actor,change.getRole(),"",0,change.getOfficerId(),true).isEmpty())
+            throw new IllegalArgumentException("recording.error.officer");
+        records.assignOfficer(actor,key,change,today(),clock.now());
     }
     public LocalDate today() {return clock.today();}
     @Transactional(readOnly=true)
@@ -64,7 +100,7 @@ public class OnboardingService {
     public Registry registry(AppUserPrincipal actor,String search,String status,UUID groupId,int page,String sort) {
         authorize(actor,"VIEW");check(search!=null&&search.length()<=100,"query");page(page);
         check(Set.of("","ACTIVE","INACTIVE","EXIT_REQUESTED","CLOSED").contains(status),"query");
-        var fields=Map.of("number","m.member_no","name","m.full_name","state","client_status","group","group_names");
+        var fields=Map.of("number","m.member_no","name","m.full_name","state","client_status","group","group_names","officer","officer_name");
         var order=clientOrder(sort,fields)+ResourceTableSort.secondary("client-onboarding",fields);
         var selectedGroup=groupId==null?null:records.registryGroup(actor,groupId)
             .orElseThrow(()->new org.springframework.security.access.AccessDeniedException("Group unavailable"));

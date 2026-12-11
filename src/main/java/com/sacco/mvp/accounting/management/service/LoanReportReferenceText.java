@@ -65,7 +65,7 @@ public final class LoanReportReferenceText {
         if (report.kind() != Kind.LOAN_REPAYMENT_TRANSACTIONS && !report.clientSelection().isBlank())
             details.add(label.apply("client") + ": " + report.clientSelection());
         if (!report.staffSelection().isBlank())
-            details.add(label.apply("registeredByStaff") + ": " + report.staffSelection());
+            details.add(label.apply("officer") + ": " + report.staffSelection());
         return details;
     }
 

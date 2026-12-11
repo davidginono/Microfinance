@@ -106,7 +106,7 @@ public class ReceiptBatchService {
         details.put("rows", report.count());
         if (parameters.clientId() != null) details.put("clientId",parameters.clientId().toString());
         if (parameters.productId() != null) details.put("productId",parameters.productId().toString());
-        if (parameters.registeredByStaffId() != null) details.put("staffId",parameters.registeredByStaffId().toString());
+        if (parameters.officerId() != null) details.put("officerId",parameters.officerId().toString());
         event(actor,id,"RECEIPT_BATCH_EXPECTED_TEMPLATE_EXPORTED",details);
     }
 

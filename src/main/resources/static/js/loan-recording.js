@@ -51,6 +51,9 @@
     more.addEventListener('click', () => {binding.cancel(); load(page + 1);});
     const cancel = () => {binding.cancel(); ++request; controller?.abort(); loading = false; picker.setLoading(false); more.disabled = false;};
     choiceCleanup.set(box, cancel);
+    box.addEventListener('loan-choice:reset', () => {
+      cancel(); loadedSearch = undefined; page = 0; search.value = ''; showError(false); more.hidden = true;
+    });
     select.addEventListener('neo-select:close', cancel);
     select.addEventListener('neo-select:open', () => {if (!loading && (loadedSearch !== search.value || failed || error.textContent)) {binding.cancel(); load();}});
     if(box.hasAttribute('data-hydrate-selection') && select.value){

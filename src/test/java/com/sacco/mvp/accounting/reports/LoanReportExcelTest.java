@@ -135,9 +135,9 @@ class LoanReportExcelTest {
             var p=source.parameters();
             var filter=new Parameters(p.from(),p.through(),p.cutoff(),null,null,null,"",0,null,UUID.randomUUID());
             var filtered=new Result(kind,filter,source.institution(),source.branch(),source.columns(),source.rows(),source.groups(),
-                source.totals(),source.count(),source.excluded(),false,"","","10031 — Synthetic registrar",Map.of());
+                source.totals(),source.count(),source.excluded(),false,"","","10031 — Synthetic officer",Map.of());
             for(var locale:List.of(Locale.ENGLISH,Locale.forLanguageTag("sw"))){
-                String label=messages.getMessage("management.registeredByStaff",null,locale);
+                String label=messages.getMessage("management.officer",null,locale);
                 try(var book=new XSSFWorkbook(new ByteArrayInputStream(excel.build(filtered,locale)))){
                     for(var sheet:book){
                         var metadata=new ArrayList<String>();
@@ -148,7 +148,7 @@ class LoanReportExcelTest {
                     }
                 }
                 try(var document=org.apache.pdfbox.Loader.loadPDF(pdf.build(filtered,locale))){
-                    assertThat(new org.apache.pdfbox.text.PDFTextStripper().getText(document)).contains(label,"Synthetic registrar");
+                    assertThat(new org.apache.pdfbox.text.PDFTextStripper().getText(document)).contains(label,"Synthetic officer");
                 }
             }
         }

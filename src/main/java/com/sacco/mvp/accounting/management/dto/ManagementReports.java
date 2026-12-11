@@ -25,14 +25,14 @@ public final class ManagementReports {
     public enum DisbursementBreakdown { AGE, GENDER }
 
     public record Parameters(LocalDate from, LocalDate through, OffsetDateTime cutoff, UUID startAccount,
-            UUID endAccount, UUID clientId, String product, int page, UUID productId, UUID registeredByStaffId,
+            UUID endAccount, UUID clientId, String product, int page, UUID productId, UUID officerId,
             DisbursementBreakdown breakdown) {
         public Parameters {
             if (breakdown == null) breakdown = DisbursementBreakdown.AGE;
         }
         public Parameters(LocalDate from, LocalDate through, OffsetDateTime cutoff, UUID startAccount,
-                UUID endAccount, UUID clientId, String product, int page, UUID productId, UUID registeredByStaffId) {
-            this(from,through,cutoff,startAccount,endAccount,clientId,product,page,productId,registeredByStaffId,DisbursementBreakdown.AGE);
+                UUID endAccount, UUID clientId, String product, int page, UUID productId, UUID officerId) {
+            this(from,through,cutoff,startAccount,endAccount,clientId,product,page,productId,officerId,DisbursementBreakdown.AGE);
         }
         public Parameters(LocalDate from, LocalDate through, OffsetDateTime cutoff, UUID startAccount,
                 UUID endAccount, UUID clientId, String product, int page) {
@@ -43,10 +43,10 @@ public final class ManagementReports {
             this(from,through,cutoff,startAccount,endAccount,clientId,product,page,productId,null);
         }
         public Parameters withProductName(String name) {
-            return new Parameters(from,through,cutoff,startAccount,endAccount,clientId,name,page,productId,registeredByStaffId,breakdown);
+            return new Parameters(from,through,cutoff,startAccount,endAccount,clientId,name,page,productId,officerId,breakdown);
         }
         public Parameters withBreakdown(DisbursementBreakdown selected) {
-            return new Parameters(from,through,cutoff,startAccount,endAccount,clientId,product,page,productId,registeredByStaffId,selected);
+            return new Parameters(from,through,cutoff,startAccount,endAccount,clientId,product,page,productId,officerId,selected);
         }
     }
     public record Choice(UUID id, String code, String name, String label) {
@@ -84,7 +84,7 @@ public final class ManagementReports {
         public boolean isReferenceLayout(){return Set.of(Kind.DISBURSED_LOANS_AUDIT,Kind.EXPECTED_REPAYMENTS,Kind.LOAN_REPAYMENT_TRANSACTIONS).contains(kind);}
         public String getEmptyKey() {
             if (kind==Kind.DAILY_COLLECTIONS) return "dailyEmpty";
-            if (kind==Kind.EXPECTED_REPAYMENTS && parameters.registeredByStaffId()==null
+            if (kind==Kind.EXPECTED_REPAYMENTS && parameters.officerId()==null
                     && count==0 && excluded==0 && !clientSelection.isBlank()) return "expectedClientEmpty";
             return "empty";
         }

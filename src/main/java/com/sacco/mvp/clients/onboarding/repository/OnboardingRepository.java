@@ -47,8 +47,14 @@ public class OnboardingRepository {
                  from lending_group_member gm join lending_group g
                    on g.id=gm.group_id and g.sacco_id=gm.sacco_id and g.station_id=gm.station_id
                  where gm.sacco_id=m.sacco_id and gm.station_id=m.station_id and gm.client_id=m.id
-                   and gm.ends_on is null and gm.starts_on<=?) group_names
+                   and gm.ends_on is null and gm.starts_on<=?) group_names, officer.full_name officer_name
             from members m left join client_exit_current e on e.client_id=m.id and e.sacco_id=m.sacco_id
+            left join lateral (
+                select h.officer_id from client_officer_assignment h
+                where h.client_id=m.id and h.sacco_id=m.sacco_id and h.station_id=m.station_id
+                order by h.revision desc limit 1
+            ) assignment on true
+            left join members officer on officer.id=assignment.officer_id and officer.sacco_id=m.sacco_id
             where m.sacco_id=? and m.station_id=? and (m.is_member or (m.is_member is null and m.position='MEMBER'))
               and (m.member_no ilike ? escape '!' or m.full_name ilike ? escape '!')
               and (?='' or coalesce(nullif(e.state,'CANCELLED'),case when m.status='ACTIVE' then 'ACTIVE' else 'INACTIVE' end)=?)
@@ -59,9 +65,59 @@ public class OnboardingRepository {
               ))
             order by %s,m.id limit 26 offset ?
             """.formatted(order),(r,n)->new RegistryClient(r.getObject("id",UUID.class),r.getString("member_no"),
-                r.getString("full_name"),r.getString("client_status"),r.getString("group_names")),
+                r.getString("full_name"),r.getString("client_status"),r.getString("group_names"),r.getString("officer_name")),
             day,actor.getSaccoId(),actor.getStationId(),matching,matching,status,status,groupId,groupId,day,page*25);
     }
+    public OfficerState officerState(AppUserPrincipal a, UUID client) {
+        return jdbc.query("""
+            select coalesce(h.revision,0),o.full_name,
+                (select count(*) from loan_applications l where l.sacco_id=m.sacco_id and l.station_id=m.station_id
+                 and l.applicant_member_id=m.id and l.status in ('DISBURSED','PAR','DEFAULTED')) active_loans
+            from members m left join lateral (
+                select revision,officer_id from client_officer_assignment
+                where sacco_id=m.sacco_id and station_id=m.station_id and client_id=m.id
+                order by revision desc limit 1
+            ) h on true left join members o on o.id=h.officer_id and o.sacco_id=m.sacco_id
+            where m.id=? and m.sacco_id=? and m.station_id=? and m.is_member and m.status='ACTIVE'
+            """,(r,n)->new OfficerState(r.getInt(1),r.getString(2),r.getLong(3)),client,a.getSaccoId(),a.getStationId())
+            .stream().findFirst().orElseThrow(()->new AccessDeniedException("Client unavailable"));
+    }
+
+    public void lockOfficerClient(AppUserPrincipal a, UUID client) {
+        if(jdbc.queryForList("select id from members where id=? and sacco_id=? and station_id=? and is_member and status='ACTIVE' for no key update",
+                UUID.class,client,a.getSaccoId(),a.getStationId()).isEmpty())throw new AccessDeniedException("Client unavailable");
+    }
+
+    public List<OfficerChoice> officerChoices(AppUserPrincipal a,String role,String search,int page,UUID selected,boolean lock) {
+        return jdbc.query("""
+            select s.id,s.full_name from members s where s.sacco_id=? and s.station_id=? and s.status='ACTIVE'
+              and not coalesce(s.is_member,s.position='MEMBER') and s.position is distinct from 'ADMIN'
+              and (s.staff_access_status='ACTIVE' or (s.staff_access_status='NONE' and coalesce(s.staff_no,'')=''
+                   and s.staff_access_assigned_at is null and s.staff_access_activated_at is null))
+              and not exists(select 1 from member_staff_roles r where r.member_id=s.id and r.role_name='ADMIN')
+              and (s.position=? or exists(select 1 from member_staff_roles r where r.member_id=s.id and r.role_name=?))
+              and (?::uuid is null or s.id=?) and strpos(lower(concat_ws(' ',s.full_name,s.staff_no)),?)>0
+            order by lower(s.full_name),s.id limit 26 offset ?
+            """+(lock?" for share of s":""),(r,n)->new OfficerChoice(r.getObject(1,UUID.class),r.getString(2)),
+            a.getSaccoId(),a.getStationId(),role,role,selected,selected,search.toLowerCase(Locale.ROOT),page*25);
+    }
+
+    public boolean assignedByRequest(AppUserPrincipal a, UUID key, OfficerChange change) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+            select exists(select 1 from client_officer_assignment where sacco_id=? and station_id=? and request_key=?
+                and actor_id=? and client_id=? and officer_id=? and staff_role=? and revision=?)
+            """,Boolean.class,a.getSaccoId(),a.getStationId(),key,a.getMemberId(),change.getClientId(),
+            change.getOfficerId(),change.getRole(),change.getRevision()+1));
+    }
+
+    public void assignOfficer(AppUserPrincipal a, UUID key, OfficerChange change, LocalDate day, OffsetDateTime now) {
+        jdbc.update("""
+            insert into client_officer_assignment(sacco_id,station_id,client_id,revision,officer_id,staff_role,
+                actor_id,request_key,effective_on,recorded_at) values(?,?,?,?,?,?,?,?,?,?)
+            """,a.getSaccoId(),a.getStationId(),change.getClientId(),change.getRevision()+1,change.getOfficerId(),
+            change.getRole(),a.getMemberId(),key,day,now);
+    }
+
     public String exitState(AppUserPrincipal actor,UUID client) {
         return jdbc.query("""
             select nullif(e.state,'CANCELLED') from client_exit_current e join members m on m.id=e.client_id

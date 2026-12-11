@@ -1,0 +1,34 @@
+<div data-primary-officer hidden data-root="<c:url value='/finance/loan-recording'/>"
+     data-unassigned="<spring:message code='officer.unassigned'/>" data-loading="<spring:message code='common.loading'/>"
+     data-error="<spring:message code='recording.lookupError'/>" data-changed="<spring:message code='recording.error.officerChanged'/>">
+    <strong><spring:message code="officer.primary"/></strong>
+    <span data-current-officer aria-live="polite"></span>
+    <button type="button" class="app-btn btn-neutral" data-officer-retry hidden><spring:message code="navigation.retry"/></button>
+    <sec:authorize access="@access.has(principal,'CLIENT_ONBOARDING_UPDATE')">
+        <button type="button" class="app-btn btn-neutral" data-change-officer data-cancel="<spring:message code='common.cancel'/>" hidden><spring:message code="officer.change"/></button>
+    </sec:authorize>
+    <div class="loan-form-grid" data-officer-inputs hidden>
+        <input type="hidden" name="officerChange.clientId" disabled value="<c:out value='${recordForm.officerChange.clientId}'/>"/>
+        <input type="hidden" name="officerChange.revision" disabled value="<c:out value='${recordForm.officerChange.revision}'/>"/>
+        <label><spring:message code="profile.role"/>
+            <select class="aws-control" name="officerChange.role" disabled>
+                <option value=""><spring:message code="recording.choose"/></option>
+                <c:forEach items="${officerRoles}" var="role"><option value="${role}" ${role.name()==recordForm.officerChange.role?'selected':''}><spring:message code="userGroup.${role}"/></option></c:forEach>
+            </select>
+        </label>
+        <div data-loan-choice data-lazy-choice hidden>
+            <label><spring:message code="kyc.field.officer"/>
+                <select class="aws-control" name="officerChange.officerId" data-choice-select disabled>
+                    <option value=""><spring:message code="credit.chooseOfficer"/></option>
+                    <c:if test="${not empty recordForm.officerChange.officerId}"><option selected value="<c:out value='${recordForm.officerChange.officerId}'/>"><spring:message code="common.loading"/></option></c:if>
+                </select>
+            </label><%@ include file="choice-search.jspf" %>
+        </div>
+        <div data-officer-confirm hidden>
+            <p><spring:message code="officer.activeLoans"/> <span data-officer-loans></span></p>
+            <label><input type="checkbox" name="officerChange.confirmed" value="true" disabled ${recordForm.officerChange.confirmed?'checked':''}/>
+                <spring:message code="officer.confirm"/>
+            </label>
+        </div>
+    </div>
+</div>

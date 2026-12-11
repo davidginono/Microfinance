@@ -42,7 +42,7 @@ class ClientOnboardingMvcTest {
     }
     @Test void registryPassesClientStatusSelectedGroupAndSortToTheService() throws Exception {
         var group=new GroupChoice(UUID.randomUUID(),"Example group");
-        var records=new Page<>(List.of(new RegistryClient(client,"CL-TEST","Example client","INACTIVE","Example group")),1,true);
+        var records=new Page<>(List.of(new RegistryClient(client,"CL-TEST","Example client","INACTIVE","Example group","Example officer")),1,true);
         when(service.registry(actor,"Example","INACTIVE",group.id(),1,"group_desc")).thenReturn(new Registry(records,group));
         mvc.perform(get("/finance/clients/onboarding").with(user(actor)).param("search","Example")
                 .param("status","INACTIVE").param("groupId",group.id().toString()).param("page","1").param("sort","group_desc"))

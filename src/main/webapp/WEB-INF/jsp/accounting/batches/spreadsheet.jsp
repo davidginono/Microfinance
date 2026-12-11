@@ -42,11 +42,11 @@
             <label><spring:message code="batch.sheet.day" /><input class="aws-control" type="date" name="day" required value="${empty day?today:day}" /></label>
             <div><span><spring:message code="batch.sheet.range" /></span><output data-period-range aria-live="polite"><c:out value="${empty day?today:day}" /></output></div>
             <c:forEach items="${['clients','products','staff']}" var="category">
-                <c:set var="field" value="${category=='clients'?'clientId':category=='products'?'productId':'registeredByStaffId'}" />
+                <c:set var="field" value="${category=='clients'?'clientId':category=='products'?'productId':'officerId'}" />
                 <label data-loan-choice data-lazy-choice data-choice-url="<c:url value='/reports/financial/operations/expected-repayments/choices/${category}' />">
-                    <spring:message code="management.${category=='clients'?'client':category=='products'?'productSearch':'registeredByStaff'}" />
+                    <spring:message code="management.${category=='clients'?'client':category=='products'?'productSearch':'officer'}" />
                     <select class="aws-control" name="${field}" data-choice-select data-searchable="true">
-                        <option value="" data-empty-option="true"><spring:message code="management.${category=='clients'?'allClients':category=='products'?'allLoans':'allStaff'}" /></option>
+                        <option value="" data-empty-option="true"><spring:message code="management.${category=='clients'?'allClients':category=='products'?'allLoans':'allOfficers'}" /></option>
                     </select>
                     <%@ include file="../loans/choice-search.jspf" %>
                 </label>

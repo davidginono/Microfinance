@@ -90,16 +90,16 @@ public class ReceiptBatchSpreadsheetController {
         return page(actor,id,model);
     }
 
-    @GetMapping("/expected.xlsx")
+    @GetMapping(value="/expected.xlsx",params="!registeredByStaffId")
     public ModelAndView expectedTemplate(@AuthenticationPrincipal AppUserPrincipal actor, @PathVariable UUID id,
             @RequestParam DuePeriod period, @RequestParam LocalDate day, @RequestParam(required=false) UUID clientId,
-            @RequestParam(required=false) UUID productId, @RequestParam(required=false) UUID registeredByStaffId,
+            @RequestParam(required=false) UUID productId, @RequestParam(required=false) UUID officerId,
             HttpServletResponse response, Model model, Locale locale) throws IOException {
         expectedPage(actor,id,model);
         model.addAttribute("day",day);
         model.addAttribute("period",period);
         try {
-            var filter = period.parameters(day,clock.now(),clientId,productId,registeredByStaffId);
+            var filter = period.parameters(day,clock.now(),clientId,productId,officerId);
             var report = reports.report(actor,Kind.EXPECTED_REPAYMENTS,filter,true);
             byte[] bytes = limiter.run(() -> expectedWorkbook.write(id,report,locale));
             batches.logExpectedTemplate(actor,id,report);

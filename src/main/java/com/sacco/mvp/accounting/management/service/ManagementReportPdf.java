@@ -41,7 +41,7 @@ public class ManagementReportPdf {
             if(r.kind()==Kind.CASHBOOK || r.kind()==Kind.DAILY_COLLECTIONS)context.add(message(r.kind()==Kind.DAILY_COLLECTIONS?"postingAccountRange":"accounts",locale)+": "+(r.parameters().startAccount()==null && r.parameters().endAccount()==null?message(r.kind()==Kind.DAILY_COLLECTIONS?"allPostingAccounts":"allAccounts",locale):r.accountSelection()));
             if(!r.isReferenceLayout()){
                 if(!r.clientSelection().isBlank())context.add(message("client",locale)+": "+r.clientSelection());
-                if(!r.staffSelection().isBlank())context.add(message("registeredByStaff",locale)+": "+r.staffSelection());
+                if(!r.staffSelection().isBlank())context.add(message("officer",locale)+": "+r.staffSelection());
                 if(!r.parameters().product().isBlank())context.add(message("productSearch",locale)+": "+r.parameters().product());
             }
             try(var page=new AccountingPdfDocument(document,font,true,message(r.getTitleKey(),locale),context,null,LoanReportReferenceText.style(r.kind()))){

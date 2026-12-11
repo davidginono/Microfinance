@@ -21,7 +21,7 @@ import java.time.*;
 import java.util.*;
 import java.util.function.Function;
 
-@Controller @RequiredArgsConstructor @RequestMapping("/reports/financial/operations/{reportName}")
+@Controller @RequiredArgsConstructor @RequestMapping(value="/reports/financial/operations/{reportName}",params="!registeredByStaffId")
 public class ManagementReportController {
     private final ManagementReportService service;
     private final ManagementReportPdf pdf;
@@ -32,18 +32,18 @@ public class ManagementReportController {
     @ModelAttribute void headers(HttpServletResponse response){response.setHeader("Cache-Control","no-store");}
     @Data public static class Filter {
         private String from,through,cutoff;
-        private UUID startAccount,endAccount,clientId,productId,registeredByStaffId;
+        private UUID startAccount,endAccount,clientId,productId,officerId;
         private DisbursementBreakdown breakdown=DisbursementBreakdown.AGE;
         private String product="";
         private int page;
         private boolean run;
     }
-    @InitBinder("filter") void bind(WebDataBinder binder){binder.setAllowedFields("from","through","cutoff","startAccount","endAccount","clientId","product","productId","registeredByStaffId","breakdown","page","run");}
+    @InitBinder("filter") void bind(WebDataBinder binder){binder.setAllowedFields("from","through","cutoff","startAccount","endAccount","clientId","product","productId","officerId","breakdown","page","run");}
     @GetMapping public String screen(@AuthenticationPrincipal AppUserPrincipal a,@PathVariable String reportName,@ModelAttribute("filter") Filter f,org.springframework.validation.BindingResult binding,@RequestParam(defaultValue="") String previewSearch,Model m,Locale locale,HttpServletResponse response){
         Kind kind=kind(reportName);service.authorize(a,kind,false);defaults(f,kind);response.setHeader("Cache-Control","no-store");
         try{
             context(a,kind,reportName,f,m);
-            if(binding.hasFieldErrors("registeredByStaffId"))throw new IllegalArgumentException("management.error.staff");
+            if(binding.hasFieldErrors("officerId"))throw new IllegalArgumentException("management.error.staff");
             if(binding.hasErrors())throw new IllegalArgumentException("management.error.parameters");
             if(f.isRun()){
                 var report=previewSearch.isBlank()?service.report(a,kind,parameters(f),false):
@@ -53,17 +53,17 @@ public class ManagementReportController {
                 if(report.isReferenceLayout()) referenceContext(report,locale,m);
                 m.addAttribute("report",report);
                 record(a,report,"PREVIEW");
-            }else if(f.getRegisteredByStaffId()!=null){
-                m.addAttribute("staffChoice",service.selectedStaff(a,kind,f.getRegisteredByStaffId()));
+            }else if(f.getOfficerId()!=null){
+                m.addAttribute("staffChoice",service.selectedStaff(a,kind,f.getOfficerId()));
             }
         }
         catch(IllegalArgumentException|DateTimeException e){
             response.setStatus(400);
             String error=e instanceof IllegalArgumentException i?BudgetController.safeKey(i):"management.error.parameters";
             m.addAttribute("formError",error);
-            if(f.getRegisteredByStaffId()!=null && kind.supportsStaffFilter() && !error.equals("management.error.staff")) {
+            if(f.getOfficerId()!=null && kind.supportsStaffFilter() && !error.equals("management.error.staff")) {
                 try {
-                    m.addAttribute("staffChoice",service.selectedStaff(a,kind,f.getRegisteredByStaffId()));
+                    m.addAttribute("staffChoice",service.selectedStaff(a,kind,f.getOfficerId()));
                 }catch(IllegalArgumentException invalidStaff){
                     // The report error takes priority when the staff selection cannot be restored.
                 }
@@ -112,7 +112,7 @@ public class ManagementReportController {
     }
     @GetMapping("/choices/{category}") @ResponseBody public List<Choice> choices(@AuthenticationPrincipal AppUserPrincipal a,@PathVariable String reportName,@PathVariable String category,@RequestParam(defaultValue="") String search,@RequestParam(defaultValue="0") int page){return service.choices(a,kind(reportName),category,search,page);}
     private void defaults(Filter f,Kind kind){if(f.getThrough()==null)f.setThrough((kind==Kind.EXPECTED_REPAYMENTS?clock.today().withDayOfMonth(clock.today().lengthOfMonth()):clock.today()).toString());if(f.getFrom()==null){java.time.LocalDate end;try{end=LocalDate.parse(f.getThrough());}catch(DateTimeException e){end=clock.today();}f.setFrom(end.withDayOfMonth(1).toString());}if(f.getCutoff()==null)f.setCutoff(clock.now().toString());}
-    private Parameters parameters(Filter f){return new Parameters(LocalDate.parse(f.getFrom()),LocalDate.parse(f.getThrough()),OffsetDateTime.parse(f.getCutoff()),f.getStartAccount(),f.getEndAccount(),f.getClientId(),f.getProduct(),f.getPage(),f.getProductId(),f.getRegisteredByStaffId(),f.getBreakdown());}
+    private Parameters parameters(Filter f){return new Parameters(LocalDate.parse(f.getFrom()),LocalDate.parse(f.getThrough()),OffsetDateTime.parse(f.getCutoff()),f.getStartAccount(),f.getEndAccount(),f.getClientId(),f.getProduct(),f.getPage(),f.getProductId(),f.getOfficerId(),f.getBreakdown());}
     private void context(AppUserPrincipal a,Kind kind,String name,Filter f,Model m){
         m.addAttribute("kind",kind);m.addAttribute("reportName",name);m.addAttribute("today",clock.today());
         var selected=service.selectedRange(a,kind,f.getStartAccount(),f.getEndAccount());
@@ -125,7 +125,7 @@ public class ManagementReportController {
         var parameters=r.parameters();
         var details=new LinkedHashMap<String,Object>(Map.of("saccoId",a.getSaccoId(),"stationId",a.getStationId(),
                 "from",parameters.from(),"through",parameters.through(),"recordedThrough",parameters.cutoff(),"rows",r.count()));
-        if(parameters.registeredByStaffId()!=null)details.put("registeredByStaffId",parameters.registeredByStaffId());
+        if(parameters.officerId()!=null)details.put("officerId",parameters.officerId());
         if(r.kind().isMonthlyDisbursement())details.put("breakdown",parameters.breakdown().name());
         audit.log("MANAGEMENT_REPORT",null,action+"_"+r.kind(),a.getMemberId(),null,details);
     }

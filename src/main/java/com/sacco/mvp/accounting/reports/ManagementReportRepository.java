@@ -22,24 +22,17 @@ public class ManagementReportRepository {
         and (:product='' or strpos(lower(coalesce(r.product_name,a.loan_type)),:product)>0)
         and (cast(:productId as uuid) is null or a.loan_product_setting_id=:productId)
         """;
-    private static final String FIRST_CLIENT_REGISTRATION = """
-        select distinct on (c.client_id) c.client_id,c.actor_id
-        from client_onboarding_creation c
-        where c.sacco_id=:institution %s
-        order by c.client_id,c.recorded_at,c.id
-        """;
-    private static final String STAFF_LOAN_SELECTION = """
+    private static final String OFFICER_LOAN_SELECTION = """
         and a.sacco_id=:institution and a.station_id=:branch
-        and exists (
-          select 1 from loan_borrower_party b
-          join first_client_registration c on c.client_id=b.client_id
-          where b.id=a.borrower_party_id and b.sacco_id=a.sacco_id and b.kind='CLIENT'
-            and c.actor_id=:registeredByStaffId
-        )
+        and (select h.officer_id from loan_borrower_party b join client_officer_assignment h
+               on h.sacco_id=b.sacco_id and h.client_id=b.client_id
+             where b.id=a.borrower_party_id and b.sacco_id=a.sacco_id and b.kind='CLIENT' and h.station_id=a.station_id
+               and h.effective_on<=:through and h.recorded_at<=:cutoff
+             order by h.revision desc limit 1)=:officerId
         """;
     // Run the evidence checks on the selected loan cohort.
     private static final String LOAN_SOURCE_TEMPLATE="""
-        WITH %scohort AS (
+        WITH cohort AS (
           SELECT l.loan_application_id,l.sacco_id,l.station_id,l.loan_id,l.applicant_member_id,l.disbursement_date,l.principal,l.monthly_principal_minimum, a.station_id application_branch,a.sacco_id application_institution,
             a.applicant_member_id application_client,a.top_up_source_loan_id,a.repayment_schedule_json contract
           FROM loan_ledgers l JOIN loan_applications a ON a.id=l.loan_application_id
@@ -181,10 +174,9 @@ public class ManagementReportRepository {
           GROUP BY a.station_id
         )
         """;
-    private static final String LOAN_SOURCE = LOAN_SOURCE_TEMPLATE.formatted("", "", "");
+    private static final String LOAN_SOURCE = LOAN_SOURCE_TEMPLATE.formatted("", "");
     private static final String STAFF_LOAN_SOURCE = LOAN_SOURCE_TEMPLATE.formatted(
-            "first_client_registration as (" + FIRST_CLIENT_REGISTRATION.formatted("and c.recorded_at<=:cutoff") + "), ",
-            STAFF_LOAN_SELECTION, STAFF_LOAN_SELECTION);
+            OFFICER_LOAN_SELECTION, OFFICER_LOAN_SELECTION);
     // The institution's Cash and Bank family defines the range, including older posting accounts with purpose OTHER.
     private static final String CASH_BANK_ACCOUNTS="""
         from gl_cash_bank_group g join gl_account a on a.parent_id=g.id and a.sacco_id=g.sacco_id
@@ -238,21 +230,12 @@ public class ManagementReportRepository {
         var p = parameters(a, null).addValue("search", search.strip().toLowerCase(Locale.ROOT))
                 .addValue("offset", selected == null ? page * 25 : 0).addValue("selected", selected, Types.OTHER);
         return jdbc.query("""
-            with scoped_clients as (
-              select m.id as client_id from members m
-              where m.sacco_id=:institution and m.station_id=:branch and m.is_member
-              union
-              select b.client_id from loan_applications a
-              join loan_borrower_party b on b.id=a.borrower_party_id and b.sacco_id=a.sacco_id and b.kind='CLIENT'
-              where a.sacco_id=:institution and a.station_id=:branch and a.disbursement_date is not null
-            ), first_client_registration as (
-            """ + FIRST_CLIENT_REGISTRATION.formatted("and c.client_id in (select client_id from scoped_clients)") + """
-            )
             select s.id,coalesce(nullif(trim(s.staff_no),''),'') as staff_number,s.full_name
             from members s
             where s.sacco_id=:institution and (cast(:selected as uuid) is null or s.id=:selected)
               and strpos(lower(concat_ws(' ',s.full_name,s.staff_no)),:search)>0
-              and exists (select 1 from first_client_registration c where c.actor_id=s.id)
+              and exists (select 1 from client_officer_assignment h where h.sacco_id=:institution
+                    and h.station_id=:branch and h.officer_id=s.id)
             order by lower(s.full_name),staff_number,s.id limit 26 offset :offset
             """, p, (r, n) -> {
                 String number = r.getString("staff_number");
@@ -283,7 +266,7 @@ public class ManagementReportRepository {
         var m=new MapSqlParameterSource("institution",institution).addValue("branch",branch);
         if(p!=null)m.addValue("from",p.from()).addValue("through",p.through()).addValue("cutoff",p.cutoff())
             .addValue("clientId",p.clientId(),Types.OTHER).addValue("productId",p.productId(),Types.OTHER)
-            .addValue("registeredByStaffId",p.registeredByStaffId(),Types.OTHER)
+            .addValue("officerId",p.officerId(),Types.OTHER)
             .addValue("product",p.productId()==null?p.product().toLowerCase(Locale.ROOT):"");
         return m;
     }
@@ -550,7 +533,7 @@ public class ManagementReportRepository {
         left join accountant_loan_record r on r.loan_id=a.id and r.sacco_id=a.sacco_id and r.station_id=a.station_id
         """;
     private static String loanSource(Parameters parameters) {
-        return parameters.registeredByStaffId() == null ? LOAN_SOURCE : STAFF_LOAN_SOURCE;
+        return parameters.officerId() == null ? LOAN_SOURCE : STAFF_LOAN_SOURCE;
     }
     private static final String MONTHLY_DISBURSEMENT = """
         with candidates as (

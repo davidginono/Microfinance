@@ -16,7 +16,15 @@ public final class OnboardingDtos {
                               java.math.BigDecimal monthlyDebtRepayments, String businessName,
                               String businessType, String activity, String incomeSource, String employerName) {}
     public record ProfileDraft(String profile,UUID actor,String institution,String branch,UUID requestKey) implements java.io.Serializable {}
-    public record RegistryClient(UUID id, String number, String name, String status, String groupNames) {}
+    public record RegistryClient(UUID id, String number, String name, String status, String groupNames, String officer) {}
+    public record OfficerChoice(UUID id,String label) {}
+    public record OfficerState(int revision, String name, long activeLoans) {}
+    @Data public static class OfficerChange {
+        private UUID clientId, officerId;
+        private Integer revision;
+        private String role;
+        private boolean confirmed;
+    }
     public record Registry(Page<RegistryClient> records, GroupChoice selectedGroup) {}
     public record Client(UUID id, String number, String name, String phone, String email, String state,
                          UUID revisionId, int sequence, LocalDate reviewDue, boolean staffUser) {
