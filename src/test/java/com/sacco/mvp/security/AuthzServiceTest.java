@@ -33,7 +33,7 @@ class AuthzServiceTest {
 
     @BeforeEach
     void setUp() {
-        authzService = new AuthzService(loanApplicationRepository,new AccessControlService());
+        authzService = new AuthzService(loanApplicationRepository,new AccessControlService(),org.mockito.Mockito.mock(com.sacco.mvp.accounting.service.GeneralLedgerService.class));
     }
 
     @Test

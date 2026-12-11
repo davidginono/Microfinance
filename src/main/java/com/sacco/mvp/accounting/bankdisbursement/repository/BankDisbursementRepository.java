@@ -26,7 +26,15 @@ public class BankDisbursementRepository {
         exists(select 1 from gl_journal u where u.reverses_id=v.journal_id and u.sacco_id=v.sacco_id
            and u.station_id=v.station_id and u.state='POSTED' and u.posted_at<=:cutoff)
         """;
-    private static final String SCOPE=" t.sacco_id=:org and t.station_id=:branch and t.recorded_at<=:cutoff and (t.superseded_at is null or t.superseded_at>:cutoff) ";
+    private static final String SCOPE="""
+         t.sacco_id=:org and t.station_id=:branch and t.recorded_at<=:cutoff and (t.superseded_at is null or t.superseded_at>:cutoff)
+         and (cast(:officer as uuid) is null or
+            (select bool_and(coalesce(portfolio_client_visible(t.sacco_id,t.station_id,a.borrower_party_id,:officer),false))
+             from links link left join accountant_loan_post p
+               on (p.id,p.sacco_id,p.station_id)=(link.posting_id,link.sacco_id,link.station_id)
+             left join loan_applications a on (a.id,a.sacco_id,a.station_id)=(p.loan_id,t.sacco_id,t.station_id)
+             where (link.transfer_id,link.revision,link.sacco_id,link.station_id)=(t.id,t.revision,t.sacco_id,t.station_id)))
+        """;
     private static final String SOURCES="""
         select id,revision,sacco_id,station_id,account_id,reference,bank_date,recorded_at,superseded_at
           from bank_disbursement_transfer
@@ -63,21 +71,21 @@ public class BankDisbursementRepository {
                 where v.money_account_id=t.account_id and (l.transfer_id,l.revision,l.sacco_id,l.station_id)=(t.id,t.revision,t.sacco_id,t.station_id)),lower(:q))>0
         )))
         """;
-    private static MapSqlParameterSource parameters(AppUserPrincipal a,Filter f){
-        return scope(a).addValue("cutoff",f.cutoff()).addValue("from",f.from()).addValue("through",f.through())
+    private static MapSqlParameterSource parameters(AppUserPrincipal a,Filter f,UUID officer){
+        return scope(a).addValue("officer",officer,java.sql.Types.OTHER).addValue("cutoff",f.cutoff()).addValue("from",f.from()).addValue("through",f.through())
             .addValue("account",f.accountId()).addValue("q",f.search());
     }
-    public List<Summary> summaries(AppUserPrincipal actor,Filter f,int limit,int offset){
+    public List<Summary> summaries(AppUserPrincipal actor,Filter f,int limit,int offset,UUID officer){
         return db.query("with links as ("+LINKS+"), selected as ("+FILTERED+" order by t.bank_date desc,t.id limit :limit offset :offset) "+SUMMARY,
-            parameters(actor,f).addValue("limit",limit).addValue("offset",offset),BankDisbursementRepository::summary);
+            parameters(actor,f,officer).addValue("limit",limit).addValue("offset",offset),BankDisbursementRepository::summary);
     }
-    public Totals totals(AppUserPrincipal actor,Filter f){
+    public Totals totals(AppUserPrincipal actor,Filter f,UUID officer){
         return db.queryForObject("with links as ("+LINKS+"), selected as ("+FILTERED+") "+"""
             select count(*) batches,coalesce(sum(x.n),0) vouchers,coalesce(sum(x.payout),0) payout from selected t
             cross join lateral (select count(*) n,sum(v.amount) payout from links l join bank_disbursement_pv v
               on (v.posting_id,v.sacco_id,v.station_id)=(l.posting_id,l.sacco_id,l.station_id)
               where v.money_account_id=t.account_id and (l.transfer_id,l.revision,l.sacco_id,l.station_id)=(t.id,t.revision,t.sacco_id,t.station_id)) x
-            """,parameters(actor,f),(r,n)->new Totals(r.getLong("batches"),r.getLong("vouchers"),r.getBigDecimal("payout")));
+            """,parameters(actor,f,officer),(r,n)->new Totals(r.getLong("batches"),r.getLong("vouchers"),r.getBigDecimal("payout")));
     }
     public List<Account> accounts(AppUserPrincipal actor,String search,int page,UUID selected){
         return db.query("""
@@ -90,9 +98,9 @@ public class BankDisbursementRepository {
             """,scope(actor).addValue("id",selected).addValue("q",search).addValue("offset",page*25),
             (r,n)->new Account(r.getObject("id",UUID.class),r.getString("label")));
     }
-    public Optional<Summary> summary(AppUserPrincipal a,UUID id,OffsetDateTime cutoff){
+    public Optional<Summary> summary(AppUserPrincipal a,UUID id,OffsetDateTime cutoff,UUID officer){
         return db.query("with links as ("+LINKS+"), selected as (select t.* from ("+SOURCES+") t where "+SCOPE+" and t.id=:id) "+SUMMARY,
-            scope(a).addValue("cutoff",cutoff).addValue("id",id),BankDisbursementRepository::summary).stream().findFirst();
+            scope(a).addValue("officer",officer,java.sql.Types.OTHER).addValue("cutoff",cutoff).addValue("id",id),BankDisbursementRepository::summary).stream().findFirst();
     }
     private static Voucher voucher(ResultSet r,int n)throws SQLException{
         return new Voucher(r.getObject("posting_id",UUID.class),r.getObject("journal_id",UUID.class),r.getString("number"),

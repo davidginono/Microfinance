@@ -154,6 +154,15 @@ class ReceiptBatchMvcTest {
             .andExpect(redirectedUrl("/finance/batches/receipts/" + batch)).andExpect(flash().attribute("importedReceiptCount", 1));
         verify(batches).importDrafts(actor, batch, money, rows);
     }
+    @Test void expectedRepaymentTemplateShowsTheOfficersOwnPortfolio() throws Exception {
+        var reports = context.getBean(com.sacco.mvp.accounting.management.service.ManagementReportService.class);
+        var kind = com.sacco.mvp.accounting.management.dto.ManagementReports.Kind.EXPECTED_REPAYMENTS;
+        var officer = new com.sacco.mvp.accounting.management.dto.ManagementReports.Choice(actor.getMemberId(), "001", "Grace", "001 — Grace");
+        when(reports.selectedStaff(actor, kind, null)).thenReturn(officer);
+        mvc.perform(get("/finance/batches/receipts/" + batch + "/spreadsheet/expected").with(user(actor)))
+            .andExpect(status().isOk()).andExpect(model().attribute("defaultOfficer", officer));
+    }
+
     @Test void unpaidExpectedSheetLeavesBatchUntouched() throws Exception {
         var path = "/finance/batches/receipts/" + batch + "/spreadsheet";
         var account = UUID.randomUUID();

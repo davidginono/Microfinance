@@ -118,6 +118,18 @@ public class LoanRecordingService {
     private boolean hasPenaltyAgreement(LoanApplication loan) {
         return schedules.parseSummary(loan.getFinancialSnapshot()).containsKey("penalty");
     }
+    @Transactional(readOnly=true)
+    public boolean outsidePortfolio(AppUserPrincipal actor,UUID loan) {
+        try { accounting.requirePortfolioLoan(actor,loan); return false; }
+        catch (com.sacco.mvp.security.MissingPermissionException denied) { return true; }
+    }
+
+    public void requireFundingView(AppUserPrincipal actor, LoanApplication loan) {
+        if(loan.getStatus()==LoanStatus.READY_FOR_DISBURSEMENT)
+            accounting.requireActor(actor,actor.getClaims().contains("DISBURSEMENT_QUEUE_VIEW")?"DISBURSEMENT_QUEUE_VIEW":"DISBURSEMENT_QUEUE_DISBURSE");
+        else accounting.requirePortfolioLoan(actor,loan.getId());
+    }
+
     public void authorize(AppUserPrincipal actor,String action){accounting.requireActor(actor,"LOAN_RECORDING_"+action);}
 
     void validateDirectProduct(AppUserPrincipal actor,UUID productId) {
@@ -154,6 +166,7 @@ public class LoanRecordingService {
     public Optional<LocalDate> proposedInterestChange(AppUserPrincipal actor,UUID loan) {
         authorize(actor,"VIEW");
         accounting.requireActor(actor,"LOAN_INTEREST_TERMS_UPDATE");
+        accounting.requirePortfolioLoan(actor,loan);
         records.record(actor,loan,false);
         return repayments.proposedInterestChange(loan,actor);
     }
@@ -163,6 +176,7 @@ public class LoanRecordingService {
                                         EarlyPayoffInterest payoff,String approval,org.springframework.web.multipart.MultipartFile agreement) {
         authorize(actor,"VIEW");
         accounting.requireActor(actor,"LOAN_INTEREST_TERMS_UPDATE");
+        accounting.requirePortfolioLoan(actor,loan);
         records.record(actor,loan,true);
         check(approval!=null && !approval.isBlank() && approval.length()<=160,"input");
         if (agreement==null || agreement.isEmpty() || agreement.getSize()>10L*1024*1024) {
@@ -189,6 +203,7 @@ public class LoanRecordingService {
     @Transactional(readOnly=true)
     public Optional<PayoffPosting> latestPayoff(AppUserPrincipal actor,UUID loan) {
         authorize(actor,"VIEW");
+        accounting.requirePortfolioLoan(actor,loan);
         records.record(actor,loan,false);
         return records.latestPayoff(actor,loan);
     }
@@ -295,11 +310,12 @@ public class LoanRecordingService {
     @Transactional(readOnly=true)
     public List<Choice> repaymentLoans(AppUserPrincipal a,UUID client,String search,int page){
         authorize(a,"VIEW");authorize(a,"POST");check(client!=null && search!=null && search.length()<=100 && page>=0 && page<=10000,"filter");
+        accounting.requirePortfolioClient(a,client);
         return records.repaymentLoans(a,client,search,page,clock.today()).stream().map(l->new Choice(l.id(),l.number()+" - "+l.product(),l.status())).toList();
     }
-    @Transactional(readOnly=true) public LoanRow receiptLoan(AppUserPrincipal a,UUID id){authorize(a,"VIEW");return records.loan(a,id,clock.today());}
+    @Transactional(readOnly=true) public LoanRow receiptLoan(AppUserPrincipal a,UUID id){authorize(a,"VIEW");accounting.requirePortfolioLoan(a,id);return records.loan(a,id,clock.today());}
     @Transactional(readOnly=true)
-    public Optional<LoanProductAccountService.Accounts> linkedAccounts(AppUserPrincipal a,UUID loan){authorize(a,"VIEW");records.record(a,loan,false);return productAccounts.find(a,loan);}
+    public Optional<LoanProductAccountService.Accounts> linkedAccounts(AppUserPrincipal a,UUID loan){authorize(a,"VIEW");accounting.requirePortfolioLoan(a,loan);records.record(a,loan,false);return productAccounts.find(a,loan);}
     @Transactional
     public void linkExistingProductAccounts(AppUserPrincipal a,UUID loan){
         authorize(a,"POST");records.record(a,loan,true);var application=loans.findById(loan).orElseThrow();
@@ -307,9 +323,9 @@ public class LoanRecordingService {
         productAccounts.bind(a,loan,application.getLoanProductSettingId(),records.principalAccount(loan),"EXISTING_LOAN");
     }
     @Transactional(readOnly=true) public Optional<UUID> receiptForPosting(AppUserPrincipal a,UUID id){authorize(a,"VIEW");return records.receiptForPosting(a,id);}
-    @Transactional(readOnly=true) public Choice receiptClient(AppUserPrincipal a,UUID id){authorize(a,"VIEW");return records.ledgerClient(a,id).orElseThrow(()->new AccessDeniedException("Client unavailable"));}
+    @Transactional(readOnly=true) public Choice receiptClient(AppUserPrincipal a,UUID id){authorize(a,"VIEW");accounting.requirePortfolioClient(a,id);return records.ledgerClient(a,id).orElseThrow(()->new AccessDeniedException("Client unavailable"));}
     @Transactional(readOnly=true) public Choice receiptInterestAccount(AppUserPrincipal a,UUID id){authorize(a,"VIEW");return records.account(a,id,"INTEREST",false);}
-    @Transactional(readOnly=true) public Choice receiptPrincipalAccount(AppUserPrincipal a,UUID loan){authorize(a,"VIEW");records.loan(a,loan,clock.today());return records.account(a,records.principalAccount(loan),"PRINCIPAL",false);}
+    @Transactional(readOnly=true) public Choice receiptPrincipalAccount(AppUserPrincipal a,UUID loan){authorize(a,"VIEW");accounting.requirePortfolioLoan(a,loan);records.loan(a,loan,clock.today());return records.account(a,records.principalAccount(loan),"PRINCIPAL",false);}
     @Transactional(readOnly=true) public Choice receiptMoneyAccount(AppUserPrincipal a,UUID id){authorize(a,"VIEW");return records.account(a,id,"MONEY",false);}
     @Transactional(readOnly=true)
     public List<Choice> memberReceiptAccounts(AppUserPrincipal a,String search,int page) {
@@ -327,18 +343,18 @@ public class LoanRecordingService {
         authorize(actor, "VIEW");
         check(!ids.isEmpty() && ids.size() <= 1000, "request");
         check(expected!=null && expected.size()<=ids.size(),"request");
-        return records.receiptInstalments(actor,ids,expected);
+        return records.receiptInstalments(actor,ids,expected,accounting.portfolioOfficer(actor));
     }
     @Transactional(readOnly=true)
     public List<ReceiptEntryLoan> receiptEntryLoans(AppUserPrincipal actor, String search, List<String> numbers) {
         authorize(actor, "VIEW");
         check(search != null && search.length() <= 100 && numbers.size() <= 1000, "request");
         if(actor.getClaims().contains("GROUP_LENDING_POST"))requireGroupRepaymentAccess(actor);
-        return records.receiptEntryLoans(actor, search.strip(), numbers, clock.today());
+        return records.receiptEntryLoans(actor, search.strip(), numbers, clock.today(),accounting.portfolioOfficer(actor));
     }
 
     @Transactional(readOnly=true)
-    public List<ReceiptLoan> receiptLoans(AppUserPrincipal a,List<UUID> ids,LocalDate date){authorize(a,"VIEW");check(ids!=null && ids.size()<=50 && date!=null,"request");if(ids.isEmpty())return List.of();var found=records.receiptLoans(a,ids,date);if(found.size()!=new HashSet<>(ids).size())throw new AccessDeniedException("Loan unavailable");return found;}
+    public List<ReceiptLoan> receiptLoans(AppUserPrincipal a,List<UUID> ids,LocalDate date){authorize(a,"VIEW");check(ids!=null && ids.size()<=50 && date!=null,"request");if(ids.isEmpty())return List.of();var found=records.receiptLoans(a,ids,date,accounting.portfolioOfficer(a));if(found.size()!=new HashSet<>(ids).size())throw new AccessDeniedException("Loan unavailable");return found;}
     @Transactional(readOnly=true)
     public List<AllocationPreview> receiptPreview(AppUserPrincipal a,com.sacco.mvp.accounting.dto.VoucherDtos.Form f){
         return previewCollections(a,f.getRows().stream().map(r->new CollectionAmount(r.getLoanId(),f.getClientId(),r.getAmount())).toList(),f.getEffectiveDate(),f.getMoneyAccountId());
@@ -407,63 +423,70 @@ public class LoanRecordingService {
     public Page<BranchLoan> branchLoans(com.sacco.mvp.branches.service.BranchService.ReadScope scope,String search,String sort,int page) {
         scope.require(com.sacco.mvp.domain.UserClaim.LOAN_RECORDING_VIEW);
         if(search==null || search.length()>100 || page<0 || page>10000) throw new IllegalArgumentException("branches.error.filter");
-        var rows=records.branchLoans(scope.institution(),scope.branch().id(),search.strip().toLowerCase(java.util.Locale.ROOT),sort,page);
+        var rows=records.branchLoans(scope.institution(),scope.branch().id(),search.strip().toLowerCase(java.util.Locale.ROOT),sort,page,scope.portfolioOfficer());
         return new Page<>(rows.stream().limit(25).toList(),page,rows.size()>25);
     }
 
     @Transactional(readOnly=true)
     public BranchLoan branchLoan(com.sacco.mvp.branches.service.BranchService.ReadScope scope,UUID id) {
         scope.require(com.sacco.mvp.domain.UserClaim.LOAN_RECORDING_VIEW);
+        accounting.requirePortfolioLoan(scope,id);
         return records.branchLoan(scope.institution(),scope.branch().id(),id)
             .orElseThrow(() -> new org.springframework.security.access.AccessDeniedException("Loan unavailable"));
     }
 
     @Transactional(readOnly=true)
-    public Page<LoanRow> list(AppUserPrincipal a,Filter f){authorize(a,"VIEW");filter(f,false);var rows=records.registerLoans(a,f,clock.today(),26,f.page()*25);return new Page<>(rows.stream().limit(25).toList(),f.page(),rows.size()>25);}
+    public Page<LoanRow> list(AppUserPrincipal a,Filter f){authorize(a,"VIEW");filter(f,false);var rows=records.registerLoans(a,f,clock.today(),26,f.page()*25,accounting.portfolioOfficer(a));return new Page<>(rows.stream().limit(25).toList(),f.page(),rows.size()>25);}
     @Transactional(readOnly=true)
-    public Page<Posting> register(AppUserPrincipal a,String kind,Filter f){authorize(a,"VIEW");filter(f,true);kind(kind);var rows=records.posts(a,kind,f,26,f.page()*25);return new Page<>(rows.stream().limit(25).toList(),f.page(),rows.size()>25);}
+    public Page<Posting> register(AppUserPrincipal a,String kind,Filter f){authorize(a,"VIEW");filter(f,true);kind(kind);var rows=records.posts(a,kind,f,26,f.page()*25,accounting.portfolioOfficer(a));return new Page<>(rows.stream().limit(25).toList(),f.page(),rows.size()>25);}
     @Transactional(readOnly=true)
     public Page<LedgerClient> clientLedgers(AppUserPrincipal actor,String search,int page){
         authorize(actor,"VIEW");
         check(search!=null && search.length()<=100 && page>=0 && page<=10000,"filter");
-        var rows=records.clientLedgers(actor,search,page,clock.today());
+        var rows=records.clientLedgers(actor,search,page,clock.today(),accounting.portfolioOfficer(actor));
         return new Page<>(rows.stream().limit(25).toList(),page,rows.size()>25);
     }
     @Transactional(readOnly=true)
     public List<Choice> choices(AppUserPrincipal a,String category,String search,int page){authorize(a,"VIEW");check(search!=null && search.length()<=100 && page>=0 && page<=10000,"filter");return switch(category){
-        case "clients"->records.clients(a,search,page);case "ledger-clients"->records.ledgerClients(a,search,page);case "products"->records.products(a,search,page,false);
+        case "clients"->records.clients(a,search,page,accounting.portfolioOfficer(a));case "ledger-clients"->records.ledgerClients(a,search,page,accounting.portfolioOfficer(a));case "products"->records.products(a,search,page,false);
         case "top-up-products"->{
             authorize(a,"CREATE");
             yield records.topUpEnabled(a.getSaccoId()) ? records.products(a,search,page,true) : List.of();
         }
         case "filter-products"->records.filterProducts(a,search,page);
         case "money"->records.accounts(a,"MONEY",search,page);case "principal"->records.accounts(a,"PRINCIPAL",search,page);case "interest"->records.accounts(a,"INTEREST",search,page);
-        case "disbursement-clients"->records.loans(a,new Filter(search,null,null,"READY_FOR_DISBURSEMENT","newest",page,null),clock.today(),26,page*25).stream().map(l->new Choice(l.id(),l.clientNumber()+" - "+l.client()+" ("+l.number()+")",l.status())).toList();
-        case "loans"->records.loans(a,new Filter(search,null,null,"","newest",page,null),clock.today(),26,page*25).stream().map(l->new Choice(l.id(),l.number()+" - "+l.product(),l.status())).toList();
+        case "disbursement-clients"->records.loans(a,new Filter(search,null,null,"READY_FOR_DISBURSEMENT","newest",page,null),clock.today(),26,page*25,accounting.portfolioOfficer(a)).stream().map(l->new Choice(l.id(),l.clientNumber()+" - "+l.client()+" ("+l.number()+")",l.status())).toList();
+        case "loans"->records.loans(a,new Filter(search,null,null,"","newest",page,null),clock.today(),26,page*25,accounting.portfolioOfficer(a)).stream().map(l->new Choice(l.id(),l.number()+" - "+l.product(),l.status())).toList();
         default->throw new IllegalArgumentException("recording.error.filter");};}
     @Transactional(readOnly=true)
     public Choice filterProduct(AppUserPrincipal a,UUID id){authorize(a,"VIEW");return records.filterProduct(a,id).orElseThrow(()->new IllegalArgumentException("recording.error.filter"));}
     @Transactional(readOnly=true)
     public Choice recordClient(AppUserPrincipal actor,UUID id) {
-        authorize(actor,"CREATE");return records.client(actor,id).orElseThrow(()->new AccessDeniedException("Client unavailable"));
+        authorize(actor,"CREATE");accounting.requirePortfolioClient(actor,id);return records.client(actor,id).orElseThrow(()->new AccessDeniedException("Client unavailable"));
     }
     @Transactional(readOnly=true)
     public Choice recordProduct(AppUserPrincipal a,UUID id){authorize(a,"CREATE");return records.filterProduct(a,id).orElseThrow(()->new IllegalArgumentException("recording.error.product"));}
     @Transactional(readOnly=true)
     public TopUpQuote topUpQuote(AppUserPrincipal a,UUID source,LocalDate date,UUID excluded){
-        authorize(a,"VIEW");check(date!=null && !date.isAfter(clock.today()),"date");check(records.topUpEnabled(a.getSaccoId()),"topUpDisabled");
+        authorize(a,"VIEW");
+        accounting.requirePortfolioLoan(a,source);
+        return calculateTopUpQuote(a,source,date,excluded);
+    }
+
+    private TopUpQuote calculateTopUpQuote(AppUserPrincipal a,UUID source,LocalDate date,UUID excluded) {
+        check(date!=null && !date.isAfter(clock.today()),"date");check(records.topUpEnabled(a.getSaccoId()),"topUpDisabled");
         var quote=records.topUpQuote(a,source,date,excluded==null);
         check(!repayments.monthlyPayoffRequired(source,a,date),"monthlyTopUp");
         charges.requireNoUnrecoveredFees(a,source);check(quote.principal().signum()>0,"topUpUnavailable");check(!records.pendingTopUp(source,excluded),"topUpPending");var b=charges.balance(a,source,LocalDate.MAX);check(b.lastDate()==null || !b.lastDate().isAfter(date),"date");return new TopUpQuote(quote.sourceId(),quote.sourceNumber(),quote.clientId(),quote.client(),date,quote.principal(),quote.interest(),quote.excludedInterest(),quote.sequence(),b.outstanding(),b.sequence());
     }
     @Transactional(readOnly=true)
     public Optional<TopUpQuote> disbursementTopUp(AppUserPrincipal a,UUID loan,LocalDate date){
-        accounting.requireActor(a,"DISBURSEMENT_QUEUE_DISBURSE");records.record(a,loan,false);return records.topUpSource(a,loan).map(id->topUpQuote(a,id,date==null?clock.today():date,loan));
+        accounting.requireActor(a,"DISBURSEMENT_QUEUE_DISBURSE");records.record(a,loan,false);return records.topUpSource(a,loan).map(id->calculateTopUpQuote(a,id,date==null?clock.today():date,loan));
     }
-    @Transactional(readOnly=true) public Optional<TopUpPosting> topUp(AppUserPrincipal a,UUID loan){authorize(a,"VIEW");records.record(a,loan,false);return records.topUp(a,loan);}
-    @Transactional(readOnly=true) public Optional<TopUpPosting> sourceTopUp(AppUserPrincipal a,UUID loan){authorize(a,"VIEW");records.record(a,loan,false);return records.sourceTopUp(a,loan);}
+    @Transactional(readOnly=true) public Optional<TopUpPosting> topUp(AppUserPrincipal a,UUID loan){authorize(a,"VIEW");accounting.requirePortfolioLoan(a,loan);records.record(a,loan,false);return records.topUp(a,loan);}
+    @Transactional(readOnly=true) public Optional<TopUpPosting> sourceTopUp(AppUserPrincipal a,UUID loan){authorize(a,"VIEW");accounting.requirePortfolioLoan(a,loan);records.record(a,loan,false);return records.sourceTopUp(a,loan);}
     @Transactional(readOnly=true) public Optional<TopUpPosting> transactionTopUp(AppUserPrincipal a,UUID transaction){authorize(a,"VIEW");return records.transactionTopUp(a,transaction);}
-    @Transactional(readOnly=true) public Optional<TopUpQuote> recordedTopUpQuote(AppUserPrincipal a,UUID loan){authorize(a,"VIEW");records.record(a,loan,false);return records.topUpSource(a,loan).map(id->topUpQuote(a,id,clock.today(),loan));}
+    @Transactional(readOnly=true) public Optional<TopUpQuote> recordedTopUpQuote(AppUserPrincipal a,UUID loan){authorize(a,"VIEW");accounting.requirePortfolioLoan(a,loan);records.record(a,loan,false);return records.topUpSource(a,loan).map(id->topUpQuote(a,id,clock.today(),loan));}
     @Transactional
     public TopUpPosting reverseTopUp(AppUserPrincipal a,UUID loan,UUID key,LocalDate date,String reason,String evidence){
         authorize(a,"REVERSE");text(reason,500,true);text(evidence,500,true);check(key!=null && date!=null && !date.isAfter(clock.today()),"date");
@@ -531,7 +554,7 @@ public class LoanRecordingService {
             ?new ChargeQuote(new com.sacco.mvp.accounting.charges.dto.LoanChargeDtos.Plan(plan.policyId(),plan.policyReference(),plan.agreementReference(),plan.terms(),false,""),quote.fields())
             :quote;
     }
-    @Transactional(readOnly=true) public com.sacco.mvp.accounting.charges.dto.LoanChargeDtos.Summary chargeSummary(AppUserPrincipal a,UUID loan){authorize(a,"VIEW");records.record(a,loan,false);return charges.summary(a,loan);}
+    @Transactional(readOnly=true) public com.sacco.mvp.accounting.charges.dto.LoanChargeDtos.Summary chargeSummary(AppUserPrincipal a,UUID loan){authorize(a,"VIEW");accounting.requirePortfolioLoan(a,loan);records.record(a,loan,false);return charges.summary(a,loan);}
     @Transactional(readOnly=true) public com.sacco.mvp.accounting.charges.dto.LoanChargeDtos.Summary fundingCharges(AppUserPrincipal a,UUID loan){accounting.requireActor(a,"DISBURSEMENT_QUEUE_DISBURSE");return charges.summary(a,loan);}
     @Transactional(readOnly=true) public Choice fundingAccount(AppUserPrincipal actor,UUID account){
         accounting.requireActor(actor,"DISBURSEMENT_QUEUE_DISBURSE");
@@ -555,7 +578,7 @@ public class LoanRecordingService {
     @Transactional(readOnly=true)
     public Map<?,?> fundingMethods(AppUserPrincipal a,UUID loan,boolean funding) {
         if(funding)accounting.requireActor(a,"DISBURSEMENT_QUEUE_DISBURSE");
-        else authorize(a,"VIEW");
+        else { authorize(a,"VIEW"); accounting.requirePortfolioLoan(a,loan); }
         records.record(a,loan,false);
         return collectionMethods(loans.findById(loan).orElseThrow());
     }
@@ -967,7 +990,7 @@ public class LoanRecordingService {
         if(form.getApplicationDetails()!=null){form.getApplicationDetails().setDocumentNames(new ArrayList<>());form.getApplicationDetails().setDocumentTypes(new ArrayList<>());form.getApplicationDetails().setRequiredAttachmentIds(new ArrayList<>());}
         return form;
     }
-    private void requireEditable(AppUserPrincipal a,UUID id){if(!records.editable(a,id)||records.memberGroupForLoan(a,id).isPresent())throw new AccessDeniedException("Only the recorder may edit this loan before its first review");}
+    private void requireEditable(AppUserPrincipal a,UUID id){accounting.requirePortfolioLoan(a,id);if(!records.editable(a,id)||records.memberGroupForLoan(a,id).isPresent())throw new AccessDeniedException("Only the recorder may edit this loan before its first review");}
     private RecordForm requireSameGroupEdit(AppUserPrincipal a,UUID id,RecordForm form){
         var original=read(records.record(a,id,false).get("metadata").toString(),RecordForm.class);
         check("GROUP".equals(original.getLoanFor()) && form.getApplicationId()==null && form.getGroupApplication()!=null
@@ -1086,6 +1109,7 @@ public class LoanRecordingService {
             check(Objects.equals(source,Objects.toString(f.getTopUpSourceLoanId(),null)),"topUpUnavailable");
         }
         var namedUploads=f.getApplicationDetails()==null?null:evidence.prepare(a,f,files);
+        if(borrowerParty==null)accounting.requirePortfolioClient(a,f.getClientId());
         check(borrowerParty!=null || records.client(a,f.getClientId()).isPresent(),"client");
         if("GROUP".equals(f.getLoanFor()))validateGroupConsent(f,namedUploads,keepGroupConsent);
         var shared=borrowerParty==null?sharedCredit.lockForRecording(a,f.getClientId()):com.sacco.mvp.grouplending.dto.SharedCreditExposure.NONE;
@@ -1226,7 +1250,7 @@ public class LoanRecordingService {
     }
 
     private Detail detail(AppUserPrincipal a,UUID id,boolean useLedgerSchedule){
-        authorize(a,"VIEW");var record=records.record(a,id,false);var loan=loans.findById(id).orElseThrow();var f=read(record.get("metadata").toString(),RecordForm.class);
+        authorize(a,"VIEW");accounting.requirePortfolioLoan(a,id);var record=records.record(a,id,false);var loan=loans.findById(id).orElseThrow();var f=read(record.get("metadata").toString(),RecordForm.class);
         var snapshot=schedules.parseSummary(loan.getFinancialSnapshot());var calc=LoanAmortizationCalculator.estimate(loan.getAmount(),loan.getTenorMonths(),snapshot);
         var schedule=useLedgerSchedule && loan.getDisbursementDate()!=null && repayments.hasLedger(id)
             ?repayments.schedule(id,a).stream().map(row->new ScheduleRow(
@@ -1241,6 +1265,7 @@ public class LoanRecordingService {
     @Transactional(readOnly=true)
     public ApplicationDetails supportingDetails(AppUserPrincipal actor,UUID id) {
         authorize(actor,"VIEW");
+        accounting.requirePortfolioLoan(actor,id);
         var record=records.record(actor,id,false);
         return read(record.get("metadata").toString(),RecordForm.class).getApplicationDetails();
     }
@@ -1284,6 +1309,7 @@ public class LoanRecordingService {
     @Transactional(readOnly=true)
     public Object penaltyAgreement(AppUserPrincipal actor,UUID id) {
         authorize(actor,"VIEW");
+        accounting.requirePortfolioLoan(actor,id);
         records.record(actor,id,false);
         return schedules.parseSummary(loans.findById(id).orElseThrow().getFinancialSnapshot()).get("penalty");
     }
@@ -1693,7 +1719,7 @@ public class LoanRecordingService {
         var linked=productAccounts.bind(a,loan.getId(),loan.getLoanProductSettingId(),null,"DISBURSEMENT");
         check(f.getPrincipalAccountId()==null || f.getPrincipalAccountId().equals(linked.principalId()),"account");
         var money=records.account(a,f.getMoneyAccountId(),"FUNDING_MONEY");var principal=records.account(a,linked.principalId(),"PRINCIPAL");
-        TopUpQuote settlement=source.isPresent()?topUpQuote(a,source.get(),f.getEffectiveDate(),loan.getId()):null;
+        TopUpQuote settlement=source.isPresent()?calculateTopUpQuote(a,source.get(),f.getEffectiveDate(),loan.getId()):null;
         Choice settlementInterest=null;
         if(settlement!=null){
             check(loan.getApplicantMemberId().equals(settlement.clientId()),"client");
@@ -1812,11 +1838,11 @@ public class LoanRecordingService {
         authorize(a,"EXPORT");var detail=detail(a,id);var rows=records.loanPosts(a,id,501,0);check(rows.size()<=500,"reportLimit");
         return new LoanExport(detail,rows.stream().filter(p->!Set.of("DISBURSEMENT","CHARGE_ASSESS","CHARGE_UNDO").contains(p.kind())).toList(),charges.quotedTerms(a,id));
     }
-    @Transactional(readOnly=true) public List<JournalLine> postingLines(AppUserPrincipal a,UUID id){authorize(a,"EXPORT");var posting=records.posting(a,id);return records.journalLines(a,posting.journalId());}
-    @Transactional(readOnly=true) public Posting posting(AppUserPrincipal a,UUID id){authorize(a,"VIEW");return records.displayedPosting(a,id);}
+    @Transactional(readOnly=true) public List<JournalLine> postingLines(AppUserPrincipal a,UUID id){authorize(a,"EXPORT");var posting=records.posting(a,id);accounting.requirePortfolioLoan(a,posting.loanId());return records.journalLines(a,posting.journalId());}
+    @Transactional(readOnly=true) public Posting posting(AppUserPrincipal a,UUID id){authorize(a,"VIEW");var entry=records.displayedPosting(a,id);accounting.requirePortfolioLoan(a,entry.loanId());return entry;}
     @Transactional(readOnly=true) public UUID disbursementCorrection(AppUserPrincipal a,UUID id){authorize(a,"VIEW");return records.disbursementCorrection(a,id);}
     @Transactional(readOnly=true) public Optional<Page<ScheduleRow>> actualRepaymentSchedule(AppUserPrincipal actor,UUID loanId,int page){
-        authorize(actor,"VIEW");check(page>=0 && page<24,"filter");records.record(actor,loanId,false);
+        authorize(actor,"VIEW");check(page>=0 && page<24,"filter");accounting.requirePortfolioLoan(actor,loanId);records.record(actor,loanId,false);
         if(!repayments.hasLedger(loanId))return Optional.empty();
         var stored=repayments.schedule(loanId,actor,page);
         return Optional.of(new Page<>(stored.stream().map(r->new ScheduleRow(r.number(),r.dueDate(),r.principal(),r.interest(),r.principal().add(r.interest()),r.beginningBalance(),r.endingBalance())).toList(),page,stored.hasNext()));
@@ -1849,6 +1875,7 @@ public class LoanRecordingService {
     }
 
     private StatementClient statementClient(AppUserPrincipal a, UUID client) {
+        accounting.requirePortfolioClient(a,client);
         return records.statementClient(a,client).orElseThrow(() -> new AccessDeniedException("Client unavailable"));
     }
     public record LoanStatementView(StatementExport source,Posting opening,int page,boolean hasNext) {}
@@ -1885,16 +1912,16 @@ public class LoanRecordingService {
         filter(f,false);
         var owner = statementClient(a,client);
         var today = clock.today();
-        var totals = records.clientTotals(a,f,today);
-        var rows = records.loans(a,f,today,26,page*25);
+        var totals = records.clientTotals(a,f,today,accounting.portfolioOfficer(a));
+        var rows = records.loans(a,f,today,26,page*25,accounting.portfolioOfficer(a));
         var groupRows = "CLIENT".equals(owner.kind()) ? records.statementGroupLoans(a,client,26,groupPage*25) : List.<StatementGroupLoan>of();
         return new Statement(owner,(BigDecimal)totals.get("principal"),(BigDecimal)totals.get("interest"),
             (BigDecimal)totals.get("arrears"),(BigDecimal)totals.get("future_interest"),((Number)totals.get("loans")).longValue(),
             new Page<>(rows.stream().limit(25).toList(),page,rows.size()>25),(BigDecimal)totals.get("charges"),
             new Page<>(groupRows.stream().limit(25).toList(),groupPage,groupRows.size()>25));
     }
-    @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ) public List<Posting> report(AppUserPrincipal a,String kind,Filter f){authorize(a,"EXPORT");filter(f,true);kind(kind);var total=records.totals(a,kind,f);check(total.count()<=500,"reportLimit");return records.posts(a,kind,f,500,0);}
-    @Transactional(readOnly=true) public Totals totals(AppUserPrincipal a,String kind,Filter f){authorize(a,"VIEW");filter(f,true);kind(kind);return records.totals(a,kind,f);}
+    @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ) public List<Posting> report(AppUserPrincipal a,String kind,Filter f){authorize(a,"EXPORT");filter(f,true);kind(kind);var total=records.totals(a,kind,f,accounting.portfolioOfficer(a));check(total.count()<=500,"reportLimit");return records.posts(a,kind,f,500,0,accounting.portfolioOfficer(a));}
+    @Transactional(readOnly=true) public Totals totals(AppUserPrincipal a,String kind,Filter f){authorize(a,"VIEW");filter(f,true);kind(kind);return records.totals(a,kind,f,accounting.portfolioOfficer(a));}
     private LoanProductSetting product(AppUserPrincipal a,RecordForm f){
         if(f.getTopUpSourceLoanId()!=null)
             check("CONFIGURED".equals(f.getLoanMode()) && f.getProductId()!=null,"topUpReplacementProduct");
@@ -1973,8 +2000,24 @@ public class LoanRecordingService {
     }
     private static void nonnegativeMoney(BigDecimal amount){check(amount!=null && amount.signum()>=0 && amount.scale()<=2 && amount.precision()-amount.scale()<=16,"amount");}
     private static void validateFiles(List<org.springframework.web.multipart.MultipartFile> files){check(files!=null && files.size()<=10 && files.stream().allMatch(f->f.getSize()<=25L*1024*1024),"attachments");}
-    @Transactional(readOnly=true) public List<Map<String,Object>> attachments(AppUserPrincipal a,UUID id){authorize(a,"VIEW");records.record(a,id,false);return attachments.parse(loans.findById(id).orElseThrow().getAttachmentsJson());}
-    @Transactional(readOnly=true) public LoanAttachmentService.AttachmentResource attachment(AppUserPrincipal a,UUID id,String attachmentId){authorize(a,"VIEW");records.record(a,id,false);return attachments.load(id,attachmentId,loans.findById(id).orElseThrow().getAttachmentsJson());}
+    @Transactional(readOnly=true) public List<Map<String,Object>> attachments(AppUserPrincipal a,UUID id){authorize(a,"VIEW");accounting.requirePortfolioLoan(a,id);records.record(a,id,false);return attachments.parse(loans.findById(id).orElseThrow().getAttachmentsJson());}
+    @Transactional(readOnly=true)
+    public LoanAttachmentService.AttachmentResource attachment(AppUserPrincipal actor,UUID loan,String attachmentId) {
+        authorize(actor,"VIEW");
+        accounting.requirePortfolioLoan(actor,loan);
+        return loanAttachment(actor,loan,attachmentId);
+    }
+
+    @Transactional(readOnly=true)
+    public LoanAttachmentService.AttachmentResource reviewAttachment(AppUserPrincipal actor,QueueReview review,String attachmentId) {
+        authorize(actor,"VIEW");
+        return loanAttachment(actor,review.loan().id(),attachmentId);
+    }
+
+    private LoanAttachmentService.AttachmentResource loanAttachment(AppUserPrincipal actor,UUID loan,String attachmentId) {
+        records.record(actor,loan,false);
+        return attachments.load(loan,attachmentId,loans.findById(loan).orElseThrow().getAttachmentsJson());
+    }
     @Transactional
     public UUID saveTopUpDraft(AppUserPrincipal actor,RecordForm form,
                                List<org.springframework.web.multipart.MultipartFile> files) {
@@ -2039,7 +2082,7 @@ public class LoanRecordingService {
         accounting.requireActor(actor,actor.getClaims().contains("DISBURSEMENT_QUEUE_DISBURSE")?"DISBURSEMENT_QUEUE_DISBURSE":"DISBURSEMENT_QUEUE_VIEW");
         var filter=new Filter(search,null,null,"READY_FOR_DISBURSEMENT",sort.equals("number")?"number_asc":sort,page,null);
         filter(filter,false);
-        var rows=records.loans(actor,filter,clock.today(),26,page*25);
+        var rows=records.loans(actor,filter,clock.today(),26,page*25,null);
         return new com.sacco.mvp.staffoffice.dto.OfficeWork.Page(rows.stream().limit(25).map(r->new com.sacco.mvp.staffoffice.dto.OfficeWork.Task(
             r.number(),r.client(),"recording.status."+r.status(),r.principal(),"/disbursement/loan-applications/"+r.id())).toList(),page,rows.size()>25);
     }

@@ -42,22 +42,22 @@ public class CreditControlService {
     public LocalDate today(){return clock.today();}
     @Transactional(readOnly=true) public List<Choice> officerChoices(AppUserPrincipal a,String search,int page){authorize(a,"COLLECTIONS","VIEW");query(search,page);return records.officers(a,search,page);}
     @Transactional(readOnly=true) public Choice officerChoice(AppUserPrincipal a,UUID id){authorize(a,"COLLECTIONS","VIEW");return id==null?null:records.officerChoice(a,id).orElse(null);}
-    @Transactional(readOnly=true) public List<Choice> loanChoices(AppUserPrincipal a,String feature,String search,int page){check(Set.of("COLLATERAL","COLLECTIONS").contains(feature),"query");authorize(a,feature,"VIEW");query(search,page);return records.loanChoices(a,search,page);}
-    @Transactional(readOnly=true) public Page<Guarantee> guarantees(AppUserPrincipal a,String search,int page,String sort){authorize(a,"GUARANTOR_CAPACITY","VIEW");query(search,page);return page(records.guarantees(a,search,page,order("credit-guarantors",sort,Map.of("loan","loan_number","borrower","borrower","guarantor","guarantor","status","g.status","liability","liability"),"loan"),clock.today()),page);}
-    @Transactional(readOnly=true) public Guarantee guarantee(AppUserPrincipal a,UUID id){authorize(a,"GUARANTOR_CAPACITY","VIEW");return records.guarantee(a,id,clock.today(),false);}
+    @Transactional(readOnly=true) public List<Choice> loanChoices(AppUserPrincipal a,String feature,String search,int page){check(Set.of("COLLATERAL","COLLECTIONS").contains(feature),"query");authorize(a,feature,"VIEW");query(search,page);return records.loanChoices(a,search,page,access.portfolioOfficer(a));}
+    @Transactional(readOnly=true) public Page<Guarantee> guarantees(AppUserPrincipal a,String search,int page,String sort){authorize(a,"GUARANTOR_CAPACITY","VIEW");query(search,page);return page(records.guarantees(a,search,page,order("credit-guarantors",sort,Map.of("loan","loan_number","borrower","borrower","guarantor","guarantor","status","g.status","liability","liability"),"loan"),clock.today(),access.portfolioOfficer(a)),page);}
+    @Transactional(readOnly=true) public Guarantee guarantee(AppUserPrincipal a,UUID id){authorize(a,"GUARANTOR_CAPACITY","VIEW");var guarantee=records.guarantee(a,id,clock.today(),false);access.requirePortfolioLoan(a,guarantee.loanId());return guarantee;}
     @Transactional(readOnly=true) public Page<Assessment> assessments(AppUserPrincipal a,UUID id,int page){guarantee(a,id);query("",page);return page(records.assessments(a,id,page),page);}
     @Transactional(timeout=15) public UUID assess(AppUserPrincipal a,UUID request,AssessmentForm f){
         authorize(a,"GUARANTOR_CAPACITY","CREATE");String hash=hash(List.of(request,f));var old=retry(a,"lending_guarantor_assessment",f.getRequestKey(),hash);if(old.isPresent())return old.get();
         money(f.getIncome(),true,"income");money(f.getOtherDebt(),false,"otherDebt");money(f.getCapacity(),false,"capacity");
         check(f.getIncome().subtract(f.getOtherDebt()).signum()>0,"cashFlow");date(f.getAssessedOn(),"assessedOn");check(f.getValidThrough()!=null&&!f.getValidThrough().isBefore(clock.today())&&!f.getValidThrough().isBefore(f.getAssessedOn()),"validThrough");
         text(f.getEvidence(),1000,"evidence");text(f.getPolicyReference(),500,"reference");check(f.isVerified(),"verified");
-        var g=records.guarantee(a,request,clock.today(),true);check(g.subject()!=null&&!g.subject().equals("CLIENT/"+a.getMemberId()),"independent");check(Set.of("PENDING","APPROVED").contains(g.status()),"state");
+        var g=records.guarantee(a,request,clock.today(),true);access.requirePortfolioLoan(a,g.loanId());check(g.subject()!=null&&!g.subject().equals("CLIENT/"+a.getMemberId()),"independent");check(Set.of("PENDING","APPROVED").contains(g.status()),"state");
         UUID id=UUID.randomUUID();records.assessment(a,id,g,f,hash,clock.now());event(a,id,"GUARANTOR_ASSESSED");return id;
     }
     @Transactional(readOnly=true) public Page<Asset> assets(AppUserPrincipal a,String search,int page,String sort){authorize(a,"COLLATERAL","VIEW");query(search,page);return page(records.assets(a,search,page,order("credit-collateral",sort,Map.of("code","a.code","description","a.description","owner","a.owner_name","value","value","pledged","pledged","expires","v.valid_through"),"code")),page);}
     @Transactional(readOnly=true) public Asset asset(AppUserPrincipal a,UUID id){authorize(a,"COLLATERAL","VIEW");return records.asset(a,id,false);}
-    @Transactional(readOnly=true) public Page<CollateralEvent> collateralHistory(AppUserPrincipal a,UUID id,int page){asset(a,id);query("",page);return page(records.collateralHistory(a,id,page),page);}
-    @Transactional(readOnly=true) public Page<Pledge> pledges(AppUserPrincipal a,UUID id,int page){asset(a,id);query("",page);return page(records.pledges(a,id,page),page);}
+    @Transactional(readOnly=true) public Page<CollateralEvent> collateralHistory(AppUserPrincipal a,UUID id,int page){asset(a,id);query("",page);return page(records.collateralHistory(a,id,page,access.portfolioOfficer(a)),page);}
+    @Transactional(readOnly=true) public Page<Pledge> pledges(AppUserPrincipal a,UUID id,int page){asset(a,id);query("",page);return page(records.pledges(a,id,page,access.portfolioOfficer(a)),page);}
     @Transactional(timeout=15) public UUID createAsset(AppUserPrincipal a,AssetForm f){
         authorize(a,"COLLATERAL","CREATE");text(f.getCode(),100,"code");text(f.getDescription(),1000,"description");text(f.getOwner(),255,"owner");text(f.getOwnerEvidence(),1000,"ownerEvidence");check(f.isVerified(),"verified");String hash=hash(f);var old=retry(a,"lending_collateral_asset",f.getRequestKey(),hash);if(old.isPresent())return old.get();
         UUID id=UUID.randomUUID();records.asset(a,id,f,hash,clock.now());event(a,id,"COLLATERAL_REGISTERED");return id;
@@ -66,6 +66,7 @@ public class CreditControlService {
         authorize(a,"COLLATERAL",Set.of("RELEASE","RECOVERY").contains(f.getKind())?f.getKind():"UPDATE");check(Set.of("VALUATION","PLEDGE","RELEASE","CUSTODY","RECOVERY").contains(f.getKind()),"kind");date(f.getEffectiveDate(),"effectiveDate");text(f.getEvidence(),1000,"evidence");text(f.getReason(),1000,"reason");check(f.isVerified(),"verified");
         String hash=hash(List.of(id,f));var old=retry(a,"lending_collateral_event",f.getRequestKey(),hash);if(old.isPresent())return old.get();
         // Loan -> asset matches funding's lock order. A valuation never locks a loan.
+        if(f.getLoanId()!=null)access.requirePortfolioLoan(a,f.getLoanId());
         Loan loan=f.getLoanId()==null?null:records.loan(a,f.getLoanId(),clock.today(),true);var asset=records.asset(a,id,true);check(asset.sequence()==f.getExpectedSequence(),"changed");
         check(!f.getEffectiveDate().isBefore(records.assetDate(id)),"effectiveDate");
         switch(f.getKind()){
@@ -77,22 +78,22 @@ public class CreditControlService {
         }
         UUID event=UUID.randomUUID();records.collateral(a,event,id,f,hash,clock.now());event(a,event,"COLLATERAL_"+f.getKind());return event;
     }
-    @Transactional(readOnly=true) public Page<Loan> loans(AppUserPrincipal a,String feature,String search,int page,boolean overdue){check(Set.of("COLLATERAL","COLLECTIONS").contains(feature),"query");authorize(a,feature,"VIEW");query(search,page);return page(records.loans(a,search,page,clock.today(),overdue),page);}
-    @Transactional(readOnly=true) public Loan loan(AppUserPrincipal a,String feature,UUID id){check(Set.of("COLLATERAL","COLLECTIONS").contains(feature),"query");authorize(a,feature,"VIEW");return records.loan(a,id,clock.today(),false);}
+    @Transactional(readOnly=true) public Page<Loan> loans(AppUserPrincipal a,String feature,String search,int page,boolean overdue){check(Set.of("COLLATERAL","COLLECTIONS").contains(feature),"query");authorize(a,feature,"VIEW");query(search,page);return page(records.loans(a,search,page,clock.today(),overdue,access.portfolioOfficer(a)),page);}
+    @Transactional(readOnly=true) public Loan loan(AppUserPrincipal a,String feature,UUID id){check(Set.of("COLLATERAL","COLLECTIONS").contains(feature),"query");authorize(a,feature,"VIEW");access.requirePortfolioLoan(a,id);return records.loan(a,id,clock.today(),false);}
     @Transactional(readOnly=true) public Page<Choice> officers(AppUserPrincipal a,String search,int page){authorize(a,"COLLECTIONS","VIEW");query(search,page);return page(records.officers(a,search,page),page);}
-    @Transactional(readOnly=true) public Page<Case> cases(AppUserPrincipal a,String search,int page,String sort){authorize(a,"COLLECTIONS","VIEW");query(search,page);return page(records.cases(a,search,page,order("credit-collections",sort,Map.of("loan","loan_number","borrower","borrower","state","state","officer","officer.full_name","next","action_on","arrears","arrears","oldest","oldest_due"),"next"),clock.today()),page);}
-    @Transactional(readOnly=true) public Case collection(AppUserPrincipal a,UUID id){authorize(a,"COLLECTIONS","VIEW");return records.collection(a,id,clock.today(),false);}
+    @Transactional(readOnly=true) public Page<Case> cases(AppUserPrincipal a,String search,int page,String sort){authorize(a,"COLLECTIONS","VIEW");query(search,page);return page(records.cases(a,search,page,order("credit-collections",sort,Map.of("loan","loan_number","borrower","borrower","state","state","officer","officer.full_name","next","action_on","arrears","arrears","oldest","oldest_due"),"next"),clock.today(),access.portfolioOfficer(a)),page);}
+    @Transactional(readOnly=true) public Case collection(AppUserPrincipal a,UUID id){authorize(a,"COLLECTIONS","VIEW");var entry=records.collection(a,id,clock.today(),false);access.requirePortfolioLoan(a,entry.loanId());return entry;}
     @Transactional(readOnly=true) public Page<CollectionEvent> collectionHistory(AppUserPrincipal a,UUID id,int page){collection(a,id);query("",page);return page(records.collectionHistory(a,id,page),page);}
     @Transactional(timeout=20) public UUID createCase(AppUserPrincipal a,CaseForm f){
         authorize(a,"COLLECTIONS","CREATE");String hash=hash(f);var old=retry(a,"lending_collection_case",f.getRequestKey(),hash);if(old.isPresent())return old.get();
         text(f.getReason(),1000,"reason");next(f.getNextAction());check(records.officer(a,f.getAssignedTo()),"assignedTo");
-        var loan=records.loan(a,f.getLoanId(),clock.today(),true);check(loan.tracked(),"history");check(Set.of("DISBURSED","PAR","DEFAULTED","WRITTEN_OFF").contains(loan.status())&&loan.arrears().signum()>0,"arrears");check(!records.openCase(loan.id()),"openCase");
+        access.requirePortfolioLoan(a,f.getLoanId());var loan=records.loan(a,f.getLoanId(),clock.today(),true);check(loan.tracked(),"history");check(Set.of("DISBURSED","PAR","DEFAULTED","WRITTEN_OFF").contains(loan.status())&&loan.arrears().signum()>0,"arrears");check(!records.openCase(loan.id()),"openCase");
         UUID id=UUID.randomUUID();records.collection(a,id,f,hash,clock.now());event(a,id,"COLLECTION_OPENED");return id;
     }
     @Transactional(timeout=20) public UUID followUp(AppUserPrincipal a,UUID id,CollectionForm f){
         authorize(a,"COLLECTIONS","UPDATE");String hash=hash(List.of(id,f));var old=retry(a,"lending_collection_event",f.getRequestKey(),hash);if(old.isPresent())return old.get();
         check(Set.of("CONTACT","PROMISE","DISPUTE","RESOLVE","NOTICE","ASSIGN","CLOSE","REOPEN").contains(f.getKind()),"kind");date(f.getEffectiveDate(),"effectiveDate");text(f.getEvidence(),1000,"evidence");if(!f.getKind().equals("CLOSE"))next(f.getNextAction());else check(f.getNextAction()==null,"fields");
-        var previous=records.collection(a,id,clock.today(),false);var loan=records.loan(a,previous.loanId(),clock.today(),true);var c=records.collection(a,id,clock.today(),true);check(c.sequence()==f.getExpectedSequence(),"changed");check(loan.tracked(),"history");
+        var previous=records.collection(a,id,clock.today(),false);access.requirePortfolioLoan(a,previous.loanId());var loan=records.loan(a,previous.loanId(),clock.today(),true);var c=records.collection(a,id,clock.today(),true);check(c.sequence()==f.getExpectedSequence(),"changed");check(loan.tracked(),"history");
         check(!f.getEffectiveDate().isBefore(records.caseDate(id)),"effectiveDate");check(c.state().equals("CLOSE")==f.getKind().equals("REOPEN"),"state");
         if(f.getKind().equals("REOPEN"))check(loan.arrears().signum()>0&&!records.otherOpenCase(loan.id(),id),"openCase");
         if(f.getKind().equals("RESOLVE"))check(c.state().equals("DISPUTE"),"state");

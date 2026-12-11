@@ -82,6 +82,11 @@
       </label>
     </c:if>
     <c:if test="${kind.supportsStaffFilter()}">
+      <c:choose><c:when test="${ownOfficer}">
+        <label><spring:message code="management.officer" />
+          <input class="aws-control" readonly value="<c:out value='${staffChoice.label}' />" />
+        </label>
+      </c:when><c:otherwise>
       <c:url value="/reports/financial/operations/${reportName}/choices/staff" var="staffLookup" />
       <label data-loan-choice data-lazy-choice data-choice-url="<c:out value='${staffLookup}' />">
         <spring:message code="management.officer" />
@@ -91,6 +96,7 @@
         </select>
         <%@ include file="../loans/choice-search.jspf" %>
       </label>
+      </c:otherwise></c:choose>
     </c:if>
   </div>
 </section>

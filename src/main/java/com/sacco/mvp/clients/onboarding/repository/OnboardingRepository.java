@@ -38,7 +38,7 @@ public class OnboardingRepository {
             (r,n)->new GroupChoice(r.getObject(1,UUID.class),r.getString(2)),groupId,actor.getSaccoId(),actor.getStationId())
             .stream().findFirst();
     }
-    public List<RegistryClient> registry(AppUserPrincipal actor,String search,String status,UUID groupId,int page,String order,LocalDate day) {
+    public List<RegistryClient> registry(AppUserPrincipal actor,String search,String status,UUID groupId,int page,String order,LocalDate day,UUID officer) {
         String matching=pattern(search);
         return jdbc.query("""
             select m.id,m.member_no,m.full_name,coalesce(nullif(e.state,'CANCELLED'),
@@ -56,6 +56,7 @@ public class OnboardingRepository {
             ) assignment on true
             left join members officer on officer.id=assignment.officer_id and officer.sacco_id=m.sacco_id
             where m.sacco_id=? and m.station_id=? and (m.is_member or (m.is_member is null and m.position='MEMBER'))
+              and (?::uuid is null or assignment.officer_id=?)
               and (m.member_no ilike ? escape '!' or m.full_name ilike ? escape '!')
               and (?='' or coalesce(nullif(e.state,'CANCELLED'),case when m.status='ACTIVE' then 'ACTIVE' else 'INACTIVE' end)=?)
               and (?::uuid is null or exists (
@@ -66,7 +67,7 @@ public class OnboardingRepository {
             order by %s,m.id limit 26 offset ?
             """.formatted(order),(r,n)->new RegistryClient(r.getObject("id",UUID.class),r.getString("member_no"),
                 r.getString("full_name"),r.getString("client_status"),r.getString("group_names"),r.getString("officer_name")),
-            day,actor.getSaccoId(),actor.getStationId(),matching,matching,status,status,groupId,groupId,day,page*25);
+            day,actor.getSaccoId(),actor.getStationId(),officer,officer,matching,matching,status,status,groupId,groupId,day,page*25);
     }
     public OfficerState officerState(AppUserPrincipal a, UUID client) {
         return jdbc.query("""
@@ -134,12 +135,9 @@ public class OnboardingRepository {
         where m.sacco_id=? and m.station_id=? and (m.is_member or (m.is_member is null and m.position='MEMBER'))
         """;
     private final RowMapper<Client> clientMapper=(r,n)->new Client(r.getObject("id",UUID.class),r.getString("member_no"),r.getString("full_name"),r.getString("phone"),r.getString("email"),r.getString("state"),r.getObject("revision_id",UUID.class),r.getInt("sequence"),r.getObject("review_due",LocalDate.class),r.getBoolean("staff_user"));
-    public List<Client> clients(AppUserPrincipal a,String search,String state,int page,String order,LocalDate day) {
-        return clients(a.getSaccoId(),a.getStationId(),search,state,page,order,day);
-    }
-    public List<Client> clients(String institution,String branch,String search,String state,int page,String order,LocalDate day) {
-        return jdbc.query("select * from ("+CLIENT_SELECT+" and (m.member_no ilike ? escape '!' or m.full_name ilike ? escape '!')) q where (?='' or state=?) order by "+order+",id limit 26 offset ?",
-            clientMapper,day,day,day,institution,branch,pattern(search),pattern(search),state,state,page*25);
+    public List<Client> clients(String institution,String branch,String search,String state,int page,String order,LocalDate day,UUID officer) {
+        return jdbc.query("select * from ("+CLIENT_SELECT+" and portfolio_client_visible(m.sacco_id,m.station_id,m.id,?) and (m.member_no ilike ? escape '!' or m.full_name ilike ? escape '!')) q where (?='' or state=?) order by "+order+",id limit 26 offset ?",
+            clientMapper,day,day,day,institution,branch,officer,pattern(search),pattern(search),state,state,page*25);
     }
     public Client client(AppUserPrincipal a,UUID id,LocalDate day) {
         return client(a.getSaccoId(),a.getStationId(),id,day);

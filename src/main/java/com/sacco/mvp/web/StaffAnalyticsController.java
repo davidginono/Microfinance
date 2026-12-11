@@ -44,7 +44,7 @@ public class StaffAnalyticsController {
                             @RequestParam(required = false) LocalDate toDate,
                             @RequestParam(required = false) java.util.UUID loanProductId,
                             @RequestParam(required = false) LoanType loanType,
-                            @RequestParam(required = false, defaultValue = "staff") String viewAs,
+                            @RequestParam(required = false) String viewAs,
                             Model model) {
         LocalDate resolvedTo = toDate == null ? applicationClock.today() : toDate;
         LocalDate resolvedFrom = fromDate == null ? resolvedTo.minusYears(1) : fromDate;
@@ -54,8 +54,9 @@ public class StaffAnalyticsController {
             resolvedTo = swap;
         }
 
-        boolean canViewStationAnalytics = true;
-        String selectedView = "staff".equalsIgnoreCase(viewAs) && canViewStationAnalytics ? "staff" : "member";
+        var scope = loanReportService.analyticsScope(principal,viewAs);
+        boolean canViewStationAnalytics = scope.canViewBranch();
+        String selectedView = scope.branchSelected() ? "staff" : "member";
         boolean stationWideStaffView = "staff".equals(selectedView);
         boolean staffReviewView = !stationWideStaffView;
         List<LoanProductSetting> loanProducts = activeLoanProducts(principal.getSaccoId());

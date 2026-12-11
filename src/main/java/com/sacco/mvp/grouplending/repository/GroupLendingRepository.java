@@ -104,11 +104,11 @@ public class GroupLendingRepository {
         return Boolean.TRUE.equals(jdbc.queryForObject("select exists(select 1 from members where id=? and sacco_id=? and station_id=? and is_member and status='ACTIVE')",
             Boolean.class,id,a.getSaccoId(),a.getStationId()));
     }
-    public List<Choice> clients(AppUserPrincipal a,String search,int page) {
+    public List<Choice> clients(AppUserPrincipal a,String search,int page,UUID officer) {
         return jdbc.query("""
             select id,member_no||' - '||full_name label from members where sacco_id=? and station_id=? and is_member and status='ACTIVE'
-            and strpos(lower(member_no||' '||full_name),?)>0 order by member_no,id limit 26 offset ?
-            """,(r,n)->new Choice(r.getObject(1,UUID.class),r.getString(2)),a.getSaccoId(),a.getStationId(),search.toLowerCase(Locale.ROOT),page*25);
+            and portfolio_client_visible(sacco_id,station_id,id,?) and strpos(lower(member_no||' '||full_name),?)>0 order by member_no,id limit 26 offset ?
+            """,(r,n)->new Choice(r.getObject(1,UUID.class),r.getString(2)),a.getSaccoId(),a.getStationId(),officer,search.toLowerCase(Locale.ROOT),page*25);
     }
     public boolean overlaps(AppUserPrincipal a,UUID group,UUID client,LocalDate start) {
         return Boolean.TRUE.equals(jdbc.queryForObject("""

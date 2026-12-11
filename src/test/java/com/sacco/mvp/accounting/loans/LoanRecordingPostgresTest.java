@@ -1141,9 +1141,9 @@ class LoanRecordingPostgresTest {
         assertThat(preview.excluded()).isZero();
         assertThat(reports.read(actor,kind,filtered,true).rows()).isEqualTo(preview.rows());
         assertThat(reports.read(operator("B2"),kind,filtered,false).rows()).isEmpty();
-        assertThat(reports.clients(actor,client.toString(),0,null,true))
+        assertThat(reports.clients(actor,client.toString(),0,null,true,null))
             .extracting(com.sacco.mvp.accounting.management.dto.ManagementReports.Choice::id).containsExactly(client);
-        assertThat(reports.clients(actor,"",0,client,true))
+        assertThat(reports.clients(actor,"",0,client,true,null))
             .extracting(com.sacco.mvp.accounting.management.dto.ManagementReports.Choice::id).containsExactly(client);
         var beforeDue = new com.sacco.mvp.accounting.management.dto.ManagementReports.Parameters(
             due.minusDays(1),due.minusDays(1),cutoff,null,null,client,"",0,product);
@@ -1223,6 +1223,60 @@ class LoanRecordingPostgresTest {
         assertThat(owners.officerState(actor,client).revision()).isOne();
     }
 
+    @Test void currentOfficerControlsRegistryLoanReadsAndReportParametersAfterRevocationAndHandover() {
+        var owners=context.getBean(com.sacco.mvp.clients.onboarding.service.OnboardingService.class);
+        var officer=operator("B1");
+        var otherBranch=operator("B2");
+        var clock=context.getBean(ApplicationClock.class);
+        var guard=context.getBean(GeneralLedgerService.class);
+        var repository=new ManagementReportRepository(new org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate(jdbc));
+        var reports=new com.sacco.mvp.accounting.management.service.ManagementReportService(repository,guard,clock,
+            new ReportExportLimiter(1),new org.springframework.context.support.StaticMessageSource());
+        var filter=new Filter("",null,null,"","newest",0,null);
+        var loanForm=form();
+        loanForm.setOfficerChange(officerChange(client,officer.getMemberId(),0));
+        UUID loan=service.save(actor,loanForm);
+        var cutoff=OffsetDateTime.now().plusSeconds(5);
+        when(clock.now()).thenReturn(cutoff);
+        service.disburse(actor,post(loan,"1000.00","D-PORTFOLIO"));
+        var query=new Parameters(TODAY.minusMonths(1).withDayOfMonth(1),TODAY,cutoff,null,null,null,"",0);
+        var foreign=new Parameters(query.from(),TODAY,cutoff,null,null,null,"",0,null,actor.getMemberId());
+
+        assertThat(service.list(actor,filter).rows()).extracting(LoanRow::id).contains(loan);
+        assertThat(reports.report(actor,Kind.LOAN_PORTFOLIO,query,true).count()).isOne();
+        var restricted=EnumSet.allOf(UserClaim.class);
+        restricted.remove(UserClaim.OTHER_OFFICER_PORTFOLIOS_VIEW);
+        var grants=context.getBean(UserClaimService.class);
+        for(var staff:List.of(actor,officer))
+            when(grants.effectiveClaims(eq(staff.getMemberId()),anyCollection(),anyBoolean())).thenReturn(restricted);
+
+        assertThat(owners.registry(actor,"","",null,0,"number_asc").records().rows()).isEmpty();
+        assertThat(service.list(actor,filter).rows()).isEmpty();
+        assertThatThrownBy(()->service.detail(actor,loan)).isInstanceOf(com.sacco.mvp.security.MissingPermissionException.class);
+        assertThatThrownBy(()->owners.client(actor,client)).isInstanceOf(com.sacco.mvp.security.MissingPermissionException.class);
+        assertThat(service.list(officer,filter).rows()).extracting(LoanRow::id).containsExactly(loan);
+        assertThat(owners.client(officer,client).id()).isEqualTo(client);
+        assertThat(service.list(otherBranch,filter).rows()).isEmpty();
+        assertThatThrownBy(()->owners.client(otherBranch,client)).isInstanceOf(AccessDeniedException.class)
+            .isNotInstanceOf(com.sacco.mvp.security.MissingPermissionException.class);
+        assertThat(reports.choices(officer,Kind.LOAN_PORTFOLIO,"staff","",0)).extracting(c->c.id()).containsExactly(officer.getMemberId());
+        assertThat(reports.choices(actor,Kind.LOAN_PORTFOLIO,"clients","",0)).isEmpty();
+        assertThat(reports.report(actor,Kind.LOAN_PORTFOLIO,query,true).count()).isZero();
+        assertThat(reports.preview(officer,Kind.LOAN_PORTFOLIO,query,"").count()).isOne();
+        assertThat(reports.report(officer,Kind.LOAN_PORTFOLIO,query,true).parameters().officerId()).isEqualTo(officer.getMemberId());
+        assertThatThrownBy(()->reports.report(officer,Kind.LOAN_PORTFOLIO,foreign,true))
+            .isInstanceOfSatisfying(com.sacco.mvp.security.MissingPermissionException.class,
+                denied->assertThat(denied.options()).containsExactly(List.of(UserClaim.OTHER_OFFICER_PORTFOLIOS_VIEW)));
+
+        var transfer=officerChange(client,actor.getMemberId(),1);
+        transfer.setConfirmed(true);
+        when(clock.now()).thenReturn(cutoff.plusSeconds(1));
+        owners.assignOfficer(officer,client,UUID.randomUUID(),transfer);
+        assertThat(service.list(officer,filter).rows()).isEmpty();
+        assertThat(service.list(actor,filter).rows()).extracting(LoanRow::id).containsExactly(loan);
+        assertThat(reports.report(officer,Kind.LOAN_PORTFOLIO,query,true).count()).isZero();
+    }
+
     @Test void loanReportsFollowClientOfficerHistoryWithinTheRecordedBranch() {
         var officer=operator("B1");
         var editor=operator("B1");
@@ -1247,7 +1301,7 @@ class LoanRecordingPostgresTest {
         var firstId=service.save(actor,firstForm);
         assertThat(service.save(actor,firstForm)).isEqualTo(firstId);
         assertThat(onboarding.officerState(actor,client).revision()).isOne();
-        assertThat(onboarding.registry(actor,"","",null,0,"officer_name",TODAY)).filteredOn(r->r.id().equals(client))
+        assertThat(onboarding.registry(actor,"","",null,0,"officer_name",TODAY,null)).filteredOn(r->r.id().equals(client))
             .extracting(r->r.officer()).containsExactly("Synthetic officer");
         var secondForm=form();
         secondForm.setClientId(otherClient);
@@ -1347,7 +1401,7 @@ class LoanRecordingPostgresTest {
         }
         assertThat(receiptService().list(operator("B2"),new com.sacco.mvp.accounting.dto.VoucherDtos.Filter("SORT",null,null,"","amount_asc",0,10)).rows()).isEmpty();
         var repository=new LoanRecordingRepository(jdbc);
-        for(var sort:List.of("number_asc","number_desc","balance_asc","balance_desc"))assertThat(repository.loans(actor,new Filter("",null,null,"",sort,0,null,null),TODAY,10,0)).hasSize(1);
+        for(var sort:List.of("number_asc","number_desc","balance_asc","balance_desc"))assertThat(repository.loans(actor,new Filter("",null,null,"",sort,0,null,null),TODAY,10,0,null)).hasSize(1);
     }
     @Test void receiptBatchAccountLinkingIsScopedVersionedAndKeepsFrozenAccounts(){
         var loan=disbursed("D-BATCH-LINK");var batch=batches().create(actor,"Synthetic account linking");var item=UUID.randomUUID();
@@ -1940,6 +1994,7 @@ class LoanRecordingPostgresTest {
     @BeforeAll void start(){context=new AnnotationConfigApplicationContext(Config.class);jdbc=context.getBean(JdbcTemplate.class);service=context.getBean(LoanRecordingService.class);ledger=context.getBean(LoanRepaymentLedgerService.class);}
     @AfterAll void stop(){if(context!=null)context.close();}
     @BeforeEach void fixture(){
+        when(context.getBean(ApplicationClock.class).now()).thenReturn(OffsetDateTime.parse("2026-10-08T12:00:00+03:00"));
         statementLoanFamily=null;
         reset(context.getBean(AuditService.class),context.getBean(MemberDirectoryService.class),context.getBean(UserClaimService.class),context.getBean(SaccoRegistryService.class));
         institution="LR-"+UUID.randomUUID().toString().toUpperCase(java.util.Locale.ROOT);jdbc.update("insert into registered_saccos(sacco_id,sacco_name,active,created_at,updated_at) values(?,'Synthetic loan institution',true,now(),now())",institution);
@@ -2021,8 +2076,8 @@ class LoanRecordingPostgresTest {
         var cycleId = jdbc.queryForObject("select id from loan_monthly_minimum_cycles(?,?) where number=2",UUID.class,loan,next);
         var imported = new ReceiptInstalment(loan,next);
         var repository = new LoanRecordingRepository(jdbc);
-        assertThat(repository.receiptInstalments(actor,List.of(cycleId),Map.of(cycleId,imported))).containsEntry(cycleId,imported);
-        assertThat(repository.receiptInstalments(actor,List.of(cycleId),Map.of(cycleId,new ReceiptInstalment(loan,next.plusDays(1))))).isEmpty();
+        assertThat(repository.receiptInstalments(actor,List.of(cycleId),Map.of(cycleId,imported),null)).containsEntry(cycleId,imported);
+        assertThat(repository.receiptInstalments(actor,List.of(cycleId),Map.of(cycleId,new ReceiptInstalment(loan,next.plusDays(1))),null)).isEmpty();
 
         var payment=post(loan,due.toPlainString(),"R-open-ended");
         payment.setEffectiveDate(first);

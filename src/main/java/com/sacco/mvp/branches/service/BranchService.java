@@ -11,6 +11,7 @@ import org.springframework.data.domain.Slice;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import java.util.UUID;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -85,7 +86,7 @@ public class BranchService {
         var claims=access.workspaceClaims(actor);
         require(claims,UserClaim.OTHER_BRANCHES_VIEW);
         var selected=summary(actor.getSaccoId(),branch==null || branch.isBlank()?actor.getStationId():branch);
-        return new ReadScope(actor.getSaccoId(),selected,claims);
+        return new ReadScope(actor,selected,claims);
     }
 
     @Transactional(readOnly=true)
@@ -109,11 +110,15 @@ public class BranchService {
         private final BranchSummary branch;
         private final Set<UserClaim> claims;
 
-        private ReadScope(String institution,BranchSummary branch,Set<UserClaim> claims) {
-            this.institution=institution;
+        private final UUID officer;
+
+        private ReadScope(AppUserPrincipal actor,BranchSummary branch,Set<UserClaim> claims) {
+            this.institution=actor.getSaccoId();
+            this.officer=claims.contains(UserClaim.OTHER_OFFICER_PORTFOLIOS_VIEW) ? null : actor.getMemberId();
             this.branch=branch;
             this.claims=Set.copyOf(claims);
         }
+        public UUID portfolioOfficer() { return officer; }
         public String institution() { return institution; }
         public BranchSummary branch() { return branch; }
         public boolean permits(UserClaim claim) { return branch.active() && !branch.suspended() && claims.contains(claim); }

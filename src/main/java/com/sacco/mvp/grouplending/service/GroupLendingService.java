@@ -55,10 +55,13 @@ public class GroupLendingService {
         authorize(a,"UPDATE");return groups.membership(a,group,member);
     }
     @Transactional(readOnly=true) public Optional<Choice> selectedClient(AppUserPrincipal a,UUID id) {
-        authorize(a,"UPDATE");return groups.clientChoice(a,id);
+        authorize(a,"UPDATE");
+        if (id == null) return Optional.empty();
+        access.requirePortfolioClient(a,id);
+        return groups.clientChoice(a,id);
     }
     @Transactional(readOnly=true) public List<Choice> clients(AppUserPrincipal a,String search,int page) {
-        authorize(a,"UPDATE");query(search,page);return groups.clients(a,search,page);
+        authorize(a,"UPDATE");query(search,page);return groups.clients(a,search,page,access.portfolioOfficer(a));
     }
     @Transactional public UUID addMember(AppUserPrincipal a,UUID group,MemberForm f) {
         authorize(a,"UPDATE");check(f!=null && f.getRequestKey()!=null && f.getClientId()!=null,"request");text(f.getEvidence(),500);

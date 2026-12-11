@@ -80,7 +80,15 @@ class ClientOnboardingMvcTest {
             .andExpect(model().attribute("revision",old)).andExpect(model().attributeDoesNotExist("reviewForm"));
         verify(service).version(actor,client,1);
     }
+    @Test void recordingAnUnassignedClientReturnsAnOfficerToTheirPortfolio() throws Exception {
+        when(service.create(eq(actor),any())).thenReturn(client);
+        mvc.perform(post("/finance/clients/onboarding/new").with(user(actor)).with(csrf())
+                .param("profile.firstName","Example").param("profile.lastName","Client"))
+            .andExpect(redirectedUrl("/finance/clients/onboarding")).andExpect(flash().attribute("successMessageCode","kyc.clientCreated"));
+    }
+
     @Test void staffCanStillOpenAndSaveClientRecordsDirectly() throws Exception {
+        when(service.canBrowseBranch(actor)).thenReturn(true);
         when(service.create(eq(actor),any())).thenReturn(client);
         mvc.perform(get("/finance/clients/onboarding/new").with(user(actor))).andExpect(status().isOk()).andExpect(model().attribute("formKind","create")).andExpect(model().attributeDoesNotExist("reviewForm"));
         mvc.perform(post("/finance/clients/onboarding/new").with(user(actor)).with(csrf()).param("profile.firstName","Example").param("profile.lastName","Client"))

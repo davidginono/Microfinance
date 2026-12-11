@@ -84,7 +84,7 @@ public class DisbursementController {
     @org.springframework.web.bind.annotation.ResponseBody
     public org.springframework.http.ResponseEntity<?> topUpQuote(@AuthenticationPrincipal AppUserPrincipal actor,@org.springframework.web.bind.annotation.PathVariable UUID id,
         @org.springframework.web.bind.annotation.RequestParam @org.springframework.format.annotation.DateTimeFormat(iso=org.springframework.format.annotation.DateTimeFormat.ISO.DATE) LocalDate date) {
-        var loan=requireVisibleApplication(id,actor.getSaccoId(),actor.getStationId());
+        var loan=requireVisibleApplication(id,actor);
         try{var q=loanRecordingService.disbursementTopUp(actor,id,date).orElseThrow(()->new IllegalArgumentException("recording.error.topUpUnavailable"));
             return org.springframework.http.ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore()).body(java.util.Map.of("principal",q.principal().toPlainString(),"interest",q.interest().toPlainString(),"excludedInterest",q.excludedInterest().toPlainString(),"total",q.total().toPlainString(),"charges",q.charges().toPlainString(),"chargeSequence",q.chargeSequence(),"cash",loanRecordingService.fundingCash(actor,id,date).toPlainString(),"sequence",q.sequence()));
         }catch(IllegalArgumentException ex){return org.springframework.http.ResponseEntity.badRequest().body(java.util.Map.of("error",message(ex.getMessage())));}
@@ -318,7 +318,7 @@ public class DisbursementController {
     public String detail(@PathVariable UUID id,
                          @AuthenticationPrincipal AppUserPrincipal principal,
                          Model model) {
-        LoanApplication app = requireVisibleApplication(id, principal.getSaccoId(), principal.getStationId());
+        LoanApplication app = requireVisibleApplication(id,principal);
         var groupLoan=loanRecordingService.memberGroupForFunding(principal,id);
         if(groupLoan.isPresent())return "redirect:/finance/member-group-loans/"+groupLoan.get()+"/funding";
         Member applicant = memberDirectoryService.find(app.getApplicantMemberId()).orElse(null);
@@ -450,7 +450,7 @@ public class DisbursementController {
     @ResponseBody
     public ResponseEntity<Map<String, Object>> applicantFinancialStatus(@PathVariable UUID id,
                                                                         @AuthenticationPrincipal AppUserPrincipal principal) {
-        LoanApplication app = requireVisibleApplication(id, principal.getSaccoId(), principal.getStationId());
+        LoanApplication app = requireVisibleApplication(id,principal);
         Member applicant = memberDirectoryService.find(app.getApplicantMemberId()).orElse(null);
         return ResponseEntity.ok(externalAccountStatusPayload(externalAccountStatusService.resolve(applicant)));
     }
@@ -460,7 +460,7 @@ public class DisbursementController {
     public ResponseEntity<Map<String, Object>> guarantorFinancialStatus(@PathVariable UUID loanId,
                                                                         @PathVariable UUID guarantorId,
                                                                         @AuthenticationPrincipal AppUserPrincipal principal) {
-        requireVisibleApplication(loanId, principal.getSaccoId(), principal.getStationId());
+        requireVisibleApplication(loanId,principal);
         boolean guarantorAssigned = loanPresentationService.guarantorRequests(loanId).stream()
             .anyMatch(request -> guarantorId.equals(request.getGuarantorMemberId()));
         if (!guarantorAssigned) {
@@ -475,7 +475,7 @@ public class DisbursementController {
     @ResponseBody
     public ResponseEntity<Map<String, Object>> repaymentSchedule(@PathVariable UUID id,
                                                                  @AuthenticationPrincipal AppUserPrincipal principal) {
-        LoanApplication app = requireVisibleApplication(id, principal.getSaccoId(), principal.getStationId());
+        LoanApplication app = requireVisibleApplication(id,principal);
         Member applicant = memberDirectoryService.find(app.getApplicantMemberId()).orElse(null);
         return ResponseEntity.ok(repaymentScheduleDisplayService.loadLocalLoanSchedule(app, applicant).toPayload());
     }
@@ -509,7 +509,7 @@ public class DisbursementController {
                            @RequestParam(defaultValue = "") String feePaymentReference,
                            RedirectAttributes ra) {
         try {
-            LoanApplication application=requireVisibleApplication(id,principal.getSaccoId(),principal.getStationId());
+            LoanApplication application=requireVisibleApplication(id,principal);
             UUID otpTokenId = stationOtpSettingsService.requiresApprovalOtp(
                 principal.getMemberId(), principal.getSaccoId(), principal.getStationId())
                 ? validateDisbursementOtp(principal.getMemberId(), disbursementOtpCode) : null;
@@ -566,7 +566,7 @@ public class DisbursementController {
     public ResponseEntity<Map<String, Object>> requestDisbursementOtp(@PathVariable UUID id,
                                                                       @AuthenticationPrincipal AppUserPrincipal principal) {
         try {
-            LoanApplication app = requireVisibleApplication(id, principal.getSaccoId(), principal.getStationId());
+            LoanApplication app = requireVisibleApplication(id,principal);
             if (app.getStatus() != LoanStatus.READY_FOR_DISBURSEMENT) {
                 throw new IllegalStateException("This loan is no longer ready for disbursement.");
             }
@@ -602,7 +602,7 @@ public class DisbursementController {
                                                                      @AuthenticationPrincipal AppUserPrincipal principal,
                                                                      @RequestParam String otpCode) {
         try {
-            LoanApplication app = requireVisibleApplication(id, principal.getSaccoId(), principal.getStationId());
+            LoanApplication app = requireVisibleApplication(id,principal);
             if (app.getStatus() != LoanStatus.READY_FOR_DISBURSEMENT) {
                 throw new IllegalStateException("This loan is no longer ready for disbursement.");
             }
@@ -662,8 +662,9 @@ public class DisbursementController {
         return "redirect:/disbursement/loan-applications";
     }
 
-    private LoanApplication requireVisibleApplication(UUID id, String saccoId, String stationId) {
-        LoanApplication app = managerService.get(id, saccoId, stationId);
+    private LoanApplication requireVisibleApplication(UUID id, AppUserPrincipal actor) {
+        LoanApplication app = managerService.get(id, actor.getSaccoId(), actor.getStationId());
+        loanRecordingService.requireFundingView(actor,app);
         if (app.getStatus() != LoanStatus.READY_FOR_DISBURSEMENT
             && app.getStatus() != LoanStatus.DISBURSED
             && app.getStatus() != LoanStatus.PAR
@@ -825,7 +826,7 @@ public class DisbursementController {
     @ResponseBody
     public Object postingAccounts(@PathVariable UUID id,@PathVariable String category,@AuthenticationPrincipal AppUserPrincipal principal,
         @RequestParam(defaultValue="") String search,@RequestParam(defaultValue="0") int page) {
-        requireVisibleApplication(id,principal.getSaccoId(),principal.getStationId());
+        requireVisibleApplication(id,principal);
         return loanRecordingService.postingAccounts(principal,id,category,search,page);
     }
 }

@@ -525,6 +525,40 @@ public class GeneralLedgerService {
         return claims;
     }
 
+    /** The caller's current portfolio, or the whole branch when explicitly authorized. */
+    public UUID portfolioOfficer(AppUserPrincipal actor) {
+        requireScope(actor);
+        return actor.getClaims().contains(UserClaim.OTHER_OFFICER_PORTFOLIOS_VIEW.name())
+            && liveClaims(actor).contains(UserClaim.OTHER_OFFICER_PORTFOLIOS_VIEW) ? null : actor.getMemberId();
+    }
+
+    public void requirePortfolioClient(AppUserPrincipal actor, UUID client) {
+        requirePortfolioRecord(actor, client, false);
+    }
+
+    public void requirePortfolioLoan(AppUserPrincipal actor, UUID loan) {
+        requirePortfolioRecord(actor, loan, true);
+    }
+
+    private void requirePortfolioRecord(AppUserPrincipal actor, UUID id, boolean loan) {
+        UUID officer = portfolioOfficer(actor);
+        requirePortfolioRecord(actor.getSaccoId(), actor.getStationId(), id, officer, loan);
+    }
+
+    public void requirePortfolioClient(com.sacco.mvp.branches.service.BranchService.ReadScope scope, UUID client) {
+        requirePortfolioRecord(scope.institution(),scope.branch().id(),client,scope.portfolioOfficer(),false);
+    }
+
+    public void requirePortfolioLoan(com.sacco.mvp.branches.service.BranchService.ReadScope scope, UUID loan) {
+        requirePortfolioRecord(scope.institution(),scope.branch().id(),loan,scope.portfolioOfficer(),true);
+    }
+
+    private void requirePortfolioRecord(String institution, String branch, UUID id, UUID officer, boolean loan) {
+        var visible = books.portfolioVisibility(institution, branch, id, officer, loan);
+        if (visible.isEmpty()) throw new AccessDeniedException("Record unavailable");
+        if (!visible.get()) throw new com.sacco.mvp.security.MissingPermissionException(UserClaim.OTHER_OFFICER_PORTFOLIOS_VIEW);
+    }
+
     private Set<UserClaim> liveClaims(AppUserPrincipal actor) {
         var current=directory.find(actor.getMemberId()).orElseThrow(()->new AccessDeniedException("Accounting access unavailable"));
         if(!current.isStaffAccessActive() || current.getStatus()!=MemberStatus.ACTIVE || current.getActiveStaffRolesResolved().contains(Position.ADMIN)

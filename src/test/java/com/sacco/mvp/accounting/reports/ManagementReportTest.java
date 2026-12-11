@@ -95,6 +95,7 @@ class ManagementReportTest {
         var repository=org.mockito.Mockito.mock(ManagementReportRepository.class);
         var guard=org.mockito.Mockito.mock(com.sacco.mvp.accounting.service.GeneralLedgerService.class);
         var actor=org.mockito.Mockito.mock(com.sacco.mvp.security.AppUserPrincipal.class);
+        org.mockito.Mockito.when(actor.getMemberId()).thenReturn(UUID.randomUUID());
         var clock=org.mockito.Mockito.mock(com.sacco.mvp.service.ApplicationClock.class);
         org.mockito.Mockito.when(clock.today()).thenReturn(DAY);
         org.mockito.Mockito.when(clock.now()).thenReturn(NOW);

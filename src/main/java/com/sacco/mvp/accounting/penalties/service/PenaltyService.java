@@ -36,12 +36,13 @@ public class PenaltyService {
     public Page<Row> list(AppUserPrincipal actor,Tab tab,String search,int page) {
         access.requireActor(actor,"LOAN_PENALTIES_VIEW");
         require(page>=0 && page<=10000 && search.length()<=100,"input");
-        return records.list(actor,tab,search.strip(),page,clock.today());
+        return records.list(actor,tab,search.strip(),page,clock.today(),access.portfolioOfficer(actor));
     }
     @Transactional(readOnly=true)
     public Detail detail(AppUserPrincipal actor,UUID id,UUID selected,int page) {
         access.requireActor(actor,"LOAN_PENALTIES_VIEW");
         require(page>=0 && page<=10000,"input");
+        access.requirePortfolioLoan(actor,id);
         Loan loan=records.loan(actor,id,false);
         UUID current=selected==null?loan.pending():selected;
         Request request=current==null?null:records.request(id,current);
@@ -79,6 +80,7 @@ public class PenaltyService {
     @Transactional
     public void act(AppUserPrincipal actor,UUID id,UUID selected,Action action,Command c) {
         access.requireActor(actor,"LOAN_PENALTIES_VIEW");
+        access.requirePortfolioLoan(actor,id);
         Loan loan=records.loan(actor,id,true);
         boolean decision=action==Action.VERIFY || action==Action.REJECT;
         require((decision || action==Action.REVERSE)==(selected!=null) && c.getKey()!=null,"input");
@@ -156,7 +158,7 @@ public class PenaltyService {
             && !f.getFrom().isAfter(f.getThrough()) && !f.getThrough().isAfter(f.getFrom().plusDays(365))
             && f.getPage()>=0 && f.getPage()<=10000 && f.getState()!=null && f.getClient().length()<=100
             && f.getProduct().length()<=100 && f.getStaff().length()<=100,"filter");
-        var result=records.report(actor,f,export);
+        var result=records.report(actor,f,export,access.portfolioOfficer(actor));
         if(export)audit.logEvent("ACCOUNTING_LOAN_CHARGES",actor.getMemberId(),"PENALTY_STOPPAGE_EXPORT",actor.getMemberId(),
             AuditEventStatus.SUCCESS,"Penalty stoppage report","REPORT",format,actor.getSaccoId(),actor.getStationId(),
             Map.of("from",f.getFrom(),"through",f.getThrough(),"cutoff",f.getCutoff(),"rows",result.rows().size()));

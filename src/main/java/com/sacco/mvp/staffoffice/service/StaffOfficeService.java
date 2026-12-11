@@ -151,6 +151,14 @@ public class StaffOfficeService {
             actor.getClaims().containsAll(Set.of("LOAN_DOCUMENTS_VIEW","LOAN_DOCUMENTS_EXPORT")));
     }
 
+    @Transactional(readOnly=true,isolation=org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
+    public LoanAttachmentService.AttachmentResource reviewAttachment(AppUserPrincipal principal,String slug,UUID loan,String file) {
+        var actor=authorize(principal);
+        var office=assignedOffice(actor,slug);
+        access.requirePermissionOptions(actor,LOAN_REVIEW_PERMISSIONS);
+        return loans.reviewAttachment(actor,reviews.queueReview(actor,office.getGroup(),loan),file);
+    }
+
     @Transactional(timeout=60)
     public String decide(AppUserPrincipal principal,String slug,UUID loan,UUID request,int step,UUID key,String decision,String reason) {
         var actor=authorize(principal);

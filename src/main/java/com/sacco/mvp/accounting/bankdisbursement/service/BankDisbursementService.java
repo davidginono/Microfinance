@@ -39,8 +39,9 @@ public class BankDisbursementService {
     @Transactional(readOnly=true,timeout=20,isolation=Isolation.REPEATABLE_READ)
     public Report report(AppUserPrincipal a,Filter f){
         authorize(a);
-        var page=page(repository.summaries(a,f,26,f.page()*25));
-        return new Report(page.rows(),page.hasNext(),repository.totals(a,f));
+        var officer=guard.portfolioOfficer(a);
+        var page=page(repository.summaries(a,f,26,f.page()*25,officer));
+        return new Report(page.rows(),page.hasNext(),repository.totals(a,f,officer));
     }
     @Transactional(readOnly=true,timeout=10)
     public List<Account> accounts(AppUserPrincipal a,String search,int page){
@@ -55,15 +56,15 @@ public class BankDisbursementService {
     }
     @Transactional(readOnly=true,timeout=30)
     public List<Summary> export(AppUserPrincipal a,Filter f){
-        authorizeExport(a);var rows=repository.summaries(a,f,5001,0);check(rows.size()<=5000,"large");return rows;
+        authorizeExport(a);var rows=repository.summaries(a,f,5001,0,guard.portfolioOfficer(a));check(rows.size()<=5000,"large");return rows;
     }
     @Transactional(readOnly=true) public Summary transfer(AppUserPrincipal a,UUID id,OffsetDateTime cutoff){
-        authorize(a);return repository.summary(a,id,cutoff).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND));
+        authorize(a);return repository.summary(a,id,cutoff,guard.portfolioOfficer(a)).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND));
     }
-    @Transactional(readOnly=true) public Page<Voucher> details(AppUserPrincipal a,Summary t,OffsetDateTime cutoff,int page){
-        authorize(a);check(page>=0 && page<=(MAX_VOUCHERS-1)/25,"parameters");return page(repository.vouchers(a,t,cutoff,26,page*25));
+    @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ) public Page<Voucher> details(AppUserPrincipal a,Summary t,OffsetDateTime cutoff,int page){
+        authorize(a);check(page>=0 && page<=(MAX_VOUCHERS-1)/25,"parameters");return page(repository.vouchers(a,transfer(a,t.id(),cutoff),cutoff,26,page*25));
     }
-    @Transactional(readOnly=true) public List<Voucher> exportDetails(AppUserPrincipal a,Summary t,OffsetDateTime cutoff){
-        authorizeExport(a);return repository.vouchers(a,t,cutoff,MAX_VOUCHERS,0);
+    @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ) public List<Voucher> exportDetails(AppUserPrincipal a,Summary t,OffsetDateTime cutoff){
+        authorizeExport(a);return repository.vouchers(a,transfer(a,t.id(),cutoff),cutoff,MAX_VOUCHERS,0);
     }
 }

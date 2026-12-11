@@ -41,7 +41,7 @@
             </select></label>
             <label><spring:message code="batch.sheet.day" /><input class="aws-control" type="date" name="day" required value="${empty day?today:day}" /></label>
             <div><span><spring:message code="batch.sheet.range" /></span><output data-period-range aria-live="polite"><c:out value="${empty day?today:day}" /></output></div>
-            <c:forEach items="${['clients','products','staff']}" var="category">
+            <c:forEach items="${empty defaultOfficer ? ['clients','products','staff'] : ['clients','products']}" var="category">
                 <c:set var="field" value="${category=='clients'?'clientId':category=='products'?'productId':'officerId'}" />
                 <label data-loan-choice data-lazy-choice data-choice-url="<c:url value='/reports/financial/operations/expected-repayments/choices/${category}' />">
                     <spring:message code="management.${category=='clients'?'client':category=='products'?'productSearch':'officer'}" />
@@ -51,6 +51,11 @@
                     <%@ include file="../loans/choice-search.jspf" %>
                 </label>
             </c:forEach>
+            <c:if test="${not empty defaultOfficer}">
+                <label><spring:message code="management.officer" />
+                    <input class="aws-control" readonly value="<c:out value='${defaultOfficer.label}' />" />
+                </label>
+            </c:if>
             <div><button type="submit" class="app-btn btn-neutral" data-download-error-response><spring:message code="batch.sheet.download" /></button></div>
         </form>
         </c:when><c:otherwise>

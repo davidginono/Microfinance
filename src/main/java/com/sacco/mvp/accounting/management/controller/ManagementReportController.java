@@ -40,7 +40,10 @@ public class ManagementReportController {
     }
     @InitBinder("filter") void bind(WebDataBinder binder){binder.setAllowedFields("from","through","cutoff","startAccount","endAccount","clientId","product","productId","officerId","breakdown","page","run");}
     @GetMapping public String screen(@AuthenticationPrincipal AppUserPrincipal a,@PathVariable String reportName,@ModelAttribute("filter") Filter f,org.springframework.validation.BindingResult binding,@RequestParam(defaultValue="") String previewSearch,Model m,Locale locale,HttpServletResponse response){
-        Kind kind=kind(reportName);service.authorize(a,kind,false);defaults(f,kind);response.setHeader("Cache-Control","no-store");
+        Kind kind=kind(reportName);var grants=service.authorize(a,kind,false);defaults(f,kind);
+        boolean ownOfficer=kind.supportsStaffFilter() && !grants.contains(com.sacco.mvp.domain.UserClaim.OTHER_OFFICER_PORTFOLIOS_VIEW);
+        m.addAttribute("ownOfficer",ownOfficer);
+        if(ownOfficer && f.getOfficerId()==null)f.setOfficerId(a.getMemberId());response.setHeader("Cache-Control","no-store");
         try{
             context(a,kind,reportName,f,m);
             if(binding.hasFieldErrors("officerId"))throw new IllegalArgumentException("management.error.staff");
@@ -53,8 +56,6 @@ public class ManagementReportController {
                 if(report.isReferenceLayout()) referenceContext(report,locale,m);
                 m.addAttribute("report",report);
                 record(a,report,"PREVIEW");
-            }else if(f.getOfficerId()!=null){
-                m.addAttribute("staffChoice",service.selectedStaff(a,kind,f.getOfficerId()));
             }
         }
         catch(IllegalArgumentException|DateTimeException e){
@@ -115,6 +116,7 @@ public class ManagementReportController {
     private Parameters parameters(Filter f){return new Parameters(LocalDate.parse(f.getFrom()),LocalDate.parse(f.getThrough()),OffsetDateTime.parse(f.getCutoff()),f.getStartAccount(),f.getEndAccount(),f.getClientId(),f.getProduct(),f.getPage(),f.getProductId(),f.getOfficerId(),f.getBreakdown());}
     private void context(AppUserPrincipal a,Kind kind,String name,Filter f,Model m){
         m.addAttribute("kind",kind);m.addAttribute("reportName",name);m.addAttribute("today",clock.today());
+        if(f.getOfficerId()!=null)m.addAttribute("staffChoice",service.selectedStaff(a,kind,f.getOfficerId()));
         var selected=service.selectedRange(a,kind,f.getStartAccount(),f.getEndAccount());
         if(f.getStartAccount()!=null)m.addAttribute("startChoice",selected.get(f.getStartAccount()));
         if(f.getEndAccount()!=null)m.addAttribute("endChoice",selected.get(f.getEndAccount()));

@@ -216,8 +216,8 @@ public class LoanDocumentController {
                                                                 @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate toDate,
                                                                 @RequestParam(required = false) UUID loanProductId,
                                                                 @RequestParam(required = false) LoanType loanType,
-                                                                @RequestParam(required = false, defaultValue = "staff") String viewAs) {
-        boolean stationView = "staff".equalsIgnoreCase(viewAs);
+                                                                @RequestParam(required = false) String viewAs) {
+        boolean stationView = loanReportService.analyticsScope(principal,viewAs).branchSelected();
         LocalDate filenameFrom;
         LocalDate filenameTo;
         byte[] pdf;
@@ -260,8 +260,8 @@ public class LoanDocumentController {
                                                                   @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate toDate,
                                                                   @RequestParam(required = false) UUID loanProductId,
                                                                   @RequestParam(required = false) LoanType loanType,
-                                                                  @RequestParam(required = false, defaultValue = "staff") String viewAs) {
-        boolean stationView = "staff".equalsIgnoreCase(viewAs);
+                                                                  @RequestParam(required = false) String viewAs) {
+        boolean stationView = loanReportService.analyticsScope(principal,viewAs).branchSelected();
         LocalDate filenameFrom;
         LocalDate filenameTo;
         byte[] workbook;

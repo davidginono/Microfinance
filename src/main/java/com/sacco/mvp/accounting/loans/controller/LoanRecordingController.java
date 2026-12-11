@@ -115,6 +115,11 @@ public class LoanRecordingController {
         return service.collectionOptions(a,product,date);
     }
 
+    private String savedLoan(AppUserPrincipal actor,UUID id,boolean memberGroup) {
+        if(memberGroup)return "redirect:/finance/member-group-loans/"+id;
+        return service.outsidePortfolio(actor,id)?"redirect:/finance/loan-records":"redirect:/finance/loan-records/"+id;
+    }
+
     @PostMapping("/loan-records") public String save(@AuthenticationPrincipal AppUserPrincipal a,@ModelAttribute RecordForm recordForm,BindingResult errors,@RequestParam(required=false) List<org.springframework.web.multipart.MultipartFile> attachments,@RequestParam(required=false) org.springframework.web.multipart.MultipartFile groupAgreement,@RequestParam(defaultValue="save") String action,Model model,RedirectAttributes flash){
         service.authorize(a,"CREATE");if(!errors.hasErrors())try{
             if(recordForm.getTopUpSourceLoanId()!=null){
@@ -136,7 +141,7 @@ public class LoanRecordingController {
             if(action.equals("send")){
                 var sent=groupApprovals.recordAndSend(a,recordForm,attachments==null?List.of():attachments,groupAgreement);
                 flash.addFlashAttribute("reviewSubmitted",true);
-                return "redirect:/finance/"+(sent.memberGroup()?"member-group-loans/":"loan-records/")+sent.id();
+                return savedLoan(a,sent.id(),sent.memberGroup());
             }
             if(!action.equals("save"))throw new IllegalArgumentException("recording.error.request");
             boolean group = "GROUP".equals(recordForm.getLoanFor());
@@ -144,7 +149,7 @@ public class LoanRecordingController {
             var files=attachments==null?List.<org.springframework.web.multipart.MultipartFile>of():attachments;
             UUID id=memberGroup?service.saveMemberGroup(a,recordForm):group?service.saveGroup(a,recordForm,files,groupAgreement):service.save(a,recordForm,files);
             flash.addFlashAttribute("recordingSaved",true);
-            return "redirect:/finance/"+(memberGroup?"member-group-loans/":"loan-records/")+id;
+            return savedLoan(a,id,memberGroup);
         }catch(SimpleGroupLoanService.GroupCreditHistoryException e){
             rejectGroupHistory(errors,recordForm,e);
         }catch(LoanRecordingEvidenceService.FieldValidation e){errors.rejectValue(e.field(),e.getMessage());}
@@ -166,7 +171,7 @@ public class LoanRecordingController {
             if("GROUP".equals(recordForm.getLoanFor()))service.editGroup(a,id,recordForm,files,groupAgreement);
             else service.edit(a,id,recordForm,files);
             flash.addFlashAttribute("loanEditSaved",true);
-            return "redirect:/finance/loan-records/"+id;
+            return savedLoan(a,id,false);
         }catch(SimpleGroupLoanService.GroupCreditHistoryException e){
             rejectGroupHistory(errors,recordForm,e);
         }catch(LoanRecordingEvidenceService.FieldValidation e){errors.rejectValue(e.field(),e.getMessage());}

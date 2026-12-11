@@ -27,6 +27,7 @@ class ManagementControllerTest {
     final UUID account=UUID.randomUUID(),id=UUID.randomUUID();
     @BeforeEach void setup(){
         budgets=mock(BudgetService.class);reports=mock(ManagementReportService.class);actor=mock(AppUserPrincipal.class);excel=mock(ManagementReportExcel.class);audit=mock(AuditService.class);when(actor.getSaccoId()).thenReturn("I1");when(actor.getStationId()).thenReturn("B1");when(actor.getMemberId()).thenReturn(UUID.randomUUID());
+        when(reports.authorize(eq(actor),any(),eq(false))).thenReturn(EnumSet.allOf(com.sacco.mvp.domain.UserClaim.class));
         var clock=mock(ApplicationClock.class);when(clock.today()).thenReturn(ManagementReportTest.DAY);when(clock.now()).thenReturn(ManagementReportTest.NOW);
         var csrfFilter=new CsrfFilter(tokens);csrfFilter.setRequestHandler(new CsrfTokenRequestAttributeHandler());
         pdf=mock(ManagementReportPdf.class);
@@ -143,6 +144,17 @@ class ManagementControllerTest {
                 .andExpect(status().isOk()).andExpect(content().contentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")).andExpect(header().string("Cache-Control","no-store")).andExpect(header().string("Content-Disposition","attachment; filename=\""+slug+".xlsx\"")).andExpect(content().bytes(new byte[]{1,2,3}));
             verify(reports).report(actor,kind,parameters,true);verify(audit).log(eq("MANAGEMENT_REPORT"),isNull(),eq("EXCEL_"+kind),eq(actorId),isNull(),anyMap());
         }
+    }
+
+    @Test void reportOpensWithTheSignedInOfficerWhenBranchAccessIsMissing() throws Exception {
+        var kind=Kind.LOAN_PORTFOLIO;
+        when(reports.authorize(actor,kind,false)).thenReturn(Set.of(com.sacco.mvp.domain.UserClaim.LOAN_REPORTS_VIEW));
+        var officer=new Choice(actor.getMemberId(),"O1","Assigned Officer");
+        when(reports.selectedStaff(actor,kind,officer.id())).thenReturn(officer);
+        mvc.perform(get("/reports/financial/operations/loan-portfolio"))
+            .andExpect(status().isOk()).andExpect(model().attribute("ownOfficer",true))
+            .andExpect(model().attribute("staffChoice",officer));
+        verify(reports,never()).report(any(),any(),any(),anyBoolean());
     }
 
     @Test void staffSelectionSurvivesPreviewSearchAndAllExports()throws Exception {

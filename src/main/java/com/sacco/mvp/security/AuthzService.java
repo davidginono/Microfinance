@@ -14,6 +14,7 @@ import java.util.UUID;
 public class AuthzService {
     private final LoanApplicationRepository loanApplicationRepository;
     private final AccessControlService access;
+    private final com.sacco.mvp.accounting.service.GeneralLedgerService portfolios;
 
     /**
      * Separation of Duties: Super Admins (ADMIN) MUST NOT perform SACCO-workspace
@@ -53,14 +54,24 @@ public class AuthzService {
     public boolean canViewLoan(UUID loanId, AppUserPrincipal p) {
         return hasLoanScope(p) && access.has(p, UserClaim.LOAN_DOCUMENTS_VIEW)
             && access.hasAny(p, UserClaim.LOAN_RECORDING_VIEW, UserClaim.DISBURSEMENT_QUEUE_VIEW)
-            && loanInScope(loanId, p);
+            && loanInScope(loanId, p) && inPortfolio(loanId,p);
     }
 
     public boolean requireLoanAccess(UUID loanId, AppUserPrincipal p) {
         return hasLoanScope(p) && access.requirePermissionOptions(p, List.of(
             List.of("LOAN_DOCUMENTS_VIEW", "LOAN_RECORDING_VIEW"),
             List.of("LOAN_DOCUMENTS_VIEW", "DISBURSEMENT_QUEUE_VIEW")))
-            && loanInScope(loanId, p);
+            && loanInScope(loanId, p) && requirePortfolio(loanId,p);
+    }
+
+    private boolean inPortfolio(UUID id,AppUserPrincipal actor) {
+        try { return requirePortfolio(id,actor); }
+        catch (org.springframework.security.access.AccessDeniedException denied) { return false; }
+    }
+
+    private boolean requirePortfolio(UUID id,AppUserPrincipal actor) {
+        portfolios.requirePortfolioLoan(actor,id);
+        return true;
     }
 
     private boolean hasLoanScope(AppUserPrincipal p) {

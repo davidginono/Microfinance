@@ -101,7 +101,7 @@
         <c:if test="${empty evidence.files and not evidence.sharedGroup.agreementAvailable}"><p><spring:message code="loan.attachments.empty" /></p></c:if>
         <ul>
             <c:forEach items="${evidence.files}" var="file">
-                <li><a class="resource-table-id-link" href="<c:url value='/finance/loan-records/${target.loan.id}/attachments/${file.id}' />" download><c:out value="${file.originalName}" /></a></li>
+                <li><a class="resource-table-id-link" href="<c:url value='/staff/offices/${reviewOffice}/queue/${target.loan.id}/attachments/${file.id}' />" download><c:out value="${file.originalName}" /></a></li>
             </c:forEach>
             <c:if test="${evidence.sharedGroup.agreementAvailable}">
                 <li><c:choose><c:when test="${preview.canExportAgreement}"><a class="resource-table-id-link" href="<c:url value='/finance/loan-records/${target.loan.id}/group-agreement' />" download><spring:message code="simpleGroup.agreement" /></a></c:when>

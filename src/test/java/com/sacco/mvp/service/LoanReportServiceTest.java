@@ -59,7 +59,7 @@ class LoanReportServiceTest {
 
     @BeforeEach
     void setUp() {
-        loanReportService = new LoanReportService(loanApplicationRepository, loanProductSettingRepository, memberRepository, boardReviewRepository, managerReviewRepository, JsonMapper.builder().findAndAddModules().build(), loanAnalyticsService, registeredSaccoRepository, saccoStationRepository, new ApplicationClock("Africa/Nairobi"), saccoLogoStorageService);
+        loanReportService = new LoanReportService(loanApplicationRepository, loanProductSettingRepository, memberRepository, boardReviewRepository, managerReviewRepository, JsonMapper.builder().findAndAddModules().build(), loanAnalyticsService, registeredSaccoRepository, saccoStationRepository, new ApplicationClock("Africa/Nairobi"), saccoLogoStorageService, org.mockito.Mockito.mock(com.sacco.mvp.accounting.service.GeneralLedgerService.class));
     }
 
     @Test

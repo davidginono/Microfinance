@@ -26,7 +26,15 @@ public final class ManagementReports {
 
     public record Parameters(LocalDate from, LocalDate through, OffsetDateTime cutoff, UUID startAccount,
             UUID endAccount, UUID clientId, String product, int page, UUID productId, UUID officerId,
-            DisbursementBreakdown breakdown) {
+            DisbursementBreakdown breakdown, UUID portfolioOfficer) {
+        public Parameters(LocalDate from, LocalDate through, OffsetDateTime cutoff, UUID startAccount,
+                UUID endAccount, UUID clientId, String product, int page, UUID productId, UUID officerId,
+                DisbursementBreakdown breakdown) {
+            this(from,through,cutoff,startAccount,endAccount,clientId,product,page,productId,officerId,breakdown,null);
+        }
+        public Parameters forPortfolio(UUID selected, UUID currentOfficer) {
+            return new Parameters(from,through,cutoff,startAccount,endAccount,clientId,product,page,productId,selected,breakdown,currentOfficer);
+        }
         public Parameters {
             if (breakdown == null) breakdown = DisbursementBreakdown.AGE;
         }
@@ -43,10 +51,10 @@ public final class ManagementReports {
             this(from,through,cutoff,startAccount,endAccount,clientId,product,page,productId,null);
         }
         public Parameters withProductName(String name) {
-            return new Parameters(from,through,cutoff,startAccount,endAccount,clientId,name,page,productId,officerId,breakdown);
+            return new Parameters(from,through,cutoff,startAccount,endAccount,clientId,name,page,productId,officerId,breakdown,portfolioOfficer);
         }
         public Parameters withBreakdown(DisbursementBreakdown selected) {
-            return new Parameters(from,through,cutoff,startAccount,endAccount,clientId,product,page,productId,officerId,selected);
+            return new Parameters(from,through,cutoff,startAccount,endAccount,clientId,product,page,productId,officerId,selected,portfolioOfficer);
         }
     }
     public record Choice(UUID id, String code, String name, String label) {

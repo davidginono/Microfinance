@@ -105,6 +105,7 @@ public enum UserClaim {
     BRANCHES_UPDATE(AccessFeature.BRANCHES, AccessAction.UPDATE),
     STAFF_BRANCH_ASSIGN(AccessFeature.BRANCHES, AccessAction.ASSIGN),
     INSTITUTION_BRANCH_ADMIN(AccessFeature.BRANCHES, AccessAction.CONFIGURE),
+    OTHER_OFFICER_PORTFOLIOS_VIEW(AccessFeature.OTHER_OFFICER_PORTFOLIOS, AccessAction.VIEW),
     OTHER_BRANCHES_VIEW(AccessFeature.BRANCH_OVERSIGHT, AccessAction.VIEW),
     ADMIN_DASHBOARD_VIEW(AccessFeature.ADMIN_DASHBOARD, AccessAction.VIEW),
 

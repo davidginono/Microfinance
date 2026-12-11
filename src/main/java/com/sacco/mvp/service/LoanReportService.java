@@ -120,6 +120,18 @@ public class LoanReportService {
     private final ApplicationClock applicationClock;
     private final SaccoLogoStorageService saccoLogoStorageService;
 
+    private final com.sacco.mvp.accounting.service.GeneralLedgerService access;
+
+    public record AnalyticsScope(boolean canViewBranch, boolean branchSelected) {}
+
+    public AnalyticsScope analyticsScope(AppUserPrincipal actor, String requested) {
+        boolean allowed=access.portfolioOfficer(actor)==null;
+        boolean selected=requested==null || requested.isBlank() ? allowed : "staff".equalsIgnoreCase(requested);
+        if(selected && !allowed)
+            throw new com.sacco.mvp.security.MissingPermissionException(com.sacco.mvp.domain.UserClaim.OTHER_OFFICER_PORTFOLIOS_VIEW);
+        return new AnalyticsScope(allowed,selected);
+    }
+
     public DisbursementLoanReport disbursementReport(UUID disbursementOfficerId,
                                                      String saccoId,
                                                      String stationId,
@@ -331,7 +343,7 @@ public class LoanReportService {
                                                             UUID loanProductId,
                                                             String viewAs) {
         DateRange range = resolveReportRange(fromDate, toDate);
-        boolean stationWideStaffView = "staff".equalsIgnoreCase(viewAs);
+        boolean stationWideStaffView = analyticsScope(principal,viewAs).branchSelected();
         LoanAnalyticsService.StaffReviewAnalytics staffReviewAnalytics = stationWideStaffView
             ? null
             : loanAnalyticsService.staffReviewAnalytics(principal, range.fromDate(), range.toDate(), loanType, loanProductId, null);

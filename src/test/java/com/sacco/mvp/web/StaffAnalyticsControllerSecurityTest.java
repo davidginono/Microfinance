@@ -87,6 +87,8 @@ class StaffAnalyticsControllerSecurityTest {
     @BeforeEach
     void setUp() {
         Mockito.reset(loanAnalyticsService, loanReportService, loanProductDisplayService, saccoStationRepository);
+        when(loanReportService.analyticsScope(any(),org.mockito.ArgumentMatchers.nullable(String.class))).thenAnswer(call ->
+            new LoanReportService.AnalyticsScope(true,!"member".equals(call.getArgument(1))));
         mockMvc = MockMvcBuilders.webAppContextSetup(context)
             .apply(springSecurity())
             .build();
@@ -319,7 +321,7 @@ class StaffAnalyticsControllerSecurityTest {
         AuthzService authzService(LoanApplicationRepository loanApplicationRepository,
                                   GuarantorRequestRepository guarantorRequestRepository,
                                   BoardReviewRepository boardReviewRepository) {
-            return new AuthzService(loanApplicationRepository,accessControlService());
+            return new AuthzService(loanApplicationRepository,accessControlService(),org.mockito.Mockito.mock(com.sacco.mvp.accounting.service.GeneralLedgerService.class));
         }
 
         @Bean("access")

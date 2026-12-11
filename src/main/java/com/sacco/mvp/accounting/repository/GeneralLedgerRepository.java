@@ -21,6 +21,21 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class GeneralLedgerRepository {
     private final JdbcTemplate jdbc;
+
+    public Optional<Boolean> portfolioVisibility(String institution, String branch, UUID id, UUID officer, boolean loan) {
+        String sql = loan
+            ? "select portfolio_client_visible(sacco_id,station_id,borrower_party_id,?) from loan_applications where sacco_id=? and station_id=? and id=?"
+            : """
+                select portfolio_client_visible(?,?,?,?) where exists (
+                    select 1 from members where sacco_id=? and station_id=? and id=? and coalesce(is_member,position='MEMBER')
+                    union all
+                    select 1 from loan_borrower_directory where sacco_id=? and group_station_id=? and party_id=? and kind<>'CLIENT'
+                )
+                """;
+        Object[] args = loan ? new Object[]{officer,institution,branch,id}
+            : new Object[]{institution,branch,id,officer,institution,branch,id,institution,branch,id};
+        return jdbc.query(sql,(r,n)->r.getBoolean(1),args).stream().findFirst();
+    }
     private static final tools.jackson.databind.ObjectMapper JSON=tools.jackson.databind.json.JsonMapper.builder().findAndAddModules().build();
 
     public boolean hasInstitutionHistory(String institution) {

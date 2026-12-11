@@ -62,9 +62,10 @@ public class LoanGroupApprovalService {
         require(search!=null && search.length()<=100 && page>=0 && page<=10000 &&
             Set.of("newest","oldest","number","number_desc","client","client_desc","status","status_desc").contains(sort),"filter");
         String query=search.strip().toLowerCase(java.util.Locale.ROOT);
-        var rows=records.reviewedLoans(actor,query,sort,page);
+        var officer=access.portfolioOfficer(actor);
+        var rows=records.reviewedLoans(actor,query,sort,page,officer);
         return new com.sacco.mvp.accounting.loans.dto.LoanRecordingDtos.ReviewArchive(
-            rows.stream().limit(25).toList(),records.reviewedLoanCount(actor,query),page,rows.size()>25);
+            rows.stream().limit(25).toList(),records.reviewedLoanCount(actor,query,officer),page,rows.size()>25);
     }
 
     @Transactional(readOnly=true)

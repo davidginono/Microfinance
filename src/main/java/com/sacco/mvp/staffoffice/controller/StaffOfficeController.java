@@ -74,12 +74,24 @@ public class StaffOfficeController {
         try {
             var preview=offices.reviewPreview(actor,office,loan,decision);
             model.addAttribute("preview",preview);
+            model.addAttribute("reviewOffice",office);
         } catch(IllegalArgumentException changed) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,null,changed);
         }
         if(decision==null)return "staff/loan-review-preview";
         model.addAttribute("commandKey",UUID.randomUUID());
         return "staff/loan-review-confirmation";
+    }
+
+    @GetMapping("/{office}/queue/{loan}/attachments/{file}")
+    public ResponseEntity<byte[]> reviewAttachment(@AuthenticationPrincipal AppUserPrincipal actor,@PathVariable String office,
+                                                  @PathVariable UUID loan,@PathVariable String file) {
+        var document=offices.reviewAttachment(actor,office,loan,file);
+        var disposition=org.springframework.http.ContentDisposition.attachment()
+            .filename(document.getOriginalName(),java.nio.charset.StandardCharsets.UTF_8).build();
+        return ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore())
+            .contentType(org.springframework.http.MediaType.parseMediaType(document.getContentType()))
+            .header("Content-Disposition",disposition.toString()).header("X-Content-Type-Options","nosniff").body(document.getContent());
     }
 
     public record DecisionResult(String message) {}

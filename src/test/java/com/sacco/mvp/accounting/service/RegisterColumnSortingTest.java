@@ -54,8 +54,8 @@ class RegisterColumnSortingTest {
                 for (String direction : List.of("asc", "desc")) {
                     var jdbc = mock(JdbcTemplate.class); var repository = new LoanRecordingRepository(jdbc);
                     var filter = new LoanRecordingDtos.Filter("client", today.minusDays(10), today, "", column+"_"+direction, 2, null, product);
-                    if (posting) repository.posts(actor,"PAYMENT",filter,26,50);
-                    else repository.loans(actor,filter,today,26,50);
+                    if (posting) repository.posts(actor,"PAYMENT",filter,26,50,null);
+                    else repository.loans(actor,filter,today,26,50,null);
                     var call = mockingDetails(jdbc).getInvocations().iterator().next();
                     assertThat((String)call.getArgument(0)).contains(posting?"where p.sacco_id=? and p.station_id=?":"where r.sacco_id=? and r.station_id=?")
                         .contains("a.loan_product_setting_id=?::uuid")

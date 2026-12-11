@@ -19,6 +19,7 @@ public class ManagementReportRepository {
     private final NamedParameterJdbcTemplate jdbc;
     private static final String LOAN_SELECTION = """
         (cast(:clientId as uuid) is null or a.borrower_party_id=:clientId)
+        and portfolio_client_visible(:institution,:branch,a.borrower_party_id,:portfolioOfficer)
         and (:product='' or strpos(lower(coalesce(r.product_name,a.loan_type)),:product)>0)
         and (cast(:productId as uuid) is null or a.loan_product_setting_id=:productId)
         """;
@@ -206,7 +207,7 @@ public class ManagementReportRepository {
             order by a.code collate "C",a.id limit 26 offset :offset
             """,p,this::choice);
     }
-    public List<Choice> clients(AppUserPrincipal a,String search,int page,UUID selected,boolean includeScopedLoanBorrowers) {
+    public List<Choice> clients(AppUserPrincipal a,String search,int page,UUID selected,boolean includeScopedLoanBorrowers,UUID officer) {
         return jdbc.query("""
           select b.id,b.member_no,b.full_name from (
             select m.id,m.member_no,m.full_name from members m
@@ -220,10 +221,10 @@ public class ManagementReportRepository {
             select g.party_id,g.member_no,g.full_name from loan_borrower_directory g
             where g.sacco_id=:institution and g.group_station_id=:branch and g.kind<>'CLIENT'
           ) b
-          where (cast(:id as uuid) is null or b.id=:id) and strpos(lower(b.member_no||' '||b.full_name),:search)>0
+          where portfolio_client_visible(:institution,:branch,b.id,:portfolioOfficer) and (cast(:id as uuid) is null or b.id=:id) and strpos(lower(b.member_no||' '||b.full_name),:search)>0
           order by b.member_no,b.id limit 26 offset :offset
           """,parameters(a,null).addValue("search",search.toLowerCase(Locale.ROOT)).addValue("offset",page*25).addValue("id",selected,java.sql.Types.OTHER)
-              .addValue("includeScopedLoanBorrowers",includeScopedLoanBorrowers),
+              .addValue("portfolioOfficer",officer,Types.OTHER).addValue("includeScopedLoanBorrowers",includeScopedLoanBorrowers),
           this::choice);
     }
     public List<Choice> staff(AppUserPrincipal a, String search, int page, UUID selected) {
@@ -266,7 +267,7 @@ public class ManagementReportRepository {
         var m=new MapSqlParameterSource("institution",institution).addValue("branch",branch);
         if(p!=null)m.addValue("from",p.from()).addValue("through",p.through()).addValue("cutoff",p.cutoff())
             .addValue("clientId",p.clientId(),Types.OTHER).addValue("productId",p.productId(),Types.OTHER)
-            .addValue("officerId",p.officerId(),Types.OTHER)
+            .addValue("officerId",p.officerId(),Types.OTHER).addValue("portfolioOfficer",p.portfolioOfficer(),Types.OTHER)
             .addValue("product",p.productId()==null?p.product().toLowerCase(Locale.ROOT):"");
         return m;
     }

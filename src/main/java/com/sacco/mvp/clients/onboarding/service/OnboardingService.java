@@ -51,6 +51,7 @@ public class OnboardingService {
     @Transactional(readOnly=true)
     public OfficerState officerState(AppUserPrincipal actor,UUID client) {
         access.requireActor(actor,"LOAN_RECORDING_CREATE");
+        access.requirePortfolioClient(actor,client);
         return records.officerState(actor,client);
     }
 
@@ -74,21 +75,27 @@ public class OnboardingService {
         }
         records.lockOfficerClient(actor,client);
         if(records.assignedByRequest(actor,key,change))return;
+        access.requirePortfolioClient(actor,client);
         if(records.officerState(actor,client).revision()!=change.getRevision())
             throw new IllegalArgumentException("recording.error.officerChanged");
         if(records.officerChoices(actor,change.getRole(),"",0,change.getOfficerId(),true).isEmpty())
             throw new IllegalArgumentException("recording.error.officer");
         records.assignOfficer(actor,key,change,today(),clock.now());
     }
+    public boolean canBrowseBranch(AppUserPrincipal actor) { return access.portfolioOfficer(actor)==null; }
+
+    public void requirePortfolioLoan(AppUserPrincipal actor, UUID loan) { access.requirePortfolioLoan(actor,loan); }
+
     public LocalDate today() {return clock.today();}
     @Transactional(readOnly=true)
     public LoanProfile loanProfile(AppUserPrincipal actor,UUID client) {
         access.requireActor(actor,"LOAN_RECORDING_CREATE");
-        records.client(actor,client,today());
+        access.requirePortfolioClient(actor,client);
         return records.loanProfile(actor,client).orElse(new LoanProfile(null,null,null,null,"","","","",""));
     }
     @Transactional(readOnly=true) public ContactCheck checkContact(AppUserPrincipal a,UUID client,String field,String value) {
         authorize(a,client==null?"CREATE":"UPDATE");
+        if(client!=null)access.requirePortfolioClient(a,client);
         check(Set.of("phone","email").contains(field),"query");
         if(value==null || value.length()>(field.equals("phone")?16:255))return new ContactCheck(false,false);
         String normalized=value.strip().toLowerCase(Locale.ROOT);
@@ -104,12 +111,13 @@ public class OnboardingService {
         var order=clientOrder(sort,fields)+ResourceTableSort.secondary("client-onboarding",fields);
         var selectedGroup=groupId==null?null:records.registryGroup(actor,groupId)
             .orElseThrow(()->new org.springframework.security.access.AccessDeniedException("Group unavailable"));
-        var rows=records.registry(actor,search,status,groupId,page,order,today());
+        var rows=records.registry(actor,search,status,groupId,page,order,today(),access.portfolioOfficer(actor));
         return new Registry(new Page<>(rows.stream().limit(25).toList(),page,rows.size()>25),selectedGroup);
     }
     @Transactional(readOnly=true)
     public String exitState(AppUserPrincipal actor,UUID client) {
         authorize(actor,"VIEW");
+        access.requirePortfolioClient(actor,client);
         return records.exitState(actor,client);
     }
     @Transactional(readOnly=true)
@@ -123,7 +131,7 @@ public class OnboardingService {
         authorize(a,"VIEW");check(search!=null&&search.length()<=100,"query");page(page);
         check(Set.of("","NOT_STARTED","DRAFT","RECORDED","SUBMITTED","VERIFY","RETURN","REJECT","REVOKE","EXPIRED","STALE").contains(state),"query");
         var order=clientOrder(sort,Map.of("number","member_no","name","full_name","state","state","due","review_due"));
-        var rows=records.clients(a,search,state,page,order,today());
+        var rows=records.clients(a.getSaccoId(),a.getStationId(),search,state,page,order,today(),access.portfolioOfficer(a));
         return new Page<>(rows.stream().limit(25).toList(),page,rows.size()>25);
     }
     private static String clientOrder(String sort, Map<String,String> columns) {
@@ -148,17 +156,18 @@ public class OnboardingService {
             default -> throw new IllegalArgumentException("branches.error.filter");
         };
         order+=ResourceTableSort.secondary("other-branch-records",Map.of("number","member_no","name","full_name","status","state"));
-        var rows=records.clients(scope.institution(),scope.branch().id(),search,"",page,order,today());
+        var rows=records.clients(scope.institution(),scope.branch().id(),search,"",page,order,today(),scope.portfolioOfficer());
         return new Page<>(rows.stream().limit(25).toList(),page,rows.size()>25);
     }
 
     @Transactional(readOnly=true)
     public Client branchClient(com.sacco.mvp.branches.service.BranchService.ReadScope scope,UUID client) {
         scope.require(com.sacco.mvp.domain.UserClaim.CLIENT_ONBOARDING_VIEW);
+        access.requirePortfolioClient(scope,client);
         return records.client(scope.institution(),scope.branch().id(),client,today());
     }
 
-    @Transactional(readOnly=true) public Client client(AppUserPrincipal a,UUID client) {authorize(a,"VIEW");return records.client(a,client,today());}
+    @Transactional(readOnly=true) public Client client(AppUserPrincipal a,UUID client) {authorize(a,"VIEW");access.requirePortfolioClient(a,client);return records.client(a,client,today());}
     @Transactional(readOnly=true) public Optional<Revision> latest(AppUserPrincipal a,UUID client) {client(a,client);return records.latest(a,client);}
     @Transactional(readOnly=true) public Revision version(AppUserPrincipal a,UUID client,int sequence) {client(a,client);return records.version(a,client,sequence);}
     @Transactional(readOnly=true) public List<Document> versionDocuments(AppUserPrincipal a,UUID client,int sequence) {return records.attachments(version(a,client,sequence).id());}
@@ -209,7 +218,7 @@ public class OnboardingService {
         return client;
     }
     @Transactional(readOnly=true) public ProfileForm profileForm(AppUserPrincipal a,UUID id) {
-        authorize(a,"UPDATE");var c=records.client(a,id,today());var f=new ProfileForm();f.setExpectedSequence(c.sequence());var latest=records.latest(a,id);latest.ifPresent(r->f.setProfile(r.profile()));
+        authorize(a,"UPDATE");access.requirePortfolioClient(a,id);var c=records.client(a,id,today());var f=new ProfileForm();f.setExpectedSequence(c.sequence());var latest=records.latest(a,id);latest.ifPresent(r->f.setProfile(r.profile()));
         var profile=f.getProfile();
         profile.setSourceOfFunds(Objects.toString(fundsChoice(profile.getSourceOfFunds()),""));
         var sources=new LinkedHashSet<>(profile.getIncomeActivities());
@@ -225,7 +234,7 @@ public class OnboardingService {
     }
     @Transactional(timeout=20)
     public UUID save(AppUserPrincipal a,UUID client,ProfileForm f) {
-        authorize(a,"UPDATE");records.client(a,client,today());
+        authorize(a,"UPDATE");access.requirePortfolioClient(a,client);records.client(a,client,today());
         check("RECORDED".equals(f.getAction()),"action");
         String hash=hash(List.of(client,f));var old=retry(a,"client_onboarding_revision",f.getRequestKey(),hash);if(old.isPresent())return old.get();
         var command=json.readValue(json.writeValueAsString(f),ProfileForm.class);
@@ -262,7 +271,7 @@ public class OnboardingService {
         event(a,client,"CLIENT_KYC_"+f.getAction());return id;
     }
     public UUID attach(AppUserPrincipal a,UUID client,DocumentForm f,MultipartFile file) {
-        authorize(a,"UPDATE");records.client(a,client,today());return attachStaff(a,client,f,file);
+        authorize(a,"UPDATE");access.requirePortfolioClient(a,client);records.client(a,client,today());return attachStaff(a,client,f,file);
     }
     private UUID attachStaff(AppUserPrincipal a,UUID client,DocumentForm f,MultipartFile file) {
         records.client(a,client,today());check(f.getRevisionId()!=null&&f.getRequestKey()!=null,"request");check(DOCUMENT_CATEGORIES.contains(f.getCategory()),"category");
@@ -271,7 +280,7 @@ public class OnboardingService {
         var content=prepare(file);String hash=hash(List.of(client,f,hash(content.bytes())));
         var tx=new TransactionTemplate(transactions);tx.setTimeout(20);
         return tx.execute(status->{
-            authorize(a,"UPDATE");records.client(a,client,today());var old=retry(a,"client_onboarding_document",f.getRequestKey(),hash);if(old.isPresent())return old.get();
+            authorize(a,"UPDATE");access.requirePortfolioClient(a,client);records.client(a,client,today());var old=retry(a,"client_onboarding_document",f.getRequestKey(),hash);if(old.isPresent())return old.get();
             var before=records.uploadUsage(a,client);check(before.files()<DocumentForm.MAX_FILES&&before.bytes()+content.bytes().length<=DocumentForm.MAX_TOTAL_BYTES,"uploadLimit");
             UUID id=UUID.randomUUID();var upload=uploads.store(null,"CLIENT_KYC",id.toString(),f.getCategory(),content.name(),content.contentType(),content.bytes());
             records.lock(client);var c=records.client(a,client,today());check((c.state().equals("DRAFT")||c.state().equals("RECORDED"))&&f.getRevisionId().equals(c.revisionId()),"changed");
@@ -281,19 +290,19 @@ public class OnboardingService {
     }
     @Transactional(timeout=15)
     public Download download(AppUserPrincipal a,UUID client,UUID document) {
-        authorize(a,"DOCUMENTS");records.client(a,client,today());UUID uploadId=records.upload(a,client,document);
+        authorize(a,"DOCUMENTS");access.requirePortfolioClient(a,client);records.client(a,client,today());UUID uploadId=records.upload(a,client,document);
         var upload=uploads.load(uploadId,"CLIENT_KYC",document.toString());
         check(upload.getContent().length<=5*1024*1024&&uploads.verify(upload,upload.getContent()),"file");
         event(a,client,"CLIENT_KYC_DOCUMENT_READ");return new Download(upload.getContent(),upload.getContentType(),upload.getOriginalName());
     }
     @Transactional(timeout=15) public Download photo(AppUserPrincipal a,UUID client,UUID document) {
-        authorize(a,"DOCUMENTS");records.client(a,client,today());check(records.photo(a,client,document),"photoFile");return download(a,client,document);
+        authorize(a,"DOCUMENTS");access.requirePortfolioClient(a,client);records.client(a,client,today());check(records.photo(a,client,document),"photoFile");return download(a,client,document);
     }
 
     @Transactional(readOnly=true)
     public Notice staffNotice(AppUserPrincipal a) {authorize(a,"UPDATE");return records.notice();}
 
-    @Transactional(readOnly=true) public DocumentForm documentForm(AppUserPrincipal a,UUID client) {authorize(a,"UPDATE");var c=records.client(a,client,today());check(Set.of("DRAFT","RECORDED").contains(c.state()),"state");return uploadForm(a,c);}
+    @Transactional(readOnly=true) public DocumentForm documentForm(AppUserPrincipal a,UUID client) {authorize(a,"UPDATE");access.requirePortfolioClient(a,client);var c=records.client(a,client,today());check(Set.of("DRAFT","RECORDED").contains(c.state()),"state");return uploadForm(a,c);}
     private DocumentForm uploadForm(AppUserPrincipal a,Client c) {var usage=records.uploadUsage(a,c.id());var f=new DocumentForm();f.setRevisionId(c.revisionId());f.setRemainingFiles((int)Math.max(0,DocumentForm.MAX_FILES-usage.files()));f.setRemainingBytes(Math.max(0,DocumentForm.MAX_TOTAL_BYTES-usage.bytes()));return f;}
 
     private void standardNotice(Profile p,Notice n) {

@@ -56,7 +56,8 @@ public class OnboardingController {
             if(!action.equals("CREATE"))throw new IllegalArgumentException("kyc.error.action");
             UUID id=service.create(a,f);
             flash.addFlashAttribute("successMessageCode",f.getEnrollGroupId()==null?"kyc.clientCreated":"simpleGroup.clientAdded");
-            return f.getEnrollGroupId()==null?"redirect:"+ROOT+"/"+id:"redirect:/finance/groups/"+f.getEnrollGroupId();
+            if(f.getEnrollGroupId()!=null)return "redirect:/finance/groups/"+f.getEnrollGroupId();
+            return service.canBrowseBranch(a)?"redirect:"+ROOT+"/"+id:"redirect:"+ROOT;
         }catch(IllegalArgumentException e){reject(errors,e);}catch(org.springframework.dao.DataIntegrityViolationException e){errors.reject("kyc.error.registration");}
         return form(m,"create");
     }

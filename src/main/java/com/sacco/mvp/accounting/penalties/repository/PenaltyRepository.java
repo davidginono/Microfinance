@@ -51,7 +51,7 @@ public class PenaltyRepository {
             actor.getSaccoId(),actor.getStationId(),id).stream().findFirst().orElseThrow(()->new IllegalArgumentException("penalty.error.loan"));
     }
 
-    public Page<Row> list(AppUserPrincipal actor,Tab tab,String search,int page,LocalDate today) {
+    public Page<Row> list(AppUserPrincipal actor,Tab tab,String search,int page,LocalDate today,UUID officer) {
         String projection=switch(tab) {
             case ELIGIBLE -> "i.due,null::numeric,null::uuid,'ELIGIBLE'";
             case REVIEW -> "q.recorded_at::date,q.amount,q.id,q.operation";
@@ -90,12 +90,13 @@ public class PenaltyRepository {
             case POSTED -> " join loan_penalty_event e on e.loan_id=a.id and e.kind='POSTED' join loan_penalty_request q on q.id=e.request_id ";
             case STOPPED -> " join loan_penalty_event e on e.seq=s.seq and s.kind='STOP' ";
         };
-        Collections.addAll(args,actor.getSaccoId(),actor.getStationId(),search,page*25);
+        Collections.addAll(args,actor.getSaccoId(),actor.getStationId(),officer,search,page*25);
         String order=com.sacco.mvp.support.ResourceTableSort.order("penalty-register",
             Map.of("loan","2","client","3","product","4","date","5","amount","6","state","8"),
             "a.id","5 desc,1");
         return Page.of(jdbc.query("select a.id,coalesce(a.loan_id,a.application_number::text),b.full_name,r.product_name,"+
             projection+" "+FROM+joins+WHERE+"""
+             and portfolio_client_visible(a.sacco_id,a.station_id,a.borrower_party_id,?)
              and strpos(lower(concat_ws(' ',a.loan_id,a.application_number,b.full_name,r.product_name)),lower(?))>0
              order by
             """+order+",7 limit 26 offset ?",(rs,n)->new Row(rs.getObject(1,UUID.class),rs.getString(2),rs.getString(3),rs.getString(4),
@@ -196,7 +197,7 @@ public class PenaltyRepository {
                 ps.setObject(4,request.id()); ps.setBigDecimal(5,line.base()); ps.setBigDecimal(6,line.amount());
             });
     }
-    public Report report(AppUserPrincipal actor,Filter f,boolean export) {
+    public Report report(AppUserPrincipal actor,Filter f,boolean export,UUID officer) {
         // Clip durations to the requested interval. Only decisions known by the cutoff close an interval.
         return jdbc.query("""
             with intervals as (
@@ -215,7 +216,7 @@ public class PenaltyRepository {
                     where v.loan_id=e.loan_id and v.seq>e.seq and v.kind='RESUMED' and v.recorded_at<=?
                       and v.effective_date<=? order by v.seq limit 1
                 ) u on true
-                where e.sacco_id=? and e.station_id=? and e.kind='STOP' and e.recorded_at<=? and e.effective_date<=?
+                where e.sacco_id=? and e.station_id=? and portfolio_client_visible(a.sacco_id,a.station_id,a.borrower_party_id,?) and e.kind='STOP' and e.recorded_at<=? and e.effective_date<=?
                     and (u.effective_date is null or u.effective_date>=?)
                     and strpos(lower(concat_ws(' ',a.loan_id,b.full_name,b.member_no)),lower(?))>0
                     and strpos(lower(r.product_name),lower(?))>0 and strpos(lower(m.full_name),lower(?))>0
@@ -244,7 +245,7 @@ public class PenaltyRepository {
                 } while(rs.next());
                 require(rows.size()<=2000,"export");
                 return new Report(institution,branch,export?rows:rows.stream().limit(25).toList(),stopped,resumed,open,!export && rows.size()>25);
-            },f.getCutoff(),f.getThrough(),actor.getSaccoId(),actor.getStationId(),f.getCutoff(),f.getThrough(),f.getFrom(),
+            },f.getCutoff(),f.getThrough(),actor.getSaccoId(),actor.getStationId(),officer,f.getCutoff(),f.getThrough(),f.getFrom(),
             f.getClient().strip(),f.getProduct().strip(),f.getStaff().strip(),f.getState().name(),f.getState().name(),
             f.getFrom(),f.getThrough(),f.getFrom(),export?2001:26,export?0:f.getPage()*25,actor.getSaccoId(),actor.getStationId());
     }

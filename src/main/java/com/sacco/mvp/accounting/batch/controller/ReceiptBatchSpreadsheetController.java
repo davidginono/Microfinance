@@ -87,6 +87,7 @@ public class ReceiptBatchSpreadsheetController {
     public String expectedPage(@AuthenticationPrincipal AppUserPrincipal actor, @PathVariable UUID id, Model model) {
         reports.authorize(actor,Kind.EXPECTED_REPAYMENTS,true);
         model.addAttribute("expectedMode",true);
+        model.addAttribute("defaultOfficer", reports.selectedStaff(actor, Kind.EXPECTED_REPAYMENTS, null));
         return page(actor,id,model);
     }
 

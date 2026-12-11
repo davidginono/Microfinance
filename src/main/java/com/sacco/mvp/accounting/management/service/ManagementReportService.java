@@ -21,18 +21,19 @@ public class ManagementReportService {
     private final ApplicationClock clock;
     private final ReportExportLimiter limiter;
     private final MessageSource messages;
-    public void authorize(AppUserPrincipal a,Kind kind,boolean export){
+    public Set<UserClaim> authorize(AppUserPrincipal a,Kind kind,boolean export){
         var grants = guard.actorClaims(a);
         if (export) MissingPermissionException.requireAll(grants::contains, UserClaim.FINANCIAL_REPORTS_VIEW, viewClaim(kind), UserClaim.FINANCIAL_REPORTS_EXPORT);
         else MissingPermissionException.requireAll(grants::contains, UserClaim.FINANCIAL_REPORTS_VIEW, viewClaim(kind));
+        return grants;
     }
     @Transactional(readOnly=true) public List<Choice> choices(AppUserPrincipal a,Kind kind,String category,String search,int page) {
-        authorize(a,kind,false);check(search!=null && search.length()<=100 && search.chars().noneMatch(Character::isISOControl) && page>=0 && page<=10000,"parameters");
+        var grants=authorize(a,kind,false);check(search!=null && search.length()<=100 && search.chars().noneMatch(Character::isISOControl) && page>=0 && page<=10000,"parameters");
         return switch(category) {
             case "accounts" -> {accountReport(kind);yield reports.accounts(a,search,page,List.of(),kind==Kind.DAILY_COLLECTIONS);}
             case "clients" -> {
                 check(!kind.isMonthlyDisbursement(),"parameters");
-                yield reports.clients(a,search,page,null,kind==Kind.EXPECTED_REPAYMENTS);
+                yield reports.clients(a,search,page,null,kind==Kind.EXPECTED_REPAYMENTS,portfolioOfficer(a,grants));
             }
             case "products" -> {
                 loanReport(kind);
@@ -40,7 +41,10 @@ public class ManagementReportService {
             }
             case "staff" -> {
                 check(kind.supportsStaffFilter(),"staff");
-                yield reports.staff(a,search,page,null);
+                if(portfolioOfficer(a,grants)==null)yield reports.staff(a,search,page,null);
+                var self=selfChoice(a);
+                yield page==0 && self.getLabel().toLowerCase(Locale.ROOT).contains(search.strip().toLowerCase(Locale.ROOT))
+                    ? List.of(self) : List.of();
             }
             default -> throw error("parameters");
         };
@@ -58,20 +62,35 @@ public class ManagementReportService {
         return selected;
     }
     @Transactional(readOnly=true) public Choice selectedClient(AppUserPrincipal a,Kind kind,UUID id) {
-        authorize(a,kind,false);
+        var grants=authorize(a,kind,false);
         check(id==null || !kind.isMonthlyDisbursement(),"parameters");
-        return id==null?null:reports.clients(a,"",0,id,kind==Kind.EXPECTED_REPAYMENTS).stream().findFirst().orElseThrow(()->error("client"));
+        if(id!=null && portfolioOfficer(a,grants)!=null)guard.requirePortfolioClient(a,id);
+        return id==null?null:reports.clients(a,"",0,id,kind==Kind.EXPECTED_REPAYMENTS,portfolioOfficer(a,grants)).stream().findFirst().orElseThrow(()->error("client"));
     }
     @Transactional(readOnly=true) public Choice selectedProduct(AppUserPrincipal a,Kind kind,UUID id) {
         authorize(a,kind,false);loanReport(kind);
         return reports.products(a,"",0,id,customisedLabel()).stream().findFirst().orElseThrow(()->error("product"));
     }
     @Transactional(readOnly=true) public Choice selectedStaff(AppUserPrincipal a,Kind kind,UUID id) {
-        authorize(a,kind,false);
+        var grants=authorize(a,kind,false);
         check(kind.supportsStaffFilter(),"staff");
-        return id==null?null:staffChoice(a,id);
+        return staffChoice(a,id,portfolioOfficer(a,grants));
     }
-    private Choice staffChoice(AppUserPrincipal a,UUID id) {
+    private static UUID portfolioOfficer(AppUserPrincipal a, Set<UserClaim> grants) {
+        return grants.contains(UserClaim.OTHER_OFFICER_PORTFOLIOS_VIEW) ? null : Objects.requireNonNull(a.getMemberId());
+    }
+    private static Choice selfChoice(AppUserPrincipal actor) {
+        String code=Objects.toString(actor.getStaffNo(),"");
+        return new Choice(actor.getMemberId(),code,actor.getFullName(),code.isBlank()?actor.getFullName():code+" — "+actor.getFullName());
+    }
+    private static void checkOfficer(UUID requested,UUID own) {
+        if(own!=null && requested!=null && !own.equals(requested))
+            throw new MissingPermissionException(UserClaim.OTHER_OFFICER_PORTFOLIOS_VIEW);
+    }
+    private Choice staffChoice(AppUserPrincipal a,UUID id,UUID own) {
+        checkOfficer(id,own);
+        if(own!=null)return selfChoice(a);
+        if(id==null)return null;
         return reports.staff(a,"",0,id).stream().findFirst().orElseThrow(()->error("staff"));
     }
     private String customisedLabel(){return messages.getMessage("management.customisedLoans",null,LocaleContextHolder.getLocale());}
@@ -86,8 +105,13 @@ public class ManagementReportService {
         check(search!=null && search.length()<=100 && search.chars().noneMatch(Character::isISOControl),"parameters");
         return readReport(a,kind,p,false,search.strip().toLowerCase(Locale.ROOT));
     }
-    private Result readReport(AppUserPrincipal a,Kind kind,Parameters p,boolean export,String search){
-        authorize(a,kind,export);validate(p,clock.today(),clock.now(),kind);
+    private Result readReport(AppUserPrincipal a,Kind kind,Parameters requested,boolean export,String search){
+        var grants=authorize(a,kind,export);
+        validate(requested,clock.today(),clock.now(),kind);
+        UUID own=portfolioOfficer(a,grants);
+        checkOfficer(requested.officerId(),own);
+        UUID selectedOfficer=kind.supportsStaffFilter() && own!=null ? own : requested.officerId();
+        var p=requested.forPortfolio(selectedOfficer,own);
         check(!kind.isMonthlyDisbursement() || search.isEmpty(),"parameters");
         return limiter.run(()->{
             var selected=selectedRange(a,kind,p.startAccount(),p.endAccount());
@@ -97,7 +121,7 @@ public class ManagementReportService {
             String accountSelection=start==null?(end==null?"":"≤ "+end.label()):end==null?"≥ "+start.label():start.label()+" → "+end.label();
             var client=selectedClient(a,kind,p.clientId());
             var product=p.productId()==null?null:selectedProduct(a,kind,p.productId());
-            var staff=p.officerId()==null?null:staffChoice(a,p.officerId());
+            var staff=p.officerId()==null?null:staffChoice(a,p.officerId(),own);
             var data=search.isEmpty()?reports.read(a,kind,p,export):reports.read(a,kind,p,search);
             check(data.groups().size()<=1000 && (!export || data.rows().size()<=5000),"large");
             var identity=reports.identity(a);
@@ -128,11 +152,12 @@ public class ManagementReportService {
     }
 
     @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ,timeout=30)
-    public Result branchReport(com.sacco.mvp.branches.service.BranchService.ReadScope scope,Kind kind,Parameters p) {
+    public Result branchReport(com.sacco.mvp.branches.service.BranchService.ReadScope scope,Kind kind,Parameters requested) {
         scope.requireOpen();
         MissingPermissionException.requireAll(scope::permits, UserClaim.FINANCIAL_REPORTS_VIEW, viewClaim(kind));
-        check(p==null || p.officerId()==null,"staff");
-        validate(p,clock.today(),clock.now(),kind);
+        check(requested==null || requested.officerId()==null,"staff");
+        validate(requested,clock.today(),clock.now(),kind);
+        var p=requested.forPortfolio(null,scope.portfolioOfficer());
         check(p.startAccount()==null && p.endAccount()==null && p.clientId()==null && p.productId()==null,"parameters");
         return limiter.run(() -> {
             var data=reports.read(scope.institution(),scope.branch().id(),kind,p,false);

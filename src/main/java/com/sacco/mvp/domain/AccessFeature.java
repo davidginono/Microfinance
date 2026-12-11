@@ -22,6 +22,7 @@ public enum AccessFeature {
     ACCESS_MATRIX("Access Matrix"),
     USER_ACCESS("User Access"),
     BRANCHES("Branches"),
+    OTHER_OFFICER_PORTFOLIOS("Other officers’ clients and loans"),
     BRANCH_OVERSIGHT("View other branches"),
     ADMIN_DASHBOARD("Admin Dashboard"),
     SACCO_REGISTRY("SACCO Registry"),
