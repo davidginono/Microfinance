@@ -1,8 +1,8 @@
 # Loan tenure and recording
 
-## Monthly minimum loans
+## Open-ended loans
 
-Staff can select **Monthly minimum** in Create or Edit Loan Product. The product uses reducing-balance interest and monthly repayments. At recording, staff enter a fixed monthly principal minimum in TZS for the individual loan, for each member loan, or for the group's joint loan. The minimum and the product's annual rate, accrual mode and early-payoff rule are saved with the loan under `MONTHLY_MINIMUM_V1`.
+Staff can select **Open-ended loan** in Create or Edit Loan Product. The product uses reducing-balance interest and monthly repayments. At recording, staff enter a fixed monthly principal minimum in TZS for the individual loan, for each member loan, or for the group's joint loan. The minimum and the product's annual rate, accrual mode and early-payoff rule are saved with the loan under `MONTHLY_MINIMUM_V1`.
 
 Each monthly due amount includes the principal minimum capped at the remaining unbilled principal, plus outstanding interest for that cycle. Unpaid amounts stay attached to their original due dates. An extra principal payment reduces the balance immediately. Later monthly minimums continue while principal remains. The first due date anchors later months, including the last available day in shorter months. The contract has no scheduled end date or lifetime interest total. For an external guarantor on a joint loan, staff record the signed guarantee limit and check it against verified capacity.
 
