@@ -1,6 +1,7 @@
 package com.sacco.mvp.config;
 
 import com.sacco.mvp.clients.onboarding.controller.OnboardingController;
+import com.sacco.mvp.clients.onboarding.controller.PortfolioAssignmentController;
 import com.sacco.mvp.clients.onboarding.dto.OnboardingDtos.*;
 import com.sacco.mvp.clients.onboarding.service.OnboardingService;
 import com.sacco.mvp.domain.*;
@@ -29,6 +30,21 @@ class ClientOnboardingMvcTest {
     @Autowired WebApplicationContext context;
     @Autowired OnboardingService service;
     MockMvc mvc;AppUserPrincipal actor;UUID client,revision;
+    @Test void bulkAssignmentReviewsMultipleClientsAndRequiresCsrfToConfirm() throws Exception {
+        String path="/finance/clients/onboarding/assign-officer";
+        var ids=List.of(client,UUID.randomUUID());
+        UUID key=UUID.randomUUID();
+        mvc.perform(get(path).param("clientId",ids.get(0).toString(),ids.get(1).toString()).with(user(actor)))
+            .andExpect(status().isOk()).andExpect(view().name("onboarding/assign-officer"))
+            .andExpect(model().attributeExists("requestKey"));
+        verify(service).previewAssignment(actor,ids);
+        mvc.perform(post(path).with(user(actor))).andExpect(status().isForbidden());
+        mvc.perform(post(path).param("clientId",ids.get(0).toString(),ids.get(1).toString()).param("revision","0","2")
+            .param("requestKey",key.toString()).param("role","MANAGER").param("officerId",actor.getMemberId().toString())
+            .with(user(actor)).with(csrf())).andExpect(redirectedUrl("/finance/clients/onboarding"));
+        verify(service).assignClients(actor,ids,List.of(0,2),actor.getMemberId(),"MANAGER",key);
+    }
+
     @BeforeEach void setup(){
         reset(service);mvc=MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
         // A pre-removal session can still contain the old claim string.
@@ -121,5 +137,6 @@ class ClientOnboardingMvcTest {
         @Bean("access") @Primary AccessControlService access(){return new AccessControlService();}
         @Bean OnboardingService service(){return mock(OnboardingService.class);}
         @Bean OnboardingController controller(OnboardingService service){return new OnboardingController(service);}
+        @Bean PortfolioAssignmentController assignments(OnboardingService service){return new PortfolioAssignmentController(service);}
     }
 }

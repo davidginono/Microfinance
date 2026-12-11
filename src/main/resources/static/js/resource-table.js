@@ -962,7 +962,8 @@
         const rowInputs = (includeDisabled=false) => selectable || batch
             ? [...table.querySelectorAll('tbody tr:not([hidden]):not(.hidden) > td:first-child input[type=checkbox]')]
                 .filter(input=>includeDisabled || !input.disabled) : [];
-        let selectable = region.dataset.tableSelection === 'single';
+        let selectable = region.dataset.tableSelection === 'single' ||
+            (region.dataset.tableSelection === 'multi' && head.cells[0]?.hasAttribute('data-table-selection-header'));
         const actionHeaders = [...head.querySelectorAll('[data-table-actions-header]')];
         // A plain register may have no row commands. Its preview selection must
         // never replace a business checkbox (in particular the funding queue).

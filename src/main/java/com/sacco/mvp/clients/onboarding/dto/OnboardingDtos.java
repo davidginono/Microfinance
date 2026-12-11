@@ -19,6 +19,8 @@ public final class OnboardingDtos {
     public record RegistryClient(UUID id, String number, String name, String status, String groupNames, String officer) {}
     public record OfficerChoice(UUID id,String label) {}
     public record OfficerState(int revision, String name, long activeLoans) {}
+    public record AssignmentClient(UUID id, String number, String name, UUID currentOfficer, String officerName,
+                                   int revision, long activeLoans) {}
     @Data public static class OfficerChange {
         private UUID clientId, officerId;
         private Integer revision;

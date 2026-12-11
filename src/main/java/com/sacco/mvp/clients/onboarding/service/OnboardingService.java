@@ -7,6 +7,8 @@ import com.sacco.mvp.clients.onboarding.dto.OnboardingDtos.*;
 import com.sacco.mvp.clients.onboarding.repository.OnboardingRepository;
 import com.sacco.mvp.domain.AuditEventStatus;
 import com.sacco.mvp.domain.Position;
+import com.sacco.mvp.domain.UserClaim;
+import com.sacco.mvp.security.MissingPermissionException;
 import com.sacco.mvp.security.AppUserPrincipal;
 import com.sacco.mvp.service.*;
 import com.sacco.mvp.web.form.MemberRegistrationForm;
@@ -83,6 +85,60 @@ public class OnboardingService {
         records.assignOfficer(actor,key,change,today(),clock.now());
     }
     public boolean canBrowseBranch(AppUserPrincipal actor) { return access.portfolioOfficer(actor)==null; }
+
+    private Set<UserClaim> assignmentAccess(AppUserPrincipal actor) {
+        var claims=access.actorClaims(actor);
+        MissingPermissionException.requireAll(claims::contains,UserClaim.CLIENT_ONBOARDING_VIEW,UserClaim.CLIENT_ONBOARDING_ASSIGN);
+        return claims;
+    }
+
+    @Transactional(readOnly=true)
+    public List<OfficerChoice> assignmentOfficers(AppUserPrincipal actor,String role,String search,int page,UUID selected) {
+        assignmentAccess(actor);
+        check(OFFICER_ROLES.stream().anyMatch(p->p.name().equals(role)) && search.length()<=100,"query");
+        page(page);
+        return records.officerChoices(actor,role,search.strip(),page,selected,false);
+    }
+
+    private UUID[] assignmentIds(List<UUID> ids) {
+        if(ids==null || ids.isEmpty() || ids.size()>25 || ids.stream().anyMatch(Objects::isNull)
+                || new HashSet<>(ids).size()!=ids.size())throw new IllegalArgumentException("officer.batch.selection");
+        return ids.toArray(UUID[]::new);
+    }
+
+    @Transactional(readOnly=true)
+    public List<AssignmentClient> previewAssignment(AppUserPrincipal actor,List<UUID> clients) {
+        var grants=assignmentAccess(actor);
+        return assignmentClients(actor,assignmentIds(clients),grants);
+    }
+
+    private List<AssignmentClient> assignmentClients(AppUserPrincipal actor,UUID[] ids,Set<UserClaim> grants) {
+        var rows=records.assignmentClients(actor,ids);
+        if(rows.size()!=ids.length)throw new org.springframework.security.access.AccessDeniedException("Client unavailable");
+        if(!grants.contains(UserClaim.OTHER_OFFICER_PORTFOLIOS_VIEW)
+                && rows.stream().anyMatch(c->!actor.getMemberId().equals(c.currentOfficer())))
+            throw new MissingPermissionException(UserClaim.OTHER_OFFICER_PORTFOLIOS_VIEW);
+        return rows;
+    }
+
+    @Transactional(timeout=15)
+    public void assignClients(AppUserPrincipal actor,List<UUID> clients,List<Integer> revisions,UUID officer,String role,UUID requestKey) {
+        var grants=assignmentAccess(actor);
+        UUID[] ids=assignmentIds(clients);
+        if(requestKey==null || revisions==null || revisions.size()!=ids.length || revisions.stream().anyMatch(v->v==null || v<0))
+            throw new IllegalArgumentException("officer.batch.selection");
+        if(officer==null || OFFICER_ROLES.stream().noneMatch(p->p.name().equals(role))
+                || records.officerChoices(actor,role,"",0,officer,true).isEmpty())
+            throw new IllegalArgumentException("recording.error.officer");
+        Map<UUID,Integer> expected=new LinkedHashMap<>();
+        for(int i=0;i<ids.length;i++)expected.put(ids[i],revisions.get(i));
+        if(!records.startOfficerBatch(actor,requestKey,officer,role,expected))return;
+        records.lockAssignmentClients(actor,ids);
+        var rows=assignmentClients(actor,ids,grants);
+        if(rows.stream().anyMatch(c->expected.get(c.id())!=c.revision()))
+            throw new IllegalArgumentException("officer.batch.changed");
+        records.applyOfficerBatch(actor,requestKey,today(),clock.now());
+    }
 
     public void requirePortfolioLoan(AppUserPrincipal actor, UUID loan) { access.requirePortfolioLoan(actor,loan); }
 

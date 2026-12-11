@@ -89,6 +89,51 @@ public class OnboardingRepository {
                 UUID.class,client,a.getSaccoId(),a.getStationId()).isEmpty())throw new AccessDeniedException("Client unavailable");
     }
 
+    public void lockAssignmentClients(AppUserPrincipal actor, UUID[] clients) {
+        jdbc.queryForList("""
+            select id from members where sacco_id=? and station_id=? and id=any(?)
+            order by id for no key update
+            """,UUID.class,actor.getSaccoId(),actor.getStationId(),clients);
+    }
+
+    public List<AssignmentClient> assignmentClients(AppUserPrincipal actor, UUID[] clients) {
+        return jdbc.query("""
+            select m.id,m.member_no,m.full_name,h.officer_id,o.full_name officer_name,coalesce(h.revision,0) revision,
+                (select count(*) from loan_applications l where l.sacco_id=m.sacco_id and l.station_id=m.station_id
+                    and l.applicant_member_id=m.id and l.status in ('DISBURSED','PAR','DEFAULTED')) active_loans
+            from members m left join lateral (
+                select officer_id,revision from client_officer_assignment where sacco_id=m.sacco_id and station_id=m.station_id
+                    and client_id=m.id order by revision desc limit 1
+            ) h on true left join members o on o.id=h.officer_id and o.sacco_id=m.sacco_id
+            where m.sacco_id=? and m.station_id=? and m.id=any(?) and m.is_member and m.status='ACTIVE'
+              and not exists(select 1 from client_exit_current e where e.sacco_id=m.sacco_id and e.client_id=m.id
+                    and e.state in ('EXIT_REQUESTED','CLOSED'))
+            order by m.member_no,m.id
+            """,(r,n)->new AssignmentClient(r.getObject("id",UUID.class),r.getString("member_no"),r.getString("full_name"),
+                r.getObject("officer_id",UUID.class),r.getString("officer_name"),r.getInt("revision"),r.getLong("active_loans")),
+            actor.getSaccoId(),actor.getStationId(),clients);
+    }
+
+    public boolean startOfficerBatch(AppUserPrincipal a, UUID key, UUID officer, String role, Map<UUID,Integer> revisions) {
+        String selection=json.writeValueAsString(revisions);
+        int inserted=jdbc.update("""
+            insert into client_officer_batch(sacco_id,station_id,request_key,officer_id,staff_role,actor_id,selection)
+            values (?,?,?,?,?,?,?::jsonb) on conflict (sacco_id,station_id,request_key) do nothing
+            """,a.getSaccoId(),a.getStationId(),key,officer,role,a.getMemberId(),selection);
+        if(inserted==1)return true;
+        boolean replay=Boolean.TRUE.equals(jdbc.queryForObject("""
+            select exists(select 1 from client_officer_batch where sacco_id=? and station_id=? and request_key=?
+                and officer_id=? and staff_role=? and actor_id=? and selection=?::jsonb)
+            """,Boolean.class,a.getSaccoId(),a.getStationId(),key,officer,role,a.getMemberId(),selection));
+        if(!replay)throw new IllegalArgumentException("officer.batch.changed");
+        return false;
+    }
+
+    public void applyOfficerBatch(AppUserPrincipal a, UUID key, LocalDate day, OffsetDateTime now) {
+        jdbc.queryForObject("select record_client_officer_batch(?,?,?,?,?,?)",Long.class,
+            a.getSaccoId(),a.getStationId(),key,a.getMemberId(),day,now);
+    }
+
     public List<OfficerChoice> officerChoices(AppUserPrincipal a,String role,String search,int page,UUID selected,boolean lock) {
         return jdbc.query("""
             select s.id,s.full_name from members s where s.sacco_id=? and s.station_id=? and s.status='ACTIVE'

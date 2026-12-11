@@ -49,3 +49,25 @@ test('refreshed rows open their own target and filtering clears prior selection'
   d.querySelector('tbody').innerHTML=rows('C');d.querySelector('section').dispatchEvent(new w.Event('resource-table:updated'));click(d.querySelector('.name'));assert.deepEqual(calls,['/clients/C']);
  }finally{dom.window.close();}
 });
+
+test('multiple client selections enable assignment and require a single row to open details',()=>{
+ const dom=new JSDOM('<section data-group-register data-group-open-on-row data-table-selection="multi">'+
+  '<button data-group-command="view"></button><button data-group-command="assign" data-target="/clients/assign-officer"></button>'+
+  '<form method="get"><input name="search"></form><table><tbody>'+rows('A')+rows('B')+'</tbody></table></section>',
+  {url:'http://localhost/clients',runScripts:'dangerously'});
+ try {
+  const w=dom.window,d=w.document,calls=[];
+  w.WorkspaceNavigation={onReady:fn=>fn(),navigate:url=>calls.push(url)};
+  d.querySelectorAll('[data-group-row]').forEach(row=>row.dataset.assignable='true');
+  w.eval(source);
+  const [a,b]=d.querySelectorAll('input[type=checkbox]');
+  const assign=d.querySelector('[data-group-command=assign]'),view=d.querySelector('[data-group-command=view]');
+  assert.equal(assign.disabled,true);
+  a.click();b.click();assert.equal(assign.disabled,false);assert.equal(view.disabled,true);
+  assign.click();assert.deepEqual(calls,['/clients/assign-officer?clientId=A&clientId=B']);
+  a.click();assert.equal(view.disabled,false);
+  a.closest('tr').dataset.assignable='false';a.click();assert.equal(assign.disabled,true);
+  d.querySelector('input[name=search]').dispatchEvent(new w.Event('input',{bubbles:true}));
+  assert.equal(b.checked,false);assert.equal(view.disabled,true);
+ } finally {dom.window.close();}
+});

@@ -1223,6 +1223,44 @@ class LoanRecordingPostgresTest {
         assertThat(owners.officerState(actor,client).revision()).isOne();
     }
 
+    @Test void bulkAssignmentMovesExistingLoansAtomicallyAndOnlyOnce() {
+        var owners=context.getBean(com.sacco.mvp.clients.onboarding.service.OnboardingService.class);
+        var officer=operator("B1");
+        UUID other=UUID.randomUUID();
+        jdbc.update("""
+            insert into members(id,sacco_id,station_id,member_no,full_name,status,position,is_member,password_hash,created_at)
+            values (?,?,'B1',?,'Second client','ACTIVE','MEMBER',true,'test-only',now())
+            """,other,institution,other.toString());
+        var clients=List.of(client,other);
+        UUID loan=service.save(actor,form());
+        assertThat(owners.previewAssignment(actor,clients)).hasSize(2);
+        UUID key=UUID.randomUUID();
+        String role=officerChange(client,officer.getMemberId(),0).getRole();
+        assertThatThrownBy(()->owners.assignClients(actor,clients,List.of(1,0),officer.getMemberId(),role,key))
+            .hasMessage("officer.batch.changed");
+        assertThat(owners.officerState(actor,other).revision()).isZero();
+        assertThatThrownBy(()->owners.assignClients(actor,clients,List.of(0,0),operator("B2").getMemberId(),role,key))
+            .hasMessage("recording.error.officer");
+        owners.assignClients(actor,clients,List.of(0,0),officer.getMemberId(),role,key);
+        owners.assignClients(actor,clients,List.of(0,0),officer.getMemberId(),role,key);
+        assertThat(owners.officerState(actor,client).revision()).isOne();
+        assertThat(owners.officerState(actor,other).revision()).isOne();
+        assertThatThrownBy(()->owners.assignClients(actor,List.of(client),List.of(0),officer.getMemberId(),role,key))
+            .hasMessage("officer.batch.changed");
+        var personal=EnumSet.allOf(UserClaim.class);
+        personal.remove(UserClaim.OTHER_OFFICER_PORTFOLIOS_VIEW);
+        var claims=context.getBean(UserClaimService.class);
+        when(claims.effectiveClaims(eq(officer.getMemberId()),anyCollection(),anyBoolean())).thenReturn(personal);
+        assertThat(owners.previewAssignment(officer,clients)).hasSize(2);
+        assertThat(service.list(officer,new Filter("",null,null,"","newest",0,null)).rows()).extracting(LoanRow::id).contains(loan);
+        var reader=EnumSet.copyOf(personal);
+        reader.remove(UserClaim.CLIENT_ONBOARDING_ASSIGN);
+        when(claims.effectiveClaims(eq(officer.getMemberId()),anyCollection(),anyBoolean())).thenReturn(reader);
+        assertThatThrownBy(()->owners.assignClients(officer,clients,List.of(1,1),actor.getMemberId(),role,UUID.randomUUID()))
+            .isInstanceOfSatisfying(com.sacco.mvp.security.MissingPermissionException.class,
+                e->assertThat(e.options()).containsExactly(List.of(UserClaim.CLIENT_ONBOARDING_ASSIGN)));
+    }
+
     @Test void currentOfficerControlsRegistryLoanReadsAndReportParametersAfterRevocationAndHandover() {
         var owners=context.getBean(com.sacco.mvp.clients.onboarding.service.OnboardingService.class);
         var officer=operator("B1");
