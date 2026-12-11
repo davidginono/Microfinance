@@ -39,6 +39,49 @@ class StatementExportTest {
         }
     }
     @Test void investmentDetailsSelectTheExactMappedAccounts(){var s=snapshot();var line=s.position().stream().filter(r->!r.accounts().isEmpty()).findFirst().orElseThrow();var service=new StatementService(null,null,null,null,null,null,null,null);assertThat(service.selected(s,Kind.POSITION,line.key())).extracting(Balance::id).containsExactlyElementsOf(line.accounts());assertThatThrownBy(()->service.selected(s,Kind.POSITION,"foreign-line")).hasMessage("fs.error.selection");}
+    @Test void incomeTaxAndProfitFiguresMatchPreviewPrintPdfAndExcel()throws Exception {
+        var income=balance("INCOME","INCOME","INCOME","OPERATING","0","0","210.33");
+        var expense=balance("EXPENSE","OTHER","EXPENSE","OPERATING","0","20.22","0");
+        var tax=taxBalance(expense,"30.05","0","0","0");
+        var balances=List.of(income,expense,tax);
+        var calculated=StatementCalculator.calculate(balances,List.of(),PERIOD);
+        var base=snapshot();
+        var s=new Snapshot(7,base.id(),PERIOD,base.generatedAt(),"I","B",base.institutionName(),base.branchName(),
+            balances,calculated.position(),calculated.income(),calculated.cash(),List.of(),List.of(),calculated.checks());
+        var service=mock(StatementService.class);var actor=mock(AppUserPrincipal.class);
+        when(service.get(actor,s.id())).thenReturn(new Run(s.id(),PERIOD.from(),PERIOD.through(),s.generatedAt(),false,false,s));
+        when(service.artifact(eq(actor),eq(s.id()),eq(Kind.INCOME),anyString(),anyString())).thenReturn(Optional.empty());
+        when(service.retain(eq(actor),eq(s.id()),eq(Kind.INCOME),anyString(),anyString(),any())).thenAnswer(i->i.getArgument(5));
+        var controller=new StatementController(service,presentation,exporter,new com.sacco.mvp.service.ApplicationClock("Africa/Nairobi"));
+        for(var locale:List.of(Locale.ENGLISH,Locale.forLanguageTag("sw"))) {
+            var preview=new ExtendedModelMap();var print=new ExtendedModelMap();
+            assertThat(controller.preview(actor,s.id(),Kind.INCOME,"",null,preview,locale)).endsWith("/preview");
+            assertThat(controller.print(actor,s.id(),Kind.INCOME,Kind.POSITION,null,null,print,locale,new MockHttpServletResponse())).endsWith("/print");
+            var document=(StatementPresentation.Document)preview.get("document");
+            assertThat(print.get("document")).isEqualTo(document);
+            var totals=document.rows().subList(document.rows().size()-3,document.rows().size());
+            assertThat(totals).extracting(row->row.cells().get(3).amount()).containsExactly(n("190.11"),n("30.05"),n("160.06"));
+            assertThat(totals).extracting(row->row.cells().get(4).text()).containsExactly("0.00",
+                locale.getLanguage().equals("sw")?"Inasubiri":"Pending",presentation.label("fs.unavailable",locale));
+
+            var pdfBytes=controller.export(actor,s.id(),Kind.INCOME,"PDF",false,Kind.POSITION,null,null,locale).getBody();
+            try(var pdf=Loader.loadPDF(pdfBytes)) {
+                var text=new PDFTextStripper().getText(pdf).replaceAll("\\s+"," ");
+                for(var row:totals)assertThat(text).contains(row.cells().get(1).text()+" "+row.cells().get(3).text()+" "+row.cells().get(4).text());
+            }
+            var excel=controller.export(actor,s.id(),Kind.INCOME,"XLSX",false,Kind.POSITION,null,null,locale).getBody();
+            try(var book=new XSSFWorkbook(new ByteArrayInputStream(excel))) {
+                for(var expected:totals) {
+                    var row=java.util.stream.StreamSupport.stream(book.getSheetAt(0).spliterator(),false)
+                        .filter(r->r.getCell(1)!=null && r.getCell(1).getCellType()==CellType.STRING
+                            && r.getCell(1).getStringCellValue().equals(expected.cells().get(1).text())).findFirst().orElseThrow();
+                    assertThat(row.getCell(3).getNumericCellValue()).isEqualTo(expected.cells().get(3).amount().doubleValue());
+                    assertThat(new org.apache.poi.ss.usermodel.DataFormatter(Locale.ENGLISH).formatCellValue(row.getCell(4)))
+                        .isEqualTo(expected.cells().get(4).text());
+                }
+            }
+        }
+    }
     @Test void eachStatementExportsSeparatelyWithoutDetails()throws Exception {
         var s=snapshot();
         for(var kind:List.of(Kind.POSITION,Kind.INCOME,Kind.CASH_FLOW,Kind.EQUITY,Kind.NOTES,Kind.TRIAL)) {

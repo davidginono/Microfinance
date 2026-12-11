@@ -1,5 +1,6 @@
 package com.sacco.mvp.accounting.statements.dto;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.sacco.mvp.accounting.dto.GeneralLedgerDtos.Reporting;
 import java.math.BigDecimal;
 import java.time.*;
@@ -14,7 +15,8 @@ public final class StatementModels {
         public LocalDate previousFrom(){return from.minusYears(1);}
         public LocalDate previousThrough(){return through.minusYears(1);}
     }
-    public record Mapping(UUID accountId,String line,String section,String cashSection,String equityComponent,int note,String noteText,UUID groupId,String groupCode) {}
+    public record Mapping(UUID accountId,String line,String section,String cashSection,String equityComponent,int note,String noteText,UUID groupId,String groupCode,
+                          @JsonInclude(JsonInclude.Include.NON_NULL) Boolean incomeTaxExpense) {}
     public record Balance(UUID id,String code,String name,String type,String purpose,Mapping mapping,
                           BigDecimal opening,BigDecimal debit,BigDecimal credit,BigDecimal closing,
                           BigDecimal previousOpening,BigDecimal previousDebit,BigDecimal previousCredit,BigDecimal previousClosing) {

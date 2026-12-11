@@ -11,11 +11,12 @@ import static org.assertj.core.api.Assertions.*;
 class StatementCalculatorTest {
     static final Parameters PERIOD=new Parameters(LocalDate.of(2026,1,1),LocalDate.of(2026,1,31),false);
     static BigDecimal n(String value){return new BigDecimal(value);}
-    static Balance balance(String type,String purpose,String section,String cash,String opening,String debit,String credit){UUID id=UUID.randomUUID();return new Balance(id,"100",purpose,type,purpose,new Mapping(id,purpose,section,cash,"Capital",3,"Supporting note",UUID.randomUUID(),"100000"),n(opening),n(debit),n(credit),n(opening).add(n(debit)).subtract(n(credit)),n("0"),n("0"),n("0"),n("0"));}
+    static Balance balance(String type,String purpose,String section,String cash,String opening,String debit,String credit){UUID id=UUID.randomUUID();return new Balance(id,"100",purpose,type,purpose,new Mapping(id,purpose,section,cash,"Capital",3,"Supporting note",UUID.randomUUID(),"100000",null),n(opening),n(debit),n(credit),n(opening).add(n(debit)).subtract(n(credit)),n("0"),n("0"),n("0"),n("0"));}
     @Test void surplusIsIncludedExactlyOnceInPositionAndEquity(){
         var bank=balance("ASSET","BANK","CURRENT_ASSETS","OPERATING","1000","200","0");var capital=balance("EQUITY","CAPITAL","EQUITY","FINANCING","-1000","0","0");var income=balance("INCOME","INCOME","INCOME","OPERATING","0","0","200");
         UUID journal=UUID.randomUUID();var result=StatementCalculator.calculate(List.of(bank,capital,income),List.of(cash(journal,bank,"200","0"),cash(journal,income,"0","200")),PERIOD);
-        assertThat(result.income().getLast().current()).isEqualByComparingTo("200");
+        assertThat(result.income().getLast().current()).isNull();
+        assertThat(result.equity().get(2).total()).isEqualByComparingTo("200");
         assertThat(result.position().getLast().current()).isEqualByComparingTo("1200");
         assertThat(result.equity().getLast().total()).isEqualByComparingTo("1200");
         assertThat(result.checks()).extracting(Check::key).containsExactly("coverage");
@@ -67,10 +68,36 @@ class StatementCalculatorTest {
         var income=familyBalance("INCOME",UUID.randomUUID(),"511000","Interest income","-900","0","0");
         var expense=familyBalance("EXPENSE",UUID.randomUUID(),"411000","Operating costs","100","20","0");
         var result=StatementCalculator.calculate(List.of(income,expense),List.of(),PERIOD);
-        assertThat(result.income()).extracting(Row::label).doesNotContain("Interest income");assertThat(result.income().getLast().current()).isEqualByComparingTo("-20");
+        assertThat(result.income()).extracting(Row::label).doesNotContain("Interest income");
+        assertThat(result.income().getFirst().current()).isEqualByComparingTo("20");
+        assertThat(result.cash().getFirst().current()).isEqualByComparingTo("-20");
+    }
+    @Test void approvedTaxAccountsSeparateSignAndAvailabilityForEachPeriod() {
+        var income=balance("INCOME","INCOME","INCOME","OPERATING","0","0","100.10");
+        var operating=balance("EXPENSE","OTHER","EXPENSE","OPERATING","0","20.04","0");
+        var tax=taxBalance(operating,"0","10.02","3.05","3.05");
+        var unused=taxBalance(operating,"0","0","0","0");
+        var result=StatementCalculator.calculate(List.of(income,operating,tax,unused),List.of(),PERIOD);
+        assertThat(result.income()).filteredOn(r->r.section().equals("EXPENSE")).singleElement()
+            .satisfies(row->assertThat(row.accounts()).containsExactly(operating.id()));
+        var totals=result.income().stream().filter(Row::total).toList();
+        assertThat(totals).extracting(Row::key).containsExactly("profitBeforeTax","incomeTaxExpense","profitAfterTax");
+        assertThat(totals).extracting(Row::current).containsExactly(n("80.06"),n("-10.02"),n("90.08"));
+        assertThat(totals).extracting(Row::previous).containsExactly(n("0.00"),n("0.00"),n("0.00"));
+        assertThat(totals.get(1).accounts()).containsExactly(tax.id(),unused.id());
+        assertThat(result.cash().getFirst().current()).isEqualByComparingTo(totals.getLast().current());
+        var pending=StatementCalculator.calculate(List.of(income,operating,unused),List.of(),PERIOD).income();
+        assertThat(pending.stream().filter(Row::total).toList()).extracting(Row::current)
+            .containsExactly(n("80.06"),null,null);
+    }
+    static Balance taxBalance(Balance groupMember,String debit,String credit,String previousDebit,String previousCredit) {
+        UUID id=UUID.randomUUID();var group=groupMember.mapping();
+        var mapping=new Mapping(id,group.line(),group.section(),group.cashSection(),"",0,"",group.groupId(),group.groupCode(),true);
+        return new Balance(id,"411002","Tax expense","EXPENSE","OTHER",mapping,n("100"),n(debit),n(credit),
+            n("100").add(n(debit)).subtract(n(credit)),n("100"),n(previousDebit),n(previousCredit),n("100").add(n(previousDebit)).subtract(n(previousCredit)));
     }
     static Balance familyBalance(String type,UUID family,String code,String label,String opening,String debit,String previousClosing) {
-        UUID id=UUID.randomUUID();return new Balance(id,code+"1","Posting account",type,"OTHER",new Mapping(id,label,type.equals("ASSET")?"CURRENT_ASSETS":type,"OPERATING","",0,"",family,code),n(opening),n(debit),n("0"),n(opening).add(n(debit)),n(previousClosing),n("0"),n("0"),n(previousClosing));
+        UUID id=UUID.randomUUID();return new Balance(id,code+"1","Posting account",type,"OTHER",new Mapping(id,label,type.equals("ASSET")?"CURRENT_ASSETS":type,"OPERATING","",0,"",family,code,null),n(opening),n(debit),n("0"),n(opening).add(n(debit)),n(previousClosing),n("0"),n("0"),n(previousClosing));
     }
     static Cash cash(UUID journal,Balance account,String debit,String credit){return new Cash(journal,LocalDate.of(2026,1,10),account.id(),account.type(),account.purpose(),n(debit),n(credit));}
 }

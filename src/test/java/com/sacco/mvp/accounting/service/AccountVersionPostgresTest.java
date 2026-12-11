@@ -115,7 +115,7 @@ class AccountVersionPostgresTest {
         assertThat(reports.balances(run,institution,period)).filteredOn(b->b.id().equals(posting)).singleElement().satisfies(b->assertThat(b.mapping().cashSection()).isEqualTo("UNCLASSIFIED"));
         var reviewer=operator("B1",EnumSet.allOf(UserClaim.class));var proposal=ledger.accountVersionDetails(reviewer,pending,0,0).version();
         ledger.accountVersionAction(reviewer,pending,proposal.revision(),"APPROVE","Reviewed synthetic classification");
-        assertThat(books.account(institution,family).orElseThrow().reporting()).isEqualTo(new Reporting("INVESTING","",6,"Synthetic note"));
+        assertThat(books.account(institution,family).orElseThrow().reporting()).isEqualTo(new Reporting("INVESTING","",6,"Synthetic note",null));
         assertThat(reports.balances(run,institution,period)).filteredOn(b->b.id().equals(posting)).singleElement().satisfies(b->{assertThat(b.mapping().cashSection()).isEqualTo("INVESTING");assertThat(b.mapping().note()).isEqualTo(6);assertThat(b.mapping().groupId()).isEqualTo(family);});
         assertThat(ledger.accountVersionDetails(maker,current.id(),0,0).version().proposed().reporting()).isNull();
         assertThatThrownBy(()->jdbc.update("update gl_account_version set snapshot=jsonb_set(snapshot,'{reporting,cashSection}','\"OPERATING\"') where id=?",pending)).hasMessageContaining("immutable");
@@ -129,6 +129,45 @@ class AccountVersionPostgresTest {
             assertThat(b.mapping().note()).isEqualTo(6);
             assertThat(b.mapping().noteText()).isEqualTo("Synthetic note");
         });
+    }
+    @Test void reportsUseOnlyApprovedIncomeTaxExpenseClassifications() {
+        UUID root=books.accountCode(institution,"400000").orElseThrow().id();
+        UUID expenses=ledger.onboardAccount(maker,form(root,"410000","Expenses"),true);
+        UUID taxGroup=ledger.onboardAccount(maker,form(expenses,"411000","Tax and other expenses"),true);
+        var bad=form(family,"111051","Bank account");bad.setIncomeTaxExpense(true);
+        assertThatThrownBy(()->ledger.onboardAccount(maker,bad,false)).hasMessage("accounting.error.incomeTaxExpense");
+        var badGroup=form(expenses,"412000","Tax group");badGroup.setIncomeTaxExpense(true);
+        assertThatThrownBy(()->ledger.onboardAccount(maker,badGroup,true)).hasMessage("accounting.error.incomeTaxExpense");
+
+        var create=form(taxGroup,"411001","Current income tax");create.setIncomeTaxExpense(true);
+        UUID tax=ledger.onboardAccount(maker,create,false);
+        UUID deferred=ledger.onboardAccount(maker,form(taxGroup,"411002","Deferred income tax"),false);
+        ledger.configureAccountApproval(maker,policy(true,false,true,true));
+        var base=ledger.accountCurrent(maker,deferred);
+        var change=GeneralLedgerService.metadataForm(base.proposed());change.setIncomeTaxExpense(true);change.setReason("Deferred tax classification");
+        UUID key=UUID.randomUUID();
+        UUID pending=ledger.proposeAccountVersion(maker,deferred,base.id(),"UPDATE",key,change,true);
+        assertThat(ledger.proposeAccountVersion(maker,deferred,base.id(),"UPDATE",key,change,true)).isEqualTo(pending);
+        change.setIncomeTaxExpense(false);
+        assertThatThrownBy(()->ledger.proposeAccountVersion(maker,deferred,base.id(),"UPDATE",key,change,true))
+            .hasMessage("accounting.error.versionRetry");
+        var reports=new com.sacco.mvp.accounting.statements.repository.StatementRepository(jdbc);
+        var period=new com.sacco.mvp.accounting.statements.dto.StatementModels.Parameters(now.toLocalDate().withDayOfMonth(1),now.toLocalDate(),false);
+        UUID run=UUID.randomUUID();reports.create(run,maker,period,now,UUID.randomUUID());
+        assertThat(reports.balances(run,institution,period)).filteredOn(b->Boolean.TRUE.equals(b.mapping().incomeTaxExpense()))
+            .extracting(com.sacco.mvp.accounting.statements.dto.StatementModels.Balance::id).containsExactly(tax);
+
+        var reviewer=operator("B1",EnumSet.allOf(UserClaim.class));
+        ledger.accountVersionAction(reviewer,pending,version(pending).revision(),"APPROVE","Reviewed tax account");
+        assertThat(reports.balances(run,institution,period)).filteredOn(b->Boolean.TRUE.equals(b.mapping().incomeTaxExpense()))
+            .extracting(com.sacco.mvp.accounting.statements.dto.StatementModels.Balance::id).containsExactly(tax,deferred);
+        assertThat(version(base.id()).proposed().reporting()).isNull();
+
+        change.setIncomeTaxExpense(false);change.setReason("Clear classification");
+        UUID cleared=ledger.proposeAccountVersion(maker,deferred,pending,"UPDATE",UUID.randomUUID(),change,true);
+        ledger.accountVersionAction(reviewer,cleared,version(cleared).revision(),"APPROVE","Reviewed removal");
+        assertThat(ledger.accountCurrent(maker,deferred).proposed().reporting()).isNull();
+        assertThat(version(pending).proposed().reporting().incomeTaxExpense()).isTrue();
     }
     @Test void defaultSectionsAreStableAndProtectedWithoutGrantingAccountCreation() {
         var reader=emptyChartReader();var admin=operator("B1",EnumSet.allOf(UserClaim.class));

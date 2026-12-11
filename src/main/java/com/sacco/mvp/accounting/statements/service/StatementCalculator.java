@@ -21,10 +21,21 @@ public final class StatementCalculator {
             && (a.closing().signum()!=0 || a.previousClosing().signum()!=0 || a.movement().signum()!=0 || a.previousMovement().signum()!=0))) {
             checks.add(new Check("mappings",null));
         }
-        var income=group(accounts,true);var position=group(accounts,false);
+        var taxAccounts=accounts.stream().filter(StatementCalculator::incomeTaxAccount).toList();
+        var income=group(accounts.stream().filter(a->!incomeTaxAccount(a)).toList(),true);
+        var position=group(accounts,false);
         BigDecimal profit=profit(accounts,false,false),previousProfit=profit(accounts,true,false);
         BigDecimal cumulative=profit(accounts,false,true),previousCumulative=profit(accounts,true,true);
-        income.add(new Row("surplus","","fs.surplus",0,"TOTAL",List.of(),profit,previousProfit,true));
+        BigDecimal tax=taxExpense(taxAccounts,false),previousTax=taxExpense(taxAccounts,true);
+        var taxIds=taxAccounts.stream().map(Balance::id).toList();
+        var taxNotes=taxAccounts.stream().map(a->a.mapping().note()).distinct().toList();
+        income.add(new Row("profitBeforeTax","","fs.profitBeforeTax",0,"TOTAL",List.of(),
+            taxIds.isEmpty()?null:profit.add(tax==null?ZERO:tax),
+            taxIds.isEmpty()?null:previousProfit.add(previousTax==null?ZERO:previousTax),true));
+        income.add(new Row("incomeTaxExpense","","fs.incomeTaxExpense",taxNotes.size()==1?taxNotes.getFirst():0,
+            "TOTAL",taxIds,tax,previousTax,true));
+        income.add(new Row("profitAfterTax","","fs.profitAfterTax",0,"TOTAL",List.of(),
+            tax==null?null:profit,previousTax==null?null:previousProfit,true));
         position.add(new Row("earnings","","fs.untransferredEarnings",0,"EQUITY",List.of(),cumulative,previousCumulative,false));
         BigDecimal assets=sum(accounts,"ASSET",false),liabilities=sum(accounts,"LIABILITY",false).negate(),equity=sum(accounts,"EQUITY",false).negate().add(cumulative);
         BigDecimal previousAssets=sum(accounts,"ASSET",true),previousLiabilities=sum(accounts,"LIABILITY",true).negate(),previousEquity=sum(accounts,"EQUITY",true).negate().add(previousCumulative);
@@ -57,6 +68,19 @@ public final class StatementCalculator {
     private static EquityRow equityRow(String label,Map<String,BigDecimal> values,boolean summary){return new EquityRow(label,Map.copyOf(values),values.values().stream().reduce(ZERO,BigDecimal::add),summary);}
     private static BigDecimal sum(List<Balance>a,String type,boolean previous){return a.stream().filter(b->type.equals(b.type())).map(b->previous?b.previousClosing():b.closing()).reduce(ZERO,BigDecimal::add);}
     private static BigDecimal profit(List<Balance>a,boolean previous,boolean closing){return a.stream().filter(b->Set.of("INCOME","EXPENSE").contains(b.type())).map(b->closing?(previous?b.previousClosing():b.closing()):(previous?b.previousMovement():b.movement())).reduce(ZERO,BigDecimal::add).negate();}
+    private static boolean incomeTaxAccount(Balance account) {
+        return "EXPENSE".equals(account.type()) && account.mapping()!=null && Boolean.TRUE.equals(account.mapping().incomeTaxExpense());
+    }
+    private static BigDecimal taxExpense(List<Balance> accounts,boolean previous) {
+        BigDecimal expense=null;
+        for(var account:accounts) {
+            var debit=previous?account.previousDebit():account.debit();
+            var credit=previous?account.previousCredit():account.credit();
+            if(debit.signum()!=0 || credit.signum()!=0)
+                expense=(expense==null?ZERO:expense).add(debit).subtract(credit);
+        }
+        return expense;
+    }
     private static ArrayList<Row> group(List<Balance> accounts,boolean income){
         var groups=new LinkedHashMap<String,List<Balance>>();
         for(var a:accounts)if(income==Set.of("INCOME","EXPENSE").contains(a.type())){

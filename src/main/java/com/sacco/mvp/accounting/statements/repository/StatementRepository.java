@@ -27,6 +27,8 @@ public class StatementRepository {
       coalesce(nullif(av.snapshot->'reporting'->>'equityComponent',''),nullif(fv.snapshot->'reporting'->>'equityComponent',''),nullif(gv.snapshot->'reporting'->>'equityComponent',''),nullif(rv.snapshot->'reporting'->>'equityComponent',''),m.equity_component,'') equity_component,
       coalesce((av.snapshot->'reporting'->>'note')::int,(fv.snapshot->'reporting'->>'note')::int,(gv.snapshot->'reporting'->>'note')::int,(rv.snapshot->'reporting'->>'note')::int,m.note_no,0) note_no,
       coalesce(nullif(av.snapshot->'reporting'->>'noteText',''),nullif(fv.snapshot->'reporting'->>'noteText',''),nullif(gv.snapshot->'reporting'->>'noteText',''),nullif(rv.snapshot->'reporting'->>'noteText',''),m.note_text,'') note_text,
+      case when a.type='EXPENSE' and a.kind='POSTING' and av.snapshot->'reporting'->'incomeTaxExpense'='true'::jsonb
+           then true end income_tax_expense,
       f.id group_id,f.code group_code
       """;
 
@@ -241,6 +243,6 @@ public class StatementRepository {
     public void artifact(UUID id,Kind kind,String format,String language,byte[] bytes,String checksum){jdbc.update("insert into statement_run_artifact(run_id,kind,format,language,bytes,checksum) values(?,?,?,?,?,?) on conflict do nothing",id,artifactKind(kind),format,language,bytes,checksum);}
     private static String artifactKind(Kind kind){return kind.name()+switch(kind){case EQUITY->"_V8";case LEDGER->"_V7";default->"_V4";};}
     private Stored stored(ResultSet r,int n)throws SQLException{return new Stored(r.getObject("id",UUID.class),r.getObject("date_from",LocalDate.class),r.getObject("date_through",LocalDate.class),r.getObject("generated_at",OffsetDateTime.class),r.getBoolean("institution_wide"),r.getObject("saved_at")!=null,r.getString("payload"),r.getString("checksum"));}
-    private Mapping mapping(ResultSet r)throws SQLException{return new Mapping(r.getObject("id",UUID.class),r.getString("line_name"),r.getString("section"),r.getString("cash_section"),r.getString("equity_component"),r.getInt("note_no"),r.getString("note_text"),r.getObject("group_id",UUID.class),r.getString("group_code"));}
+    private Mapping mapping(ResultSet r)throws SQLException{return new Mapping(r.getObject("id",UUID.class),r.getString("line_name"),r.getString("section"),r.getString("cash_section"),r.getString("equity_component"),r.getInt("note_no"),r.getString("note_text"),r.getObject("group_id",UUID.class),r.getString("group_code"),r.getObject("income_tax_expense",Boolean.class));}
     private String source(ResultSet r)throws SQLException{if(r.getObject("voucher_id")!=null)return "/finance/vouchers/"+switch(r.getString("voucher_type")){case "RECEIPT"->"receipts";case "PAYMENT"->"payments";default->"journals";}+"/"+r.getObject("voucher_id");return null;}
 }

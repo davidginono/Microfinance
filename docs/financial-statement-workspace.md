@@ -1,5 +1,11 @@
 # Financial statement workspace
 
+## Income tax and profit
+
+In Chart of Accounts, set **Reporting setup → Income tax expense** to **Yes** on each approved expense posting account used for income tax. The setting takes effect through the existing account version approval flow. Set it on each posting account, including any applicable deferred tax expense account. Keep income tax payable and other taxes in their own accounts.
+
+New Income Statements show profit before tax, signed income tax expense and profit after tax for both periods. They use posted ledger movements and exclude classified earnings transfers. Until the tax accounts are set up, both profit totals are unavailable. With tax accounts set up, a period with no tax postings shows **Pending** for tax and **Unavailable** for profit after tax. Tax postings that net to zero show a recorded zero. Preview, print, PDF and Excel use the same captured values. Generate a new preview after changes to postings or the tax classification.
+
 ## Verified branch openings
 
 Accounting Setup → Opening balances lets staff select balance-sheet accounts and enter their debit or credit amounts for a branch. The description is optional. Signed trial balances attached to earlier entries remain available in their details. Direct posting is the default. Staff with the Opening balances Configure permission can require approval for their branch. In that mode, one staff member submits and a different staff member with the Approve permission checks and posts the opening. Each submitted request keeps its original approval requirement. Staff need the View permission for either action, and Create to submit or post directly. Corrections reverse the previous journal and post the replacement at the same opening date. A documented archived opening remains valid evidence.

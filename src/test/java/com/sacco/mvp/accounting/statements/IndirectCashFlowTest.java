@@ -13,10 +13,9 @@ import static com.sacco.mvp.accounting.statements.StatementCalculatorTest.PERIOD
 class IndirectCashFlowTest {
     @Test void reconcilesAccrualsProvisionsDepreciationAndLoanPrincipalForBothPeriods(){
         var s=businessSnapshot();
-        assertThat(s.income().getLast().current()).isEqualByComparingTo("55");
         assertThat(s.cashFlow().getFirst().key()).isEqualTo("cashSurplus");
-        assertThat(s.cashFlow().getFirst().current()).isEqualByComparingTo(s.income().getLast().current());
-        assertThat(s.cashFlow().getFirst().previous()).isEqualByComparingTo(s.income().getLast().previous());
+        assertThat(s.cashFlow().getFirst().current()).isEqualByComparingTo("55");
+        assertThat(s.cashFlow().getFirst().previous()).isEqualByComparingTo("20");
         assertThat(total(s,"OPERATING",false)).isEqualByComparingTo("-240");
         assertThat(total(s,"OPERATING",true)).isEqualByComparingTo("20");
         assertThat(total(s,"INVESTING",false)).isEqualByComparingTo("-100");
@@ -80,7 +79,8 @@ class IndirectCashFlowTest {
             new Movement(retained,Category.EARNINGS_TRANSFER,false,BigDecimal.ZERO,new BigDecimal("100"))));
         var r=StatementCalculator.calculate(cleaned,l.cash(),PERIOD,false);
         assertThat(r.cash().getFirst().current()).isEqualByComparingTo("100");
-        assertThat(r.cash().getFirst().current()).isEqualByComparingTo(r.income().getLast().current());
+        assertThat(r.income()).filteredOn(row->row.section().equals("INCOME")).singleElement()
+            .satisfies(row->assertThat(row.current()).isEqualByComparingTo("100"));
         assertThat(r.cash()).filteredOn(a->a.section().equals("OPERATING")).hasSize(1);
     }
 
@@ -131,7 +131,7 @@ class IndirectCashFlowTest {
         final Map<UUID,Balance> accounts=new LinkedHashMap<>();final List<Cash> entries=new ArrayList<>();
         UUID account(String name,String type,String purpose,String cash){
             UUID id=UUID.randomUUID();String code=Integer.toString(100001+accounts.size());
-            accounts.put(id,new Balance(id,code,name,type,purpose,new Mapping(id,name,type.equals("ASSET")?"CURRENT_ASSETS":type.equals("LIABILITY")?"CURRENT_LIABILITIES":type,cash,"Capital",0,"",UUID.randomUUID(),code),BigDecimal.ZERO,BigDecimal.ZERO,BigDecimal.ZERO,BigDecimal.ZERO,BigDecimal.ZERO,BigDecimal.ZERO,BigDecimal.ZERO,BigDecimal.ZERO));return id;
+            accounts.put(id,new Balance(id,code,name,type,purpose,new Mapping(id,name,type.equals("ASSET")?"CURRENT_ASSETS":type.equals("LIABILITY")?"CURRENT_LIABILITIES":type,cash,"Capital",0,"",UUID.randomUUID(),code,null),BigDecimal.ZERO,BigDecimal.ZERO,BigDecimal.ZERO,BigDecimal.ZERO,BigDecimal.ZERO,BigDecimal.ZERO,BigDecimal.ZERO,BigDecimal.ZERO));return id;
         }
         void post(String date,UUID debit,UUID credit,String value){UUID id=UUID.randomUUID();BigDecimal amount=new BigDecimal(value);for(UUID account:List.of(debit,credit)){var a=accounts.get(account);entries.add(new Cash(id,LocalDate.parse(date),account,a.type(),a.purpose(),account.equals(debit)?amount:BigDecimal.ZERO,account.equals(credit)?amount:BigDecimal.ZERO));}}
         List<Balance> balances(){return accounts.values().stream().map(a->new Balance(a.id(),a.code(),a.name(),a.type(),a.purpose(),a.mapping(),sum(a.id(),null,PERIOD.from().minusDays(1),0),sum(a.id(),PERIOD.from(),PERIOD.through(),1),sum(a.id(),PERIOD.from(),PERIOD.through(),2),sum(a.id(),null,PERIOD.through(),0),sum(a.id(),null,PERIOD.previousFrom().minusDays(1),0),sum(a.id(),PERIOD.previousFrom(),PERIOD.previousThrough(),1),sum(a.id(),PERIOD.previousFrom(),PERIOD.previousThrough(),2),sum(a.id(),null,PERIOD.previousThrough(),0))).toList();}

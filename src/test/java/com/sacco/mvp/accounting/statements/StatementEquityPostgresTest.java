@@ -51,7 +51,7 @@ class StatementEquityPostgresTest {
     }
     @Test void closingJournalPreservesProfitAndDoesNotCreateMoney(){
         var voucher=fixture.post(fixture.income,fixture.capital,"416.67","Transfer earned profit");movements.classify(fixture.actor,voucher.journalId(),0,Category.EARNINGS_TRANSFER,"Approved closing transfer");
-        var s=fixture.statements.get(fixture.actor,fixture.preview()).snapshot();assertThat(s.income().getLast().current()).isEqualByComparingTo("416.67");assertThat(s.equity().get(1).total()).isEqualByComparingTo("416.67");assertThat(s.equity().getLast().total()).isEqualByComparingTo("1416.67");assertThat(s.checks()).extracting(Check::key).doesNotContain("equity");
+        var s=fixture.statements.get(fixture.actor,fixture.preview()).snapshot();assertThat(s.cashFlow().getFirst().current()).isEqualByComparingTo("416.67");assertThat(s.equity().get(1).total()).isEqualByComparingTo("416.67");assertThat(s.equity().getLast().total()).isEqualByComparingTo("1416.67");assertThat(s.checks()).extracting(Check::key).doesNotContain("equity");
     }
     @Test void namedTransfersKeepTheirPostedLabelsAfterRenameAndReversal(){
         var reserve=fixture.account("311002","Operations reserve","EQUITY","OTHER");

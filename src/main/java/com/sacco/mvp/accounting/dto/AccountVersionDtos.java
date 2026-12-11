@@ -44,6 +44,7 @@ public final class AccountVersionDtos {
         private String cashSection="", equityComponent="";
         private String noteText;
         private Integer note;
+        private Boolean incomeTaxExpense;
     }
     @Data public static class PolicyForm {
         private int version;

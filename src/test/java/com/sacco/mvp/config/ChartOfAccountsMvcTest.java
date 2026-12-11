@@ -108,10 +108,10 @@ class ChartOfAccountsMvcTest {
     @Test void createsVersionAndIgnoresSubmittedInstitutionClassificationAndActiveState() throws Exception {
         UUID version=UUID.randomUUID();when(ledger.onboardVersion(any(),any(),eq(false),eq(true))).thenReturn(version);
         mvc.perform(post("/finance/accounts/posting").with(user(accountant)).with(csrf()).param("parentId",parent.toString())
-            .param("code","121001").param("name","Land").param("normalBalance","DEBIT").param("saccoId","FOREIGN")
+            .param("code","411001").param("name","Income tax").param("normalBalance","DEBIT").param("incomeTaxExpense","true").param("saccoId","FOREIGN")
             .param("type","INCOME").param("active","false"))
             .andExpect(status().is3xxRedirection()).andExpect(redirectedUrl("/finance/accounts/versions/"+version));
-        verify(ledger).onboardVersion(eq(accountant),argThat(f->f.getName().equals("Land") && f.getParentId().equals(parent)),eq(false),eq(true));
+        verify(ledger).onboardVersion(eq(accountant),argThat(f->f.getName().equals("Income tax") && f.getParentId().equals(parent) && Boolean.TRUE.equals(f.getIncomeTaxExpense())),eq(false),eq(true));
     }
     @Test void duplicatePreservesValuesAndShowsInlineCodeError() throws Exception {
         when(ledger.onboardVersion(any(),any(),eq(false),eq(true))).thenThrow(new IllegalArgumentException("accounting.error.duplicate"));

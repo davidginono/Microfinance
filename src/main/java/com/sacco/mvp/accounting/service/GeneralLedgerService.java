@@ -168,7 +168,8 @@ public class GeneralLedgerService {
         String kind=group?"HEADING":form.getKind(),purpose=group?"OTHER":form.getPurpose();
         require(group || "POSTING".equals(kind),"accountClassification");
         require(group || Set.of("DEBIT","CREDIT").contains(form.getNormalBalance()) && PURPOSES.contains(purpose),"accountClassification");
-        var command=new AccountCommand(code,trim(form.getName()),parent.type(),group?normalBalance(parent.type()):form.getNormalBalance(),kind,purpose,parent.id(),trim(form.getNameSw()),trim(form.getDescription()),reporting(parent.type(),form.getCashSection(),form.getEquityComponent(),form.getNote(),form.getNoteText()));
+        var setup=reporting(parent.type(),kind,form.getCashSection(),form.getEquityComponent(),form.getNote(),form.getNoteText(),form.getIncomeTaxExpense());
+        var command=new AccountCommand(code,trim(form.getName()),parent.type(),group?normalBalance(parent.type()):form.getNormalBalance(),kind,purpose,parent.id(),trim(form.getNameSw()),trim(form.getDescription()),setup);
         return createAccountVersion(actor,command,form.getRequestKey(),trim(form.getReason()),complete);
     }
     private Account onboardingParent(AppUserPrincipal actor,UUID id,boolean groups) {
@@ -189,19 +190,24 @@ public class GeneralLedgerService {
         require(ROOT_TYPES.get(Integer.parseInt(node.code().substring(0,1))-1).equals(parent.type()),"chartParent");
         return parent;
     }
-    private static Reporting reporting(String type,String cash,String equity,Integer note,String text) {
+    private static Reporting reporting(String type,String kind,String cash,String equity,Integer note,String text,Boolean incomeTaxExpense) {
         cash=trim(cash);equity=trim(equity);text=trim(text);
         boolean cashAllowed=Set.of("","OPERATING","INVESTING","FINANCING","UNCLASSIFIED").contains(cash)
             || Reporting.CASH_EQUIVALENTS.equals(cash) && "ASSET".equals(type);
         require(cashAllowed && equity.length()<=100 && text.length()<=2000 && (note==null || note>=0 && note<=999),"reporting");
         require(equity.chars().noneMatch(Character::isISOControl) && text.chars().noneMatch(c->Character.isISOControl(c)&&c!='\n'&&c!='\r'),"reporting");
-        return cash.isEmpty() && equity.isEmpty() && note==null && text.isEmpty()?null:new Reporting(cash,equity,note,text);
+        boolean tax=Boolean.TRUE.equals(incomeTaxExpense);
+        require(!tax || "EXPENSE".equals(type) && "POSTING".equals(kind),"incomeTaxExpense");
+        return cash.isEmpty() && equity.isEmpty() && note==null && text.isEmpty() && !tax
+            ? null : new Reporting(cash,equity,note,text,tax?Boolean.TRUE:null);
     }
     private static Reporting versionReporting(Account account,EditForm form) {
         var prior=account.reporting();
-        if(prior!=null && form.getNote()==null && form.getNoteText()==null)
-            return reporting(account.type(),form.getCashSection(),form.getEquityComponent(),prior.note(),prior.noteText());
-        return reporting(account.type(),form.getCashSection(),form.getEquityComponent(),form.getNote(),form.getNoteText());
+        boolean preserveNote=prior!=null && form.getNote()==null && form.getNoteText()==null;
+        Boolean tax=form.getIncomeTaxExpense();
+        if(tax==null && prior!=null)tax=prior.incomeTaxExpense();
+        return reporting(account.type(),account.kind(),form.getCashSection(),form.getEquityComponent(),
+            preserveNote?prior.note():form.getNote(),preserveNote?prior.noteText():form.getNoteText(),tax);
     }
     private static String normalBalance(String type) {return Set.of("ASSET","EXPENSE").contains(type)?"DEBIT":"CREDIT";}
     private static String trim(String value) {return value==null?"":value.strip();}
@@ -239,7 +245,8 @@ public class GeneralLedgerService {
         text(c.name(),160,"name");
         require(c.nameSw()==null || c.nameSw().length()<=160,"nameSw");
         require(c.description()==null || c.description().length()<=500,"description");
-        if(c.reporting()!=null)require(Objects.equals(c.reporting(),reporting(c.type(),c.reporting().cashSection(),c.reporting().equityComponent(),c.reporting().note(),c.reporting().noteText())),"reporting");
+        if(c.reporting()!=null)require(Objects.equals(c.reporting(),reporting(c.type(),c.kind(),c.reporting().cashSection(),
+            c.reporting().equityComponent(),c.reporting().note(),c.reporting().noteText(),c.reporting().incomeTaxExpense())),"reporting");
         require(TYPES.contains(c.type()) && Set.of("DEBIT","CREDIT").contains(c.normalBalance()) && KINDS.contains(c.kind()) && PURPOSES.contains(c.purpose()),"accountClassification");
         if(c.parentId()!=null) {
             Account parent=books.account(actor.getSaccoId(),c.parentId()).orElseThrow(()->invalid("parent"));
@@ -266,7 +273,10 @@ public class GeneralLedgerService {
         requireActor(actor,"ACCOUNTING_ACCOUNTS_VIEW");return books.currentVersion(actor.getSaccoId(),account).orElseThrow(()->invalid("account"));
     }
     public static EditForm metadataForm(Account a) {
-        var f=new EditForm();f.setName(a.name());f.setNameSw(a.nameSw());f.setDescription(a.description());if(a.reporting()!=null){f.setCashSection(a.reporting().cashSection());f.setEquityComponent(a.reporting().equityComponent());f.setNote(a.reporting().note());f.setNoteText(a.reporting().noteText());}return f;
+        var f=new EditForm();f.setName(a.name());f.setNameSw(a.nameSw());f.setDescription(a.description());
+        if(a.reporting()!=null){f.setCashSection(a.reporting().cashSection());f.setEquityComponent(a.reporting().equityComponent());f.setNote(a.reporting().note());f.setNoteText(a.reporting().noteText());}
+        f.setIncomeTaxExpense(a.reporting()!=null && Boolean.TRUE.equals(a.reporting().incomeTaxExpense()));
+        return f;
     }
     @Transactional(readOnly=true)
     public Policy accountApprovalPolicy(AppUserPrincipal actor) {
@@ -303,7 +313,7 @@ public class GeneralLedgerService {
     public UUID proposeAccountVersion(AppUserPrincipal actor,UUID account,UUID base,String operation,UUID key,EditForm form,boolean complete) {
         requireActor(actor,"ACCOUNTING_ACCOUNTS_UPDATE");books.lockAccounts(actor.getSaccoId());
         require(Set.of("UPDATE","DEACTIVATE","REACTIVATE").contains(operation) && key!=null,"versionInput");
-        String hash=requestHash(Arrays.asList(account,base,operation,form.getName(),form.getDescription(),form.getCashSection(),form.getEquityComponent(),form.getNote(),form.getNoteText(),form.getReason(),complete));
+        String hash=metadataRequestHash(form.getIncomeTaxExpense(),account,base,operation,form.getName(),form.getDescription(),form.getCashSection(),form.getEquityComponent(),form.getNote(),form.getNoteText(),form.getReason(),complete);
         var prior=books.versionRequest(actor.getSaccoId(),key);
         if(prior.isPresent()) {require(prior.get().creator().equals(actor.getMemberId()) && Objects.equals(prior.get().branch(),actor.getStationId()) && prior.get().requestHash().equals(hash),"versionRetry");return prior.get().id();}
         var current=books.currentVersion(actor.getSaccoId(),account).orElseThrow(()->invalid("account"));
@@ -320,7 +330,7 @@ public class GeneralLedgerService {
         requireActor(actor,"ACCOUNTING_ACCOUNTS_VIEW");books.lockAccounts(actor.getSaccoId());var old=findVersion(actor,id);
         require(owner(actor,old) && Set.of("REJECTED","WITHDRAWN").contains(old.state()),"versionTransition");
         requireActor(actor,old.operation().equals("CREATE")?"ACCOUNTING_ACCOUNTS_CREATE":"ACCOUNTING_ACCOUNTS_UPDATE");
-        String hash=requestHash(Arrays.asList(id,form.getName(),form.getDescription(),form.getCashSection(),form.getEquityComponent(),form.getNote(),form.getNoteText(),form.getReason(),complete));
+        String hash=metadataRequestHash(form.getIncomeTaxExpense(),id,form.getName(),form.getDescription(),form.getCashSection(),form.getEquityComponent(),form.getNote(),form.getNoteText(),form.getReason(),complete);
         var prior=books.versionRequest(actor.getSaccoId(),key);if(prior.isPresent()){require(owner(actor,prior.get()) && prior.get().requestHash().equals(hash),"versionRetry");return prior.get().id();}
         require(key!=null && !books.openVersion(actor.getSaccoId(),old.accountId()),"versionOpen");
         var current=books.currentVersion(actor.getSaccoId(),old.accountId());var before=current.map(Version::proposed).orElse(null);
@@ -488,6 +498,10 @@ public class GeneralLedgerService {
         var after=new LinkedHashMap<String,Object>();after.put("account",v.proposed());after.put("versionId",v.id());after.put("version",v.number());after.put("state",v.state());after.put("mode",v.mode());after.put("policyVersion",v.policyVersion());after.put("reason",reason);
         after.put("saccoId",actor.getSaccoId());after.put("stationId",actor.getStationId());after.put("auditReferenceType","ACCOUNT");after.put("auditReferenceValue",v.proposed().code());
         audit.log("ACCOUNT",v.accountId(),"ACCOUNT_VERSION_"+action,actor.getMemberId(),before,after);
+    }
+    private static String metadataRequestHash(Boolean incomeTaxExpense,Object... fields) {
+        var request=Arrays.asList(fields);
+        return requestHash(incomeTaxExpense==null?request:List.of(request,incomeTaxExpense));
     }
     private static String requestHash(Object value) {
         try {return HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(GeneralLedgerRepository.json(value).getBytes(java.nio.charset.StandardCharsets.UTF_8)));}

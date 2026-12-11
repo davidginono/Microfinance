@@ -431,10 +431,36 @@ class StatementWorkspacePostgresTest {
     }
 
     UUID preview(){return statements.generate(actor,new Parameters(from,through,false),UUID.randomUUID());}
-    @Test void figuresReconcileAndFreezeMembershipAcrossLateBackdatedPostings(){UUID id=preview();var initial=statements.get(actor,id).snapshot();assertThat(initial.version()).isEqualTo(6);assertThat(initial.cashFlow().getFirst().key()).isEqualTo("cashSurplus");assertThat(initial.cashFlow().getFirst().current()).isEqualByComparingTo("416.67");assertThat(initial.position().getLast().current()).isEqualByComparingTo("1416.67");assertThat(initial.income().getLast().current()).isEqualByComparingTo("416.67");assertThat(initial.equity().getLast().total()).isEqualByComparingTo("1416.67");assertThat(initial.checks()).extracting(Check::key).contains("coverage","equityMovements","notesSetup");
-        post(bank,income,"10.00","Later backdated receipt");assertThat(statements.get(actor,id).snapshot()).isEqualTo(initial);assertThat(statements.activity(actor,id,income,0)).hasSize(1);assertThat(statements.get(actor,preview()).snapshot().income().getLast().current()).isEqualByComparingTo("426.67");
+    @Test void figuresReconcileAndFreezeMembershipAcrossLateBackdatedPostings(){UUID id=preview();var initial=statements.get(actor,id).snapshot();assertThat(initial.version()).isEqualTo(7);assertThat(initial.cashFlow().getFirst().key()).isEqualTo("cashSurplus");assertThat(initial.cashFlow().getFirst().current()).isEqualByComparingTo("416.67");assertThat(initial.position().getLast().current()).isEqualByComparingTo("1416.67");assertThat(initial.income().getLast().current()).isNull();assertThat(initial.equity().getLast().total()).isEqualByComparingTo("1416.67");assertThat(initial.checks()).extracting(Check::key).contains("coverage","equityMovements","notesSetup");
+        post(bank,income,"10.00","Later backdated receipt");assertThat(statements.get(actor,id).snapshot()).isEqualTo(initial);assertThat(statements.activity(actor,id,income,0)).hasSize(1);assertThat(statements.get(actor,preview()).snapshot().cashFlow().getFirst().current()).isEqualByComparingTo("426.67");
     }
     @Test void exactInvestmentTrialAndLedgerUseTheFrozenMembership(){UUID id=preview();var s=statements.get(actor,id).snapshot();var row=s.position().stream().filter(r->r.label().equals("Investments")).findFirst().orElseThrow();assertThat(statements.selected(s,Kind.POSITION,row.key())).extracting(Balance::id).containsExactly(investments);assertThat(statements.activity(actor,id,investments,0)).hasSize(1);}
+    @Test void approvedTaxPostingSeparatesIncomeStatementAndFreezesTheAccountMapping() {
+        UUID family=group("411000","Other expenses","EXPENSE",
+            group("410000","Expenses","EXPENSE",group("400000","Expenses","EXPENSE",null)));
+        var claims=mock(UserClaimService.class);var directory=mock(MemberDirectoryService.class);var institutions=mock(SaccoRegistryService.class);
+        when(directory.find(actor.getMemberId())).thenReturn(Optional.of(Member.builder().id(actor.getMemberId())
+            .saccoId(institution).stationId("B1").position(Position.ACCOUNTANT).staffAccessStatus(StaffAccessStatus.ACTIVE).status(MemberStatus.ACTIVE).build()));
+        when(institutions.findActiveSacco(institution)).thenReturn(Optional.of(RegisteredSacco.builder().saccoId(institution).active(true).build()));
+        when(institutions.findStation(institution,"B1")).thenReturn(Optional.of(SaccoStation.builder().active(true).accessStatus(SaccoAccessStatus.ACTIVE).build()));
+        when(claims.effectiveClaims(any(),anyCollection(),anyBoolean())).thenReturn(EnumSet.allOf(UserClaim.class));
+        var ledger=proxy(new GeneralLedgerService(new com.sacco.mvp.accounting.repository.GeneralLedgerRepository(jdbc),
+            new AccessControlService(),mock(AuditService.class),clock,claims,directory,institutions));
+        var form=new com.sacco.mvp.accounting.dto.AccountOnboardingForm();
+        form.setParentId(family);form.setCode("411001");form.setName("Current income tax expense");form.setNormalBalance("DEBIT");
+        form.setReason("Classify income tax separately");form.setIncomeTaxExpense(true);
+        UUID tax=ledger.onboardAccount(actor,form,false);
+        UUID operating=account("411002","Operating expenses","EXPENSE","OTHER");
+        post(operating,bank,"20.05","Ordinary expense");
+        UUID beforeTaxPosting=preview();
+        post(tax,bank,"39.66","Income tax expense");
+        var captured=statements.get(actor,preview()).snapshot();
+        assertThat(captured.income().stream().filter(Row::total).toList()).extracting(Row::current)
+            .containsExactly(new BigDecimal("396.62"),new BigDecimal("39.66"),new BigDecimal("356.96"));
+        assertThat(statements.selected(captured,Kind.INCOME,"incomeTaxExpense")).extracting(Balance::id).containsExactly(tax);
+        assertThat(captured.cashFlow().getFirst().current()).isEqualByComparingTo("356.96");
+        assertThat(statements.get(actor,beforeTaxPosting).snapshot().income().getLast().current()).isNull();
+    }
     @Test void unlinkedVoucherReferencesAreNotUsedAsSubledgerNumbers(){
         var rows=statements.activity(actor,preview(),bank,0);assertThat(rows).hasSize(3);
         assertThat(rows).allSatisfy(row->assertThat(row.accountNumber()).isNull());
@@ -716,7 +742,7 @@ class StatementWorkspacePostgresTest {
         var document=new StatementPresentation(messages).document(snapshot,Kind.INCOME,snapshot.balances(),Locale.ENGLISH);
         assertThat(document.rows()).filteredOn(row->row.cells().get(1).text().equals("Total income")).singleElement()
             .satisfies(row->assertThat(row.cells().get(3).amount()).isEqualByComparingTo("441.67"));
-        assertThat(snapshot.income().getLast().current()).isEqualByComparingTo("441.67");
+        assertThat(snapshot.cashFlow().getFirst().current()).isEqualByComparingTo("441.67");
     }
     @Test void versionOnePayloadStillOpensWithItsCapturedLineLabelsAndAccounts() {
         var current=statements.get(actor,preview()).snapshot();
@@ -726,6 +752,10 @@ class StatementWorkspacePostgresTest {
         var mapper=JsonMapper.builder().findAndAddModules().build();
         tools.jackson.databind.node.ObjectNode legacy=mapper.valueToTree(current);
         legacy.put("version",1);legacy.put("id",legacyId.toString());
+        var legacyIncome=(tools.jackson.databind.node.ArrayNode)legacy.get("income");
+        for(int index=legacyIncome.size()-1;index>=0;index--)
+            if(legacyIncome.get(index).get("total").asBoolean())legacyIncome.remove(index);
+        legacyIncome.add(mapper.valueToTree(new Row("surplus","","fs.surplus",0,"TOTAL",List.of(),new BigDecimal("416.67"),BigDecimal.ZERO,true)));
         legacy.get("balances").forEach(balance->{
             if(balance.path("mapping") instanceof tools.jackson.databind.node.ObjectNode mapping) {
                 mapping.remove("groupId");mapping.remove("groupCode");
@@ -738,6 +768,8 @@ class StatementWorkspacePostgresTest {
         assertThat(loaded.version()).isEqualTo(1);
         assertThat(loaded.position().getFirst().label()).isEqualTo("Original statement line");
         assertThat(loaded.position().getFirst().accounts()).isEqualTo(current.position().getFirst().accounts());
+        assertThat(loaded.income().getLast().key()).isEqualTo("surplus");
+        assertThat(loaded.income().getLast().current()).isEqualByComparingTo("416.67");
     }
     @AfterAll void browserFixture()throws Exception{
         if(actor==null)return;var root=java.nio.file.Path.of("target/statement-workspace");java.nio.file.Files.createDirectories(root);UUID id=preview();

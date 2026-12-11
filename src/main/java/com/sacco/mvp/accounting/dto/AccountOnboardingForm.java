@@ -18,4 +18,5 @@ public class AccountOnboardingForm {
     private String description;
         private String cashSection="", equityComponent="", noteText="";
         private Integer note;
+    private Boolean incomeTaxExpense;
 }

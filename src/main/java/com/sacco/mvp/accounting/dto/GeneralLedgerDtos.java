@@ -1,5 +1,6 @@
 package com.sacco.mvp.accounting.dto;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.util.List;
 import java.util.UUID;
 
@@ -7,7 +8,8 @@ import java.util.UUID;
 public final class GeneralLedgerDtos {
     private GeneralLedgerDtos() { }
     public record ProductAccountVersions(AccountVersionDtos.Version principal,AccountVersionDtos.Version interest) {}
-    public record Reporting(String cashSection, String equityComponent, Integer note, String noteText) {
+    public record Reporting(String cashSection, String equityComponent, Integer note, String noteText,
+                            @JsonInclude(JsonInclude.Include.NON_NULL) Boolean incomeTaxExpense) {
         public static final String CASH_EQUIVALENTS = "CASH_EQUIVALENTS";
     }
     public record AccountCommand(String code, String name, String type, String normalBalance,

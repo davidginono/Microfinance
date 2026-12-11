@@ -8,6 +8,15 @@
     <c:forEach items="${['OPERATING','INVESTING','FINANCING','UNCLASSIFIED']}" var="category"><form:option value="${category}"><spring:message code="fs.section.${category}" /></form:option></c:forEach>
    </form:select>
   </label>
+  <c:if test="${(selectedParent.type=='EXPENSE' and not groupMode) or (account.type=='EXPENSE' and account.kind=='POSTING')}">
+   <label><spring:message code="coa.incomeTaxExpense" />
+    <form:select path="incomeTaxExpense" cssClass="aws-control">
+     <form:option value="false"><spring:message code="common.no" /></form:option>
+     <form:option value="true"><spring:message code="common.yes" /></form:option>
+    </form:select>
+    <form:errors path="incomeTaxExpense" cssClass="coa-error" />
+   </label>
+  </c:if>
   <c:choose><c:when test="${selectedParent.type=='EQUITY' or account.type=='EQUITY'}"><label><spring:message code="coa.equityComponent" /><form:input path="equityComponent" cssClass="aws-control" maxlength="100" /><form:errors path="equityComponent" cssClass="coa-error" /></label></c:when><c:otherwise><form:hidden path="equityComponent" /></c:otherwise></c:choose>
  </div>
 </fieldset>
