@@ -42,7 +42,7 @@ class StatementWorkspacePostgresTest {
         jdbc.update("insert into members(id,sacco_id,station_id,member_no,staff_no,full_name,status,position,staff_access_status,created_at,is_member,password_hash) values(?,?,'B1',?,?,'Statement accountant','ACTIVE','ACCOUNTANT','ACTIVE',now(),false,?)",staff,institution,staffNumber,staffNumber,new BCryptPasswordEncoder().encode("StatementWorkspace-LocalOnly-2026!"));
         jdbc.batchUpdate("insert into member_access_claims(member_id,claim_name) values(?,?) on conflict do nothing",Arrays.stream(UserClaim.values()).filter(UserClaim::isAvailable).map(c->new Object[]{staff,c.name()}).toList());
         actor=new AppUserPrincipal(Member.builder().id(staff).saccoId(institution).stationId("B1").memberNo(staffNumber).staffNo(staffNumber).fullName("Statement accountant").position(Position.ACCOUNTANT).status(MemberStatus.ACTIVE).staffAccessStatus(StaffAccessStatus.ACTIVE).build(),EnumSet.allOf(UserClaim.class));
-        guard=mock(GeneralLedgerService.class);clock=mock(ApplicationClock.class);when(clock.today()).thenReturn(LocalDate.of(2026,10,15));when(clock.now()).thenReturn(OffsetDateTime.parse("2026-10-15T12:00:00+03:00"));
+        guard=mock(GeneralLedgerService.class);when(guard.actorClaims(any())).thenAnswer(call -> EnumSet.allOf(UserClaim.class));clock=mock(ApplicationClock.class);when(clock.today()).thenReturn(LocalDate.of(2026,10,15));when(clock.now()).thenReturn(OffsetDateTime.parse("2026-10-15T12:00:00+03:00"));
         var audit=mock(AuditService.class);var json=JsonMapper.builder().findAndAddModules().build();statements=proxy(new StatementService(new StatementRepository(jdbc),new com.sacco.mvp.accounting.statements.repository.StatementSetupRepository(jdbc),guard,json,clock,audit,manager,new ReportExportLimiter(4)));vouchers=proxy(new VoucherService(new VoucherRepository(jdbc),guard,clock,audit,json,new com.sacco.mvp.accounting.approval.service.VoucherApprovalGate(new com.sacco.mvp.accounting.approval.repository.VoucherWorkflowRepository(jdbc,json),guard),new com.sacco.mvp.accounting.statements.service.EquityMovementService(new com.sacco.mvp.accounting.statements.repository.StatementSetupRepository(jdbc),guard,audit,json)));
         UUID asset=group("100000","Assets","ASSET",null),equity=group("300000","Equity","EQUITY",null),revenue=group("500000","Income","INCOME",null);
         UUID current=group("110000","Current assets","ASSET",asset),noncurrent=group("120000","Non-current assets","ASSET",asset);
@@ -277,16 +277,16 @@ class StatementWorkspacePostgresTest {
 
         UUID key=UUID.randomUUID(),run=statements.generateLedger(actor,from,through,bank,key);
         assertThat(statements.generateLedger(actor,from,through,bank,key)).isEqualTo(run);
-        assertThat(statements.get(actor,run).institutionWide()).isFalse();
+        assertThat(run(run).institutionWide()).isFalse();
         assertThat(statements.activity(actor,run,bank,0)).hasSize(3);
-        doThrow(new AccessDeniedException("Revoked")).when(guard).requireActor(actor,"FINANCIAL_REPORTS_VIEW");
+        when(guard.actorClaims(actor)).thenReturn(EnumSet.complementOf(EnumSet.of(UserClaim.FINANCIAL_REPORTS_VIEW)));
         assertThatThrownBy(()->statements.ledgerAccounts(actor,"",0,null)).isInstanceOf(AccessDeniedException.class);
         assertThatThrownBy(()->statements.generateLedger(actor,from,through,bank,key)).isInstanceOf(AccessDeniedException.class);
     }
     @Test void allAccountsIncludeUnusedAccountsAndSearchFrozenActivityBeforePaging(){
         UUID unused=account("111002","Unused bank","ASSET","BANK");
         var voucher=post(bank,capital,"1.50","Voucher search fixture");
-        var run=statements.get(actor,statements.generateLedger(actor,from,through,null,UUID.randomUUID()));
+        var run=run(statements.generateLedger(actor,from,through,null,UUID.randomUUID()));
         assertThat(statements.ledgerRows(actor,run,null,0,"")).contains(new LedgerRow(unused,null));
         assertThat(statements.ledgerRows(actor,run,null,0,"Unused bank")).containsExactly(new LedgerRow(unused,null));
         var matches=statements.ledgerRows(actor,run,null,0,voucher.number());
@@ -328,11 +328,11 @@ class StatementWorkspacePostgresTest {
         assertThat(openings.proposal(actor,id).approvalRequired()).isTrue();
         assertThat(openings.submit(actor,form)).isEqualTo(id);
         assertThatThrownBy(()->openings.review(actor,id,true,"Checked")).isInstanceOf(AccessDeniedException.class);
-        assertThat(statements.get(actor,preview()).snapshot().openingCurrentVerified()).isFalse();
+        assertThat(run(preview()).snapshot().openingCurrentVerified()).isFalse();
         openings.review(reviewer,id,true,"Checked the opening balances");
         openings.review(reviewer,id,true,"Checked the opening balances");
         UUID firstRun=preview();
-        var frozen=statements.get(actor,firstRun).snapshot();
+        var frozen=run(firstRun).snapshot();
         assertThat(frozen.openingCurrentVerified()).isTrue();
         assertThat(frozen.openingPreviousVerified()).isFalse();
         assertThat(frozen.balances().stream().filter(b->b.id().equals(bank)).findFirst().orElseThrow().opening())
@@ -344,8 +344,8 @@ class StatementWorkspacePostgresTest {
         openings.review(reviewer,openings.submit(actor,form),true,"Verified correction");
         assertThat(jdbc.queryForObject("select count(*) from gl_journal where sacco_id=? and source_type='VERIFIED_OPENING_REVERSAL'",Integer.class,institution))
             .isEqualTo(1);
-        assertThat(statements.get(actor,firstRun).snapshot()).isEqualTo(frozen);
-        assertThat(statements.get(actor,preview()).snapshot().balances().stream()
+        assertThat(run(firstRun).snapshot()).isEqualTo(frozen);
+        assertThat(run(preview()).snapshot().balances().stream()
             .filter(b->b.id().equals(bank)).findFirst().orElseThrow().opening()).isEqualByComparingTo("6000");
     }
 
@@ -370,7 +370,7 @@ class StatementWorkspacePostgresTest {
             assertThat(request.hasEvidence()).isFalse();
         });
         assertThat(openings.evidence(actor,id)).isEmpty();
-        assertThat(statements.get(actor,preview()).snapshot().openingCurrentVerified()).isTrue();
+        assertThat(run(preview()).snapshot().openingCurrentVerified()).isTrue();
         form.setRequestKey(UUID.randomUUID());
         form.setReplaces(id);
         form.setCorrectionReason("Corrected opening balance");
@@ -430,11 +430,12 @@ class StatementWorkspacePostgresTest {
             new OpeningBalanceDtos.RowForm("311001",null,amount));
     }
 
-    UUID preview(){return statements.generate(actor,new Parameters(from,through,false),UUID.randomUUID());}
-    @Test void figuresReconcileAndFreezeMembershipAcrossLateBackdatedPostings(){UUID id=preview();var initial=statements.get(actor,id).snapshot();assertThat(initial.version()).isEqualTo(7);assertThat(initial.cashFlow().getFirst().key()).isEqualTo("cashSurplus");assertThat(initial.cashFlow().getFirst().current()).isEqualByComparingTo("416.67");assertThat(initial.position().getLast().current()).isEqualByComparingTo("1416.67");assertThat(initial.income().getLast().current()).isNull();assertThat(initial.equity().getLast().total()).isEqualByComparingTo("1416.67");assertThat(initial.checks()).extracting(Check::key).contains("coverage","equityMovements","notesSetup");
-        post(bank,income,"10.00","Later backdated receipt");assertThat(statements.get(actor,id).snapshot()).isEqualTo(initial);assertThat(statements.activity(actor,id,income,0)).hasSize(1);assertThat(statements.get(actor,preview()).snapshot().cashFlow().getFirst().current()).isEqualByComparingTo("426.67");
+    Run run(UUID id){return statements.get(actor,id,Kind.POSITION,null,false);}
+    UUID preview(){return statements.generate(actor,new Parameters(from,through,false),UUID.randomUUID(),Kind.POSITION);}
+    @Test void figuresReconcileAndFreezeMembershipAcrossLateBackdatedPostings(){UUID id=preview();var initial=run(id).snapshot();assertThat(initial.version()).isEqualTo(7);assertThat(initial.cashFlow().getFirst().key()).isEqualTo("cashSurplus");assertThat(initial.cashFlow().getFirst().current()).isEqualByComparingTo("416.67");assertThat(initial.position().getLast().current()).isEqualByComparingTo("1416.67");assertThat(initial.income().getLast().current()).isNull();assertThat(initial.equity().getLast().total()).isEqualByComparingTo("1416.67");assertThat(initial.checks()).extracting(Check::key).contains("coverage","equityMovements","notesSetup");
+        post(bank,income,"10.00","Later backdated receipt");assertThat(run(id).snapshot()).isEqualTo(initial);assertThat(statements.activity(actor,id,income,0)).hasSize(1);assertThat(run(preview()).snapshot().cashFlow().getFirst().current()).isEqualByComparingTo("426.67");
     }
-    @Test void exactInvestmentTrialAndLedgerUseTheFrozenMembership(){UUID id=preview();var s=statements.get(actor,id).snapshot();var row=s.position().stream().filter(r->r.label().equals("Investments")).findFirst().orElseThrow();assertThat(statements.selected(s,Kind.POSITION,row.key())).extracting(Balance::id).containsExactly(investments);assertThat(statements.activity(actor,id,investments,0)).hasSize(1);}
+    @Test void exactInvestmentTrialAndLedgerUseTheFrozenMembership(){UUID id=preview();var s=run(id).snapshot();var row=s.position().stream().filter(r->r.label().equals("Investments")).findFirst().orElseThrow();assertThat(statements.selected(s,Kind.POSITION,row.key())).extracting(Balance::id).containsExactly(investments);assertThat(statements.activity(actor,id,investments,0)).hasSize(1);}
     @Test void approvedTaxPostingSeparatesIncomeStatementAndFreezesTheAccountMapping() {
         UUID family=group("411000","Other expenses","EXPENSE",
             group("410000","Expenses","EXPENSE",group("400000","Expenses","EXPENSE",null)));
@@ -454,12 +455,12 @@ class StatementWorkspacePostgresTest {
         post(operating,bank,"20.05","Ordinary expense");
         UUID beforeTaxPosting=preview();
         post(tax,bank,"39.66","Income tax expense");
-        var captured=statements.get(actor,preview()).snapshot();
+        var captured=run(preview()).snapshot();
         assertThat(captured.income().stream().filter(Row::total).toList()).extracting(Row::current)
             .containsExactly(new BigDecimal("396.62"),new BigDecimal("39.66"),new BigDecimal("356.96"));
         assertThat(statements.selected(captured,Kind.INCOME,"incomeTaxExpense")).extracting(Balance::id).containsExactly(tax);
         assertThat(captured.cashFlow().getFirst().current()).isEqualByComparingTo("356.96");
-        assertThat(statements.get(actor,beforeTaxPosting).snapshot().income().getLast().current()).isNull();
+        assertThat(run(beforeTaxPosting).snapshot().income().getLast().current()).isNull();
     }
     @Test void unlinkedVoucherReferencesAreNotUsedAsSubledgerNumbers(){
         var rows=statements.activity(actor,preview(),bank,0);assertThat(rows).hasSize(3);
@@ -481,15 +482,46 @@ class StatementWorkspacePostgresTest {
             assertThat(a.voucherNumber()).isEqualTo(posted.number());
         });
     }
-    @Test void retriesMappingsSavingAndDatabaseEvidenceProtections(){UUID key=UUID.randomUUID();UUID id=statements.generate(actor,new Parameters(from,through,false),key);assertThat(statements.generate(actor,new Parameters(from,through,false),key)).isEqualTo(id);assertThatThrownBy(()->statements.generate(actor,new Parameters(from.plusDays(1),through,false),key)).hasMessage("fs.error.retry");statements.save(actor,id);assertThat(statements.get(actor,id).saved()).isTrue();
+    @Test void retriesMappingsSavingAndDatabaseEvidenceProtections(){UUID key=UUID.randomUUID();UUID id=statements.generate(actor,new Parameters(from,through,false),key,Kind.POSITION);assertThat(statements.generate(actor,new Parameters(from,through,false),key,Kind.POSITION)).isEqualTo(id);assertThatThrownBy(()->statements.generate(actor,new Parameters(from.plusDays(1),through,false),key,Kind.POSITION)).hasMessage("fs.error.retry");statements.save(actor,id,Kind.POSITION,null);assertThat(run(id).saved()).isTrue();
         jdbc.update("update statement_account_mapping set line_name='Ignored override',section='CURRENT_ASSETS' where account_id=?",investments);
-        assertThat(statements.get(actor,id).snapshot().position()).extracting(Row::label).contains("Investments");
-        assertThat(statements.get(actor,preview()).snapshot().position()).filteredOn(r->r.label().equals("Investments")).singleElement().satisfies(r->assertThat(r.section()).isEqualTo("NON_CURRENT_ASSETS"));
+        assertThat(run(id).snapshot().position()).extracting(Row::label).contains("Investments");
+        assertThat(run(preview()).snapshot().position()).filteredOn(r->r.label().equals("Investments")).singleElement().satisfies(r->assertThat(r.section()).isEqualTo("NON_CURRENT_ASSETS"));
         assertThatThrownBy(()->jdbc.update("update statement_run set payload='{}' where id=?",id)).hasMessageContaining("immutable");assertThatThrownBy(()->jdbc.update("delete from statement_run_journal where run_id=?",id)).hasMessageContaining("immutable");assertThatThrownBy(()->jdbc.update("insert into statement_run_journal select run_id,journal_id from statement_run_journal where run_id=? limit 1",id)).hasMessageContaining("frozen");
     }
-    @Test void branchTenantAndRevokedExportChecksApplyToSavedRuns(){UUID id=preview();var foreign=new AppUserPrincipal(Member.builder().id(actor.getMemberId()).saccoId(institution).stationId("B2").position(Position.ACCOUNTANT).status(com.sacco.mvp.domain.MemberStatus.ACTIVE).staffAccessStatus(com.sacco.mvp.domain.StaffAccessStatus.ACTIVE).build(),EnumSet.allOf(UserClaim.class));assertThatThrownBy(()->statements.get(foreign,id)).isInstanceOf(AccessDeniedException.class);doThrow(new AccessDeniedException("revoked")).when(guard).requireActor(actor,"FINANCIAL_REPORTS_EXPORT");assertThatThrownBy(()->statements.artifact(actor,id,Kind.POSITION,"PDF","en")).isInstanceOf(AccessDeniedException.class);}
-    @Test void institutionAggregationDoesNotGrantCrossBranchLedgerAccess(){UUID id=statements.generate(actor,new Parameters(from,through,true),UUID.randomUUID());assertThatThrownBy(()->statements.activity(actor,id,bank,0)).isInstanceOf(AccessDeniedException.class);doThrow(new AccessDeniedException("revoked institution grant")).when(guard).requireActor(actor,"FINANCIAL_REPORTS_INSTITUTION");assertThat(statements.history(actor,0,"newest")).extracting(com.sacco.mvp.accounting.statements.repository.StatementRepository.Stored::id).doesNotContain(id);}
-    @Test void concurrentIdenticalRequestsReturnOneFrozenSnapshot()throws Exception{UUID key=UUID.randomUUID();try(var pool=java.util.concurrent.Executors.newFixedThreadPool(2)){var tasks=List.<java.util.concurrent.Callable<UUID>>of(()->statements.generate(actor,new Parameters(from,through,false),key),()->statements.generate(actor,new Parameters(from,through,false),key));var results=pool.invokeAll(tasks);assertThat(results.getFirst().get()).isEqualTo(results.getLast().get());}}
+    @Test void individualGrantsProtectSavedRunsDrilldownsAndRetainedExports() {
+        UUID id = preview();
+        statements.save(actor,id,Kind.POSITION,null);
+        statements.retain(actor,id,Kind.POSITION,"PDF","en",new byte[]{1,2,3});
+        for (Kind selected : Kind.values()) {
+            var grants = EnumSet.of(UserClaim.FINANCIAL_REPORTS_VIEW,selected.viewClaim);
+            when(guard.actorClaims(actor)).thenReturn(grants);
+            assertThat(statements.availableKinds(actor,List.of(Kind.values()))).containsExactly(selected);
+            assertThat(statements.get(actor,id,selected,null,false).saved()).isTrue();
+            assertThatThrownBy(() -> statements.get(actor,id,selected,null,true))
+                .isInstanceOf(com.sacco.mvp.security.MissingPermissionException.class);
+            grants.add(UserClaim.FINANCIAL_REPORTS_EXPORT);
+            assertThat(statements.get(actor,id,selected,null,true).saved()).isTrue();
+            for (Kind other : Kind.values()) {
+                if (other == selected) continue;
+                assertThatThrownBy(() -> statements.get(actor,id,other,null,false))
+                    .isInstanceOf(com.sacco.mvp.security.MissingPermissionException.class);
+                assertThatThrownBy(() -> statements.artifact(actor,id,other,"PDF","en"))
+                    .isInstanceOf(com.sacco.mvp.security.MissingPermissionException.class);
+            }
+        }
+        when(guard.actorClaims(actor)).thenReturn(EnumSet.of(UserClaim.FINANCIAL_REPORTS_VIEW,UserClaim.TRIAL_BALANCE_VIEW));
+        assertThatThrownBy(() -> statements.get(actor,id,Kind.TRIAL,Kind.INCOME,false))
+            .isInstanceOfSatisfying(com.sacco.mvp.security.MissingPermissionException.class,
+                error -> assertThat(error.options()).containsExactly(List.of(UserClaim.INCOME_STATEMENT_VIEW)));
+        when(guard.actorClaims(actor)).thenReturn(Set.of(UserClaim.FINANCIAL_REPORTS_VIEW,UserClaim.FINANCIAL_REPORTS_EXPORT));
+        assertThatThrownBy(() -> statements.history(actor,0,"newest")).isInstanceOf(com.sacco.mvp.security.MissingPermissionException.class);
+        assertThatThrownBy(() -> statements.retain(actor,id,Kind.INCOME,"PDF","en",new byte[]{1}))
+            .isInstanceOf(com.sacco.mvp.security.MissingPermissionException.class);
+    }
+
+    @Test void branchTenantAndRevokedExportChecksApplyToSavedRuns(){UUID id=preview();var foreign=new AppUserPrincipal(Member.builder().id(actor.getMemberId()).saccoId(institution).stationId("B2").position(Position.ACCOUNTANT).status(com.sacco.mvp.domain.MemberStatus.ACTIVE).staffAccessStatus(com.sacco.mvp.domain.StaffAccessStatus.ACTIVE).build(),EnumSet.allOf(UserClaim.class));assertThatThrownBy(()->statements.get(foreign,id,Kind.POSITION,null,false)).isInstanceOf(AccessDeniedException.class);when(guard.actorClaims(actor)).thenReturn(EnumSet.complementOf(EnumSet.of(UserClaim.FINANCIAL_REPORTS_EXPORT)));assertThatThrownBy(()->statements.artifact(actor,id,Kind.POSITION,"PDF","en")).isInstanceOf(AccessDeniedException.class);}
+    @Test void institutionAggregationDoesNotGrantCrossBranchLedgerAccess(){UUID id=statements.generate(actor,new Parameters(from,through,true),UUID.randomUUID(),Kind.POSITION);assertThatThrownBy(()->statements.activity(actor,id,bank,0)).isInstanceOf(AccessDeniedException.class);when(guard.actorClaims(actor)).thenReturn(EnumSet.complementOf(EnumSet.of(UserClaim.FINANCIAL_REPORTS_INSTITUTION)));assertThat(statements.history(actor,0,"newest")).extracting(com.sacco.mvp.accounting.statements.repository.StatementRepository.Stored::id).doesNotContain(id);}
+    @Test void concurrentIdenticalRequestsReturnOneFrozenSnapshot()throws Exception{UUID key=UUID.randomUUID();try(var pool=java.util.concurrent.Executors.newFixedThreadPool(2)){var tasks=List.<java.util.concurrent.Callable<UUID>>of(()->statements.generate(actor,new Parameters(from,through,false),key,Kind.POSITION),()->statements.generate(actor,new Parameters(from,through,false),key,Kind.POSITION));var results=pool.invokeAll(tasks);assertThat(results.getFirst().get()).isEqualTo(results.getLast().get());}}
     @Test void ledgerArtifactsRetainThePreviousLayoutWhenAddingVoucherNumbers(){
         UUID id=preview();var repository=new StatementRepository(jdbc);byte[] old="Account number column".getBytes(java.nio.charset.StandardCharsets.UTF_8);
         jdbc.update("insert into statement_run_artifact(run_id,kind,format,language,bytes,checksum) values(?,'LEDGER_V5','PDF','en',?,?)",id,old,StatementService.sha(old));
@@ -508,7 +540,7 @@ class StatementWorkspacePostgresTest {
     }
     @Test void familyTotalsContainExactPostingMembershipAndZeroFamiliesDisappear() {
         UUID second=account("111002","Second bank","ASSET","BANK");post(second,capital,"50.00","Second bank funding");
-        var snapshot=statements.get(actor,preview()).snapshot();var row=snapshot.position().stream().filter(r->r.code().equals("111000")).findFirst().orElseThrow();
+        var snapshot=run(preview()).snapshot();var row=snapshot.position().stream().filter(r->r.code().equals("111000")).findFirst().orElseThrow();
         assertThat(row.accounts()).containsExactlyInAnyOrder(bank,second);assertThat(row.current()).isEqualByComparingTo("1366.67");
         assertThat(snapshot.position()).noneMatch(r->r.code().equals("111001")||r.code().equals("111002"));
         assertThat(statements.selected(snapshot,Kind.POSITION,row.key())).extracting(Balance::id).containsExactlyInAnyOrder(bank,second);
@@ -733,7 +765,7 @@ class StatementWorkspacePostgresTest {
         UUID legacy=UUID.randomUUID();
         jdbc.update("insert into gl_account(id,sacco_id,code,name,type,normal_balance,kind,purpose,maker_id,created_at) values(?,?,'LEGACY-INCOME','Legacy income account','INCOME','CREDIT','POSTING','INCOME',?,now())",legacy,institution,actor.getMemberId());
         post(bank,legacy,"25.00","Legacy income collection");
-        var snapshot=statements.get(actor,preview()).snapshot();
+        var snapshot=run(preview()).snapshot();
         assertThat(snapshot.checks()).extracting(Check::key).contains("mappings");
         assertThat(snapshot.income()).filteredOn(row->row.label().equals("fs.unclassified.income")).singleElement().satisfies(row->{
             assertThat(row.section()).isEqualTo("INCOME");assertThat(row.accounts()).containsExactly(legacy);
@@ -745,7 +777,7 @@ class StatementWorkspacePostgresTest {
         assertThat(snapshot.cashFlow().getFirst().current()).isEqualByComparingTo("441.67");
     }
     @Test void versionOnePayloadStillOpensWithItsCapturedLineLabelsAndAccounts() {
-        var current=statements.get(actor,preview()).snapshot();
+        var current=run(preview()).snapshot();
         UUID legacyId=UUID.randomUUID();var repository=new StatementRepository(jdbc);
         repository.create(legacyId,actor,current.parameters(),current.generatedAt(),UUID.randomUUID());
         repository.capture(legacyId,actor,current.parameters(),current.generatedAt());
@@ -764,7 +796,7 @@ class StatementWorkspacePostgresTest {
         ((tools.jackson.databind.node.ObjectNode)legacy.get("position").get(0)).put("label","Original statement line");
         String payload=mapper.writeValueAsString(legacy);
         repository.payload(legacyId,payload,StatementService.sha(payload.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
-        var loaded=statements.get(actor,legacyId).snapshot();
+        var loaded=run(legacyId).snapshot();
         assertThat(loaded.version()).isEqualTo(1);
         assertThat(loaded.position().getFirst().label()).isEqualTo("Original statement line");
         assertThat(loaded.position().getFirst().accounts()).isEqualTo(current.position().getFirst().accounts());
@@ -774,7 +806,7 @@ class StatementWorkspacePostgresTest {
     @AfterAll void browserFixture()throws Exception{
         if(actor==null)return;var root=java.nio.file.Path.of("target/statement-workspace");java.nio.file.Files.createDirectories(root);UUID id=preview();
         java.nio.file.Files.writeString(root.resolve("fixture.txt"),"staff="+staffNumber+"\ninstitution="+institution+"\nrun="+id+"\n");
-        var messages=new org.springframework.context.support.ReloadableResourceBundleMessageSource();messages.setBasename("classpath:messages");messages.setDefaultEncoding("UTF-8");var presentation=new StatementPresentation(messages);var exporter=new StatementExportService(presentation,new ReportExportLimiter(1),new com.sacco.mvp.service.ApplicationClock("Africa/Nairobi"));var snapshot=statements.get(actor,id).snapshot();
+        var messages=new org.springframework.context.support.ReloadableResourceBundleMessageSource();messages.setBasename("classpath:messages");messages.setDefaultEncoding("UTF-8");var presentation=new StatementPresentation(messages);var exporter=new StatementExportService(presentation,new ReportExportLimiter(1),new com.sacco.mvp.service.ApplicationClock("Africa/Nairobi"));var snapshot=run(id).snapshot();
         for(var kind:List.of(Kind.POSITION,Kind.INCOME,Kind.CASH_FLOW,Kind.EQUITY,Kind.NOTES,Kind.TRIAL)){
             var document=presentation.document(snapshot,kind,snapshot.balances(),Locale.ENGLISH);byte[] pdf=exporter.export(snapshot,document,"PDF",Locale.ENGLISH);java.nio.file.Files.write(root.resolve(kind+".pdf"),pdf);java.nio.file.Files.write(root.resolve(kind+".xlsx"),exporter.export(snapshot,document,"XLSX",Locale.ENGLISH));
             try(var parsed=org.apache.pdfbox.Loader.loadPDF(pdf)){var image=new org.apache.pdfbox.rendering.PDFRenderer(parsed).renderImageWithDPI(0,110);javax.imageio.ImageIO.write(image,"png",root.resolve(kind+".png").toFile());}

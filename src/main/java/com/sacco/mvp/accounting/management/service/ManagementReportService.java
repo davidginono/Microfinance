@@ -4,6 +4,8 @@ import com.sacco.mvp.accounting.management.dto.ManagementReports.*;
 import com.sacco.mvp.accounting.reports.ManagementReportRepository;
 import com.sacco.mvp.accounting.service.GeneralLedgerService;
 import com.sacco.mvp.security.AppUserPrincipal;
+import com.sacco.mvp.security.MissingPermissionException;
+import com.sacco.mvp.domain.UserClaim;
 import com.sacco.mvp.service.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.MessageSource;
@@ -20,9 +22,9 @@ public class ManagementReportService {
     private final ReportExportLimiter limiter;
     private final MessageSource messages;
     public void authorize(AppUserPrincipal a,Kind kind,boolean export){
-        guard.requireActor(a,"FINANCIAL_REPORTS_VIEW");
-        guard.requireActor(a,viewClaim(kind).name());
-        if(export)guard.requireActor(a,"FINANCIAL_REPORTS_EXPORT");
+        var grants = guard.actorClaims(a);
+        if (export) MissingPermissionException.requireAll(grants::contains, UserClaim.FINANCIAL_REPORTS_VIEW, viewClaim(kind), UserClaim.FINANCIAL_REPORTS_EXPORT);
+        else MissingPermissionException.requireAll(grants::contains, UserClaim.FINANCIAL_REPORTS_VIEW, viewClaim(kind));
     }
     @Transactional(readOnly=true) public List<Choice> choices(AppUserPrincipal a,Kind kind,String category,String search,int page) {
         authorize(a,kind,false);check(search!=null && search.length()<=100 && search.chars().noneMatch(Character::isISOControl) && page>=0 && page<=10000,"parameters");
@@ -117,18 +119,18 @@ public class ManagementReportService {
                 Collections.unmodifiableMap(emptyFacts));
         });
     }
-    public static com.sacco.mvp.domain.UserClaim viewClaim(Kind kind) {
+    public static UserClaim viewClaim(Kind kind) {
         return switch(kind) {
-            case DAILY_COLLECTIONS -> com.sacco.mvp.domain.UserClaim.ACCOUNTING_BUSINESS_VIEW;
-            case CASHBOOK -> com.sacco.mvp.domain.UserClaim.ACCOUNTING_JOURNALS_VIEW;
-            default -> com.sacco.mvp.domain.UserClaim.LOAN_REPORTS_VIEW;
+            case DAILY_COLLECTIONS -> UserClaim.DAILY_COLLECTIONS_VIEW;
+            case CASHBOOK -> UserClaim.CASH_BOOK_VIEW;
+            default -> UserClaim.LOAN_REPORTS_VIEW;
         };
     }
 
     @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ,timeout=30)
     public Result branchReport(com.sacco.mvp.branches.service.BranchService.ReadScope scope,Kind kind,Parameters p) {
-        scope.require(com.sacco.mvp.domain.UserClaim.FINANCIAL_REPORTS_VIEW);
-        scope.require(viewClaim(kind));
+        scope.requireOpen();
+        MissingPermissionException.requireAll(scope::permits, UserClaim.FINANCIAL_REPORTS_VIEW, viewClaim(kind));
         check(p==null || p.officerId()==null,"staff");
         validate(p,clock.today(),clock.now(),kind);
         check(p.startAccount()==null && p.endAccount()==null && p.clientId()==null && p.productId()==null,"parameters");

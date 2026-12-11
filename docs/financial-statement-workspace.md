@@ -1,5 +1,13 @@
 # Financial statement workspace
 
+## Staff report access
+
+In User Access, select **View** for **Financial and management reports** and for each report the staff member may open. Daily Collections and Cash Book have their own rows. The statements workspace has separate rows for Balance Sheet, Income Statement, Cash Flow Statement, Statement of Changes in Equity, Notes to the Financial Statements, Trial Balance and General Ledger.
+
+A saved statement uses the staff member’s current permissions each time it opens. Following a statement line into a filtered Trial Balance requires both view permissions. Opening account activity also requires General Ledger view. Printing and downloading require **Export** on **Financial and management reports** in addition to the selected report’s view permission. Existing branch oversight and institution-wide scope rules still apply.
+
+Assign the new view permissions explicitly when rolling out these controls. Existing voucher permissions continue to govern voucher work.
+
 ## Income tax and profit
 
 In Chart of Accounts, set **Reporting setup → Income tax expense** to **Yes** on each approved expense posting account used for income tax. The setting takes effect through the existing account version approval flow. Set it on each posting account, including any applicable deferred tax expense account. Keep income tax payable and other taxes in their own accounts.

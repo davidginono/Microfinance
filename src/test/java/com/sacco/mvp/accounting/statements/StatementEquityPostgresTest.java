@@ -35,23 +35,23 @@ class StatementEquityPostgresTest {
         var text=new NoteForm();text.setRequestKey(UUID.randomUUID());text.setVersion(2);text.setReason("Basis disclosure");text.setNumber(2);text.setTitle("Basis of preparation");text.setText("Synthetic disclosure, not an institution policy.");layouts.saveNote(fixture.actor,text);return group;
     }
     @Test void configChangesNeverRewriteOldSnapshotsOrPostedJournals(){
-        UUID old=fixture.preview();var snapshot=fixture.statements.get(fixture.actor,old).snapshot();var count=fixture.jdbc.queryForObject("select count(*) from gl_journal where sacco_id=?",Integer.class,fixture.institution);
+        UUID old=fixture.preview();var snapshot=fixture.run(old).snapshot();var count=fixture.jdbc.queryForObject("select count(*) from gl_journal where sacco_id=?",Integer.class,fixture.institution);
         var first=configuration();layouts.saveGroup(fixture.actor,first);
-        assertThat(layouts.overview(fixture.actor).version()).isEqualTo(3);var newer=fixture.statements.get(fixture.actor,fixture.preview()).snapshot();
-        assertThat(newer.setup().version()).isEqualTo(3);assertThat(newer.equityColumns()).contains("component:0");assertThat(newer.setup().notes()).hasSize(2);assertThat(fixture.statements.get(fixture.actor,old).snapshot()).isEqualTo(snapshot);assertThat(fixture.jdbc.queryForObject("select count(*) from gl_journal where sacco_id=?",Integer.class,fixture.institution)).isEqualTo(count);
+        assertThat(layouts.overview(fixture.actor).version()).isEqualTo(3);var newer=fixture.run(fixture.preview()).snapshot();
+        assertThat(newer.setup().version()).isEqualTo(3);assertThat(newer.equityColumns()).contains("component:0");assertThat(newer.setup().notes()).hasSize(2);assertThat(fixture.run(old).snapshot()).isEqualTo(snapshot);assertThat(fixture.jdbc.queryForObject("select count(*) from gl_journal where sacco_id=?",Integer.class,fixture.institution)).isEqualTo(count);
         assertThatThrownBy(()->fixture.jdbc.update("update statement_setup_version set reason='overwrite' where sacco_id=?",fixture.institution)).hasMessageContaining("immutable");
     }
     @Test void classificationIsScopedAppendOnlyAndFrozenPerReport(){
         var journal=movements.journals(fixture.actor,new Parameters(fixture.from,fixture.through,false),0).getFirst();UUID old=fixture.preview();movements.classify(fixture.actor,journal.id(),0,Category.CONTRIBUTION,"Owner funding evidence");movements.classify(fixture.actor,journal.id(),0,Category.CONTRIBUTION,"Owner funding evidence");
-        assertThat(fixture.statements.get(fixture.actor,old).snapshot().equity()).extracting(EquityRow::label).contains("fs.movement.UNCLASSIFIED");
-        var current=fixture.statements.get(fixture.actor,fixture.preview()).snapshot();assertThat(current.equity()).extracting(EquityRow::label).contains("fs.movement.CONTRIBUTION").doesNotContain("fs.movement.UNCLASSIFIED");assertThat(current.equity().getLast().total()).isEqualByComparingTo("1416.67");
+        assertThat(fixture.run(old).snapshot().equity()).extracting(EquityRow::label).contains("fs.movement.UNCLASSIFIED");
+        var current=fixture.run(fixture.preview()).snapshot();assertThat(current.equity()).extracting(EquityRow::label).contains("fs.movement.CONTRIBUTION").doesNotContain("fs.movement.UNCLASSIFIED");assertThat(current.equity().getLast().total()).isEqualByComparingTo("1416.67");
         assertThatThrownBy(()->fixture.jdbc.update("delete from statement_equity_classification where sacco_id=?",fixture.institution)).hasMessageContaining("immutable");
         var foreign=new AppUserPrincipal(Member.builder().id(fixture.actor.getMemberId()).saccoId(fixture.institution).stationId("B2").position(Position.ACCOUNTANT).status(MemberStatus.ACTIVE).staffAccessStatus(StaffAccessStatus.ACTIVE).build(),EnumSet.allOf(UserClaim.class));
         assertThat(movements.journals(foreign,new Parameters(fixture.from,fixture.through,false),0)).isEmpty();assertThatThrownBy(()->movements.classify(foreign,journal.id(),0,Category.CONTRIBUTION,"Outside branch")).isInstanceOf(AccessDeniedException.class);
     }
     @Test void closingJournalPreservesProfitAndDoesNotCreateMoney(){
         var voucher=fixture.post(fixture.income,fixture.capital,"416.67","Transfer earned profit");movements.classify(fixture.actor,voucher.journalId(),0,Category.EARNINGS_TRANSFER,"Approved closing transfer");
-        var s=fixture.statements.get(fixture.actor,fixture.preview()).snapshot();assertThat(s.cashFlow().getFirst().current()).isEqualByComparingTo("416.67");assertThat(s.equity().get(1).total()).isEqualByComparingTo("416.67");assertThat(s.equity().getLast().total()).isEqualByComparingTo("1416.67");assertThat(s.checks()).extracting(Check::key).doesNotContain("equity");
+        var s=fixture.run(fixture.preview()).snapshot();assertThat(s.cashFlow().getFirst().current()).isEqualByComparingTo("416.67");assertThat(s.equity().get(1).total()).isEqualByComparingTo("416.67");assertThat(s.equity().getLast().total()).isEqualByComparingTo("1416.67");assertThat(s.checks()).extracting(Check::key).doesNotContain("equity");
     }
     @Test void namedTransfersKeepTheirPostedLabelsAfterRenameAndReversal(){
         var reserve=fixture.account("311002","Operations reserve","EQUITY","OTHER");
@@ -87,7 +87,7 @@ class StatementEquityPostgresTest {
         var voucher=fixture.vouchers.post(fixture.actor,VoucherDtos.Type.JOURNAL,posting);
         assertThat(fixture.vouchers.post(fixture.actor,VoucherDtos.Type.JOURNAL,posting).id()).isEqualTo(voucher.id());
         UUID oldRun=fixture.preview();
-        var captured=fixture.statements.get(fixture.actor,oldRun).snapshot();
+        var captured=fixture.run(oldRun).snapshot();
         assertThat(captured.equity()).filteredOn(r->r.customRow()!=null).singleElement().satisfies(r->{
             assertThat(r.customRow()).isEqualTo(initial.row());
             assertThat(r.values().get("component:0")).isEqualByComparingTo("-75.00");
@@ -106,12 +106,12 @@ class StatementEquityPostgresTest {
         assertThat(renamed.value()).isNotEqualTo(initial.value());
         fixture.vouchers.post(fixture.actor,VoucherDtos.Type.JOURNAL,transfer(reserve,renamed.value(),"25.00"));
         fixture.vouchers.reverse(fixture.actor,VoucherDtos.Type.JOURNAL,voucher.id(),UUID.randomUUID(),voucher.effectiveDate(),"Reverse the initial transfer");
-        var latest=fixture.statements.get(fixture.actor,fixture.preview()).snapshot();
+        var latest=fixture.run(fixture.preview()).snapshot();
         var named=latest.equity().stream().filter(r->r.customRow()!=null).toList();
         assertThat(named).extracting(r->r.customRow().name()).containsExactlyInAnyOrder(initial.row().name(),renamed.row().name());
         assertThat(named.stream().filter(r->r.customRow().equals(initial.row())).findFirst().orElseThrow().values().get("component:1")).isZero();
         assertThat(named.stream().filter(r->r.customRow().equals(renamed.row())).findFirst().orElseThrow().values().get("component:1")).isEqualByComparingTo("25.00");
-        assertThat(fixture.statements.get(fixture.actor,oldRun).snapshot()).isEqualTo(captured);
+        assertThat(fixture.run(oldRun).snapshot()).isEqualTo(captured);
         var messages=new org.springframework.context.support.ReloadableResourceBundleMessageSource();
         messages.setBasename("classpath:messages");
         messages.setDefaultEncoding("UTF-8");
@@ -145,10 +145,10 @@ class StatementEquityPostgresTest {
     }
     @Test void missingConfiguredAccountFailsBeforeAnyFiguresAreSaved(){var mapper=JsonMapper.builder().findAndAddModules().build();var setup=new Setup(1,List.of(new Component("Missing account","",List.of(UUID.randomUUID()),false)),List.of(),List.of());repository.save(fixture.actor,setup,mapper.writeValueAsString(setup),UUID.randomUUID(),"test-only","Missing account fixture");assertThatThrownBy(()->fixture.preview()).hasMessage("fs.error.setupAccounts");}
     @Test void explicitNoteRemovalDoesNotRestoreLegacyNotesOrChangeAnEarlierCapture(){
-        configuration();UUID old=fixture.preview();var original=fixture.statements.get(fixture.actor,old).snapshot();
+        configuration();UUID old=fixture.preview();var original=fixture.run(old).snapshot();
         var last=layouts.removal(fixture.actor,false,1,3).form();last.setReason("Remove narrative fixture");layouts.remove(fixture.actor,false,last);
         var first=layouts.removal(fixture.actor,false,0,4).form();first.setReason("Remove financial fixture");layouts.remove(fixture.actor,false,first);
-        var snapshot=fixture.statements.get(fixture.actor,fixture.preview()).snapshot();assertThat(snapshot.balances()).allSatisfy(b->assertThat(b.mapping().note()).isZero());var messages=new org.springframework.context.support.ResourceBundleMessageSource();messages.setBasename("messages");assertThat(new StatementPresentation(messages).document(snapshot,Kind.NOTES,snapshot.balances(),Locale.ENGLISH).rows()).isEmpty();assertThat(fixture.statements.get(fixture.actor,old).snapshot()).isEqualTo(original);
+        var snapshot=fixture.run(fixture.preview()).snapshot();assertThat(snapshot.balances()).allSatisfy(b->assertThat(b.mapping().note()).isZero());var messages=new org.springframework.context.support.ResourceBundleMessageSource();messages.setBasename("messages");assertThat(new StatementPresentation(messages).document(snapshot,Kind.NOTES,snapshot.balances(),Locale.ENGLISH).rows()).isEmpty();assertThat(fixture.run(old).snapshot()).isEqualTo(original);
     }
     boolean attempt(GroupForm form){try{layouts.saveGroup(fixture.actor,form);return true;}catch(IllegalArgumentException error){assertThat(error).hasMessage("fs.error.setupStale");return false;}}
 }

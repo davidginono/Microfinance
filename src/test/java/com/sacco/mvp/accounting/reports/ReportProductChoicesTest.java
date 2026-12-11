@@ -14,13 +14,17 @@ class ReportProductChoicesTest {
     final GeneralLedgerService guard=mock(GeneralLedgerService.class);
     final AppUserPrincipal actor=mock(AppUserPrincipal.class);
     final ManagementReportService service=new ManagementReportService(repository,guard,null,null,messages());
+    @org.junit.jupiter.api.BeforeEach void grants(){
+        when(guard.actorClaims(actor)).thenReturn(EnumSet.of(com.sacco.mvp.domain.UserClaim.FINANCIAL_REPORTS_VIEW,
+            com.sacco.mvp.domain.UserClaim.LOAN_REPORTS_VIEW,com.sacco.mvp.domain.UserClaim.DAILY_COLLECTIONS_VIEW,
+            com.sacco.mvp.domain.UserClaim.CASH_BOOK_VIEW));
+    }
     static org.springframework.context.MessageSource messages(){var messages=new org.springframework.context.support.ResourceBundleMessageSource();messages.setBasename("messages");messages.setDefaultEncoding("UTF-8");return messages;}
     @Test void reportReadersUseTheScopedPagedProductLookup(){
         var choice=new Choice(UUID.randomUUID(),"","Education Loan");
         when(repository.products(actor,"Education",2,null,"Customised loans")).thenReturn(List.of(choice));
         assertThat(service.choices(actor,Kind.DISBURSED_LOANS_AUDIT,"products","Education",2)).containsExactly(choice);
-        verify(guard).requireActor(actor,"FINANCIAL_REPORTS_VIEW");
-        verify(guard).requireActor(actor,"LOAN_REPORTS_VIEW");
+        verify(guard).actorClaims(actor);
         verifyNoMoreInteractions(guard);
     }
     @Test void invalidSearchAndNonLoanReportsCannotUseProductChoices(){
@@ -53,8 +57,7 @@ class ReportProductChoicesTest {
         var choice=new Choice(UUID.randomUUID(),"10031","Synthetic officer");
         when(repository.staff(actor,"10031",1,null)).thenReturn(List.of(choice));
         assertThat(service.choices(actor,Kind.LOAN_PORTFOLIO,"staff","10031",1)).containsExactly(choice);
-        verify(guard).requireActor(actor,"FINANCIAL_REPORTS_VIEW");
-        verify(guard).requireActor(actor,"LOAN_REPORTS_VIEW");
+        verify(guard).actorClaims(actor);
 
         assertThatThrownBy(()->service.choices(actor,Kind.DAILY_COLLECTIONS,"staff","",0)).hasMessage("management.error.staff");
         assertThatThrownBy(()->service.choices(actor,Kind.CASHBOOK,"staff","",0)).hasMessage("management.error.staff");

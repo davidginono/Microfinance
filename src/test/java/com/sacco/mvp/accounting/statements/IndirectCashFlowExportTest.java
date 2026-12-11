@@ -27,7 +27,7 @@ class IndirectCashFlowExportTest {
 
     @Test void previewPrintPdfAndExcelShareFiguresAndKeepStatementLayout()throws Exception{
         var s=IndirectCashFlowTest.businessSnapshot();var service=mock(StatementService.class);var actor=mock(AppUserPrincipal.class);
-        when(service.get(actor,s.id())).thenReturn(new Run(s.id(),s.parameters().from(),s.parameters().through(),s.generatedAt(),false,false,s));
+        when(service.get(eq(actor),eq(s.id()),eq(Kind.CASH_FLOW),isNull(),anyBoolean())).thenReturn(new Run(s.id(),s.parameters().from(),s.parameters().through(),s.generatedAt(),false,false,s));
         var controller=new StatementController(service,presentation,exporter,clock);
         Path output=Path.of("target/indirect-cash-check/samples");Files.createDirectories(output);
         for(var locale:List.of(Locale.ENGLISH,Locale.forLanguageTag("sw"))){
@@ -70,7 +70,7 @@ class IndirectCashFlowExportTest {
                 assertThat(numericRows.get(presentation.label("fs.cashClosing",locale)).getCell(3).getNumericCellValue()).isEqualTo(1140);
             }
         }
-        verify(service,times(2)).exportAccess(eq(actor),any());
+        verify(service,times(2)).get(actor,s.id(),Kind.CASH_FLOW,null,true);
     }
 
     @Test void ambiguousCashDoesNotDisplayAPartialSectionAsACompleteTotal(){

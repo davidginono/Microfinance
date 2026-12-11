@@ -27,9 +27,9 @@ public class StatementController {
     private final StatementExportService exporter;
     private final ApplicationClock clock;
     @ModelAttribute void noCache(jakarta.servlet.http.HttpServletResponse response){response.setHeader("Cache-Control","no-store");}
-    @GetMapping public String configure(@AuthenticationPrincipal AppUserPrincipal actor,Model model){statements.authorize(actor,false);defaults(model);return "accounting/statements/configure";}
+    @GetMapping public String configure(@AuthenticationPrincipal AppUserPrincipal actor,Model model){model.addAttribute("kinds",statements.availableKinds(actor,Kind.STATEMENTS));defaults(model);return "accounting/statements/configure";}
     @GetMapping("/ledger") public String configureLedger(@AuthenticationPrincipal AppUserPrincipal actor,Model model){
-        statements.authorize(actor,false);defaults(model);model.addAttribute("ledgerForm",true);
+        statements.availableKinds(actor,List.of(Kind.LEDGER));defaults(model);model.addAttribute("ledgerForm",true);
         return "accounting/statements/configure";
     }
     @GetMapping("/ledger/accounts") @ResponseBody
@@ -50,32 +50,34 @@ public class StatementController {
             return "accounting/statements/configure";
         }
     }
-    private void defaults(Model model){model.addAttribute("from",clock.today().withDayOfYear(1));model.addAttribute("through",clock.today());model.addAttribute("today",clock.today());model.addAttribute("year",clock.today().getYear());model.addAttribute("years",java.util.stream.IntStream.rangeClosed(clock.today().getYear()-10,clock.today().getYear()).boxed().sorted(Comparator.reverseOrder()).toList());model.addAttribute("requestKey",UUID.randomUUID());model.addAttribute("kinds",List.of(Kind.POSITION,Kind.INCOME,Kind.CASH_FLOW,Kind.EQUITY,Kind.NOTES,Kind.TRIAL));}
+    private void defaults(Model model){model.addAttribute("from",clock.today().withDayOfYear(1));model.addAttribute("through",clock.today());model.addAttribute("today",clock.today());model.addAttribute("year",clock.today().getYear());model.addAttribute("years",java.util.stream.IntStream.rangeClosed(clock.today().getYear()-10,clock.today().getYear()).boxed().sorted(Comparator.reverseOrder()).toList());model.addAttribute("requestKey",UUID.randomUUID());}
     @PostMapping public String generate(@AuthenticationPrincipal AppUserPrincipal actor,@RequestParam @DateTimeFormat(iso=DateTimeFormat.ISO.DATE) LocalDate from,@RequestParam @DateTimeFormat(iso=DateTimeFormat.ISO.DATE) LocalDate through,@RequestParam(defaultValue="false") boolean institutionWide,@RequestParam UUID requestKey,@RequestParam(defaultValue="POSITION") Kind kind,Model model){
-        try{if(!List.of(Kind.POSITION,Kind.INCOME,Kind.CASH_FLOW,Kind.EQUITY,Kind.NOTES,Kind.TRIAL).contains(kind))throw new IllegalArgumentException("fs.error.selection");return "redirect:/reports/financial/statements/"+statements.generate(actor,new Parameters(from,through,institutionWide),requestKey)+"?kind="+kind;}
-        catch(IllegalArgumentException failure){defaults(model);model.addAttribute("from",from);model.addAttribute("through",through);model.addAttribute("institutionWide",institutionWide);model.addAttribute("requestKey",requestKey);model.addAttribute("kind",kind);model.addAttribute("errorKey",key(failure));return "accounting/statements/configure";}
+        try{if(!Kind.STATEMENTS.contains(kind))throw new IllegalArgumentException("fs.error.selection");return "redirect:/reports/financial/statements/"+statements.generate(actor,new Parameters(from,through,institutionWide),requestKey,kind)+"?kind="+kind;}
+        catch(IllegalArgumentException failure){configure(actor,model);model.addAttribute("from",from);model.addAttribute("through",through);model.addAttribute("institutionWide",institutionWide);model.addAttribute("requestKey",requestKey);model.addAttribute("kind",kind);model.addAttribute("errorKey",key(failure));return "accounting/statements/configure";}
     }
     @GetMapping("/{id}")
     public String preview(@AuthenticationPrincipal AppUserPrincipal actor,@PathVariable UUID id,
-                          @RequestParam(defaultValue="POSITION") Kind kind,@RequestParam(defaultValue="") String previewSearch,
+                          @RequestParam(required=false) Kind kind,@RequestParam(defaultValue="") String previewSearch,
                           @RequestHeader(name=FRAGMENT_HEADER,required=false) String fragment,Model model,Locale locale){
-        var run=statements.get(actor,id);
-        return statementPreview(run,kind,run.snapshot().balances(),previewSearch,fragment,model,locale);
+        if (kind == null) kind = statements.availableKinds(actor,List.of(Kind.values())).getFirst();
+        if (kind == Kind.LEDGER) return ledger(actor,id,null,0,previewSearch,fragment,model,locale);
+        var run=statements.get(actor,id,kind,null,false);
+        return statementPreview(actor,run,kind,run.snapshot().balances(),previewSearch,fragment,model,locale);
     }
     @GetMapping("/{id}/trial")
     public String trial(@AuthenticationPrincipal AppUserPrincipal actor,@PathVariable UUID id,
                         @RequestParam(defaultValue="POSITION") Kind kind,@RequestParam(required=false) String line,
                         @RequestParam(defaultValue="") String previewSearch,
                         @RequestHeader(name=FRAGMENT_HEADER,required=false) String fragment,Model model,Locale locale){
-        var run=statements.get(actor,id);
+        var run=statements.get(actor,id,Kind.TRIAL,sourceKind(Kind.TRIAL,kind,line),false);
         var accounts=statements.selected(run.snapshot(),kind,line);
         model.addAttribute("selectionKind",kind);model.addAttribute("line",line);
         model.addAttribute("filtered",line!=null&&!line.isBlank());
-        return statementPreview(run,Kind.TRIAL,accounts,previewSearch,fragment,model,locale);
+        return statementPreview(actor,run,Kind.TRIAL,accounts,previewSearch,fragment,model,locale);
     }
 
-    private String statementPreview(Run run,Kind kind,List<Balance> accounts,String search,String fragment,Model model,Locale locale){
-        context(run,model);
+    private String statementPreview(AppUserPrincipal actor,Run run,Kind kind,List<Balance> accounts,String search,String fragment,Model model,Locale locale){
+        previewContext(actor,run,kind,model);
         model.addAttribute("kind",kind);
         model.addAttribute("previewSearch",search);
         var document=presentation.document(run.snapshot(),kind,accounts,locale);
@@ -92,7 +94,7 @@ public class StatementController {
                          @PathVariable(required=false) UUID account,@RequestParam(defaultValue="0") int page,
                          @RequestParam(defaultValue="") String previewSearch,
                          @RequestHeader(name=FRAGMENT_HEADER,required=false) String fragment,Model model,Locale locale){
-        var run=statements.get(actor,id);context(run,model);
+        var run=statements.get(actor,id,Kind.LEDGER,null,false);previewContext(actor,run,Kind.LEDGER,model);
         var activity=statements.ledgerRows(actor,run,account,page,previewSearch);
         var rows=activity.stream().limit(30).toList();
         model.addAttribute("kind",Kind.LEDGER);model.addAttribute("account",account);model.addAttribute("page",page);
@@ -110,7 +112,7 @@ public class StatementController {
             @RequestParam(defaultValue="POSITION") Kind kind,@RequestParam(required=false) Kind selectionKind,
             @RequestParam(required=false) String line,@RequestParam(required=false) UUID account,
             @RequestParam(defaultValue="0") int page){
-        statements.save(actor,id);
+        statements.save(actor,id,kind,sourceKind(kind,selectionKind,line));
         String base="/reports/financial/statements/"+id;
         var destination=org.springframework.web.util.UriComponentsBuilder.fromPath(base);
         if(kind==Kind.LEDGER){
@@ -126,7 +128,7 @@ public class StatementController {
     }
     @GetMapping("/history") public String history(@AuthenticationPrincipal AppUserPrincipal actor,@RequestParam(defaultValue="0") int page,@RequestParam(defaultValue="newest") String sort,Model model){var rows=statements.history(actor,page,sort);model.addAttribute("runs",rows.stream().limit(30).toList());model.addAttribute("page",page);model.addAttribute("sort",sort);model.addAttribute("hasNext",rows.size()>30);return "accounting/statements/history";}
     @GetMapping("/{id}/export") public ResponseEntity<byte[]> export(@AuthenticationPrincipal AppUserPrincipal actor,@PathVariable UUID id,@RequestParam(defaultValue="POSITION") Kind kind,@RequestParam(defaultValue="PDF") String format,@RequestParam(defaultValue="false") boolean inline,@RequestParam(defaultValue="POSITION") Kind selectionKind,@RequestParam(required=false) String line,@RequestParam(required=false) UUID account,Locale locale){
-        if(!Set.of("PDF","XLSX").contains(format))throw new IllegalArgumentException("fs.error.format");var run=statements.get(actor,id);statements.exportAccess(actor,run);
+        if(!Set.of("PDF","XLSX").contains(format))throw new IllegalArgumentException("fs.error.format");var run=statements.get(actor,id,kind,sourceKind(kind,selectionKind,line),true);
         boolean filtered=kind==Kind.LEDGER||line!=null&&!line.isBlank()||account!=null;String language="sw".equals(locale.getLanguage())?"sw":"en";
         byte[] bytes=filtered?null:statements.artifact(actor,id,kind,format,language).orElse(null);
         if(bytes==null){
@@ -137,7 +139,7 @@ public class StatementController {
             .header(HttpHeaders.CONTENT_DISPOSITION,(inline&&format.equals("PDF")?"inline":"attachment")+"; filename=statements-"+kind+"-"+run.through()+"."+format.toLowerCase(Locale.ROOT)).body(bytes);
     }
     @GetMapping("/{id}/print") public String print(@AuthenticationPrincipal AppUserPrincipal actor,@PathVariable UUID id,@RequestParam(defaultValue="POSITION") Kind kind,@RequestParam(defaultValue="POSITION") Kind selectionKind,@RequestParam(required=false) String line,@RequestParam(required=false) UUID account,Model model,Locale locale,jakarta.servlet.http.HttpServletResponse response){
-        var run=statements.get(actor,id);statements.exportAccess(actor,run);context(run,model);
+        var run=statements.get(actor,id,kind,sourceKind(kind,selectionKind,line),true);context(run,model);
         model.addAttribute("document",document(actor,run,kind,selectionKind,line,account,locale));
         response.setHeader("X-Content-Type-Options","nosniff");return "accounting/statements/print";
     }
@@ -150,7 +152,21 @@ public class StatementController {
         }
         return presentation.document(run.snapshot(),kind,kind==Kind.TRIAL?statements.selected(run.snapshot(),selectionKind,line):run.snapshot().balances(),locale);
     }
-    private void context(Run run,Model model){model.addAttribute("equityPeriod",presentation.equityPeriod(run.snapshot(),org.springframework.context.i18n.LocaleContextHolder.getLocale()));model.addAttribute("run",run);model.addAttribute("snapshot",run.snapshot());model.addAttribute("generatedLabel",clock.zoned(run.snapshot().generatedAt()).format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/uuuu HH:mm z")));model.addAttribute("kinds",List.of(Kind.POSITION,Kind.INCOME,Kind.CASH_FLOW,Kind.EQUITY,Kind.NOTES,Kind.TRIAL));}
+    private static Kind sourceKind(Kind kind, Kind selection, String line) {
+        if (kind != Kind.TRIAL || line == null || line.isBlank()) return null;
+        if (selection == null) throw new IllegalArgumentException("fs.error.selection");
+        return selection;
+    }
+
+    private void previewContext(AppUserPrincipal actor,Run run,Kind kind,Model model) {
+        context(run,model);
+        var permitted = statements.availableKinds(actor,List.of(Kind.values()));
+        model.addAttribute("kinds",permitted.stream().filter(Kind.STATEMENTS::contains).toList());
+        Kind detail = (kind == Kind.NOTES || kind == Kind.TRIAL) ? Kind.LEDGER : Kind.TRIAL;
+        model.addAttribute("showDetails",permitted.contains(detail) && (detail != Kind.LEDGER || !run.institutionWide()));
+    }
+
+    private void context(Run run,Model model){model.addAttribute("equityPeriod",presentation.equityPeriod(run.snapshot(),org.springframework.context.i18n.LocaleContextHolder.getLocale()));model.addAttribute("run",run);model.addAttribute("snapshot",run.snapshot());model.addAttribute("generatedLabel",clock.zoned(run.snapshot().generatedAt()).format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/uuuu HH:mm z")));}
     private static String key(IllegalArgumentException failure){return failure.getMessage()!=null&&failure.getMessage().startsWith("fs.error.")?failure.getMessage():"fs.error.request";}
     @ExceptionHandler(IllegalArgumentException.class) public String error(IllegalArgumentException failure,Model model,jakarta.servlet.http.HttpServletResponse response){response.setStatus(400);model.addAttribute("errorKey",key(failure));return "accounting/statements/error";}
     @ExceptionHandler({org.springframework.dao.QueryTimeoutException.class,org.springframework.transaction.TransactionTimedOutException.class}) public String timeout(Model model,jakarta.servlet.http.HttpServletResponse response){response.setStatus(503);model.addAttribute("errorKey","fs.error.limit");return "accounting/statements/error";}

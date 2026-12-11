@@ -49,7 +49,7 @@ class StatementLedgerEntryTest {
         UUID run=UUID.randomUUID();
         when(statements.generateLedger(actor,from,through,account,key)).thenReturn(run);
         mvc.perform(get(PATH)).andExpect(status().isOk()).andExpect(model().attribute("ledgerForm",true));
-        verify(statements).authorize(actor,false);
+        verify(statements).availableKinds(actor,List.of(com.sacco.mvp.accounting.statements.dto.StatementModels.Kind.LEDGER));
         mvc.perform(get(PATH+"/accounts").param("search","Bank")).andExpect(status().isOk());
         verify(statements).ledgerAccounts(actor,"Bank",0,null);
         mvc.perform(post(PATH)).andExpect(status().isForbidden());

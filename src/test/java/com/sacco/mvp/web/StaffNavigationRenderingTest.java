@@ -102,9 +102,10 @@ class StaffNavigationRenderingTest {
             String ledger="/reports/financial/statements/ledger";
             String ledgerLink="href=\""+ledger+"\"";
             assertThat(render(client,base,Position.ACCOUNTANT,"ACCOUNTING_JOURNALS_VIEW","en")).doesNotContain(ledgerLink);
-            assertThat(render(client,base,Position.ACCOUNTANT,"FINANCIAL_REPORTS_VIEW","en")).containsOnlyOnce(ledgerLink);
+            assertThat(render(client,base,Position.ACCOUNTANT,"FINANCIAL_REPORTS_VIEW","en")).doesNotContain(ledgerLink);
+            assertThat(render(client,base,Position.ACCOUNTANT,"FINANCIAL_REPORTS_VIEW,GENERAL_LEDGER_VIEW","en")).containsOnlyOnce(ledgerLink);
             for(String language:List.of("en","sw")){
-                String reports=render(client,base,Position.ACCOUNTANT,"FINANCIAL_REPORTS_VIEW,ACCOUNTING_JOURNALS_VIEW,LOAN_REPORTS_VIEW",language,false,ledger);
+                String reports=render(client,base,Position.ACCOUNTANT,"FINANCIAL_REPORTS_VIEW,CASH_BOOK_VIEW,GENERAL_LEDGER_VIEW,LOAN_REPORTS_VIEW",language,false,ledger);
                 assertStaticSections(reports);
                 var links=java.util.regex.Pattern.compile("<a\\b[^>]*?\\shref=\"([^\"]+)\"").matcher(reports).results().map(match->match.group(1)).toList();
                 assertThat(links).containsSequence("/reports/financial/operations/cashbook",ledger,"/reports/financial/operations/loan-portfolio");

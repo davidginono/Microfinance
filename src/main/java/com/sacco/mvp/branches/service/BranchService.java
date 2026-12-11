@@ -117,8 +117,11 @@ public class BranchService {
         public String institution() { return institution; }
         public BranchSummary branch() { return branch; }
         public boolean permits(UserClaim claim) { return branch.active() && !branch.suspended() && claims.contains(claim); }
-        public void require(UserClaim claim) {
+        public void requireOpen() {
             if(!branch.active() || branch.suspended()) throw new AccessDeniedException("Branch data unavailable");
+        }
+        public void require(UserClaim claim) {
+            requireOpen();
             if(!claims.contains(claim)) throw new com.sacco.mvp.security.MissingPermissionException(claim);
         }
     }

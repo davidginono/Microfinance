@@ -1,5 +1,6 @@
 package com.sacco.mvp.accounting.reports;
 
+import static com.sacco.mvp.domain.UserClaim.*;
 import com.sacco.mvp.accounting.management.dto.ManagementReports.*;
 import com.sacco.mvp.accounting.management.dto.ManagementReports;
 import com.sacco.mvp.accounting.management.service.*;
@@ -66,6 +67,30 @@ class ManagementReportTest {
         var result=new Result(Kind.DISBURSED_LOANS_AUDIT,parameters(0),"Institution","Branch",ManagementReports.columns(Kind.DISBURSED_LOANS_AUDIT),List.of(),List.of(new Group("2026-10 | Business loan",1,unknown)),unknown,1,1,false,"","");
         assertThat(result.getMonthlyTotals().get("2026-10")).containsEntry("disbursed",null);
     }
+    @Test void collectionsAndCashBookEachRequireTheirOwnGrantForPreviewAndOutput(){
+        var guard = org.mockito.Mockito.mock(com.sacco.mvp.accounting.service.GeneralLedgerService.class);
+        var actor = org.mockito.Mockito.mock(com.sacco.mvp.security.AppUserPrincipal.class);
+        var service = new ManagementReportService(null,guard,null,null,null);
+        for (Kind kind : List.of(Kind.DAILY_COLLECTIONS,Kind.CASHBOOK)) {
+            var claim = ManagementReportService.viewClaim(kind);
+            var grants = java.util.EnumSet.of(FINANCIAL_REPORTS_VIEW,ACCOUNTING_BUSINESS_VIEW,ACCOUNTING_JOURNALS_VIEW);
+            org.mockito.Mockito.when(guard.actorClaims(actor)).thenReturn(grants);
+            assertThatThrownBy(() -> service.authorize(actor,kind,false))
+                .isInstanceOfSatisfying(com.sacco.mvp.security.MissingPermissionException.class,
+                    error -> assertThat(error.options()).containsExactly(List.of(claim)));
+            grants.add(claim);
+            service.authorize(actor,kind,false);
+            assertThatThrownBy(() -> service.authorize(actor,kind,true))
+                .isInstanceOfSatisfying(com.sacco.mvp.security.MissingPermissionException.class,
+                    error -> assertThat(error.options()).containsExactly(List.of(FINANCIAL_REPORTS_EXPORT)));
+            grants.add(FINANCIAL_REPORTS_EXPORT);
+            service.authorize(actor,kind,true);
+            grants.remove(claim);
+            assertThatThrownBy(() -> service.authorize(actor,kind,true))
+                .isInstanceOf(com.sacco.mvp.security.MissingPermissionException.class);
+        }
+    }
+
     @Test void selectorsKeepReportClaimsAndRejectOutsideOrReversedBounds(){
         var repository=org.mockito.Mockito.mock(ManagementReportRepository.class);
         var guard=org.mockito.Mockito.mock(com.sacco.mvp.accounting.service.GeneralLedgerService.class);
@@ -74,10 +99,10 @@ class ManagementReportTest {
         org.mockito.Mockito.when(clock.today()).thenReturn(DAY);
         org.mockito.Mockito.when(clock.now()).thenReturn(NOW);
         var service=new ManagementReportService(repository,guard,clock,new ReportExportLimiter(1),new ResourceBundleMessageSource());
+        org.mockito.Mockito.when(guard.actorClaims(actor)).thenReturn(java.util.EnumSet.of(com.sacco.mvp.domain.UserClaim.FINANCIAL_REPORTS_VIEW,com.sacco.mvp.domain.UserClaim.CASH_BOOK_VIEW));
         UUID start=UUID.randomUUID(),end=UUID.randomUUID();
         assertThatThrownBy(()->service.selectedRange(actor,Kind.CASHBOOK,start,null)).hasMessage("management.error.cashBankAccount");
-        org.mockito.Mockito.verify(guard).requireActor(actor,"FINANCIAL_REPORTS_VIEW");
-        org.mockito.Mockito.verify(guard).requireActor(actor,"ACCOUNTING_JOURNALS_VIEW");
+        org.mockito.Mockito.verify(guard).actorClaims(actor);
         org.mockito.Mockito.verify(guard,org.mockito.Mockito.never()).requireActor(actor,"ACCOUNTING_ACCOUNTS_CREATE");
         org.mockito.Mockito.when(repository.accounts(actor,"",0,List.of(start,end),false)).thenReturn(List.of(
             new Choice(start,"111003","Cash"),new Choice(end,"111001","Bank")));

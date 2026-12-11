@@ -513,6 +513,19 @@ public class GeneralLedgerService {
             var claims = UserClaim.fromStoredName(claim).stream().sorted().toList();
             throw new com.sacco.mvp.security.MissingPermissionException(claims, claims.size() > 1);
         }
+        if (!liveClaims(actor).contains(UserClaim.valueOf(claim))) {
+            throw new com.sacco.mvp.security.MissingPermissionException(UserClaim.valueOf(claim));
+        }
+    }
+
+    public Set<UserClaim> actorClaims(AppUserPrincipal actor) {
+        requireScope(actor);
+        var claims = EnumSet.noneOf(UserClaim.class);
+        liveClaims(actor).stream().filter(claim -> actor.getClaims().contains(claim.name())).forEach(claims::add);
+        return claims;
+    }
+
+    private Set<UserClaim> liveClaims(AppUserPrincipal actor) {
         var current=directory.find(actor.getMemberId()).orElseThrow(()->new AccessDeniedException("Accounting access unavailable"));
         if(!current.isStaffAccessActive() || current.getStatus()!=MemberStatus.ACTIVE || current.getActiveStaffRolesResolved().contains(Position.ADMIN)
             || !Objects.equals(current.getSaccoId(),actor.getSaccoId()) || !Objects.equals(current.getStationId(),actor.getStationId())
@@ -520,9 +533,7 @@ public class GeneralLedgerService {
             || institutions.findStation(actor.getSaccoId(),actor.getStationId()).filter(SaccoStation::isActive)
                 .filter(station->station.getAccessStatus()==SaccoAccessStatus.ACTIVE).isEmpty())
             throw new AccessDeniedException("Accounting permission unavailable");
-        if (!userClaims.effectiveClaims(current.getId(),current.getActiveStaffRolesResolved(),current.isMemberAccess()).contains(UserClaim.valueOf(claim))) {
-            throw new com.sacco.mvp.security.MissingPermissionException(UserClaim.valueOf(claim));
-        }
+        return userClaims.effectiveClaims(current.getId(),current.getActiveStaffRolesResolved(),current.isMemberAccess());
     }
     private void requireScope(AppUserPrincipal actor) {
         if(actor==null || !actor.isStaffSession() || actor.isPlatformIdentity() || actor.getMemberId()==null || actor.getSaccoId()==null || actor.getSaccoId().isBlank() || actor.getStationId()==null || actor.getStationId().isBlank()) throw new AccessDeniedException("Institution and branch staff workspace required");

@@ -24,7 +24,6 @@ import org.springframework.web.bind.annotation.*;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.Arrays;
-import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 
@@ -32,8 +31,6 @@ import java.util.UUID;
 @RequestMapping("/staff/branches")
 @RequiredArgsConstructor
 public class BranchOversightController {
-    private static final List<StatementModels.Kind> STATEMENTS=List.of(StatementModels.Kind.POSITION,StatementModels.Kind.INCOME,
-        StatementModels.Kind.CASH_FLOW,StatementModels.Kind.EQUITY,StatementModels.Kind.NOTES,StatementModels.Kind.TRIAL);
     private final BranchService branches;
     private final OnboardingService clients;
     private final LoanRecordingService loans;
@@ -90,7 +87,7 @@ public class BranchOversightController {
                           @RequestParam(required=false) @DateTimeFormat(iso=DateTimeFormat.ISO.DATE_TIME) OffsetDateTime cutoff,
                           @RequestParam(defaultValue="0") int page,Locale locale,Model model) {
         var scope=context(actor,branch,model);
-        scope.require(UserClaim.FINANCIAL_REPORTS_VIEW);
+        if (kind == null) scope.require(UserClaim.FINANCIAL_REPORTS_VIEW);
         var reportKinds=Arrays.stream(Kind.values()).filter(k -> scope.permits(ManagementReportService.viewClaim(k))).toList();
         model.addAttribute("reportKinds",reportKinds);
         model.addAttribute("showMonthlyBreakdown",reportKinds.contains(Kind.MONTHLY_DISBURSEMENT_BY_AGE_GENDER));
@@ -126,12 +123,14 @@ public class BranchOversightController {
 
     @GetMapping("/statements/{id}")
     public String statement(@AuthenticationPrincipal AppUserPrincipal actor,@RequestParam String branch,@PathVariable UUID id,
-                            @RequestParam(defaultValue="POSITION") StatementModels.Kind kind,Locale locale,Model model) {
-        if(!STATEMENTS.contains(kind)) throw new IllegalArgumentException("branches.error.filter");
-        var run=statements.branchSaved(context(actor,branch,model),id);
+                            @RequestParam(required=false) StatementModels.Kind kind,Locale locale,Model model) {
+        var scope=context(actor,branch,model);
+        if (kind == null) kind = statements.branchKinds(scope).getFirst();
+        if (!StatementModels.Kind.STATEMENTS.contains(kind)) throw new IllegalArgumentException("branches.error.filter");
+        var run=statements.branchSaved(scope,id,kind);
         model.addAttribute("run",run);
         model.addAttribute("kind",kind);
-        model.addAttribute("kinds",STATEMENTS);
+        model.addAttribute("kinds",statements.branchKinds(scope));
         model.addAttribute("document",presentation.document(run.snapshot(),kind,run.snapshot().balances(),locale));
         return "staff/branch-statement";
     }
@@ -142,7 +141,7 @@ public class BranchOversightController {
         model.addAttribute("showClients",scope.permits(UserClaim.CLIENT_ONBOARDING_VIEW));
         model.addAttribute("showLoans",scope.permits(UserClaim.LOAN_RECORDING_VIEW));
         boolean financial=scope.permits(UserClaim.FINANCIAL_REPORTS_VIEW);
-        model.addAttribute("showFinancial",financial);
+        model.addAttribute("showFinancial",financial && StatementModels.Kind.STATEMENTS.stream().anyMatch(kind -> scope.permits(kind.viewClaim)));
         model.addAttribute("showReports",financial && Arrays.stream(Kind.values()).anyMatch(k -> scope.permits(ManagementReportService.viewClaim(k))));
         return scope;
     }

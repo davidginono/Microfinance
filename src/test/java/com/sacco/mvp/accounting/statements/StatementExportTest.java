@@ -49,7 +49,7 @@ class StatementExportTest {
         var s=new Snapshot(7,base.id(),PERIOD,base.generatedAt(),"I","B",base.institutionName(),base.branchName(),
             balances,calculated.position(),calculated.income(),calculated.cash(),List.of(),List.of(),calculated.checks());
         var service=mock(StatementService.class);var actor=mock(AppUserPrincipal.class);
-        when(service.get(actor,s.id())).thenReturn(new Run(s.id(),PERIOD.from(),PERIOD.through(),s.generatedAt(),false,false,s));
+        when(service.get(eq(actor),eq(s.id()),eq(Kind.INCOME),isNull(),anyBoolean())).thenReturn(new Run(s.id(),PERIOD.from(),PERIOD.through(),s.generatedAt(),false,false,s));
         when(service.artifact(eq(actor),eq(s.id()),eq(Kind.INCOME),anyString(),anyString())).thenReturn(Optional.empty());
         when(service.retain(eq(actor),eq(s.id()),eq(Kind.INCOME),anyString(),anyString(),any())).thenAnswer(i->i.getArgument(5));
         var controller=new StatementController(service,presentation,exporter,new com.sacco.mvp.service.ApplicationClock("Africa/Nairobi"));
@@ -99,16 +99,16 @@ class StatementExportTest {
         var service=mock(StatementService.class);var clock=new com.sacco.mvp.service.ApplicationClock("Africa/Nairobi");
         var controller=new StatementController(service,presentation,exporter,clock);
         var run=new Run(s.id(),s.parameters().from(),s.parameters().through(),s.generatedAt(),false,true,s);
-        when(service.get(actor,s.id())).thenReturn(run);
+        when(service.get(actor,s.id(),Kind.LEDGER,null,true)).thenReturn(run);
         var activity=java.util.stream.IntStream.range(0,35).mapToObj(i->new Activity(UUID.randomUUID(),PERIOD.from(),null,"JV-"+i,"Investment transaction",n("1"),n("0"),n(Integer.toString(i+1)),null)).toList();
         when(service.ledgerExport(actor,run,account.id())).thenReturn(activity.stream().map(a->new LedgerRow(account.id(),a)).toList());
         var model=new ExtendedModelMap();
         assertThat(controller.print(actor,s.id(),Kind.LEDGER,Kind.POSITION,null,account.id(),model,Locale.ENGLISH,new MockHttpServletResponse())).isEqualTo("accounting/statements/print");
-        verify(service).exportAccess(actor,run);verify(service).ledgerExport(actor,run,account.id());
+        verify(service).get(actor,s.id(),Kind.LEDGER,null,true);verify(service).ledgerExport(actor,run,account.id());
         var document=(StatementPresentation.Document)model.get("document");
         assertThat(document.rows()).hasSize(37);
         assertThat(document.rows().get(35).cells().get(2).text()).isEqualTo("JV-34");
-        doThrow(new AccessDeniedException("Export denied")).when(service).exportAccess(actor,run);
+        doThrow(new AccessDeniedException("Export denied")).when(service).get(actor,s.id(),Kind.LEDGER,null,true);
         clearInvocations(service);
         assertThatThrownBy(()->controller.print(actor,s.id(),Kind.LEDGER,Kind.POSITION,null,account.id(),new ExtendedModelMap(),Locale.ENGLISH,new MockHttpServletResponse())).isInstanceOf(AccessDeniedException.class);
         verify(service,never()).activityExport(any(),any(),any());

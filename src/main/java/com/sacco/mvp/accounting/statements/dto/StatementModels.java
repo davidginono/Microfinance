@@ -2,13 +2,29 @@ package com.sacco.mvp.accounting.statements.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.sacco.mvp.accounting.dto.GeneralLedgerDtos.Reporting;
+import com.sacco.mvp.domain.UserClaim;
 import java.math.BigDecimal;
 import java.time.*;
 import java.util.*;
 
 public final class StatementModels {
     private StatementModels() {}
-    public enum Kind { POSITION, INCOME, CASH_FLOW, EQUITY, NOTES, TRIAL, LEDGER }
+    public enum Kind {
+        POSITION(UserClaim.BALANCE_SHEET_VIEW),
+        INCOME(UserClaim.INCOME_STATEMENT_VIEW),
+        CASH_FLOW(UserClaim.CASH_FLOW_STATEMENT_VIEW),
+        EQUITY(UserClaim.CHANGES_IN_EQUITY_VIEW),
+        NOTES(UserClaim.FINANCIAL_STATEMENT_NOTES_VIEW),
+        TRIAL(UserClaim.TRIAL_BALANCE_VIEW),
+        LEDGER(UserClaim.GENERAL_LEDGER_VIEW);
+
+        public static final List<Kind> STATEMENTS = List.of(POSITION, INCOME, CASH_FLOW, EQUITY, NOTES, TRIAL);
+        public final UserClaim viewClaim;
+
+        Kind(UserClaim viewClaim) {
+            this.viewClaim = viewClaim;
+        }
+    }
     public record LedgerAccount(UUID id,String label) {}
     public record LedgerRow(UUID accountId,Activity activity) {}
     public record Parameters(LocalDate from,LocalDate through,boolean institutionWide) {

@@ -95,18 +95,20 @@
                 <a href="<c:url value='/reports/financial/bank-disbursements' />" class="shell-sidebar-subitem ${fn:startsWith(requestUri, '/reports/financial/bank-disbursements')?'shell-nav-active':''}"><spring:message code="bankRecon.title" /></a>
             </sec:authorize>
             <c:forEach items="${['DAILY_COLLECTIONS','CASHBOOK','LOAN_PORTFOLIO','PORTFOLIO_RISK','PORTFOLIO_ANALYSIS','MONTHLY_DISBURSEMENT_BY_AGE_GENDER','DISBURSED_LOANS_AUDIT','EXPECTED_REPAYMENTS','LOAN_REPAYMENT_TRANSACTIONS']}" var="reportKind">
-                <c:set var="reportClaim" value="${reportKind=='DAILY_COLLECTIONS'?'ACCOUNTING_BUSINESS_VIEW':reportKind=='CASHBOOK'?'ACCOUNTING_JOURNALS_VIEW':'LOAN_REPORTS_VIEW'}" />
+                <c:set var="reportClaim" value="${reportKind=='DAILY_COLLECTIONS'?'DAILY_COLLECTIONS_VIEW':reportKind=='CASHBOOK'?'CASH_BOOK_VIEW':'LOAN_REPORTS_VIEW'}" />
                 <sec:authorize access="@access.has(principal, '${reportClaim}')">
                     <c:set var="reportSlug" value="${fn:toLowerCase(fn:replace(reportKind,'_','-'))}" /><c:set var="reportPath" value="/reports/financial/operations/${reportSlug}" />
                     <a href="<c:url value='${reportPath}' />" class="shell-sidebar-subitem ${requestUri==reportPath?'shell-nav-active':''}"><spring:message code="management.nav.${reportKind}" /></a>
                 </sec:authorize>
                 <c:if test="${reportKind=='CASHBOOK'}">
                     <c:set var="ledgerActive" value="${requestUri=='/reports/financial/statements/ledger' or (fn:startsWith(requestUri,'/reports/financial/statements/') and (fn:contains(requestUri,'/ledger/') or fn:endsWith(requestUri,'/ledger')))}" />
-                    <a data-fs-nav="ledger" href="<c:url value='/reports/financial/statements/ledger' />" class="shell-sidebar-subitem ${ledgerActive?'shell-nav-active':''}"><spring:message code="fs.title.LEDGER" /></a>
+                    <sec:authorize access="@access.has(principal, 'GENERAL_LEDGER_VIEW')"><a data-fs-nav="ledger" href="<c:url value='/reports/financial/statements/ledger' />" class="shell-sidebar-subitem ${ledgerActive?'shell-nav-active':''}"><spring:message code="fs.title.LEDGER" /></a></sec:authorize>
                 </c:if>
             </c:forEach>
-            <a data-fs-nav="statements" href="<c:url value='/reports/financial/statements' />" class="shell-sidebar-subitem ${requestUri=='/reports/financial/statements' ? 'shell-nav-active' : ''}"><spring:message code="fs.workspace" /></a>
-            <a href="<c:url value='/reports/financial/statements/history' />" class="shell-sidebar-subitem ${fn:contains(requestUri,'/statements/history') ? 'shell-nav-active' : ''}"><spring:message code="fs.history" /></a>
+            <sec:authorize access="@access.hasAny(principal, 'BALANCE_SHEET_VIEW', 'INCOME_STATEMENT_VIEW', 'CASH_FLOW_STATEMENT_VIEW', 'CHANGES_IN_EQUITY_VIEW', 'FINANCIAL_STATEMENT_NOTES_VIEW', 'TRIAL_BALANCE_VIEW')" var="canViewStatementTabs" />
+            <c:if test="${canViewStatementTabs}"><a data-fs-nav="statements" href="<c:url value='/reports/financial/statements' />" class="shell-sidebar-subitem ${requestUri=='/reports/financial/statements' ? 'shell-nav-active' : ''}"><spring:message code="fs.workspace" /></a></c:if>
+            <sec:authorize access="@access.has(principal, 'GENERAL_LEDGER_VIEW')" var="canViewLedger" />
+            <c:if test="${canViewStatementTabs or canViewLedger}"><a href="<c:url value='/reports/financial/statements/history' />" class="shell-sidebar-subitem ${fn:contains(requestUri,'/statements/history') ? 'shell-nav-active' : ''}"><spring:message code="fs.history" /></a></c:if>
             <sec:authorize access="@access.has(principal, 'FINANCIAL_REPORTS_CONFIGURE')">
                 <a href="<c:url value='/reports/financial/statements/layout' />" class="shell-sidebar-subitem ${fn:contains(requestUri,'/statements/layout')?'shell-nav-active':''}"><spring:message code="fs.layout.title" /></a>
                 <a href="<c:url value='/reports/financial/statements/movements' />" class="shell-sidebar-subitem ${fn:contains(requestUri,'/statements/movements')?'shell-nav-active':''}"><spring:message code="fs.movements" /></a>
