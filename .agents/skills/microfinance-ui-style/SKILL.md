@@ -124,6 +124,7 @@ Do not stack routine information banners below a page heading or use success not
 
 ## Buttons and refresh controls
 
+- Use the shared borderless Preferences gear on a transparent background for table settings in standalone lists and embedded tables. A single thin vertical divider separates the pager from the gear. Keep the background transparent on hover and the keyboard focus outline visible.
 - Reuse `app-btn`, `btn-primary`, `btn-neutral`, `btn-launch`, `app-icon-button` and `erp-icon-btn`. Use `--console-button-radius` (4px) for action buttons throughout the shell, filters, dialogs, dashboards, reports and split pane. Check links styled as buttons as well as native buttons. Keep card corners, square notifications, inputs and selection controls independent.
 - Use 32px desktop table actions with 8px gaps. Keep icon actions square and centered, with a localized accessible name and visible focus. Let long labels and button groups wrap without clipping. Preserve larger mobile touch targets.
 - The primary `btn-launch` action is dark on standalone list toolbars. Embedded Add/Create and the main form footer action use `--aws-orange` (#ec7211), including Create, Record, Post, Save and wizard advancement. Use orange for Save draft when it is the sole final action. Keep secondary actions neutral, destructive actions distinct and disabled states visible.
