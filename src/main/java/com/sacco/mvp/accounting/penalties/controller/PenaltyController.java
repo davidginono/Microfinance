@@ -5,6 +5,8 @@ import com.sacco.mvp.accounting.penalties.dto.Penalties.*;
 import com.sacco.mvp.accounting.penalties.service.PenaltyService;
 import com.sacco.mvp.accounting.penalties.service.PenaltyService.Action;
 import com.sacco.mvp.security.AppUserPrincipal;
+import com.sacco.mvp.web.WebRequestClassifier;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.MessageSource;
@@ -35,11 +37,14 @@ public class PenaltyController {
     }
     @GetMapping(BASE)
     public String list(@AuthenticationPrincipal AppUserPrincipal actor,@RequestParam(defaultValue="ELIGIBLE") Tab tab,
-                       @RequestParam(defaultValue="") String search,@RequestParam(defaultValue="0") int page,Model m) {
+                       @RequestParam(defaultValue="") String search,@RequestParam(defaultValue="0") int page,
+                       HttpServletRequest request,HttpServletResponse response,Model m) {
+        response.addHeader("Vary",WebRequestClassifier.PENALTY_FRAGMENT_HEADER);
         m.addAttribute("records",penalties.list(actor,tab,search,page));
         m.addAttribute("tab",tab);
         m.addAttribute("search",search);
-        return "accounting/penalties/register";
+        return WebRequestClassifier.isPenaltyRegisterFragment(request)
+            ? "accounting/penalties/register-section" : "accounting/penalties/register";
     }
     @GetMapping(BASE+"/{loan}")
     public String detail(@AuthenticationPrincipal AppUserPrincipal actor,@PathVariable UUID loan,

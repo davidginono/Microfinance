@@ -63,4 +63,20 @@ class PenaltyControllerTest {
         verify(service).report(eq(actor),argThat(f->at.isEqual(f.getCutoff()) && f.getState()==State.STOPPED
             && "C1".equals(f.getClient())),isNull());
     }
+
+    @Test void eachTabCanLoadOnlyItsScopedRegister() throws Exception {
+        for (Tab tab : Tab.values()) {
+            var rows = new Page<Row>(List.of(), 1, false);
+            when(service.list(actor, tab, "LN", 1)).thenReturn(rows);
+            mvc.perform(get("/finance/overdue-penalties").header("X-Penalty-Fragment", "register")
+                    .param("tab", tab.name()).param("search", "LN").param("page", "1"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(header().string("Vary", "X-Penalty-Fragment"))
+                .andExpect(view().name("accounting/penalties/register-section"))
+                .andExpect(model().attribute("tab", tab))
+                .andExpect(model().attribute("records", rows));
+            verify(service).list(actor, tab, "LN", 1);
+        }
+    }
 }

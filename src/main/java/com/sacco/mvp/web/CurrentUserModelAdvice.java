@@ -213,7 +213,7 @@ public class CurrentUserModelAdvice {
 
     private boolean isShellFreeRequest() {
         var request=requestFactory.getObject();
-        return WebRequestClassifier.isJsonRequest(request) || WebRequestClassifier.isStatementReportFragment(request);
+        return WebRequestClassifier.isShellFreeRequest(request);
     }
 
     @lombok.Getter

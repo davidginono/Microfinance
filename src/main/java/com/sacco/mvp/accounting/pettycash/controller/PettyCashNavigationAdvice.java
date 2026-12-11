@@ -15,7 +15,7 @@ public class PettyCashNavigationAdvice {
 
     @ModelAttribute("pettyCashAvailable")
     public boolean available(@AuthenticationPrincipal AppUserPrincipal actor,HttpServletRequest request){
-        return !WebRequestClassifier.isJsonRequest(request) && !WebRequestClassifier.isStatementReportFragment(request)
+        return !WebRequestClassifier.isShellFreeRequest(request)
             && pettyCash.available(actor);
     }
 }

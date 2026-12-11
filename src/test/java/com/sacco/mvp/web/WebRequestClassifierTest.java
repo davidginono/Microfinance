@@ -8,6 +8,21 @@ import static org.assertj.core.api.Assertions.assertThat;
 class WebRequestClassifierTest {
 
     @Test
+    void penaltyRegisterFragmentsSkipOnlyTheirOwnShell() {
+        var path = "/app/finance/overdue-penalties";
+        var request = new MockHttpServletRequest("GET", path);
+        request.setContextPath("/app");
+        assertThat(WebRequestClassifier.isShellFreeRequest(request)).isFalse();
+        request.addHeader("X-Penalty-Fragment", "register");
+        assertThat(WebRequestClassifier.isShellFreeRequest(request)).isTrue();
+        request.setMethod("POST");
+        assertThat(WebRequestClassifier.isShellFreeRequest(request)).isFalse();
+        request.setMethod("GET");
+        request.setRequestURI(path + "/" + java.util.UUID.randomUUID());
+        assertThat(WebRequestClassifier.isShellFreeRequest(request)).isFalse();
+    }
+
+    @Test
     void onlyGeneratedBankReportsAndTheirDetailsCanSkipTheShell() {
         var base="/reports/financial/bank-disbursements";
         var request=new MockHttpServletRequest("GET",base);
