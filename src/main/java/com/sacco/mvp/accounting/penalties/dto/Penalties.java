@@ -84,6 +84,7 @@ public final class Penalties {
     }
     public enum State { ALL, STOPPED, RESUMED }
     @Data public static class Filter {
+        @org.springframework.format.annotation.DateTimeFormat(iso=org.springframework.format.annotation.DateTimeFormat.ISO.DATE)
         private LocalDate from, through;
         @org.springframework.format.annotation.DateTimeFormat(iso=org.springframework.format.annotation.DateTimeFormat.ISO.DATE_TIME)
         private OffsetDateTime cutoff;

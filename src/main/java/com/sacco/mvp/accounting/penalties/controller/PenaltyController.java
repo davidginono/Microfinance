@@ -6,6 +6,7 @@ import com.sacco.mvp.accounting.penalties.service.PenaltyService;
 import com.sacco.mvp.accounting.penalties.service.PenaltyService.Action;
 import com.sacco.mvp.security.AppUserPrincipal;
 import com.sacco.mvp.web.WebRequestClassifier;
+import com.sacco.mvp.web.WorkspaceDenial;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
@@ -14,10 +15,12 @@ import org.springframework.http.*;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
+import org.springframework.validation.BindingResult;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
+import org.springframework.web.util.UriComponentsBuilder;
 import java.util.*;
 
 @Controller
@@ -72,10 +75,47 @@ public class PenaltyController {
         return url;
     }
     @GetMapping(REPORT)
-    public String report(@AuthenticationPrincipal AppUserPrincipal actor,@ModelAttribute("filter") Filter filter,Model m) {
-        try { m.addAttribute("report",penalties.report(actor,filter,null)); }
-        catch(IllegalArgumentException ex) { m.addAttribute("problem",messageKey(ex)); }
-        return "accounting/penalties/report";
+    public String report(@AuthenticationPrincipal AppUserPrincipal actor, @ModelAttribute("filter") Filter filter,
+                         BindingResult binding, @RequestParam(defaultValue = "false") boolean run,
+                         @RequestHeader(name = WorkspaceDenial.REQUEST_HEADER, required = false) String workspaceRequest,
+                         Model model, HttpServletResponse response) {
+        if (!run || binding.hasErrors()) {
+            penalties.reportParameters(actor, filter);
+            if (binding.hasErrors()) {
+                return reportParameterError("penalty.error.filter", workspaceRequest, model, response);
+            }
+            return "accounting/penalties/report-parameters";
+        }
+        try {
+            model.addAttribute("report", penalties.report(actor, filter, null));
+            model.addAttribute("parametersQuery", reportQuery(filter, false));
+            model.addAttribute("snapshotQuery", reportQuery(filter, true));
+            return "accounting/penalties/report-preview";
+        } catch (IllegalArgumentException ex) {
+            return reportParameterError(messageKey(ex), workspaceRequest, model, response);
+        }
+    }
+
+    private String reportParameterError(String problem, String workspaceRequest, Model model, HttpServletResponse response) {
+        // Workspace GET navigation renders the returned form only for a successful HTML response.
+        if (!"1".equals(workspaceRequest)) response.setStatus(HttpStatus.BAD_REQUEST.value());
+        model.addAttribute("problem", problem);
+        return "accounting/penalties/report-parameters";
+    }
+
+    private String reportQuery(Filter filter, boolean includeCutoff) {
+        var query = UriComponentsBuilder.newInstance()
+            .queryParam("from", "{from}").queryParam("through", "{through}")
+            .queryParam("client", "{client}").queryParam("product", "{product}").queryParam("staff", "{staff}")
+            .queryParam("state", filter.getState());
+        Map<String, Object> values = new HashMap<>(Map.of(
+            "from", filter.getFrom(), "through", filter.getThrough(),
+            "client", filter.getClient(), "product", filter.getProduct(), "staff", filter.getStaff()));
+        if (includeCutoff) {
+            query.queryParam("cutoff", "{cutoff}");
+            values.put("cutoff", filter.getCutoff());
+        }
+        return query.encode().buildAndExpand(values).toUriString();
     }
     @GetMapping(REPORT+"/{format:pdf|print}")
     @ResponseBody

@@ -9,6 +9,7 @@ import com.sacco.mvp.accounting.penalties.repository.*;
 import com.sacco.mvp.accounting.service.GeneralLedgerService;
 import com.sacco.mvp.domain.AuditEventStatus;
 import com.sacco.mvp.security.AppUserPrincipal;
+import com.sacco.mvp.security.MissingPermissionException;
 import com.sacco.mvp.service.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -18,6 +19,7 @@ import java.security.*;
 import java.time.LocalDate;
 import java.util.*;
 import static com.sacco.mvp.accounting.penalties.dto.Penalties.require;
+import static com.sacco.mvp.domain.UserClaim.*;
 
 @Service
 @RequiredArgsConstructor
@@ -144,15 +146,32 @@ public class PenaltyService {
         audit.logEvent("ACCOUNTING_LOAN_CHARGES",id,"PENALTY_"+kind,actor.getMemberId(),AuditEventStatus.SUCCESS,
             "Loan penalty","LOAN",id.toString(),actor.getSaccoId(),actor.getStationId(),Map.of("command",c.getKey().toString()));
     }
+    @Transactional(readOnly = true)
+    public void reportParameters(AppUserPrincipal actor, Filter filter) {
+        authorizeReport(actor, false);
+        defaultReportPeriod(filter, clock.today());
+    }
+
+    private void authorizeReport(AppUserPrincipal actor, boolean export) {
+        var claims = access.actorClaims(actor);
+        if (export) {
+            MissingPermissionException.requireAll(claims::contains, FINANCIAL_REPORTS_VIEW, LOAN_REPORTS_VIEW, FINANCIAL_REPORTS_EXPORT);
+        } else {
+            MissingPermissionException.requireAll(claims::contains, FINANCIAL_REPORTS_VIEW, LOAN_REPORTS_VIEW);
+        }
+    }
+
+    private static void defaultReportPeriod(Filter filter, LocalDate today) {
+        if (filter.getThrough() == null) filter.setThrough(today);
+        if (filter.getFrom() == null) filter.setFrom(filter.getThrough().withDayOfMonth(1));
+    }
+
     @Transactional
     public Report report(AppUserPrincipal actor,Filter f,String format) {
-        access.requireActor(actor,"FINANCIAL_REPORTS_VIEW");
-        access.requireActor(actor,"LOAN_REPORTS_VIEW");
         boolean export=format!=null;
-        if(export)access.requireActor(actor,"FINANCIAL_REPORTS_EXPORT");
+        authorizeReport(actor, export);
         var now=clock.now();
-        if(f.getThrough()==null)f.setThrough(now.toLocalDate());
-        if(f.getFrom()==null)f.setFrom(f.getThrough().withDayOfMonth(1));
+        defaultReportPeriod(f, now.toLocalDate());
         if(f.getCutoff()==null)f.setCutoff(now);
         require(!f.getCutoff().isAfter(now) && !f.getThrough().isAfter(f.getCutoff().atZoneSameInstant(now.getOffset()).toLocalDate())
             && !f.getFrom().isAfter(f.getThrough()) && !f.getThrough().isAfter(f.getFrom().plusDays(365))

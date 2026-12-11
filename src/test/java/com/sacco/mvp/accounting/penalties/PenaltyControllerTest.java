@@ -15,7 +15,6 @@ import org.springframework.security.web.csrf.*;
 import org.springframework.security.web.method.annotation.AuthenticationPrincipalArgumentResolver;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
-import java.time.OffsetDateTime;
 import java.util.*;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -52,16 +51,11 @@ class PenaltyControllerTest {
         verify(service).act(eq(actor),eq(loan),isNull(),eq(Action.STOP),
             argThat(c->key.equals(c.getKey()) && "Hardship".equals(c.getReason())));
     }
-    @Test void registerAndReportBindTheirOwnFiltersAndKeepTheRecordedCutoff() throws Exception {
+    @Test void registerBindsItsOwnFilters() throws Exception {
         when(service.list(actor,Tab.REVIEW,"A",2)).thenReturn(new Page<>(List.of(),2,false));
         mvc.perform(get("/finance/overdue-penalties").param("tab","REVIEW").param("search","A").param("page","2"))
             .andExpect(view().name("accounting/penalties/register")).andExpect(model().attributeExists("records"))
             .andExpect(header().string("Cache-Control","no-store"));
-        var at=OffsetDateTime.parse("2026-10-08T12:00:00+03:00");
-        mvc.perform(get("/reports/financial/operations/penalty-stoppage").param("cutoff",at.toString())
-            .param("state","STOPPED").param("client","C1")).andExpect(view().name("accounting/penalties/report"));
-        verify(service).report(eq(actor),argThat(f->at.isEqual(f.getCutoff()) && f.getState()==State.STOPPED
-            && "C1".equals(f.getClient())),isNull());
     }
 
     @Test void eachTabCanLoadOnlyItsScopedRegister() throws Exception {

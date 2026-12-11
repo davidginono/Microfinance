@@ -1,0 +1,9 @@
+<%@ page pageEncoding="UTF-8" %>
+<%@ taglib prefix="c" uri="jakarta.tags.core" %>
+<%@ taglib prefix="spring" uri="http://www.springframework.org/tags" %>
+<spring:htmlEscape defaultHtmlEscape="true" />
+<%@ include file="../../fragments/header.jspf" %>
+<%@ include file="../../fragments/sidebar.jspf" %>
+<link rel="stylesheet" href="<c:url value='/css/accounting-ledger.css' />" />
+<link rel="stylesheet" href="<c:url value='/css/management-reports.css' />" />
+<c:url value="/reports/financial/operations/penalty-stoppage" var="reportUrl" />
