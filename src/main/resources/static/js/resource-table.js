@@ -277,8 +277,8 @@
         if (name === 'caret') svg.setAttribute('fill','currentColor');
         return svg;
     };
-    const iconButton = (name, label) => {
-        const button = node('button', 'app-btn btn-neutral resource-table-icon');
+    const iconButton = (name, label, classes = 'app-btn btn-neutral') => {
+        const button = node('button', 'resource-table-icon ' + classes);
         button.type = 'button'; button.title = label; button.setAttribute('aria-label', label); button.append(icon(name));
         return button;
     };
@@ -955,7 +955,8 @@
         };
         if (pager) pager.dataset.tablePaginationUsed = 'true';
         utilities.append(navigation);
-        const preferences = iconButton('settings', l.preferences); preferences.classList.add('resource-table-preferences-button'); utilities.append(preferences);
+        const preferences = iconButton('settings', l.preferences, 'resource-table-preferences-button');
+        utilities.append(preferences);
 
         // Existing row-selection controllers keep their business-specific command rules.
         const rowInputs = (includeDisabled=false) => selectable || batch

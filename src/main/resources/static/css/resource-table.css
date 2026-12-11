@@ -44,7 +44,22 @@
 }
 .aws-console .resource-table-refresh svg {width:18px;height:18px;}
 @media print {.resource-table-refresh {display:none!important;}}
-.aws-console .resource-table-preferences-button { border:0 !important; border-left:1px solid #d5dbdb !important; border-radius:var(--console-button-radius) !important; background:transparent !important; padding:5px 8px 5px 12px; min-width:32px; min-height:28px; }
+.aws-console .resource-table-pagination:has(+ .resource-table-preferences-button) {
+    border-inline-end:1px solid #e3e1de;
+    padding-inline-end:6px;
+}
+.aws-console .resource-table-utilities .resource-table-preferences-button {
+    display:inline-grid;
+    place-items:center;
+    width:32px;
+    height:32px;
+    padding:0;
+    border:0;
+    background:transparent;
+    color:#4c4942;
+    cursor:pointer;
+}
+.aws-console .resource-table-preferences-button:hover {color:#201e1b;}
 .aws-console [data-resource-table] > .resource-table-description {margin:0 var(--card-inset) 8px;overflow-wrap:anywhere;}
 
 @media screen {
