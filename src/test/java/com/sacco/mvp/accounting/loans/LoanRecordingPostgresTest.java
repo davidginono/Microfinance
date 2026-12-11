@@ -81,24 +81,26 @@ class LoanRecordingPostgresTest {
         var run=UUID.randomUUID();var cutoff=OffsetDateTime.now();repository.create(run,actor,period,cutoff,UUID.randomUUID());repository.capture(run,actor,period,cutoff);
         return repository.activity(run,account,period,0,5001);
     }
-    @Test void weeklyConfiguredLoanUsesExactDueDatesAndTheExistingRepaymentLedger(){
-        jdbc.update("update loan_product_settings set tenure_unit='WEEKS',min_tenure=1,max_tenure=12 where id=?",product);
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"WEEKS,WEEKLY,7,weeklyDate","BIWEEKS,BIWEEKLY,14,biweeklyDate"})
+    void configuredInstallmentsUseExactDueDatesAndTheExistingRepaymentLedger(String unit, String frequency, int days, String dateError){
+        jdbc.update("update loan_product_settings set tenure_unit=?,min_tenure=1,max_tenure=12 where id=?",unit,product);
         var record=form();
         record.setTenureValue(3);
         record.setTenureUnit("MONTHS");
         assertThatThrownBy(()->service.interestQuote(actor,record)).hasMessage("recording.error.tenureChanged");
         record.setTenureUnit(null);
-        assertThat(service.interestQuote(actor,record).frequency()).isEqualTo("WEEKLY");
+        assertThat(service.interestQuote(actor,record).frequency()).isEqualTo(frequency);
         UUID loan=service.save(actor,record);
         var funding=post(loan,"1000.00","D-WEEKLY");
         var date=funding.getEffectiveDate();
         funding.setFirstPaymentDate(date.plusDays(8));
-        assertThatThrownBy(()->service.disburse(actor,funding)).hasMessage("recording.error.weeklyDate");
+        assertThatThrownBy(()->service.disburse(actor,funding)).hasMessage("recording.error."+dateError);
         funding.setFirstPaymentDate(null);
         service.disburse(actor,funding);
         assertThat(jdbc.query("""
             select due_date from loan_ledger_installments where loan_application_id=? order by installment_number
-            """,(rs,n)->rs.getObject(1,LocalDate.class),loan)).containsExactly(date.plusWeeks(1),date.plusWeeks(2),date.plusWeeks(3));
+            """,(rs,n)->rs.getObject(1,LocalDate.class),loan)).containsExactly(date.plusDays(days), date.plusDays(2L * days), date.plusDays(3L * days));
         assertThat(jdbc.queryForObject("select sum(principal) from loan_ledger_installments where loan_application_id=?",BigDecimal.class,loan))
             .isEqualByComparingTo("1000.00");
         var receipt=post(loan,"120.00","WEEKLY-RECEIPT");
@@ -106,13 +108,13 @@ class LoanRecordingPostgresTest {
         var posted=service.repay(actor,receipt);
         assertThat(service.reverse(operator("B1"),posted.id(),UUID.randomUUID(),TODAY,"Weekly receipt correction").id()).isNotNull();
         assertThat(jdbc.queryForObject("""
-            select loan_contract_interest_fraction('PERIODIC','WEEKS','WEEKLY',date '2026-09-01',date '2026-09-08',
+            select loan_contract_interest_fraction('PERIODIC',?,?,date '2026-09-01',date '2026-09-08',
               date '2026-09-15',date '2026-09-08',false)
-            """,BigDecimal.class)).isEqualByComparingTo("0");
+            """,BigDecimal.class,unit,frequency)).isEqualByComparingTo("0");
         assertThat(jdbc.queryForObject("""
-            select loan_contract_interest_fraction('PERIODIC','WEEKS','WEEKLY',date '2026-09-01',date '2026-09-08',
+            select loan_contract_interest_fraction('PERIODIC',?,?,date '2026-09-01',date '2026-09-08',
               date '2026-09-15',date '2026-09-09',false)
-            """,BigDecimal.class)).isEqualByComparingTo("1");
+            """,BigDecimal.class,unit,frequency)).isEqualByComparingTo("1");
     }
 
     @Test void monthlyDisbursementUsesPostedCashAndContractTotalsWithoutReturningClientDetails(){
@@ -1984,6 +1986,53 @@ class LoanRecordingPostgresTest {
         var correction=service.reverse(operator("B1"),paid.id(),UUID.randomUUID(),payment.getEffectiveDate(),"Wrong collection");
         assertThat(correction.principalBalance()).isEqualByComparingTo("1000.00");
         assertThat(jdbc.queryForObject("select sum(principal-principal_paid) from loan_monthly_minimum_cycles(?,date '2026-11-01')",BigDecimal.class,loan)).isEqualByComparingTo("200");
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({
+        "WEEKLY,DAILY,7,4.60", "WEEKLY,PERIODIC,7,4.62",
+        "BIWEEKLY,DAILY,14,9.21", "BIWEEKLY,PERIODIC,14,9.23"
+    })
+    void openEndedPaymentsFollowFrozenFrequency(String frequency, String mode, int days, String interestDue) {
+        jdbc.update("update loan_product_settings set interest_method='REDUCING_BALANCE',monthly_minimum=true,repayment_frequency=?,interest_accrual_mode=? where id=?",
+            frequency,mode,product);
+        var application=form();
+        application.setMonthlyPrincipalMinimum(new BigDecimal("100.00"));
+        application.setFirstPaymentDate(null);
+        var quote=service.interestQuote(actor,application);
+        assertThat(quote.frequency()).isEqualTo(frequency);
+        var due=new BigDecimal(interestDue).add(new BigDecimal("100.00"));
+        assertThat(quote.installment()).isEqualByComparingTo(due);
+
+        UUID loan=service.save(actor,application);
+        jdbc.update("update loan_product_settings set repayment_frequency='MONTHLY' where id=?",product);
+        var funding=post(loan,"1000.00","D-open-ended");
+        var first=funding.getEffectiveDate().plusDays(days);
+        funding.setFirstPaymentDate(first.plusDays(1));
+        assertThatThrownBy(()->service.disburse(actor,funding)).hasMessage("recording.error.date");
+        funding.setFirstPaymentDate(first);
+        service.disburse(actor,funding);
+        assertThat(jdbc.queryForMap("select final_due_date,repayment_frequency from loan_applications where id=?",loan))
+            .containsEntry("final_due_date",null).containsEntry("repayment_frequency",frequency);
+        assertThat(jdbc.query("select due_date from loan_monthly_minimum_cycles(?,?) order by number",
+            (rs,n)->rs.getObject(1,LocalDate.class),loan,first.plusDays(2L*days)))
+            .containsExactly(first,first.plusDays(days),first.plusDays(2L*days));
+        var next = first.plusDays(days);
+        var cycleId = jdbc.queryForObject("select id from loan_monthly_minimum_cycles(?,?) where number=2",UUID.class,loan,next);
+        var imported = new ReceiptInstalment(loan,next);
+        var repository = new LoanRecordingRepository(jdbc);
+        assertThat(repository.receiptInstalments(actor,List.of(cycleId),Map.of(cycleId,imported))).containsEntry(cycleId,imported);
+        assertThat(repository.receiptInstalments(actor,List.of(cycleId),Map.of(cycleId,new ReceiptInstalment(loan,next.plusDays(1))))).isEmpty();
+
+        var payment=post(loan,due.toPlainString(),"R-open-ended");
+        payment.setEffectiveDate(first);
+        payment.setInterestAccountId(interest);
+        var paid=service.repay(actor,payment);
+        assertThat(paid.principal()).isEqualByComparingTo("100");
+        assertThat(paid.interest()).isEqualByComparingTo(interestDue);
+        assertThat(service.repay(actor,payment).id()).isEqualTo(paid.id());
+        assertThat(service.reverse(operator("B1"),paid.id(),UUID.randomUUID(),first,"Collection correction").principalBalance())
+            .isEqualByComparingTo("1000");
     }
 
     @Test void dailyMinimumUsesTheActualMidCycleBalanceAndCarriesUnpaidDues() {

@@ -36,16 +36,17 @@ public class RepaymentScheduleService {
                                         String disbursementNotes) {
         if (app != null && app.getTenorMonths() == null) {
             var terms = parseSummary(app.getFinancialSnapshot());
-            if (!LoanAmortizationCalculator.MONTHLY_MINIMUM_VERSION.equals(terms.get("calculationVersion"))
-                    || frequency != RepaymentFrequency.MONTHLY || installmentOverride != null
-                    || firstRepaymentDate == null || !firstRepaymentDate.isAfter(disbursementDate)) {
+            if (!LoanAmortizationCalculator.isOpenEnded(terms)
+                    || frequency != LoanAmortizationCalculator.openEndedFrequency(terms) || installmentOverride != null
+                    || disbursementDate == null || firstRepaymentDate == null || !firstRepaymentDate.isAfter(disbursementDate)
+                    || firstRepaymentDate.isAfter(frequency.advance(disbursementDate, 1))) {
                 throw new IllegalArgumentException("recording.error.terms");
             }
             var quote = LoanAmortizationCalculator.estimate(app.getAmount(), null, terms);
             if (quote.installment().compareTo(app.getInstallmentAmount()) != 0)
                 throw new IllegalArgumentException("recording.error.terms");
             return new ScheduleResult(objectMapper.writeValueAsString(Map.of("calculationVersion",
-                LoanAmortizationCalculator.MONTHLY_MINIMUM_VERSION, "firstDueDate", firstRepaymentDate.toString())),
+                terms.get("calculationVersion"), "repaymentFrequency", frequency.name(), "firstDueDate", firstRepaymentDate.toString())),
                 null, quote.installment(), 0);
         }
         if (app == null || app.getTenorMonths() == null || app.getTenorMonths() < 1
@@ -112,7 +113,7 @@ public class RepaymentScheduleService {
         summary.put("repaymentFrequency", frequency.name());
         summary.put("installmentAmount", baseInstallment);
         summary.put("installments", installments);
-        if ("WEEKS".equals(tenure.unit())) tenure.snapshot(summary);
+        if (RepaymentFrequency.forTenureUnit(tenure.unit()) != null) tenure.snapshot(summary);
         summary.put("interestMethod", interestMethod.name());
         summary.put("interestRate", configuredRate);
         summary.put("calculationVersion", decimalQuote ? LoanAmortizationCalculator.VERSION : "LEGACY_PERIOD_COUNT_DECIMAL");

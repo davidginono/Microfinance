@@ -514,8 +514,11 @@ public class LoanRecordingService {
             } catch (IllegalArgumentException e) {
                 throw new FieldValidation("tenureValue",e.getMessage());
             }
-        } else if ("WEEKS".equals(form.getTenureUnit()) && form.getCustomFrequency()!=RepaymentFrequency.WEEKLY) {
-            throw new FieldValidation("tenureValue","recording.error.weeklyFrequency");
+        } else {
+            var required = RepaymentFrequency.forTenureUnit(form.getTenureUnit());
+            if (required != null && form.getCustomFrequency() != required)
+                throw new FieldValidation("tenureValue", required == RepaymentFrequency.WEEKLY
+                    ? "recording.error.weeklyFrequency" : "recording.error.biweeklyFrequency");
         }
         return simpleGroups.saveDraft(actor,form,files,agreement);
     }
@@ -1094,7 +1097,7 @@ public class LoanRecordingService {
             f.setRequestedPrincipal(f.getPrincipal());
         }
         var product=product(a,f);
-        if("WEEKS".equals(f.getTenureUnit()))f.setFirstPaymentDate(null);
+        if(RepaymentFrequency.forTenureUnit(f.getTenureUnit()) != null)f.setFirstPaymentDate(null);
         var calculation=calculate(f,product);
         if(borrowerParty==null)validateActiveSharedLoans(a,f,product,shared);
         var chargePlan=charges.recordingQuote(a,f,product,borrowerParty==null);
@@ -1420,7 +1423,7 @@ public class LoanRecordingService {
                 if(issue==null)issue=lock?loans.collateralError(id,a.getSaccoId(),a.getStationId(),date)
                     :records.collateralPreviewError(a,id,date);
                 if(issue==null && !fundingFeesReady(a,loan))issue="recording.error.upfrontFee";
-                first=loan.getTenorMonths()==null?Objects.requireNonNullElse(loan.getFirstRepaymentDate(),date.plusMonths(1)):
+                first=loan.getTenorMonths()==null?Objects.requireNonNullElse(loan.getFirstRepaymentDate(),loan.getRepaymentFrequency().advance(date, 1)):
                     LoanTenure.fromSnapshot(schedules.parseSummary(loan.getFinancialSnapshot()),loan.getTenorMonths()).firstDate(date,loan.getRepaymentFrequency());
                 if(issue==null && (date.isBefore(((java.sql.Date)record.get("application_date")).toLocalDate())
                     || loan.getFirstRepaymentDate()!=null && !loan.getFirstRepaymentDate().equals(first)))issue="recording.error.batchDate";
@@ -1636,15 +1639,15 @@ public class LoanRecordingService {
         if(Boolean.TRUE.equals(policy.get("disbursementProofRequired")))check(files.stream().anyMatch(file->!file.isEmpty()),"attachments");
         check(f.getAmount().compareTo(loan.getAmount())==0,"disbursementAmount");LocalDate first=f.getFirstPaymentDate()!=null?f.getFirstPaymentDate():loan.getFirstRepaymentDate();
         var fundingTenure=loan.getTenorMonths()==null?null:LoanTenure.fromSnapshot(schedules.parseSummary(loan.getFinancialSnapshot()),loan.getTenorMonths());
-        if(fundingTenure!=null && "WEEKS".equals(fundingTenure.unit())){
-            var weeklyFirst=fundingTenure.firstDate(f.getEffectiveDate(),loan.getRepaymentFrequency());
-            check(f.getFirstPaymentDate()==null || weeklyFirst.equals(f.getFirstPaymentDate()),"weeklyDate");
-            first=weeklyFirst;
+        if(fundingTenure!=null && RepaymentFrequency.forTenureUnit(fundingTenure.unit()) != null){
+            var requiredFirst=fundingTenure.firstDate(f.getEffectiveDate(),loan.getRepaymentFrequency());
+            check(f.getFirstPaymentDate()==null || requiredFirst.equals(f.getFirstPaymentDate()),loan.getRepaymentFrequency()==RepaymentFrequency.WEEKLY?"weeklyDate":"biweeklyDate");
+            first=requiredFirst;
         }
         check(first!=null,"date");
         if(loan.getApplicantMemberId()==null&&loan.getFirstRepaymentDate()!=null)check(Objects.equals(first,loan.getFirstRepaymentDate()),"terms");
         check(!f.getEffectiveDate().isBefore(((java.sql.Date)record.get("application_date")).toLocalDate()) && first.isAfter(f.getEffectiveDate()),"date");
-        if(fundingTenure==null)check(!first.isAfter(f.getEffectiveDate().plusMonths(1)),"date");
+        if(fundingTenure==null)check(!first.isAfter(loan.getRepaymentFrequency().advance(f.getEffectiveDate(), 1)),"date");
         UUID period=periods.period(a.getSaccoId(),f.getEffectiveDate(),a.getMemberId(),clock.now());
         var pendingCharges=charges.pending(loan);
         var chargePlan=charges.frozen(a,loan.getId());
@@ -1925,7 +1928,7 @@ public class LoanRecordingService {
         if(f.getTopUpSourceLoanId()!=null)check(p.isTopUpAllowed() && !p.isCustomRecordingConfiguration(),"topUpReplacementProduct");
         check((p.getMinimumAmount()==null || f.getPrincipal().compareTo(p.getMinimumAmount())>=0) && (p.getMaximumAmount()==null || f.getPrincipal().compareTo(p.getMaximumAmount())<=0),"productLimits");
         if (p.isMonthlyMinimum()) {
-            LoanAmortizationCalculator.monthlyMinimumQuote(f.getPrincipal(), f.getMonthlyPrincipalMinimum(), p.getInterestRate(), p.getInterestAccrualMode());
+            LoanAmortizationCalculator.openEndedQuote(f.getPrincipal(), f.getMonthlyPrincipalMinimum(), p.getInterestRate(), p.getInterestAccrualMode(), p.getResolvedRepaymentFrequency());
             f.setMonths(null);
             f.setTenureUnit(null);
             f.setTenureValue(null);
@@ -1949,8 +1952,8 @@ public class LoanRecordingService {
         return new LoanTenure(unit==null?"MONTHS":unit,value);
     }
     private LoanAmortizationCalculator.Result calculate(RecordForm f,LoanProductSetting p){
-        if (p.isMonthlyMinimum()) return LoanAmortizationCalculator.monthlyMinimumQuote(
-            f.getPrincipal(), f.getMonthlyPrincipalMinimum(), p.getInterestRate(), p.getInterestAccrualMode());
+        if (p.isMonthlyMinimum()) return LoanAmortizationCalculator.openEndedQuote(
+            f.getPrincipal(), f.getMonthlyPrincipalMinimum(), p.getInterestRate(), p.getInterestAccrualMode(), p.getResolvedRepaymentFrequency());
         var term=tenure(f);BigDecimal flat=term.flatInterest(f.getPrincipal(),p.getInterestRate());
         if("CUSTOM".equals(f.getLoanMode()))flat="AMOUNT".equals(f.getInterestEntry())?f.getInterestAmount():"WHOLE_LOAN".equals(f.getInterestBasis())?f.getPrincipal().multiply(p.getInterestRate()).setScale(2,RoundingMode.HALF_UP):flat;
         return term.calculate(f.getPrincipal(),p.getInterestRate(),p.getInterestMethod(),p.getResolvedRepaymentFrequency(),null,flat,

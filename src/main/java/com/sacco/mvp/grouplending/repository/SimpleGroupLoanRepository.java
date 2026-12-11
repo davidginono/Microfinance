@@ -62,8 +62,8 @@ public class SimpleGroupLoanRepository {
             scoped as not materialized (select id,applicant_member_id,status,repayment_frequency,installment_amount,amount,financial_snapshot from loan_applications
               where sacco_id=? and station_id=? and id is distinct from ?::uuid),
             debt as (select l.applicant_member_id client,count(*) active_loans,
-              count(*) filter(where l.amount is null or l.amount<=0 or l.installment_amount is null or l.installment_amount<=0 or l.repayment_frequency not in ('MONTHLY','WEEKLY') or l.repayment_frequency is null) missing_debt,
-              sum(case when l.repayment_frequency='WEEKLY' then ceil(greatest(l.installment_amount,coalesce((l.financial_snapshot->>'maximumInstallmentAmount')::numeric,l.installment_amount))*5200/12)/100 else greatest(l.installment_amount,coalesce((l.financial_snapshot->>'maximumInstallmentAmount')::numeric,l.installment_amount)) end) monthly_debt
+              count(*) filter(where l.amount is null or l.amount<=0 or l.installment_amount is null or l.installment_amount<=0 or l.repayment_frequency not in ('MONTHLY','WEEKLY','BIWEEKLY') or l.repayment_frequency is null) missing_debt,
+              sum(loan_monthly_equivalent(greatest(l.installment_amount,coalesce((l.financial_snapshot->>'maximumInstallmentAmount')::numeric,l.installment_amount)),l.repayment_frequency)) monthly_debt
               from scoped l join selected s on s.client=l.applicant_member_id where l.status in ('DISBURSED','PAR','DEFAULTED') group by l.applicant_member_id),
             risk as (select l.applicant_member_id client,count(*) risk_loans from scoped l join selected s on s.client=l.applicant_member_id
               where l.status in ('PAR','DEFAULTED','WRITTEN_OFF') group by l.applicant_member_id),
@@ -131,7 +131,7 @@ public class SimpleGroupLoanRepository {
     public java.math.BigDecimal monthlyDebt(AppUserPrincipal a,UUID group){
         return jdbc.queryForObject("""
             with selected as (select client_id from lending_group_member where group_id=? and sacco_id=? and station_id=? and ends_on is null),
-            debts as (select l.id,case when l.repayment_frequency='WEEKLY' then ceil(greatest(l.installment_amount,coalesce((l.financial_snapshot->>'maximumInstallmentAmount')::numeric,l.installment_amount))*5200/12)/100 else greatest(l.installment_amount,coalesce((l.financial_snapshot->>'maximumInstallmentAmount')::numeric,l.installment_amount)) end monthly
+            debts as (select l.id,loan_monthly_equivalent(greatest(l.installment_amount,coalesce((l.financial_snapshot->>'maximumInstallmentAmount')::numeric,l.installment_amount)),l.repayment_frequency) monthly
              from loan_applications l where l.sacco_id=? and l.station_id=? and l.status in('DISBURSED','PAR','DEFAULTED','WRITTEN_OFF')
              and (l.applicant_member_id in(select client_id from selected) or exists(select 1 from lending_shared_credit_obligation o
                join selected s on s.client_id=o.client_id where o.loan_id=l.id and o.funded)))

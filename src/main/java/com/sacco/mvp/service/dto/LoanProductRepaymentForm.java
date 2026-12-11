@@ -17,5 +17,6 @@ public class LoanProductRepaymentForm {
     private LoanProductSetting.TopUpPercentageBasis topUpPercentageBasis;
     private EarlyPayoffInterest earlyPayoffInterest;
     private Boolean monthlyMinimum;
+    private com.sacco.mvp.domain.RepaymentFrequency openEndedFrequency;
     private InterestAccrualMode interestAccrualMode;
 }

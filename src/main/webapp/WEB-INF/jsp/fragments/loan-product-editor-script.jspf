@@ -444,8 +444,10 @@
                     const frequency = penalty.querySelector('[data-penalty-frequency]');
                     const unit = form.elements.tenureUnit?.value;
                     if (frequency) {
-                        const weekly = unit === 'WEEKS' || (unit === frequency.dataset.unit && frequency.dataset.current === 'WEEKLY');
-                        frequency.value = weekly ? frequency.dataset.weekly : frequency.dataset.monthly;
+                        const period = form.elements.monthlyMinimum?.value === 'true' ? form.elements.openEndedFrequency.value
+                            : unit === 'BIWEEKS' ? 'BIWEEKLY' : unit === 'WEEKS' ? 'WEEKLY'
+                            : unit === frequency.dataset.unit ? frequency.dataset.current : 'MONTHLY';
+                        frequency.value = frequency.dataset[(period || 'MONTHLY').toLowerCase()];
                     }
                     control('enabled').setAttribute('aria-expanded', String(enabled));
                     workspace.querySelectorAll('[data-penalty-if]').forEach(section => {
@@ -456,7 +458,8 @@
                     });
                 };
                 penalty.addEventListener('change', renderPenalty);
-                form.elements.tenureUnit?.addEventListener('change', renderPenalty);
+                for (const field of ['tenureUnit', 'openEndedFrequency', 'monthlyMinimum'])
+                    form.elements[field]?.addEventListener('change', renderPenalty);
                 window.addEventListener('pageshow', renderPenalty);
                 workspace.querySelectorAll('[data-penalty-route]').forEach(route => {
                     const rows = () => [...route.querySelectorAll('[data-penalty-step]')];

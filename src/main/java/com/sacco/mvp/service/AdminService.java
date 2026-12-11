@@ -3038,6 +3038,7 @@ public class AdminService {
         var current=loanProduct(saccoId,productId);
         if(current.isMonthlyMinimum() && repaymentForm!=null && Boolean.FALSE.equals(repaymentForm.getMonthlyMinimum())) {
             setMonthlyMinimum(current,adminId,false);
+            current.setRepaymentFrequency(RepaymentFrequency.MONTHLY);
         }
         BigDecimal coverage=collateralCoverage(collateralRequired,collateralCoveragePercent);
         boolean applicationChanged=increasedOrChangedPositive(normalizeApplicationFee(applicationFee),
@@ -3146,9 +3147,14 @@ public class AdminService {
         }
         if (form != null && form.getMonthlyMinimum() != null) {
             if (form.getMonthlyMinimum() && (product.getInterestMethod() != InterestMethod.REDUCING_BALANCE
-                    || product.getResolvedRepaymentFrequency() != RepaymentFrequency.MONTHLY
                     || product.getInterestAccrualMode() == null || product.isCustomRecordingConfiguration())) {
                 throw new IllegalArgumentException("minimumLoan.error.product");
+            }
+            if (form.getMonthlyMinimum() && form.getOpenEndedFrequency() != null
+                    && form.getOpenEndedFrequency() != product.getResolvedRepaymentFrequency()) {
+                auditService.log("LOAN_PRODUCT", product.getId(), "ADMIN_CONFIGURE_REPAYMENT_FREQUENCY", adminId,
+                    Map.of("frequency", product.getResolvedRepaymentFrequency()), Map.of("frequency", form.getOpenEndedFrequency()));
+                product.setRepaymentFrequency(form.getOpenEndedFrequency());
             }
             if (form.getMonthlyMinimum() != product.isMonthlyMinimum()) setMonthlyMinimum(product,adminId,form.getMonthlyMinimum());
         }

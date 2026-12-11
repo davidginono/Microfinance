@@ -707,7 +707,7 @@ public class LoanRecordingController {
         if("AMOUNT".equals(d.interestEntry()))terms.add(printField("recording.interestEntry",label("recording.entry.AMOUNT",locale),locale));
         else {var percent=java.text.NumberFormat.getPercentInstance(locale);percent.setMaximumFractionDigits(4);
             terms.add(printField("recording.rate",percent.format(d.rate())+" "+label("CUSTOM".equals(d.loanMode())?"recording.basis."+d.interestBasis():"recording.annual",locale),locale));}
-        terms.add(printField("recording.method",label("recording.method."+d.method(),locale),locale));terms.add(printField("recording.tenureUnit",("OPEN".equals(d.tenureUnit())?"":d.tenureValue()+" ")+label("recording.tenure."+d.tenureUnit(),locale),locale));
+        terms.add(printField("recording.method",label("recording.method."+d.method(),locale),locale));terms.add(printField("loan.tenor.label",("OPEN".equals(d.tenureUnit())?"":d.tenureValue()+" ")+label("recording.tenure."+d.tenureUnit(),locale),locale));
         terms.add(printField("recording.frequency",label("recording.frequency."+d.frequency(),locale),locale));terms.add(printField("recording.firstPaymentDate",statementDate(d.firstPaymentDate(),locale),locale));
         if(d.monthlyPrincipalMinimum()!=null) {
             terms.add(printField("minimumLoan.principal",statementMoney(d.monthlyPrincipalMinimum(),locale),locale));
@@ -790,7 +790,7 @@ public class LoanRecordingController {
         lines.add(label("recording.installment",locale)+": TZS "+statementMoney(d.installment(),locale)+" / "+label("recording.frequency."+d.frequency(),locale));
         lines.add(label("recording.contractInterest",locale)+": TZS "+statementMoney(d.contractualInterest(),locale));
         if(!"AMOUNT".equals(d.interestEntry())){var percent=java.text.NumberFormat.getPercentInstance(locale);percent.setMaximumFractionDigits(4);lines.add(label("recording.rate",locale)+": "+percent.format(d.rate())+" "+label("CUSTOM".equals(d.loanMode())?"recording.basis."+d.interestBasis():"recording.annual",locale));}
-        lines.add(label("recording.method",locale)+": "+label("recording.method."+d.method(),locale));lines.add(label("recording.tenureUnit",locale)+": "+("OPEN".equals(d.tenureUnit())?"":d.tenureValue()+" ")+label("recording.tenure."+d.tenureUnit(),locale));
+        lines.add(label("recording.method",locale)+": "+label("recording.method."+d.method(),locale));lines.add(label("loan.tenor.label",locale)+": "+("OPEN".equals(d.tenureUnit())?"":d.tenureValue()+" ")+label("recording.tenure."+d.tenureUnit(),locale));
         for(var row:d.schedule())lines.add(row.number()+" | "+com.sacco.mvp.service.ApplicationTimestamps.date(row.date())+" | "+label("recording.principal",locale)+": "+row.principal()+" | "+label("recording.interest",locale)+": "+row.interest()+" | TZS "+row.amount());
         return new Document(label(movement!=null && movement.reversesId()!=null?"recording.document."+movement.kind():"recording.topUp.breakdown",locale),d.institution(),d.branch(),"loan-top-up-"+p.loanNumber()+".pdf",lines);
     }

@@ -73,14 +73,14 @@ function fixture(withCharges=false) {
   const dom = new JSDOM(`<html lang="en"><form data-loan-form>
     <input name="_csrf" value="token"><select id="loanMode" name="loanMode"><option>CONFIGURED</option><option>CUSTOM</option></select>
     <div data-configured-product><select id="productId" name="productId"><option value="product" data-tenure-unit="MONTHS" data-minimum-amount="1000.00" data-maximum-amount="9007199254740991.01" data-minimum-tenure="3" data-maximum-tenure="24">Business loan</option><option value="daily-product" data-tenure-unit="DAYS" data-minimum-amount="500.00" data-maximum-amount="5000.00" data-minimum-tenure="7" data-maximum-tenure="30">Day loan</option><option value="yearly-product" data-tenure-unit="YEARS">Year loan</option><option value="weekly-product" data-tenure-unit="WEEKS" data-minimum-tenure="2" data-maximum-tenure="8">Week loan</option></select></div>
-    <label><input id="monthlyPrincipalMinimum" name="monthlyPrincipalMinimum"></label><input id="principal" name="principal"><small data-product-amount-limits data-unavailable="Unavailable" hidden><span data-limit-min></span> to <span data-limit-max></span></small><label data-tenure-type><select id="tenureUnit" name="tenureUnit"><option value=""></option><option>DAYS</option><option>WEEKS</option><option>MONTHS</option><option>YEARS</option></select></label>
+    <p data-open-period hidden><span></span></p><label><input id="monthlyPrincipalMinimum" name="monthlyPrincipalMinimum"></label><input id="principal" name="principal"><small data-product-amount-limits data-unavailable="Unavailable" hidden><span data-limit-min></span> to <span data-limit-max></span></small><label data-tenure-type><select id="tenureUnit" name="tenureUnit"><option value=""></option><option>DAYS</option><option>WEEKS</option><option>BIWEEKS</option><option>MONTHS</option><option>YEARS</option></select></label>
     <label data-tenure-number><span data-tenure-label data-empty="Number of" data-days="Number of days" data-weeks="Number of weeks" data-months="Number of months" data-years="Number of years"></span><input id="tenureValue" name="tenureValue"><small data-product-tenure-limits hidden><span data-limit-min></span> to <span data-limit-max></span> <span data-limit-unit></span></small></label>
     <div data-custom-terms><select id="customMethod" name="customMethod"><option value="FLAT_RATE">Flat rate</option><option value="REDUCING_BALANCE">Reducing balance</option></select><select id="interestEntry" name="interestEntry"><option value="PERCENTAGE">PERCENTAGE</option><option value="AMOUNT">AMOUNT</option></select>
     <label data-custom-percentage><input id="interestPercent" name="interestPercent"></label>
     <label data-custom-percentage><select id="interestBasis" name="interestBasis"><option value="WHOLE_LOAN">For the whole loan</option><option value="ANNUAL">Annual rate</option></select><small data-reducing-terms-note hidden>Reducing balance uses an annual percentage. For whole-loan interest, select Flat rate.</small></label>
-    <label data-custom-amount><input id="interestAmount" name="interestAmount"></label><select id="customFrequency" name="customFrequency"><option value="MONTHLY">Monthly</option><option value="WEEKLY">Weekly</option></select></div>
+    <label data-custom-amount><input id="interestAmount" name="interestAmount"></label><select id="customFrequency" name="customFrequency"><option value="MONTHLY">Monthly</option><option value="WEEKLY">Weekly</option><option value="BIWEEKLY">Bi-weekly</option></select></div>
     <div data-interest-preview data-error="Check the loan terms" data-days="Days" data-weeks="Weeks" data-months="Months" data-years="Years"><span data-interest-spinner hidden><span class="app-loading-spinner" data-loading-size="small"></span></span><output data-interest-value></output><p data-interest-description></p></div>
-    <section data-schedule-preview hidden><span data-schedule-summary data-monthly="Monthly" data-weekly="Weekly" data-monthly-period="Month {0}" data-weekly-period="Week {0}"></span><table><tbody data-schedule-rows></tbody><tfoot><tr><td data-schedule-principal-total></td><td data-schedule-interest-total></td></tr></tfoot></table></section>
+    <section data-schedule-preview hidden><span data-schedule-summary data-biweekly="Bi-weekly" data-biweekly-period="Installment {0}" data-monthly="Monthly" data-weekly="Weekly" data-monthly-period="Month {0}" data-weekly-period="Week {0}"></span><table><tbody data-schedule-rows></tbody><tfoot><tr><td data-schedule-principal-total></td><td data-schedule-interest-total></td></tr></tfoot></table></section>
     ${withCharges ? '<section data-charge-preview data-custom-allowed="true"><h2>Charges<span data-charge-loading data-ui-loading-region hidden></span></h2><div data-charge-kind="APPLICATION"><input name="customApplicationCharge" data-charge-amount></div></section><p data-charge-error hidden></p>' : ''}
     <fieldset data-penalty-agreement disabled hidden><input name="penaltyPolicy"><p data-penalty-summary></p>
       <select name="penaltyAgreed"><option></option><option>true</option><option>false</option></select>
@@ -102,17 +102,19 @@ function fixture(withCharges=false) {
   return {w,set,run,respond,requests,dom};
 }
 
-test('monthly minimum replaces the term and sends the entered principal minimum',async()=>{
+test('open-ended bi-weekly minimum replaces the term and sends the entered principal minimum',async()=>{
   const {w,set,run,requests,dom}=fixture();
   const d=w.document,product=d.getElementById('productId');
   product.selectedOptions[0].dataset.monthlyMinimum='true';
+  product.selectedOptions[0].dataset.repaymentFrequency='BIWEEKLY';
   set('productId',product.value);set('principal','1000');set('monthlyPrincipalMinimum','100');
   assert.equal(d.getElementById('monthlyPrincipalMinimum').required,true);
+  assert.equal(d.querySelector('[data-open-period] span').textContent,'Bi-weekly');
   assert.equal(d.getElementById('tenureValue').disabled,true);
   const pending=run();
   assert.equal(requests[0].options.body.get('monthlyPrincipalMinimum'),'100');
   assert.equal(requests[0].options.body.has('tenureValue'),false);
-  requests[0].resolve({ok:true,json:async()=>({installment:'120.00',ratePercent:'24',schedule:[],tenureUnit:'OPEN',frequency:'MONTHLY'})});
+  requests[0].resolve({ok:true,json:async()=>({installment:'120.00',ratePercent:'24',schedule:[],tenureUnit:'OPEN',frequency:'BIWEEKLY'})});
   await pending;
   set('productId','daily-product');
   assert.equal(d.getElementById('monthlyPrincipalMinimum').disabled,true);
@@ -251,6 +253,9 @@ test('weekly products use their unit and range and customised weeks require week
   const frequency=document.querySelector('#customFrequency');
   assert.equal(frequency.value,'WEEKLY');
   assert.equal(frequency.options[0].disabled,true);
+  set('tenureUnit','BIWEEKS');
+  assert.equal(frequency.value,'BIWEEKLY');
+  assert.equal(frequency.options[1].disabled,true);
   set('tenureUnit','MONTHS');
   assert.equal(frequency.options[0].disabled,false);
   dom.window.close();

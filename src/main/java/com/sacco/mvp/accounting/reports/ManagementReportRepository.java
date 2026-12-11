@@ -126,7 +126,7 @@ public class ManagementReportRepository {
           LEFT JOIN contract_counts cc ON cc.loan_application_id=c.loan_application_id WHERE c.monthly_principal_minimum IS NULL GROUP BY c.loan_application_id,cc.total
           UNION ALL
           SELECT c.loan_application_id,NULL::bigint,NULL::numeric,sum(m.interest),sum(m.excluded),0::numeric,
-              NULL::numeric,NULL::date,c.contract->>'calculationVersion'='MONTHLY_MINIMUM_V1',NULL::bigint,
+              NULL::numeric,NULL::date,c.contract->>'calculationVersion' in ('MONTHLY_MINIMUM_V1','OPEN_ENDED_V2'),NULL::bigint,
               coalesce(sum(m.principal-m.principal_paid) FILTER(WHERE m.due_date<:through),0),
               coalesce(sum(m.interest-m.interest_paid-m.excluded) FILTER(WHERE m.due_date<:through),0),
               min(m.due_date) FILTER(WHERE m.due_date<:through AND m.principal+m.interest>m.principal_paid+m.interest_paid+m.excluded)

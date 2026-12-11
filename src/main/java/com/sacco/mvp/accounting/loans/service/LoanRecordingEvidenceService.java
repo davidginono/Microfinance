@@ -307,7 +307,7 @@ public class LoanRecordingEvidenceService {
         accounting.requireActor(actor,"LOAN_RECORDING_CREATE");
         applications.details(actor,form.getApplicationId());
         var snapshot=applications.quote(actor,application(form));
-        return LoanAmortizationCalculator.MONTHLY_MINIMUM_VERSION.equals(snapshot.get("calculationVersion")) ? null : snapshot;
+        return LoanAmortizationCalculator.isOpenEnded(snapshot) ? null : snapshot;
     }
 
     public LoanRecordingService.Quote applicationQuote(AppUserPrincipal actor,RecordForm form,Map<String,Object> snapshot) {

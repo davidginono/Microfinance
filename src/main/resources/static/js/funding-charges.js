@@ -4,12 +4,12 @@
     ready(()=>document.querySelectorAll('form[data-funding-quote-url]').forEach(form=>{
         if(form.dataset.fundingReady)return;form.dataset.fundingReady='true';
         const date=form.elements.disbursementDate,amount=form.elements.depositAmount;
-        const weeklyFirst=form.querySelector('[data-weekly-first-date]');
-        if(weeklyFirst){
+        const fixedFirst=form.querySelector('[data-first-payment-days]');
+        if(fixedFirst?.dataset.firstPaymentDays){
             const updateFirstDate=()=>{
                 const disbursed=new Date(date.value+'T00:00:00Z');
-                weeklyFirst.value=Number.isNaN(disbursed.getTime())?'':new Date(disbursed.setUTCDate(disbursed.getUTCDate()+7)).toISOString().slice(0,10);
-                weeklyFirst.dispatchEvent(new Event('change',{bubbles:true}));
+                fixedFirst.value=Number.isNaN(disbursed.getTime())?'':new Date(disbursed.setUTCDate(disbursed.getUTCDate()+Number(fixedFirst.dataset.firstPaymentDays))).toISOString().slice(0,10);
+                fixedFirst.dispatchEvent(new Event('change',{bubbles:true}));
             };
             date.addEventListener('input',updateFirstDate);
             date.addEventListener('change',updateFirstDate);

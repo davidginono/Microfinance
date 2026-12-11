@@ -719,11 +719,15 @@ public class LoanRecordingRepository {
                 with imported(id,loan,due) as (values %s)
                 select v.id,l.loan_application_id,v.due from imported v join loan_ledgers l on l.loan_application_id=v.loan
                 join loan_applications a on a.id=v.loan
-                cross join lateral (select (extract(year from v.due)::int-extract(year from a.first_repayment_date)::int)*12+
-                    extract(month from v.due)::int-extract(month from a.first_repayment_date)::int months) n
-                where l.sacco_id=? and l.station_id=? and l.monthly_principal_minimum is not null and n.months>=0
-                and v.due=(a.first_repayment_date+n.months*interval '1 month')::date
-                and v.id=md5(v.loan::text||'/'||(n.months+1))::uuid
+                cross join lateral (select case a.repayment_frequency
+                    when 'WEEKLY' then (v.due-a.first_repayment_date)/7
+                    when 'BIWEEKLY' then (v.due-a.first_repayment_date)/14
+                    when 'MONTHLY' then (extract(year from v.due)::int-extract(year from a.first_repayment_date)::int)*12
+                        +extract(month from v.due)::int-extract(month from a.first_repayment_date)::int
+                    end periods) n
+                where l.sacco_id=? and l.station_id=? and l.monthly_principal_minimum is not null and n.periods>=0
+                and v.due=loan_installment_due_date(a.first_repayment_date,a.repayment_frequency,n.periods)
+                and v.id=md5(v.loan::text||'/'||(n.periods+1))::uuid
                 """.formatted(String.join(",",values)),row->{result.put(row.getObject(1,UUID.class),
                     new ReceiptInstalment(row.getObject(2,UUID.class),row.getObject(3,LocalDate.class)));},parameters.toArray());
         }
@@ -990,7 +994,7 @@ public class LoanRecordingRepository {
     }
     public List<StatementTerms> statementTerms(AppUserPrincipal a,UUID client,UUID loan){return jdbc.query("""
         select coalesce((a.financial_snapshot->'recordedCharges')::text,'') charge_snapshot,a.id,a.tenor_months,coalesce(a.first_repayment_date,r.first_payment_date) first_payment_date,a.final_due_date,
-        case when a.financial_snapshot->>'calculationVersion'='MONTHLY_MINIMUM_V1' then 'OPEN' else coalesce(a.financial_snapshot->>'tenureUnit','MONTHS') end tenure_unit,
+        case when a.financial_snapshot->>'calculationVersion' in ('MONTHLY_MINIMUM_V1','OPEN_ENDED_V2') then 'OPEN' else coalesce(a.financial_snapshot->>'tenureUnit','MONTHS') end tenure_unit,
         coalesce((a.financial_snapshot->>'tenureValue')::integer,a.tenor_months) tenure_value,
         case when a.financial_snapshot->>'loanMode'='CUSTOM' then case when a.financial_snapshot->>'interestEntry'='AMOUNT' then 'AMOUNT' else coalesce(a.financial_snapshot->>'interestBasis','WHOLE_LOAN') end else 'ANNUAL' end rate_basis,
         (a.financial_snapshot::jsonb->>'interestRate')::numeric rate,
@@ -1010,11 +1014,12 @@ public class LoanRecordingRepository {
             r.getBigDecimal("installment"),r.getString("sacco_name"),r.getString("branch_name"),r.getString("rate_basis"),r.getString("tenure_unit"),r.getInt("tenure_value"),r.getObject("final_due_date",LocalDate.class),r.getString("charge_snapshot"),r.getBigDecimal("fixed_interest")),client,a.getSaccoId(),a.getStationId(),loan,loan);}
     public List<Choice> products(AppUserPrincipal a,String search,int page,boolean topUp){return jdbc.query("""
         select id,coalesce(product_name,loan_type) label,coalesce(tenure_unit,'MONTHS') tenure_unit,minimum_amount,maximum_amount,monthly_minimum,
+             case tenure_unit when 'WEEKS' then 'WEEKLY' when 'BIWEEKS' then 'BIWEEKLY' else repayment_frequency end repayment_frequency,
         coalesce(min_tenure,case when min_repayment_months>0 then min_repayment_months else 1 end) minimum_tenure,
         coalesce(max_tenure,max_repayment_months,600) maximum_tenure from loan_product_settings where sacco_id=? and active and not custom_recording_configuration
         and coalesce(product_status,'ACTIVE')='ACTIVE' and (not ? or top_up_allowed) and strpos(lower(coalesce(product_name,loan_type)),?)>0
         order by coalesce(display_order,2147483647),id limit 26 offset ?
-        """,(r,n)->new Choice(r.getObject("id",UUID.class),r.getString("label"),"",r.getString("tenure_unit"),r.getString("minimum_amount"),r.getString("maximum_amount"),r.getInt("minimum_tenure"),r.getInt("maximum_tenure"),r.getBoolean("monthly_minimum")),a.getSaccoId(),topUp,search.toLowerCase(Locale.ROOT),page*25);}
+        """,(r,n)->new Choice(r.getObject("id",UUID.class),r.getString("label"),"",r.getString("tenure_unit"),r.getString("minimum_amount"),r.getString("maximum_amount"),r.getInt("minimum_tenure"),r.getInt("maximum_tenure"),r.getBoolean("monthly_minimum"),r.getString("repayment_frequency")),a.getSaccoId(),topUp,search.toLowerCase(Locale.ROOT),page*25);}
     public List<Choice> filterProducts(AppUserPrincipal a,String search,int page){return jdbc.query("""
         select id,coalesce(product_name,loan_type) label from loan_product_settings where sacco_id=?
         and strpos(lower(coalesce(product_name,loan_type)),?)>0
@@ -1023,9 +1028,10 @@ public class LoanRecordingRepository {
 
     public Optional<Choice> filterProduct(AppUserPrincipal a,UUID id){return jdbc.query("""
         select id,coalesce(product_name,loan_type) label,coalesce(tenure_unit,'MONTHS') tenure_unit,minimum_amount,maximum_amount,monthly_minimum,
+             case tenure_unit when 'WEEKS' then 'WEEKLY' when 'BIWEEKS' then 'BIWEEKLY' else repayment_frequency end repayment_frequency,
         coalesce(min_tenure,case when min_repayment_months>0 then min_repayment_months else 1 end) minimum_tenure,
         coalesce(max_tenure,max_repayment_months,600) maximum_tenure from loan_product_settings where sacco_id=? and id=?
-        """,(r,n)->new Choice(r.getObject("id",UUID.class),r.getString("label"),"",r.getString("tenure_unit"),r.getString("minimum_amount"),r.getString("maximum_amount"),r.getInt("minimum_tenure"),r.getInt("maximum_tenure"),r.getBoolean("monthly_minimum")),a.getSaccoId(),id).stream().findFirst();}
+        """,(r,n)->new Choice(r.getObject("id",UUID.class),r.getString("label"),"",r.getString("tenure_unit"),r.getString("minimum_amount"),r.getString("maximum_amount"),r.getInt("minimum_tenure"),r.getInt("maximum_tenure"),r.getBoolean("monthly_minimum"),r.getString("repayment_frequency")),a.getSaccoId(),id).stream().findFirst();}
     public List<Choice> accounts(AppUserPrincipal a,String purpose,String search,int page){return jdbc.query("""
         select id,code||' - '||name label,purpose from gl_account where sacco_id=? and active and
         ((? in ('FUNDING_MONEY','MONEY') and gl_loan_disbursement_account(id,sacco_id))

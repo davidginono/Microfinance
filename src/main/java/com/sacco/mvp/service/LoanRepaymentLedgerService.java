@@ -126,7 +126,7 @@ public class LoanRepaymentLedgerService {
         BigDecimal principal = money(loan.getAmount());
         require(principal.signum() > 0, "amount");
         var terms = mapper.readValue(loan.getFinancialSnapshot(), new TypeReference<Map<String,Object>>() {});
-        boolean recurring = LoanAmortizationCalculator.MONTHLY_MINIMUM_VERSION.equals(terms.get("calculationVersion"));
+        boolean recurring = LoanAmortizationCalculator.isOpenEnded(terms);
         List<LoanLedgerInstallment> rows = recurring ? List.of() : parseSchedule(loan);
         require(recurring || rows.stream().map(LoanLedgerInstallment::getPrincipal).reduce(ZERO, BigDecimal::add)
             .compareTo(principal) == 0, "schedule");

@@ -4310,7 +4310,7 @@ public class LoanReportService {
             }
 
             drawTable(
-                new String[]{"Loan #", "Application ID", "Loan ID", "Amount", "Tenure", "Fees", "Deductions", "Status", "Disbursed / Due"},
+                new String[]{"Loan #", "Application ID", "Loan ID", "Amount", "Period", "Fees", "Deductions", "Status", "Disbursed / Due"},
                 new float[]{28f, 54f, 42f, 56f, 46f, 66f, 64f, 48f, contentWidth() - 404f},
                 rows,
                 SMALL_SIZE,

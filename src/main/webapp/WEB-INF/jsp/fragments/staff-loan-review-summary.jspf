@@ -96,7 +96,7 @@
                 <dd data-disbursement-loan-amount-display>TZS <fmt:formatNumber value="${reviewLoanAmount}" minFractionDigits="0" maxFractionDigits="2" /></dd>
             </div>
             <div>
-                <dt><spring:message code="loan.tenor.label" text="Tenor" /></dt>
+                <dt><spring:message code="loan.tenor.label" text="Period" /></dt>
                 <spring:message code="newloan.calculation.tenure" var="reviewTenureLabel" />
                 <c:set var="reviewTenureSummary" value="${processedLoanDetail ? loan.repaymentSummary : repaymentSummary}" />
                 <dd><c:choose><c:when test="${not empty reviewTenureSummary[reviewTenureLabel]}"><c:out value="${reviewTenureSummary[reviewTenureLabel]}" /></c:when><c:otherwise><c:out value="${reviewLoanTenorMonths}" /> <spring:message code="common.months" text="month(s)" /></c:otherwise></c:choose></dd>

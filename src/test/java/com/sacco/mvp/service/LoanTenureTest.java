@@ -25,6 +25,32 @@ class LoanTenureTest {
             }
         }
     }
+    @Test void biweeklyDatesAndPricingUseFourteenDaysAndTwentySixPeriodsPerYear() {
+        var frequency=RepaymentFrequency.BIWEEKLY;
+        var term=new LoanTenure("BIWEEKS",6);
+        var start=LocalDate.of(2026,12,31);
+        assertThat(term.payments(frequency)).isEqualTo(6);
+        assertThat(term.end(start)).isEqualTo(start.plusDays(84));
+        var quote=term.calculate(new BigDecimal("1000"),new BigDecimal("0.26"),InterestMethod.REDUCING_BALANCE,
+            frequency,null,BigDecimal.ZERO);
+        assertThat(quote.rows().getFirst().interest()).isEqualByComparingTo("10");
+        assertThat(quote.rows().getLast().remainingPrincipal()).isZero();
+        assertThat(LoanAmortizationCalculator.monthlyEquivalent(new BigDecimal("100"),frequency)).isEqualByComparingTo("216.67");
+
+        var exactDays=new LoanTenure("DAYS",30);
+        var first=exactDays.firstDate(start,frequency);
+        assertThat(first).isEqualTo(start.plusDays(2));
+        assertThat(exactDays.dueDate(start,first,frequency,2,3)).isEqualTo(start.plusDays(16));
+        assertThat(exactDays.dueDate(start,first,frequency,3,3)).isEqualTo(start.plusDays(30));
+    }
+
+    @Test void legacyMinimumQuotesUseTheOriginalMonthlyPeriod() {
+        var old=Map.<String,Object>of("calculationVersion","MONTHLY_MINIMUM_V1","monthlyPrincipalMinimum",100,
+            "interestRate","0.24","accrualMode","PERIODIC");
+        assertThat(LoanAmortizationCalculator.estimate(new BigDecimal("1000"),null,old).installment())
+            .isEqualByComparingTo("120.00");
+    }
+
     @Test void weeklyTenureHasOnePaymentPerWeekAndPricesFromExactWeeks() {
         var weekly=RepaymentFrequency.WEEKLY;
         var term=new LoanTenure("WEEKS",13);

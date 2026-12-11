@@ -52,9 +52,9 @@ public class FinancialDetailsService {
         for (LoanAmortizationCalculator.Installment installment : calculation.rows()) {
             Map<String, String> row = new LinkedHashMap<>();
             row.put("pmtNo", String.valueOf(installment.number()));
-            boolean weekly = "WEEKLY".equals(snapshot.get("repaymentFrequency"));
-            row.put("month", messageSource.getMessage(weekly ? "repayment.period.WEEKLY" : "repayment.period.MONTHLY",
-                new Object[]{installment.number()}, (weekly ? "Week " : "Month ") + installment.number(), LocaleContextHolder.getLocale()));
+            String frequency = java.util.Objects.toString(snapshot.get("repaymentFrequency"), "MONTHLY");
+            row.put("month", messageSource.getMessage("repayment.period." + frequency,
+                new Object[]{installment.number()}, ("WEEKLY".equals(frequency) ? "Week " : "BIWEEKLY".equals(frequency) ? "Installment " : "Month ") + installment.number(), LocaleContextHolder.getLocale()));
             row.put("dueDate", row.get("month"));
             row.put("beginningBalance",formatTzs(scheduledBalance));
             scheduledBalance = scheduledBalance.subtract(installment.amount());

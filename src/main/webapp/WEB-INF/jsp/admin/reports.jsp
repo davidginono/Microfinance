@@ -68,7 +68,7 @@
                     <li>Loan Application ID</li>
                     <li>Client details</li>
                     <li>Approved product</li>
-                    <li>Approved amount and tenure</li>
+                    <li><spring:message code="reports.approvedAmountAndPeriod" /></li>
                     <li>Estimated fee/insurance deductions</li>
                     <li>Guarantor details</li>
                     <li>Approval decision summary</li>

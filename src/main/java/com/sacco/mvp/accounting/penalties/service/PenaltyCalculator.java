@@ -1,7 +1,6 @@
 package com.sacco.mvp.accounting.penalties.service;
 
 import com.sacco.mvp.accounting.penalties.dto.Penalties.*;
-import com.sacco.mvp.domain.RepaymentFrequency;
 import java.math.*;
 import java.time.LocalDate;
 import java.util.*;
@@ -45,8 +44,7 @@ public final class PenaltyCalculator {
             }
             if (start == null) continue;
             for (int i = 0; ; i++) {
-                LocalDate date = loan.agreement().frequency() == RepaymentFrequency.WEEKLY
-                    ? start.plusWeeks(i) : start.plusMonths(i);
+                LocalDate date = loan.agreement().frequency().advance(start, i);
                 if (date.isAfter(through)) break;
                 if ((loan.resumed() == null || !date.isBefore(loan.resumed()))
                     && !charged.contains(new Period(entry.getKey(),date))) {

@@ -138,7 +138,7 @@ public class ManagementReportPdf {
         String text=r.isReferenceLayout()?sourceValue(amount,locale):value(amount,locale);
         if(r.kind()==Kind.LOAN_REPAYMENT_TRANSACTIONS && c.key().equals("reference")){
             return LoanReportReferenceText.repaymentReference(row,key->message(key,locale));
-        }else if(c.key().equals("frequency") && Set.of("MONTHLY","WEEKLY").contains(Objects.toString(row.get(c.key()),"")))return messages.getMessage("recording.frequency."+row.get(c.key()),null,locale);
+        }else if(c.key().equals("frequency") && Set.of("MONTHLY", "WEEKLY", "BIWEEKLY").contains(Objects.toString(row.get(c.key()),"")))return messages.getMessage("recording.frequency."+row.get(c.key()),null,locale);
         else if(c.key().equals("transaction") && Set.of("PRINCIPAL","INTEREST","CHARGES").contains(Objects.toString(row.get("component"),"")))return message("component."+row.get("component"),locale)+" — "+text;
         return text;
     }

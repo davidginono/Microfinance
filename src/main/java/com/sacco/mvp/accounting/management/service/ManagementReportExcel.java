@@ -303,7 +303,7 @@ public class ManagementReportExcel {
     private Object value(Object value, String key, Locale locale) {
         if (value instanceof java.sql.Date day) return day.toLocalDate();
         if (value == null) return null;
-        if (key.equals("frequency") && Set.of("MONTHLY", "WEEKLY").contains(value.toString()))
+        if (key.equals("frequency") && Set.of("MONTHLY", "WEEKLY", "BIWEEKLY").contains(value.toString()))
             return messages.getMessage("recording.frequency." + value, null, locale);
         if (key.equals("entryKind")) return label("entry." + value, locale);
         return value;

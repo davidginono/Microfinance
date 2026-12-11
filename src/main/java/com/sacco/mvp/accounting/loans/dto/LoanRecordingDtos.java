@@ -219,8 +219,8 @@ public final class LoanRecordingDtos {
         }
     }
     public record Choice(UUID id, String label, String purpose, String tenureUnit,
-        String minimumAmount, String maximumAmount, Integer minimumTenure, Integer maximumTenure, boolean monthlyMinimum) {
-        public Choice(UUID id,String label,String purpose,String tenureUnit,String minimumAmount,String maximumAmount,Integer minimumTenure,Integer maximumTenure){this(id,label,purpose,tenureUnit,minimumAmount,maximumAmount,minimumTenure,maximumTenure,false);}
+        String minimumAmount, String maximumAmount, Integer minimumTenure, Integer maximumTenure, boolean monthlyMinimum, String repaymentFrequency) {
+        public Choice(UUID id,String label,String purpose,String tenureUnit,String minimumAmount,String maximumAmount,Integer minimumTenure,Integer maximumTenure){this(id,label,purpose,tenureUnit,minimumAmount,maximumAmount,minimumTenure,maximumTenure,false,null);}
         public Choice(UUID id,String label,String purpose,String tenureUnit){this(id,label,purpose,tenureUnit,null,null,null,null);}
         public Choice(UUID id,String label,String purpose){this(id,label,purpose,null);}
     }
@@ -340,9 +340,8 @@ public final class LoanRecordingDtos {
         public StatementTerms(UUID loanId,BigDecimal rate,String frequency,int months,int installments,LocalDate firstPaymentDate,BigDecimal installment,String institution,String branch){this(loanId,rate,frequency,months,installments,firstPaymentDate,installment,institution,branch,"ANNUAL","MONTHS",months,null);}
         public LocalDate lastPaymentDate() {
             if(maturityDate!=null)return maturityDate;
-            if (firstPaymentDate == null || installments < 1 || !("WEEKLY".equals(frequency) || "MONTHLY".equals(frequency))) return null;
-            return "WEEKLY".equals(frequency) ? firstPaymentDate.plusWeeks(installments - 1L)
-                : firstPaymentDate.plusMonths(installments - 1L);
+            if (firstPaymentDate == null || installments < 1 || !("WEEKLY".equals(frequency) || "BIWEEKLY".equals(frequency) || "MONTHLY".equals(frequency))) return null;
+            return RepaymentFrequency.valueOf(frequency).advance(firstPaymentDate, installments - 1L);
         }
     }
 

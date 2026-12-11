@@ -77,7 +77,7 @@ public class PenaltyRepository {
                         where loan_id=a.id and instalment=overdue.part) posted on true
                     where (posted.last_date is null or posted.last_date<overdue.starts
                         or ((policy.terms->>'repeat')::boolean and posted.last_date+
-                            case when a.financial_snapshot#>>'{penalty,frequency}'='WEEKLY' then 7 else 28 end<=?))
+                            case a.financial_snapshot#>>'{penalty,frequency}' when 'WEEKLY' then 7 when 'BIWEEKLY' then 14 else 28 end<=?))
                     and (s.effective_date is null or overdue.starts>=s.effective_date or (policy.terms->>'repeat')::boolean)
                 ) i on i.due is not null and a.status in ('DISBURSED','PAR','DEFAULTED') and s.kind is distinct from 'STOP'
                   and not exists(select 1 from loan_penalty_pending where loan_id=a.id)

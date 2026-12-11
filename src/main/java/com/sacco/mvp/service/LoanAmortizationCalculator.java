@@ -58,34 +58,47 @@ public final class LoanAmortizationCalculator {
 
     public static final String MONTHLY_MINIMUM_VERSION = "MONTHLY_MINIMUM_V1";
 
+    public static final String OPEN_ENDED_VERSION = "OPEN_ENDED_V2";
+
+    public static boolean isOpenEnded(Map<String, ?> terms) {
+        var version = terms.get("calculationVersion");
+        return OPEN_ENDED_VERSION.equals(version) || MONTHLY_MINIMUM_VERSION.equals(version);
+    }
+
+    public static RepaymentFrequency openEndedFrequency(Map<String, ?> terms) {
+        return MONTHLY_MINIMUM_VERSION.equals(terms.get("calculationVersion")) ? RepaymentFrequency.MONTHLY
+            : RepaymentFrequency.valueOf(String.valueOf(terms.get("repaymentFrequency")));
+    }
+
     public static Map<String,Object> monthlyMinimumTerms(com.sacco.mvp.domain.LoanProductSetting product,
             BigDecimal principal,BigDecimal minimum) {
-        var quote=monthlyMinimumQuote(principal,minimum,product.getInterestRate(),product.getInterestAccrualMode());
-        return Map.of("calculationVersion",MONTHLY_MINIMUM_VERSION,"principalAmount",principal,
+        var frequency = product.getResolvedRepaymentFrequency();
+        var quote = openEndedQuote(principal, minimum, product.getInterestRate(), product.getInterestAccrualMode(), frequency);
+        return Map.of("calculationVersion",OPEN_ENDED_VERSION,"principalAmount",principal,
             "monthlyPrincipalMinimum",minimum,"interestRate",product.getInterestRate(),"interestMethod",product.getInterestMethod().name(),
-            "repaymentFrequency",RepaymentFrequency.MONTHLY.name(),"accrualMode",product.getInterestAccrualMode().name(),
+            "repaymentFrequency",frequency.name(),"accrualMode",product.getInterestAccrualMode().name(),
             "payoffInterest",product.getEarlyPayoffInterest().name(),"periodicRepaymentAmount",quote.installment());
     }
 
-    public static Result monthlyMinimumQuote(BigDecimal principal, BigDecimal minimum, BigDecimal annualRate,
-                                           com.sacco.mvp.domain.InterestAccrualMode mode) {
+    public static Result openEndedQuote(BigDecimal principal, BigDecimal minimum, BigDecimal annualRate,
+                                           com.sacco.mvp.domain.InterestAccrualMode mode, RepaymentFrequency frequency) {
         if (principal == null || principal.signum() <= 0 || minimum == null || minimum.scale() > 2 || minimum.signum() <= 0 || minimum.compareTo(principal) > 0
                 || mode == null || annualRate == null || annualRate.signum() < 0) {
             throw new IllegalArgumentException("minimumLoan.error.minimum");
         }
         BigDecimal annualInterest = principal.multiply(annualRate);
-        BigDecimal firstMonth = mode == com.sacco.mvp.domain.InterestAccrualMode.DAILY
-            ? annualInterest.multiply(BigDecimal.valueOf(31)).divide(BigDecimal.valueOf(365), PRECISION)
-            : annualInterest.divide(BigDecimal.valueOf(12), PRECISION);
-        BigDecimal estimatedPayment = minimum.add(firstMonth).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal firstPeriod = mode == com.sacco.mvp.domain.InterestAccrualMode.DAILY
+            ? annualInterest.multiply(BigDecimal.valueOf(frequency.maximumDays())).divide(BigDecimal.valueOf(365), PRECISION)
+            : annualInterest.divide(BigDecimal.valueOf(frequency.periodsPerYear()), PRECISION);
+        BigDecimal estimatedPayment = minimum.add(firstPeriod).setScale(2, RoundingMode.HALF_UP);
         return new Result(estimatedPayment, estimatedPayment, null, null, List.of());
     }
 
     public static Result estimate(BigDecimal principal, Integer months, Map<String, Object> snapshot) {
-        if (MONTHLY_MINIMUM_VERSION.equals(snapshot.get("calculationVersion"))) {
-            return monthlyMinimumQuote(principal, decimal(snapshot.get("monthlyPrincipalMinimum"), null),
+        if (isOpenEnded(snapshot)) {
+            return openEndedQuote(principal, decimal(snapshot.get("monthlyPrincipalMinimum"), null),
                 decimal(snapshot.get("interestRate"), null), com.sacco.mvp.domain.InterestAccrualMode.valueOf(
-                    String.valueOf(snapshot.get("accrualMode"))));
+                    String.valueOf(snapshot.get("accrualMode"))), openEndedFrequency(snapshot));
         }
         boolean current = VERSION.equals(snapshot.get("calculationVersion"));
         RepaymentFrequency frequency = current
@@ -112,9 +125,7 @@ public final class LoanAmortizationCalculator {
         if (months < 1 || months > MAX_PAYMENTS || frequency == null) {
             throw new IllegalArgumentException("Select a valid repayment period and frequency.");
         }
-        int payments = frequency == RepaymentFrequency.WEEKLY
-            ? (months * 52 + 11) / 12
-            : months;
+        int payments = (months * frequency.periodsPerYear() + 11) / 12;
         validatePayments(payments);
         return payments;
     }
@@ -123,9 +134,7 @@ public final class LoanAmortizationCalculator {
         if (installment == null || installment.signum() < 0 || frequency == null) {
             throw new IllegalArgumentException("A valid instalment and repayment frequency are required.");
         }
-        return frequency == RepaymentFrequency.WEEKLY
-            ? installment.multiply(BigDecimal.valueOf(52)).divide(BigDecimal.valueOf(12), 2, RoundingMode.UP)
-            : installment.setScale(2, RoundingMode.UP);
+        return installment.multiply(BigDecimal.valueOf(frequency.periodsPerYear())).divide(BigDecimal.valueOf(12), 2, RoundingMode.UP);
     }
 
     public static BigDecimal flatInterest(BigDecimal principal, BigDecimal annualRate, int months) {
@@ -136,7 +145,7 @@ public final class LoanAmortizationCalculator {
     public static BigDecimal monthlyEquivalent(BigDecimal maximumPayment, int payments, BigDecimal tenureMonths) {
         validatePayments(payments);
         if (maximumPayment == null || maximumPayment.signum() <= 0 || tenureMonths == null || tenureMonths.signum() <= 0) {
-            throw new IllegalArgumentException("Valid payment amounts and tenure are required for affordability.");
+            throw new IllegalArgumentException("Valid payment amounts and a repayment period are required for affordability.");
         }
         return maximumPayment.multiply(BigDecimal.valueOf(payments)).divide(tenureMonths, 2, RoundingMode.UP);
     }
@@ -170,7 +179,7 @@ public final class LoanAmortizationCalculator {
             || method == null || frequency == null || (wholeLoanRate && method != InterestMethod.REDUCING_BALANCE)) {
             throw new IllegalArgumentException("Valid interest terms and repayment frequency are required.");
         }
-        BigDecimal rate = rateValue.divide(BigDecimal.valueOf(wholeLoanRate ? payments : frequency == RepaymentFrequency.WEEKLY ? 52 : 12), PRECISION);
+        BigDecimal rate = rateValue.divide(BigDecimal.valueOf(wholeLoanRate ? payments : frequency.periodsPerYear()), PRECISION);
         BigDecimal totalFlatInterest = method == InterestMethod.FLAT_RATE ? exactMoney(flatInterest, "Flat interest") : ZERO;
         if (totalFlatInterest.signum() < 0) {
             throw new IllegalArgumentException("Interest cannot be negative.");

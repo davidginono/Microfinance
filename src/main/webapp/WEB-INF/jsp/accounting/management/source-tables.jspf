@@ -57,7 +57,7 @@
                   <c:when test="${column.key eq 'loanId'}"><report:loanIdLink number="${row.loanId}" applicationId="${empty reportLoanBranch ? row.recordedLoanId : row.loanApplicationId}" canOpen="${canOpenReportLoans}" branchId="${reportLoanBranch}" /></c:when>
                   <c:when test="${row[column.key]==null}">—</c:when>
                   <c:when test="${column.money}"><fmt:formatNumber value="${row[column.key]}" minFractionDigits="0" maxFractionDigits="2" /></c:when>
-                  <c:when test="${column.key=='frequency' and (row[column.key]=='MONTHLY' or row[column.key]=='WEEKLY')}"><spring:message code="recording.frequency.${row[column.key]}" /></c:when>
+                  <c:when test="${column.key=='frequency' and (row[column.key]=='MONTHLY' or row[column.key]=='WEEKLY' or row[column.key]=='BIWEEKLY')}"><spring:message code="recording.frequency.${row[column.key]}" /></c:when>
                   <c:otherwise><c:out value="${appTime:referenceDate(row[column.key],referenceLocale)}" /></c:otherwise>
                 </c:choose>
                 <c:if test="${report.kind=='LOAN_REPAYMENT_TRANSACTIONS' and column.key=='reference'}">

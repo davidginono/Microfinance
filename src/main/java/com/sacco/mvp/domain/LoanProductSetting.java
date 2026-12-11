@@ -254,7 +254,8 @@ public class LoanProductSetting {
 
 
     public RepaymentFrequency getResolvedRepaymentFrequency() {
-        if ("WEEKS".equals(tenureUnit)) return RepaymentFrequency.WEEKLY;
+        var required = RepaymentFrequency.forTenureUnit(tenureUnit);
+        if (required != null) return required;
         return repaymentFrequency == null ? RepaymentFrequency.MONTHLY : repaymentFrequency;
     }
 

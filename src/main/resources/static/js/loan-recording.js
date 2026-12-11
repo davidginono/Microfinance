@@ -36,7 +36,7 @@
         const pinned = [...select.options].filter(option => option.dataset.choicePinned === 'true').map(option => option.cloneNode(true));
         const previous = targetPage ? [...select.options].filter(option => option.value && option.dataset.choicePinned !== 'true' && option.dataset.searchQuery === normalized) : [];
         const options = new Map(previous.map(option => [option.value, option]));
-        const productFields = ['tenureUnit','minimumAmount','maximumAmount','minimumTenure','maximumTenure','monthlyMinimum'];
+        const productFields = ['tenureUnit','repaymentFrequency','minimumAmount','maximumAmount','minimumTenure','maximumTenure','monthlyMinimum'];
         choices.slice(0, 25).forEach(choice => {const option = new Option(choice.label, choice.id); option.dataset.searchQuery = normalized;if(box.dataset.category === 'clients')option.dataset.clientKind=choice.purpose;productFields.forEach(key=>{if(choice[key]!=null)option.dataset[key]=choice[key];}); options.set(choice.id, option);});
         const visible = [...options.values()].filter(option => !pinned.some(fixed => fixed.value === option.value)).slice(-100); select.replaceChildren(blank, ...pinned, ...visible);
         if (value && ![...select.options].some(option => option.value === value) && selected) select.add(selected);
@@ -141,7 +141,7 @@
       unit.required = custom;
       if(!custom){
         const selectedUnit = product.selectedOptions[0]?.dataset.tenureUnit || (product.value === initialProduct ? initialUnit : '');
-        const productUnit = ['DAYS','WEEKS','MONTHS','YEARS'].includes(selectedUnit) ? selectedUnit : '';
+        const productUnit = ['DAYS','WEEKS','BIWEEKS','MONTHS','YEARS'].includes(selectedUnit) ? selectedUnit : '';
         if(unit.value !== productUnit){unit.value = productUnit;tenureValue.value = '';}
       }
       window.refreshEnhancedSelects?.(tenureType);
@@ -154,12 +154,17 @@
       recordForm.querySelectorAll('[data-custom-percentage]').forEach(box => show(box, custom && !amount));
       show(recordForm.querySelector('[data-custom-amount]'), custom && amount);
       const frequency = recordForm.querySelector('#customFrequency');
-      const monthly = frequency.querySelector('option[value="MONTHLY"]');
-      const weekly = custom && unit.value === 'WEEKS';
-      if (monthly) monthly.disabled = weekly;
-      if (weekly) frequency.value = 'WEEKLY';
+      const requiredFrequency = custom && {WEEKS: 'WEEKLY', BIWEEKS: 'BIWEEKLY'}[unit.value];
+      for (const option of frequency.options) option.disabled = !!requiredFrequency && option.value !== requiredFrequency;
+      if (requiredFrequency) frequency.value = requiredFrequency;
       window.refreshEnhancedSelects?.(recordForm.querySelector('[data-custom-terms]'));
       const recurring=!custom && product.selectedOptions[0]?.dataset.monthlyMinimum==='true';
+      const openPeriod = recordForm.querySelector('[data-open-period]');
+      if (openPeriod) {
+        openPeriod.hidden = !recurring;
+        const period = product.selectedOptions[0]?.dataset.repaymentFrequency;
+        openPeriod.querySelector('span').textContent = summary.dataset[(period || 'MONTHLY').toLowerCase()];
+      }
       const memberGroup=recordForm.elements.loanFor?.value==='GROUP' && recordForm.dataset.groupLoanModel==='MEMBER';
       const minimum=recordForm.elements.monthlyPrincipalMinimum;
       if(minimum){

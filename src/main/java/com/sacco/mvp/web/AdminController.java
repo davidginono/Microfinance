@@ -119,7 +119,7 @@ public class AdminController {
             "penalty.limit","penalty.cap","penalty.repeat","penalty.income","penalty.receivable",
             "penalty.posting[*].group","penalty.posting[*].count","penalty.resume[*].group","penalty.resume[*].count",
             "topUpSettingsPresent", "topUpAllowed", "topUpFeesEnabled", "topUpApplicationFee",
-            "topUpInsuranceFee", "topUpProcessingFee", "topUpPercentageBasis", "earlyPayoffInterest", "interestAccrualMode", "monthlyMinimum");
+            "topUpInsuranceFee", "topUpProcessingFee", "topUpPercentageBasis", "earlyPayoffInterest", "interestAccrualMode", "monthlyMinimum", "openEndedFrequency");
     }
 
     @InitBinder("groupRuleForm")
@@ -1261,7 +1261,8 @@ public class AdminController {
             if(repaymentErrors.hasFieldErrors("earlyPayoffInterest"))throw new IllegalArgumentException("prepayment.error.payoffRule");
             if(repaymentErrors.hasFieldErrors("interestAccrualMode"))throw new IllegalArgumentException("prepayment.error.accrualMode");
             if(repaymentErrors.hasFieldErrors("penalty.*"))throw new IllegalArgumentException("penalty.error.terms");
-            if(repaymentErrors.hasFieldErrors("monthlyMinimum"))throw new IllegalArgumentException("minimumLoan.error.product");
+            if (repaymentErrors.hasFieldErrors("openEndedFrequency")) throw new IllegalArgumentException("minimumLoan.error.frequency");
+            if (repaymentErrors.hasFieldErrors("monthlyMinimum")) throw new IllegalArgumentException("minimumLoan.error.product");
             if(repaymentErrors.hasErrors())throw new IllegalArgumentException("loanTopUp.error.settings");
             BigDecimal processingFeeRate = percentToRatio(processingFeePercent);
             BigDecimal insuranceRate = percentToRatio(insurancePercent);
@@ -1358,7 +1359,8 @@ public class AdminController {
                 if (repaymentErrors.hasFieldErrors("earlyPayoffInterest")) throw new IllegalArgumentException("prepayment.error.payoffRule");
                 if (repaymentErrors.hasFieldErrors("interestAccrualMode")) throw new IllegalArgumentException("prepayment.error.accrualMode");
                 if (repaymentErrors.hasFieldErrors("penalty.*")) throw new IllegalArgumentException("penalty.error.terms");
-                if (repaymentErrors.hasFieldErrors("monthlyMinimum"))throw new IllegalArgumentException("minimumLoan.error.product");
+                if (repaymentErrors.hasFieldErrors("openEndedFrequency")) throw new IllegalArgumentException("minimumLoan.error.frequency");
+                if (repaymentErrors.hasFieldErrors("monthlyMinimum")) throw new IllegalArgumentException("minimumLoan.error.product");
                 if (repaymentErrors.hasErrors()) throw new IllegalArgumentException("loanTopUp.error.settings");
                 LoanProductSetting product = adminService.createLoanProductTenure(
                 adminScopeService.currentSaccoId(principal),
@@ -1539,6 +1541,12 @@ public class AdminController {
             };
             ra.addFlashAttribute("productErrorTab",tab);
             ra.addFlashAttribute("penaltyError",message);
+            return;
+        }
+        if ("minimumLoan.error.frequency".equals(message)) {
+            ra.addFlashAttribute("productErrorTab", "eligibility");
+            ra.addFlashAttribute("loanSettingsFieldErrors", Map.of("openEndedFrequency",
+                messages.getMessage(message, null, org.springframework.context.i18n.LocaleContextHolder.getLocale())));
             return;
         }
         if ("prepayment.error.payoffRule".equals(message) || "prepayment.error.accrualMode".equals(message) || "minimumLoan.error.product".equals(message)) {

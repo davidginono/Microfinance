@@ -9,7 +9,7 @@ import java.util.Map;
 /** Explicit tenure for new quotes; whole-month compatibility fields are never the pricing source. */
 public record LoanTenure(String unit, int value) {
     public LoanTenure {
-        if (unit == null || !java.util.Set.of("DAYS", "WEEKS", "MONTHS", "YEARS").contains(unit) || value < 1
+        if (unit == null || !java.util.Set.of("DAYS", "WEEKS", "BIWEEKS", "MONTHS", "YEARS").contains(unit) || value < 1
             || value > (unit.equals("DAYS") ? 18250 : unit.equals("YEARS") ? 50 : 600))
             throw new IllegalArgumentException("recording.error.terms");
     }
@@ -24,18 +24,26 @@ public record LoanTenure(String unit, int value) {
     public BigDecimal months() {
         return switch (unit) {
             case "DAYS" -> BigDecimal.valueOf(value * 12L).divide(BigDecimal.valueOf(365), MathContext.DECIMAL128);
-            case "WEEKS" -> BigDecimal.valueOf(value * 12L).divide(BigDecimal.valueOf(52), MathContext.DECIMAL128);
+            case "WEEKS", "BIWEEKS" -> BigDecimal.valueOf(value * 12L).divide(BigDecimal.valueOf(RepaymentFrequency.forTenureUnit(unit).periodsPerYear()), MathContext.DECIMAL128);
             case "YEARS" -> BigDecimal.valueOf(value * 12L);
             default -> BigDecimal.valueOf(value);
         };
     }
     public int compatibilityMonths() { return months().setScale(0, RoundingMode.CEILING).intValueExact(); }
     public int payments(RepaymentFrequency frequency) {
-        if (unit.equals("WEEKS")) {
-            if (frequency != RepaymentFrequency.WEEKLY) throw new IllegalArgumentException("recording.error.weeklyFrequency");
+        var required = RepaymentFrequency.forTenureUnit(unit);
+        if (required != null) {
+            if (frequency != required) throw new IllegalArgumentException(required == RepaymentFrequency.WEEKLY
+                ? "recording.error.weeklyFrequency" : "recording.error.biweeklyFrequency");
             return value;
         }
-        int count = months().multiply(BigDecimal.valueOf(frequency == RepaymentFrequency.WEEKLY ? 52 : 12))
+        // A day-denominated bi-weekly contract ends on its exact maturity, with a short first period if needed.
+        if ("DAYS".equals(unit) && frequency == RepaymentFrequency.BIWEEKLY) {
+            int count = (value + 13) / 14;
+            if (count > LoanAmortizationCalculator.MAX_PAYMENTS) throw new IllegalArgumentException("recording.error.terms");
+            return count;
+        }
+        int count = months().multiply(BigDecimal.valueOf(frequency.periodsPerYear()))
             .divide(BigDecimal.valueOf(12), 0, RoundingMode.CEILING).intValueExact();
         if (count > LoanAmortizationCalculator.MAX_PAYMENTS) throw new IllegalArgumentException("recording.error.terms");
         return count;
@@ -55,8 +63,9 @@ public record LoanTenure(String unit, int value) {
         payments(p.getResolvedRepaymentFrequency());
     }
     public BigDecimal flatInterest(BigDecimal principal, BigDecimal annualRate) {
-        if (unit.equals("WEEKS"))
-            return principal.multiply(annualRate).multiply(BigDecimal.valueOf(value)).divide(BigDecimal.valueOf(52), 2, RoundingMode.HALF_UP);
+        var required = RepaymentFrequency.forTenureUnit(unit);
+        if (required != null)
+            return principal.multiply(annualRate).multiply(BigDecimal.valueOf(value)).divide(BigDecimal.valueOf(required.periodsPerYear()), 2, RoundingMode.HALF_UP);
         return principal.multiply(annualRate).multiply(months()).divide(BigDecimal.valueOf(12), 2, RoundingMode.HALF_UP);
     }
     public LoanAmortizationCalculator.Result calculate(BigDecimal principal, BigDecimal annualRate, InterestMethod method,
@@ -66,22 +75,32 @@ public record LoanTenure(String unit, int value) {
     public LoanAmortizationCalculator.Result calculate(BigDecimal principal, BigDecimal rate, InterestMethod method,
                                                         RepaymentFrequency frequency, BigDecimal override, BigDecimal flat, boolean wholeLoanRate) {
         int count = payments(frequency);
-        BigDecimal effectiveRate = !wholeLoanRate && unit.equals("DAYS") ? rate.multiply(months()).multiply(BigDecimal.valueOf(frequency == RepaymentFrequency.WEEKLY ? 52 : 12))
+        BigDecimal effectiveRate = !wholeLoanRate && unit.equals("DAYS") ? rate.multiply(months()).multiply(BigDecimal.valueOf(frequency.periodsPerYear()))
             .divide(BigDecimal.valueOf(12L * count), MathContext.DECIMAL128) : rate;
         return LoanAmortizationCalculator.calculate(principal, count, effectiveRate, method, frequency, override, flat, wholeLoanRate);
     }
-    public LocalDate firstDate(LocalDate start,RepaymentFrequency frequency){return unit.equals("DAYS")?start.plusDays((value+payments(frequency)-1)/payments(frequency)):frequency==RepaymentFrequency.WEEKLY?start.plusWeeks(1):start.plusMonths(1);}
+    public LocalDate firstDate(LocalDate start, RepaymentFrequency frequency) {
+        if (!unit.equals("DAYS")) return frequency.advance(start, 1);
+        int count = payments(frequency);
+        if (frequency == RepaymentFrequency.BIWEEKLY) return start.plusDays(value - (count - 1L) * 14);
+        return start.plusDays((value + count - 1L) / count);
+    }
     public LocalDate end(LocalDate start) {
         return switch (unit) {
             case "DAYS" -> start.plusDays(value);
-            case "WEEKS" -> start.plusWeeks(value);
+            case "WEEKS", "BIWEEKS" -> RepaymentFrequency.forTenureUnit(unit).advance(start, value);
             default -> start.plusMonths(compatibilityMonths());
         };
     }
     public LocalDate dueDate(LocalDate start, LocalDate first, RepaymentFrequency frequency, int number, int count) {
-        if (unit.equals("WEEKS") && (frequency != RepaymentFrequency.WEEKLY || (start != null && !first.equals(start.plusWeeks(1)))))
-            throw new IllegalArgumentException("recording.error.weeklyDate");
-        if (!unit.equals("DAYS")) return frequency == RepaymentFrequency.WEEKLY ? first.plusWeeks(number - 1L) : first.plusMonths(number - 1L);
+        var required = RepaymentFrequency.forTenureUnit(unit);
+        if (required != null && (frequency != required || (start != null && !first.equals(required.advance(start, 1)))))
+            throw new IllegalArgumentException(required == RepaymentFrequency.WEEKLY ? "recording.error.weeklyDate" : "recording.error.biweeklyDate");
+        if (!unit.equals("DAYS")) return frequency.advance(first, number - 1L);
+        if (frequency == RepaymentFrequency.BIWEEKLY) {
+            if (!first.equals(firstDate(start, frequency))) throw new IllegalArgumentException("recording.error.date");
+            return frequency.advance(first, number - 1L);
+        }
         LocalDate last = end(start);
         long remaining = ChronoUnit.DAYS.between(first, last);
         if (remaining < count - 1L || (count == 1 && !first.equals(last))) throw new IllegalArgumentException("recording.error.date");

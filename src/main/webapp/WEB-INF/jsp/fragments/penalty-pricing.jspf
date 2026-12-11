@@ -31,7 +31,7 @@
                 <label data-penalty-if="limit" hidden><spring:message code="penalty.cap" /> (TZS)<input class="aws-control" name="penalty.cap" type="number" min="0.01" step="0.01" value="${penaltySetup.cap}" required /></label></div>
             <div><label class="flex items-center gap-2"><input type="checkbox" class="admin-cloud-checkbox" name="penalty.repeat" value="true" ${penaltySetup.repeat ? 'checked' : ''} /><spring:message code="penalty.repeat" /></label>
                 <p data-penalty-if="repeat" hidden><spring:message code="penalty.frequency" />
-                    <output data-penalty-frequency data-weekly="<spring:message code='recording.frequency.WEEKLY' />"
+                    <output data-penalty-frequency data-biweekly="<spring:message code='recording.frequency.BIWEEKLY' />" data-weekly="<spring:message code='recording.frequency.WEEKLY' />"
                         data-monthly="<spring:message code='recording.frequency.MONTHLY' />"
                         data-current="${product.resolvedRepaymentFrequency}" data-unit="${product.resolvedTenureUnit}"></output>
                 </p></div>

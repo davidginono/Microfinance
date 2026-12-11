@@ -126,8 +126,8 @@ class SimpleGroupLoanPostgresTest {
 
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.EnumSource(GroupLoanModel.class)
-    void monthlyMinimumIsRetainedForEachGroupContract(GroupLoanModel model) {
-        f.jdbc.update("update loan_product_settings set interest_method='REDUCING_BALANCE',monthly_minimum=true,interest_accrual_mode='DAILY' where id=?",f.product);
+    void biweeklyMinimumIsRetainedForEachGroupContract(GroupLoanModel model) {
+        f.jdbc.update("update loan_product_settings set interest_method='REDUCING_BALANCE',monthly_minimum=true,repayment_frequency='BIWEEKLY',interest_accrual_mode='DAILY' where id=?",f.product);
         branchModel(model);
         var form=application();
         form.setExpectedGroupLoanModel(model);
@@ -136,7 +136,10 @@ class SimpleGroupLoanPostgresTest {
         if(model==GroupLoanModel.SHARED) {
             form.setMonthlyPrincipalMinimum(new BigDecimal("100000.00"));
             var id=f.service.saveGroup(f.actor,form,List.of(),paper());
-            assertThat(f.service.detail(f.actor,id).tenureUnit()).isEqualTo("OPEN");
+            var detail = f.service.detail(f.actor,id);
+            assertThat(detail.tenureUnit()).isEqualTo("OPEN");
+            assertThat(detail.frequency()).isEqualTo("BIWEEKLY");
+            assertThat(detail.monthlyPrincipalMinimum()).isEqualByComparingTo("100000");
         } else {
             for (var client:clients) {
                 var member=new MemberAmount();
@@ -147,7 +150,11 @@ class SimpleGroupLoanPostgresTest {
                 form.getGroupApplication().getMembers().add(member);
             }
             var groupLoan=f.service.saveMemberGroup(f.actor,form);
-            assertThat(f.service.memberLoans(f.actor,groupLoan)).hasSize(clients.size());
+            assertThat(f.service.memberLoans(f.actor,groupLoan)).hasSize(clients.size()).allSatisfy(member -> {
+                var detail = f.service.detail(f.actor,member.loanId());
+                assertThat(detail.frequency()).isEqualTo("BIWEEKLY");
+                assertThat(detail.monthlyPrincipalMinimum()).isEqualByComparingTo("10000");
+            });
         }
     }
 

@@ -243,12 +243,19 @@ public class ManagerService {
         app.setDisbursementDate(disbursementDate);
         app.setDisbursementReference(blankToNull(disbursementReference));
         app.setDisbursementNotes(blankToNull(disbursementNotes));
-        RepaymentFrequency effectiveFrequency = repaymentFrequency == null
-            ? resolveProduct(app).getResolvedRepaymentFrequency()
-            : repaymentFrequency;
-        LocalDate effectiveFirstRepaymentDate = firstRepaymentDate == null
-            ? LoanTenure.fromSnapshot(repaymentScheduleService.parseSummary(app.getFinancialSnapshot()),app.getTenorMonths()).firstDate(disbursementDate,effectiveFrequency)
-            : firstRepaymentDate;
+        var assessed = repaymentScheduleService.parseSummary(app.getFinancialSnapshot());
+        RepaymentFrequency effectiveFrequency = repaymentFrequency;
+        if (effectiveFrequency == null) {
+            if (LoanAmortizationCalculator.isOpenEnded(assessed)) effectiveFrequency = LoanAmortizationCalculator.openEndedFrequency(assessed);
+            else if (LoanAmortizationCalculator.VERSION.equals(assessed.get("calculationVersion")))
+                effectiveFrequency = RepaymentFrequency.valueOf(String.valueOf(assessed.get("repaymentFrequency")));
+            else effectiveFrequency = resolveProduct(app).getResolvedRepaymentFrequency();
+        }
+        LocalDate effectiveFirstRepaymentDate = firstRepaymentDate;
+        if (effectiveFirstRepaymentDate == null) {
+            effectiveFirstRepaymentDate = LoanAmortizationCalculator.isOpenEnded(assessed) ? effectiveFrequency.advance(disbursementDate,1)
+                : LoanTenure.fromSnapshot(assessed,app.getTenorMonths()).firstDate(disbursementDate,effectiveFrequency);
+        }
         RepaymentScheduleService.ScheduleResult schedule = repaymentScheduleService.buildSchedule(
             app,
             disbursementDate,

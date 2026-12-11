@@ -334,10 +334,12 @@ public class DisbursementController {
 
         model.addAttribute("app", app);model.addAttribute("disbursementToday",applicationClock.today());
         var tenureData=app.getFinancialSnapshot()==null?Map.<String,Object>of():objectMapper.readValue(app.getFinancialSnapshot(),new TypeReference<Map<String,Object>>(){});
-        var loanTenure=com.sacco.mvp.service.LoanTenure.fromSnapshot(tenureData,app.getTenorMonths());
+        var loanTenure = app.getTenorMonths() == null ? null : com.sacco.mvp.service.LoanTenure.fromSnapshot(tenureData,app.getTenorMonths());
+        var frequency = java.util.Objects.requireNonNullElse(app.getRepaymentFrequency(), com.sacco.mvp.domain.RepaymentFrequency.MONTHLY);
+        var required = loanTenure == null ? null : com.sacco.mvp.domain.RepaymentFrequency.forTenureUnit(loanTenure.unit());
         model.addAttribute("loanTenure",loanTenure);
-        model.addAttribute("weekTenure", "WEEKS".equals(loanTenure.unit()));
-        model.addAttribute("firstRepaymentDateDefault",loanTenure.firstDate(applicationClock.today(),app.getRepaymentFrequency()==null?com.sacco.mvp.domain.RepaymentFrequency.MONTHLY:app.getRepaymentFrequency()));
+        model.addAttribute("firstPaymentDays", required == null ? null : required.maximumDays());
+        model.addAttribute("firstRepaymentDateDefault",loanTenure == null ? frequency.advance(applicationClock.today(), 1) : loanTenure.firstDate(applicationClock.today(), frequency));
         model.addAttribute("applicant", applicant);
         model.addAttribute("borrower", loanPresentationService.borrowerProfile(principal,disbursementReadClaim(principal),id));
         model.addAttribute("borrowerAssessment", loanPresentationService.recordedBorrowerAssessment(app));

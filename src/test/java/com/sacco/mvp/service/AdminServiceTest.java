@@ -9,7 +9,9 @@ import com.sacco.mvp.domain.IncidentStatus;
 import com.sacco.mvp.domain.Member;
 import com.sacco.mvp.domain.MemberStatus;
 import com.sacco.mvp.domain.Notification;
+import com.sacco.mvp.domain.InterestAccrualMode;
 import com.sacco.mvp.domain.InterestMethod;
+import com.sacco.mvp.domain.RepaymentFrequency;
 import com.sacco.mvp.domain.LoanProductSetting;
 import com.sacco.mvp.domain.LoanProductStatus;
 import com.sacco.mvp.domain.LoanType;
@@ -433,6 +435,24 @@ class AdminServiceTest {
         assertThat(member.getActiveStaffRolesResolved()).contains(Position.MANAGER,Position.FINANCE_MANAGER);
         assertThat(issuedInvitationCount.get()).isZero();
 
+    }
+
+    @Test void openEndedProductKeepsTheConfiguredInstallmentAndAccrualPeriods() {
+        var actor = new com.sacco.mvp.security.AppUserPrincipal(Member.builder().id(UUID.randomUUID()).saccoId("SACCO-01")
+            .stationId("ST-1").position(Position.ICT_MANAGER).staffAccessStatus(StaffAccessStatus.ACTIVE).status(MemberStatus.ACTIVE).build(),
+            Set.of(UserClaim.LOAN_PRODUCTS_CREATE));
+        when(loanProductSettingRepository.save(any())).thenAnswer(call -> call.getArgument(0));
+        var terms = new com.sacco.mvp.service.dto.LoanProductRepaymentForm();
+        terms.setMonthlyMinimum(true);
+        terms.setOpenEndedFrequency(RepaymentFrequency.BIWEEKLY);
+        terms.setInterestAccrualMode(InterestAccrualMode.DAILY);
+        var product = adminService.createLoanProductTenure("SACCO-01",actor.getMemberId(),"OPEN","Open loan","Open loan",1,
+            new BigDecimal("100"),new BigDecimal("1000"),0,BigDecimal.ZERO,BigDecimal.ZERO,BigDecimal.ZERO,
+            new BigDecimal("0.24"),InterestMethod.REDUCING_BALANCE,null,null,false,true,true,false,
+            LoanProductStatus.ACTIVE,null,"MONTHS",null,null,actor,null,false,null,new com.sacco.mvp.service.dto.LoanProductDocumentsForm(),terms);
+        assertThat(product.isMonthlyMinimum()).isTrue();
+        assertThat(product.getResolvedRepaymentFrequency()).isEqualTo(RepaymentFrequency.BIWEEKLY);
+        assertThat(product.getInterestAccrualMode()).isEqualTo(InterestAccrualMode.DAILY);
     }
 
     @Test void creatingProductSavesTheInitialWorkflowForTheGeneratedProduct() {

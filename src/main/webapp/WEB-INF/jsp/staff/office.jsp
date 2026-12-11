@@ -54,7 +54,7 @@
                 <th scope="col" data-table-sort-asc="name_asc" data-table-sort-desc="name_desc"><spring:message code="office.reviewClientGroup" /></th>
                 <th scope="col" data-table-sort-asc="product_asc" data-table-sort-desc="product_desc"><spring:message code="recording.product" /></th>
                 <th scope="col" data-table-sort-asc="amount_asc" data-table-sort-desc="amount_desc"><spring:message code="recording.principal" /> (TZS)</th>
-                <th scope="col"><spring:message code="recording.tenureUnit" /></th>
+                <th scope="col"><spring:message code="loan.tenor.label" /></th>
                 <th scope="col"><spring:message code="recording.installment" /> (TZS)</th>
                 <th scope="col" data-table-sort-asc="oldest" data-table-sort-desc="newest"><spring:message code="recording.applicationDate" /></th>
                 <th scope="col" data-table-sort-asc="recorded_asc" data-table-sort-desc="recorded_desc"><spring:message code="office.reviewRecordedAt" /></th>
