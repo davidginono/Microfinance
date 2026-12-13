@@ -4,14 +4,14 @@
     <input type="hidden" name="requestKey" value="${branchKeys[branch.id]}"/>
     <input type="hidden" name="expected" value="${details.year.revision}"/>
     <input type="hidden" name="branch" value="<c:out value='${branch.id}'/>"/>
-    <c:set var="entered" value="${input.branch==branch.id}"/>
-    <div class="erp-form-field"><label><spring:message code="financialYear.checked.cash"/> <input class="aws-control" name="cash" type="number" step="0.01" value="<c:out value='${entered ? input.cash : branch.checkedCash}'/>" required/></label></div>
-    <div class="erp-form-field"><label><spring:message code="financialYear.checked.bank"/> <input class="aws-control" name="bank" type="number" step="0.01" value="<c:out value='${entered ? input.bank : branch.checkedBank}'/>" required/></label></div>
-    <div class="erp-form-field"><label><spring:message code="financialYear.checked.mobile"/> <input class="aws-control" name="mobile" type="number" step="0.01" value="<c:out value='${entered ? input.mobile : branch.checkedMobile}'/>" required/></label></div>
-    <div class="erp-form-field"><label><spring:message code="financialYear.checked.principal"/> <input class="aws-control" name="principal" type="number" step="0.01" value="<c:out value='${entered ? input.principal : branch.checkedPrincipal}'/>" required/></label></div>
-    <div class="erp-form-field"><label><spring:message code="financialYear.reference"/> <input class="aws-control" name="reference" maxlength="500" value="<c:out value='${entered ? input.reference : branch.reference}'/>" required/></label></div>
-    <div class="erp-form-field"><label><spring:message code="financialYear.document"/> <input class="aws-control" name="document" type="file" accept="application/pdf"/></label></div>
-    <div class="erp-form-field"><label><spring:message code="financialYear.adjustment"/> <input class="aws-control" name="adjustment" maxlength="36" value="<c:out value='${entered ? input.adjustment : branch.adjustment}'/>"/></label></div>
-    <c:if test="${not empty details.policy.earningsAccount}"><div class="erp-form-field"><label><spring:message code="financialYear.earnings"/> <input class="aws-control" name="earnings" maxlength="36" value="<c:out value='${entered ? input.earnings : branch.earnings}'/>"/></label></div></c:if>
+    <input type="hidden" name="bankPostings" value="${branch.bankPostings}"/>
+    <h3><spring:message code="financialYear.bankCheck"/></h3>
+    <sec:authorize access="@access.has(principal,'FINANCIAL_REPORTS_VIEW')">
+        <sec:authorize access="@access.has(principal,'CASH_BOOK_VIEW')"><a class="resource-table-id-link" href="<c:url value='/reports/financial/operations/cashbook'/>"><spring:message code="management.nav.CASHBOOK"/></a></sec:authorize>
+        <sec:authorize access="@access.has(principal,'GENERAL_LEDGER_VIEW')"><a class="resource-table-id-link" href="<c:url value='/reports/financial/statements/ledger'/>"><spring:message code="fs.title.LEDGER"/></a></sec:authorize>
+    </sec:authorize>
+    <div class="erp-form-field"><label><input type="checkbox" name="confirmed" value="true" ${input.confirmed and input.bankPostings==branch.bankPostings?'checked':''} required/> <spring:message code="financialYear.confirmBank"/></label></div>
+    <div class="erp-form-field"><label><spring:message code="financialYear.paper"/> <input class="aws-control" name="reference" maxlength="500" value="<c:out value='${input.reference}'/>" required/></label></div>
+    <div class="erp-form-field"><label><spring:message code="${details.year.bankPdfRequired?'financialYear.requiredScan':'financialYear.document'}"/> <input class="aws-control" name="document" type="file" accept="application/pdf" ${details.year.bankPdfRequired?'required':''}/></label></div>
     <button class="app-btn btn-neutral" type="submit"><spring:message code="financialYear.saveEvidence"/></button>
 </form>

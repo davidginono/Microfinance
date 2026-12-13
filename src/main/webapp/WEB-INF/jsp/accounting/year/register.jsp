@@ -26,7 +26,7 @@
                 <c:if test="${not empty yearError}"><p class="console-message" data-message-type="error" role="alert"><spring:message code="${yearError}"/></p></c:if>
                 <div class="erp-form-field"><label for="year"><spring:message code="financialYear.year"/></label><input class="aws-control" id="year" name="year" type="number" min="1900" max="9998" value="<c:out value='${inputYear}'/>" required/></div>
                 <div class="erp-form-field"><label for="year-reference"><spring:message code="financialYear.reference"/></label><input class="aws-control" id="year-reference" name="reason" maxlength="500" value="<c:out value='${reason}'/>" required/></div>
-                <c:if test="${empty policy}"><div class="erp-form-field"><label for="earnings-account"><spring:message code="financialYear.earningsAccount"/></label><input class="aws-control" id="earnings-account" name="earningsAccount" maxlength="36" value="<c:out value='${earningsAccount}'/>"/></div></c:if>
+                <c:if test="${empty policy}"><div class="erp-form-field"><label for="earnings-account"><spring:message code="financialYear.earningsAccount"/></label><select class="aws-control" id="earnings-account" name="earningsAccount"><option value=""></option><c:forEach items="${accounts}" var="a"><option value="${a.id}" ${earningsAccount==a.id?'selected':''}><c:out value="${a.code} · ${a.name}"/></option></c:forEach></select></div></c:if>
                 <button class="app-btn btn-primary" type="submit"><spring:message code="financialYear.action.OPEN"/></button>
             </form>
         </details>

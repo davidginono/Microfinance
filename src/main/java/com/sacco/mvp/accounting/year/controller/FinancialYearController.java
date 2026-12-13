@@ -17,7 +17,6 @@ import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import java.io.IOException;
-import java.math.BigDecimal;
 import java.util.UUID;
 
 @Controller
@@ -33,6 +32,7 @@ public class FinancialYearController {
         model.addAttribute("rows",rows.stream().limit(25).toList());
         model.addAttribute("next",rows.size()>25);
         model.addAttribute("policy",years.policy(actor));
+        model.addAttribute("accounts",years.equityAccounts(actor));
         common(model,page);
         return "accounting/year/register";
     }
@@ -41,6 +41,12 @@ public class FinancialYearController {
     public String details(@AuthenticationPrincipal AppUserPrincipal actor,@PathVariable int year,@RequestParam(defaultValue="0") int page,Model model) {
         var details=years.details(actor,year,page);
         model.addAttribute("details",details);
+        model.addAttribute("ownBranch",actor.getStationId());
+        if (!details.year().state().equals("CLOSED")) {
+            model.addAttribute("transfer",years.plan(actor,year));
+            model.addAttribute("transferKey",UUID.randomUUID());
+            model.addAttribute("accounts",years.equityAccounts(actor));
+        }
         model.addAttribute("branchKeys",details.branches().stream().collect(java.util.stream.Collectors.toMap(Branch::id,b->UUID.randomUUID())));
         common(model,page);
         return "accounting/year/details";
@@ -53,9 +59,24 @@ public class FinancialYearController {
         if (page<0 || page>1000) throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST);
         model.addAttribute("year",year);
         model.addAttribute("review",id);
+        model.addAttribute("statement",snapshot.statementId());
         model.addAttribute("trial",snapshot.trial().stream().skip(page*25L).limit(25).toList());
         model.addAttribute("next",snapshot.trial().size()>(page+1)*25);
         model.addAttribute("page",page);
+        return "accounting/year/snapshot";
+    }
+
+    @GetMapping("/{year}/opening-balances")
+    public String carried(@AuthenticationPrincipal AppUserPrincipal actor,@PathVariable int year,
+                          @RequestParam(defaultValue="0") int page,Model model) {
+        var snapshot=years.carried(actor,year);
+        if (page<0 || page>1000) throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST);
+        var balances=snapshot.trial().stream().filter(line->java.util.Set.of("ASSET","LIABILITY","EQUITY").contains(line.type())).toList();
+        model.addAttribute("trial",balances.stream().skip(page*25L).limit(25).toList());
+        model.addAttribute("next",balances.size()>(page+1)*25);
+        model.addAttribute("page",page);
+        model.addAttribute("year",year);
+        model.addAttribute("carried",true);
         return "accounting/year/snapshot";
     }
 
@@ -84,13 +105,31 @@ public class FinancialYearController {
 
     @PostMapping("/{year}")
     public String change(@AuthenticationPrincipal AppUserPrincipal actor,@PathVariable int year,@RequestParam UUID requestKey,
-                         @RequestParam int expected,@RequestParam Action action,@RequestParam String reason,Model model,RedirectAttributes flash) {
+                         @RequestParam int expected,@RequestParam Action action,@RequestParam String reason,
+                         @RequestParam(required=false) UUID earningsAccount,@RequestParam(required=false) Boolean reviewRequired,@RequestParam(defaultValue="false") boolean bankPdfRequired,
+                         Model model,RedirectAttributes flash) {
         try {
             if (action==Action.OPEN) throw new IllegalArgumentException("financialYear.error.changed");
-            years.change(actor,year,new Command(requestKey,expected,action,reason,null));
+            years.change(actor,year,new Command(requestKey,expected,action,reason,earningsAccount,reviewRequired,bankPdfRequired));
         } catch (IllegalArgumentException failure) {
             model.addAttribute("yearError",failure.getMessage());
             model.addAttribute("reason",reason);
+            model.addAttribute("settingsInput",action==Action.CONFIGURE);
+            model.addAttribute("selectedEquity",earningsAccount);
+            model.addAttribute("selectedReview",reviewRequired);
+            model.addAttribute("selectedBankPdf",bankPdfRequired);
+            return details(actor,year,0,model);
+        }
+        return saved(year,flash);
+    }
+
+    @PostMapping("/{year}/transfer")
+    public String transfer(@AuthenticationPrincipal AppUserPrincipal actor,@PathVariable int year,@RequestParam UUID requestKey,
+                           @RequestParam int expected,@RequestParam String fingerprint,Model model,RedirectAttributes flash) {
+        try {
+            years.transfer(actor,year,expected,requestKey,fingerprint);
+        } catch (IllegalArgumentException failure) {
+            model.addAttribute("yearError",failure.getMessage());
             return details(actor,year,0,model);
         }
         return saved(year,flash);
@@ -98,20 +137,16 @@ public class FinancialYearController {
 
     @PostMapping("/{year}/evidence")
     public String evidence(@AuthenticationPrincipal AppUserPrincipal actor,@PathVariable int year,@RequestParam UUID requestKey,
-                           @RequestParam int expected,@RequestParam String branch,@RequestParam BigDecimal cash,
-                           @RequestParam BigDecimal bank,@RequestParam BigDecimal mobile,@RequestParam BigDecimal principal,
-                           @RequestParam String reference,@RequestParam(required=false) UUID adjustment,@RequestParam(required=false) UUID earnings,
+                           @RequestParam int expected,@RequestParam String branch,@RequestParam long bankPostings,
+                           @RequestParam(defaultValue="false") boolean confirmed,@RequestParam String reference,
                            @RequestParam(required=false) MultipartFile document,Model model,RedirectAttributes flash) throws IOException {
-        var evidence=new Evidence(requestKey,expected,branch,cash,bank,mobile,principal,reference,null,adjustment,earnings);
         try {
-            if (document!=null && !document.isEmpty()) {
-                if (document.getSize()>5242880) throw new IllegalArgumentException("financialYear.error.document");
-                evidence=new Evidence(requestKey,expected,branch,cash,bank,mobile,principal,reference,document.getBytes(),adjustment,earnings);
-            }
-            years.evidence(actor,year,evidence);
+            if (document!=null && document.getSize()>5242880) throw new IllegalArgumentException("financialYear.error.document");
+            years.evidence(actor,year,new Evidence(requestKey,expected,branch,bankPostings,confirmed,reference,
+                document==null || document.isEmpty()?null:document.getBytes()));
         } catch (IllegalArgumentException failure) {
             model.addAttribute("yearError",failure.getMessage());
-            model.addAttribute("input",evidence);
+            model.addAttribute("input",new Evidence(requestKey,expected,branch,bankPostings,confirmed,reference,null));
             return details(actor,year,0,model);
         }
         return saved(year,flash);

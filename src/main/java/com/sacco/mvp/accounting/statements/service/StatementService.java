@@ -66,6 +66,20 @@ public class StatementService {
         require(Kind.STATEMENTS.contains(kind),"selection");
         return limiter.run(()->request(a,p,key,null,kind));
     }
+    /** Called under the financial-year posting lock. The snapshot and close event commit together. */
+    @Transactional(propagation=org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public UUID captureYearEnd(AppUserPrincipal actor,int year,UUID key) {
+        requireReport(access.actorClaims(actor),Kind.POSITION,null,false,true);
+        var period=new Parameters(LocalDate.of(year,1,1),LocalDate.of(year,12,31),true);
+        require(period.through().isBefore(clock.today()),"dates");
+        return limiter.run(()->{
+            UUID id=capture(actor,period,key);
+            repository.save(id,actor,clock.now());
+            log(actor,id,"SAVE_SNAPSHOT");
+            return id;
+        });
+    }
+
     @Transactional(readOnly=true)
     public List<LedgerAccount> ledgerAccounts(AppUserPrincipal actor,String search,int page,UUID selected){
         requireReport(access.actorClaims(actor), Kind.LEDGER, null, false, false);page(page);

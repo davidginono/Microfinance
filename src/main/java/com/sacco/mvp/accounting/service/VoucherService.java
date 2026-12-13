@@ -279,6 +279,7 @@ public class VoucherService {
         if(prior.isPresent()){
             require(prior.get().type()==type && vouchers.sameRequest(prior.get().id(),hash,actor.getMemberId()),"","retry");return details(prior.get());
         }
+        vouchers.lockTransferYear(actor.getSaccoId(),actor.getStationId(),form.getRequestKey());
         UUID period=vouchers.period(actor.getSaccoId(),form.getEffectiveDate(),actor.getMemberId(),clock.now());
         var plan=plan(actor,type,form);
         verifyPayoffRefund(actor,type,form,true);
@@ -308,7 +309,9 @@ public class VoucherService {
         require(original.reversesId()==null && original.reversedBy()==null && !date.isBefore(original.effectiveDate()),"","reversal");
         UUID period=vouchers.period(actor.getSaccoId(),date,actor.getMemberId(),clock.now());
         var ids=original.transactions().stream().flatMap(t->t.postings().stream().map(e->e.account().id())).distinct().sorted().toList();
-        require(vouchers.lockAccounts(actor.getSaccoId(),ids).size()==ids.size(),"","account");
+        boolean sourceClose=vouchers.yearCloseJournal(actor.getSaccoId(),actor.getStationId(),original.journalId());
+        var locked=sourceClose?vouchers.closeAccounts(actor.getSaccoId(),ids):vouchers.lockAccounts(actor.getSaccoId(),ids);
+        require(locked.size()==ids.size(),"","account");
         var rows=original.transactions().stream().map(t->new Transaction(UUID.randomUUID(),t.lineNo(),t.transactionId(),t.templateKey(),t.transactionName(),t.component(),t.description(),t.amount(),t.credit(),t.debit(),t.split()?t.postings().stream().map(Entry::reversed).toList():List.of())).toList();
         return persist(actor,type,f,hash,new Preview(rows,original.total()),original.id(),original.journalId(),period,original.clientId()==null?null:new Client(original.clientId(),original.clientNumber(),""));
     }
@@ -324,6 +327,8 @@ public class VoucherService {
             String message=failure.getMostSpecificCause().getMessage();
             if(message!=null){
                 String first=message.lines().findFirst().orElse("");
+                if(first.equals("ERROR: financialYear.error.transferStale"))
+                    throw new IllegalArgumentException("financialYear.error.transferStale",failure);
                 if(first.matches("ERROR: asset\\.error\\.(changed|stale|reconcile|reverseOrder)"))
                     throw new IllegalArgumentException(first.substring("ERROR: ".length()),failure);
             }
@@ -345,7 +350,13 @@ public class VoucherService {
         var accountIds=new TreeSet<UUID>();if(f.getMoneyAccountId()!=null)accountIds.add(f.getMoneyAccountId());
         for(var r:f.getRows())if(r.getTransactionId()==null){if(r.getDebitAccountId()!=null)accountIds.add(r.getDebitAccountId());if(r.getCreditAccountId()!=null)accountIds.add(r.getCreditAccountId());if(r.getEntries()!=null)for(var e:r.getEntries())if(e.getAccountId()!=null)accountIds.add(e.getAccountId());}
         require(!accountIds.isEmpty() || !mappings.isEmpty(),"rows[0].amount","account");
-        var accounts=new HashMap<UUID,Account>();if(!accountIds.isEmpty())vouchers.lockAccounts(actor.getSaccoId(),new ArrayList<>(accountIds)).forEach(a->accounts.put(a.id(),a));
+        var accounts=new HashMap<UUID,Account>();
+        var closeHash=vouchers.yearCloseFormHash(actor.getSaccoId(),actor.getStationId(),f.getRequestKey());
+        if(closeHash.isPresent()){
+            if(type!=Type.JOURNAL || !closeHash.get().equals(approvals.formHash(type,approvals.canonical(f,f.getRequestKey()))))
+                throw new IllegalArgumentException("financialYear.error.transferStale");
+            vouchers.closeAccounts(actor.getSaccoId(),new ArrayList<>(accountIds)).forEach(a->accounts.put(a.id(),a));
+        }else if(!accountIds.isEmpty())vouchers.lockAccounts(actor.getSaccoId(),new ArrayList<>(accountIds)).forEach(a->accounts.put(a.id(),a));
         Account money=accounts.get(f.getMoneyAccountId());
         require(type==Type.JOURNAL || f.getRows().stream().allMatch(r->r.getEntries()!=null && !r.getEntries().isEmpty()) || money!=null && money.moneyEligible(),"moneyAccountId","moneyAccount");
         var result=new ArrayList<Transaction>();BigDecimal total=new BigDecimal("0.00");int n=0;

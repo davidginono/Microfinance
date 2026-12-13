@@ -82,10 +82,11 @@ public.client_portal_challenge|exclude|
 public.client_portal_rate_limit|exclude|
 public.email_otp_tokens|exclude|
 public.external_guarantor_registry|tenant|id,sacco_id,station_id,external_station_id,external_member_no,full_name,email,phone,latest_financial_snapshot,created_at,updated_at,last_approved_at,version
-public.financial_year_event|tenant|id,sacco_id,year,action,actor_id,reason,related_id,snapshot,fingerprint,created_at
-public.financial_year_evidence|tenant|id,sacco_id,year,station_id,cash,bank,mobile,principal,reference,document,adjustment_journal,earnings_journal,actor_id,created_at
+public.financial_year_event|tenant|id,sacco_id,year,action,actor_id,reason,related_id,snapshot,fingerprint,created_at,settings
+public.financial_year_evidence|tenant|id,sacco_id,year,station_id,cash,bank,mobile,principal,reference,document,adjustment_journal,earnings_journal,actor_id,created_at,bank_postings
 public.financial_year_policy|tenant|sacco_id,first_year,policy_reference,earnings_account,created_by,created_at
-public.financial_year|tenant|sacco_id,year,state,revision,review_id
+public.financial_year_transfer|tenant|request_key,sacco_id,station_id,year,earnings_account,actor_id,plan_hash,form_hash,created_at
+public.financial_year|tenant|sacco_id,year,state,revision,review_id,earnings_account,review_required,bank_pdf_required
 public.flyway_schema_history|exclude|
 public.gl_account_approval_policy|tenant|sacco_id,version,create_automatic,update_automatic,deactivate_automatic,reactivate_automatic,reason,created_by,created_at
 public.gl_account_reporting_section|tenant|account_id,sacco_id,section

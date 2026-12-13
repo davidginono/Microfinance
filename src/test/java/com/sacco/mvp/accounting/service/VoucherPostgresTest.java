@@ -410,6 +410,33 @@ class VoucherPostgresTest {
   var profit=equityForm(Type.JOURNAL);profit.setEquityMovement(com.sacco.mvp.accounting.statements.dto.StatementSetupModels.Category.EARNINGS_TRANSFER);
   profit.getRows().forEach(r->r.setDebitAccountId(expense));assertThat(service.post(actor,Type.JOURNAL,profit).equityMovement()).isEqualTo(profit.getEquityMovement());
  }
+ @Test void generatedYearCloseUsesConfiguredVoucherApprovalAndBooksTwelveMillionOnce(){
+  var json=JsonMapper.builder().findAndAddModules().build();
+  var ledger=new GeneralLedgerService(new GeneralLedgerRepository(jdbc),new AccessControlService(),audit,mock(ApplicationClock.class),claims,directory,institutions);
+  var gate=new com.sacco.mvp.accounting.approval.service.VoucherApprovalGate(workflowRepository,ledger);
+  var clock=mock(ApplicationClock.class);when(clock.today()).thenReturn(day);when(clock.now()).thenReturn(now);
+  var years=transactional(new com.sacco.mvp.accounting.year.service.FinancialYearService(
+      new com.sacco.mvp.accounting.year.repository.FinancialYearRepository(jdbc),ledger,clock,json,service,gate,workflows,
+      mock(com.sacco.mvp.accounting.statements.service.StatementService.class)),tx.getTransactionManager());
+  years.change(actor,2025,new com.sacco.mvp.accounting.year.dto.FinancialYearModels.Command(UUID.randomUUID(),null,
+      com.sacco.mvp.accounting.year.dto.FinancialYearModels.Action.OPEN,"Approved policy",capital));
+  UUID income=account("REVENUE","INCOME","CREDIT","POSTING","INCOME");
+  var activity=form(Type.JOURNAL);activity.setEffectiveDate(LocalDate.of(2025,12,15));
+  var revenue=activity.getRows().getFirst();revenue.setDebitAccountId(cash);revenue.setCreditAccountId(income);revenue.setAmount(new BigDecimal("30000000.00"));
+  var cost=activity.getRows().getLast();cost.setDebitAccountId(expense);cost.setCreditAccountId(cash);cost.setAmount(new BigDecimal("18000000.00"));
+  service.post(actor,Type.JOURNAL,activity);
+  var reviewer=approver(Position.MANAGER);configure(rule("SINGLE",false,Position.MANAGER,1));
+  var plan=years.plan(actor,2025);assertThat(plan.profit()).isEqualByComparingTo("12000000.00");
+  var key=UUID.randomUUID();years.transfer(actor,2025,0,key,plan.fingerprint());
+  UUID workflow=years.details(actor,2025,0).branches().getFirst().pendingTransfer();
+  assertThat(workflow).isNotNull();
+  assertThat(years.plan(actor,2025).profit()).isEqualByComparingTo("12000000.00");
+  assertThatThrownBy(()->years.transfer(actor,2025,0,UUID.randomUUID(),plan.fingerprint())).hasMessage("financialYear.error.pendingTransfer");
+  command(reviewer,workflow,"APPROVE");workflowPosting.post(actor,workflow,version(workflow));
+  years.transfer(actor,2025,0,key,plan.fingerprint());
+  assertThat(years.plan(actor,2025).lines()).isEmpty();
+  assertThat(jdbc.queryForObject("select sum(l.credit-l.debit) from gl_journal_line l join gl_journal j on j.id=l.journal_id where j.request_key=? and l.account_id=?",BigDecimal.class,key,capital)).isEqualByComparingTo("12000000.00");
+ }
  @Test void equitySelectionRequiresCurrentExplicitReportClaims(){
   var permissions=EnumSet.allOf(UserClaim.class);permissions.remove(UserClaim.FINANCIAL_REPORTS_CONFIGURE);
   when(claims.effectiveClaims(eq(actor.getMemberId()),anyCollection(),anyBoolean())).thenReturn(permissions);

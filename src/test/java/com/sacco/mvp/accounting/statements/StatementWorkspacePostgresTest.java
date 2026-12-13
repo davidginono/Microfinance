@@ -24,6 +24,12 @@ import tools.jackson.databind.json.JsonMapper;
 import java.math.BigDecimal;
 import java.time.*;
 import java.util.*;
+import com.sacco.mvp.accounting.year.dto.FinancialYearModels.*;
+import com.sacco.mvp.accounting.year.repository.FinancialYearRepository;
+import com.sacco.mvp.accounting.year.service.FinancialYearService;
+import com.sacco.mvp.accounting.approval.service.VoucherApprovalGate;
+import com.sacco.mvp.accounting.approval.service.VoucherWorkflowService;
+import com.sacco.mvp.accounting.approval.repository.VoucherWorkflowRepository;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
@@ -35,7 +41,12 @@ class StatementWorkspacePostgresTest {
     AppUserPrincipal actor;String institution,staffNumber;UUID bank,capital,investments,income;
     final LocalDate from=LocalDate.of(2026,1,1),through=LocalDate.of(2026,1,31);
     @BeforeAll void migrate(){var ds=new DriverManagerDataSource(System.getenv("MICROFINANCE_STATEMENTS_TEST_URL"),"microfinance_test","");Flyway.configure().dataSource(ds).locations("classpath:db/migration").load().migrate();jdbc=new JdbcTemplate(ds);manager=new DataSourceTransactionManager(ds);}
-    @BeforeEach void fixture(){
+    LocalDate postingDay=LocalDate.of(2026,1,10);
+    @BeforeEach void setup(TestInfo test) {
+        postingDay=LocalDate.of(test.getTags().contains("year-close")?2025:2026,1,10);
+        fixture();
+    }
+    void fixture(){
         institution="STATEMENT-"+UUID.randomUUID();UUID staff=UUID.randomUUID();staffNumber="FS"+staff.toString().substring(0,8).toUpperCase(Locale.ROOT);
         jdbc.update("insert into registered_saccos(sacco_id,sacco_name,active,created_at,updated_at) values(?,'Statement demonstration institution',true,now(),now())",institution);
         jdbc.update("insert into sacco_stations(id,sacco_id,station_id,active,access_status,address_location,created_at,updated_at) values(?,?,'B1',true,'ACTIVE','Main branch',now(),now()),(?,?,'B2',true,'ACTIVE','Other branch',now(),now())",UUID.randomUUID(),institution,UUID.randomUUID(),institution);
@@ -193,9 +204,9 @@ class StatementWorkspacePostgresTest {
         assertThat(worker.runNext()).isTrue();
         assertThat(repository.find(institution,revokedAttempt).result()).isEqualTo("PERMISSION");
     }
-    @Test void financialYearRequiresFreshIndependentReviewAndFencesPosting() throws Exception {
-        var repository=new com.sacco.mvp.accounting.year.repository.FinancialYearRepository(jdbc);
-        var years=proxy(new com.sacco.mvp.accounting.year.service.FinancialYearService(repository,guard,clock,JsonMapper.builder().findAndAddModules().build()));
+    @Test @Tag("year-close") void financialYearRequiresFreshIndependentReviewAndFencesPosting() throws Exception {
+        var repository=new FinancialYearRepository(jdbc);
+        var years=yearService();
         var reviewerId=UUID.randomUUID();
         jdbc.update("""
             insert into members(id,sacco_id,station_id,member_no,full_name,status,position,staff_access_status,created_at,is_member,password_hash)
@@ -203,67 +214,161 @@ class StatementWorkspacePostgresTest {
             """,reviewerId,institution,reviewerId.toString());
         var reviewer=new AppUserPrincipal(Member.builder().id(reviewerId).saccoId(institution).stationId("B1")
             .position(Position.ACCOUNTANT).status(MemberStatus.ACTIVE).staffAccessStatus(StaffAccessStatus.ACTIVE).build(),EnumSet.allOf(UserClaim.class));
-        when(clock.today()).thenReturn(LocalDate.of(2027,1,3));
+        years.change(actor,2025,new com.sacco.mvp.accounting.year.dto.FinancialYearModels.Command(UUID.randomUUID(),null,
+            com.sacco.mvp.accounting.year.dto.FinancialYearModels.Action.OPEN,"Approved close policy",capital));
         years.change(actor,2026,new com.sacco.mvp.accounting.year.dto.FinancialYearModels.Command(UUID.randomUUID(),null,
-            com.sacco.mvp.accounting.year.dto.FinancialYearModels.Action.OPEN,"Approved close policy",null));
-        years.change(actor,2027,new com.sacco.mvp.accounting.year.dto.FinancialYearModels.Command(UUID.randomUUID(),null,
             com.sacco.mvp.accounting.year.dto.FinancialYearModels.Action.OPEN,"Next year",null));
         var prepare=new com.sacco.mvp.accounting.year.dto.FinancialYearModels.Command(UUID.randomUUID(),0,
             com.sacco.mvp.accounting.year.dto.FinancialYearModels.Action.PREPARE,"Reviewed at year end",null);
-        assertThatThrownBy(()->years.change(actor,2026,prepare)).hasMessage("financialYear.error.blocked");
-        for (String branch:List.of("B1","B2")) {
-            years.evidence(actor,2026,new com.sacco.mvp.accounting.year.dto.FinancialYearModels.Evidence(
-                UUID.randomUUID(),0,branch,BigDecimal.ZERO,branch.equals("B1")?new BigDecimal("1316.67"):BigDecimal.ZERO,
-                BigDecimal.ZERO,BigDecimal.ZERO,"Signed year-end reconciliation",null,null,null));
-        }
-        years.change(actor,2026,prepare);
-        years.change(actor,2026,prepare);
+        assertThatThrownBy(()->years.change(actor,2025,prepare)).hasMessage("financialYear.error.blocked");
+        var b2=branchActor("B2");
+        var otherProof=new Evidence(UUID.randomUUID(),0,"B2",0,true,"Paper B2",null);
+        assertThatThrownBy(()->years.evidence(actor,2025,otherProof)).isInstanceOf(AccessDeniedException.class);
+        confirmBank(years,actor);
+        years.evidence(b2,2025,otherProof);
+        var transfer=years.plan(actor,2025);
+        assertThat(transfer.profit()).isEqualByComparingTo("416.67");
+        UUID key=UUID.randomUUID();
+        years.transfer(actor,2025,0,key,transfer.fingerprint());
+        years.transfer(actor,2025,0,key,transfer.fingerprint());
+        assertThat(years.plan(actor,2025).lines()).isEmpty();
+        years.change(actor,2025,prepare);
+        years.change(actor,2025,prepare);
         var close=new com.sacco.mvp.accounting.year.dto.FinancialYearModels.Command(UUID.randomUUID(),1,
             com.sacco.mvp.accounting.year.dto.FinancialYearModels.Action.CLOSE,"Close approval",null);
-        assertThatThrownBy(()->years.change(actor,2026,close)).hasMessage("financialYear.error.independent");
+        assertThatThrownBy(()->years.change(actor,2025,close)).hasMessage("financialYear.error.independent");
         post(bank,capital,"1.00","Posted after close review");
-        assertThatThrownBy(()->years.change(reviewer,2026,close)).hasMessage("financialYear.error.blocked");
-        years.evidence(actor,2026,new com.sacco.mvp.accounting.year.dto.FinancialYearModels.Evidence(
-            UUID.randomUUID(),1,"B1",BigDecimal.ZERO,new BigDecimal("1317.67"),BigDecimal.ZERO,BigDecimal.ZERO,
-            "Updated reconciliation",null,null,null));
-        assertThatThrownBy(()->years.change(reviewer,2026,close)).hasMessage("financialYear.error.stale");
+        assertThatThrownBy(()->years.change(reviewer,2025,close)).hasMessage("financialYear.error.blocked");
+        confirmBank(years,actor);
+        assertThatThrownBy(()->years.change(reviewer,2025,close)).hasMessage("financialYear.error.stale");
         var refreshed=new com.sacco.mvp.accounting.year.dto.FinancialYearModels.Command(UUID.randomUUID(),1,
             com.sacco.mvp.accounting.year.dto.FinancialYearModels.Action.PREPARE,"Updated review",null);
-        years.change(actor,2026,refreshed);
+        years.change(actor,2025,refreshed);
         var finalClose=new com.sacco.mvp.accounting.year.dto.FinancialYearModels.Command(UUID.randomUUID(),2,
             com.sacco.mvp.accounting.year.dto.FinancialYearModels.Action.CLOSE,"Close approval",null);
         var pool=java.util.concurrent.Executors.newSingleThreadExecutor();
         try {
             new org.springframework.transaction.support.TransactionTemplate(manager).executeWithoutResult(status->{
-                repository.lock(institution,2026);
+                repository.lock(institution,2025);
                 var attempted=new java.util.concurrent.CountDownLatch(1);
                 var posting=pool.submit(()->{attempted.countDown();return post(bank,capital,"1.00","Concurrent backdated posting");});
                 try {
                     assertThat(attempted.await(5,java.util.concurrent.TimeUnit.SECONDS)).isTrue();
-                    years.change(reviewer,2026,finalClose);
+                    years.change(reviewer,2025,finalClose);
                     assertThat(posting).isNotDone();
                 } catch (InterruptedException interrupted) {throw new AssertionError(interrupted);}
             });
-            assertThat(pool.submit(()->repository.year(institution,2026).state()).get(10,java.util.concurrent.TimeUnit.SECONDS)).isEqualTo("CLOSED");
+            assertThat(pool.submit(()->repository.year(institution,2025).state()).get(10,java.util.concurrent.TimeUnit.SECONDS)).isEqualTo("CLOSED");
         } finally {pool.shutdownNow();}
-        years.change(reviewer,2026,finalClose);
+        years.change(reviewer,2025,finalClose);
         assertThatThrownBy(()->post(bank,capital,"1.00","After close")).isInstanceOf(VoucherDtos.Invalid.class);
-        assertThat(years.reviewed(actor,2026,refreshed.key()).trial()).hasSize(4);
-        assertThat(repository.trial(institution,2027)).anySatisfy(row->{
+        assertThat(years.reviewed(actor,2025,refreshed.key()).trial()).hasSize(4);
+        assertThat(repository.trial(institution,2026)).anySatisfy(row->{
             if (!row.code().equals("111001")) throw new AssertionError("Bank account");
             assertThat(row.opening()).isEqualByComparingTo("1317.67");
             assertThat(row.debit()).isZero();
         });
-        years.change(reviewer,2026,new com.sacco.mvp.accounting.year.dto.FinancialYearModels.Command(UUID.randomUUID(),3,
+        years.change(reviewer,2025,new com.sacco.mvp.accounting.year.dto.FinancialYearModels.Command(UUID.randomUUID(),3,
             com.sacco.mvp.accounting.year.dto.FinancialYearModels.Action.REOPEN,"Late audit correction",null));
-        assertThat(repository.year(institution,2026).state()).isEqualTo("OPEN");
-        assertThat(years.reviewed(actor,2026,refreshed.key()).trial()).hasSize(4);
+        assertThat(repository.year(institution,2025).state()).isEqualTo("OPEN");
+        assertThat(years.reviewed(actor,2025,refreshed.key()).trial()).hasSize(4);
     }
+    private FinancialYearService yearService() {
+        var json=JsonMapper.builder().findAndAddModules().build();
+        var gate=new VoucherApprovalGate(new VoucherWorkflowRepository(jdbc,json),guard);
+        return proxy(new FinancialYearService(new FinancialYearRepository(jdbc),guard,clock,json,vouchers,gate,
+            new VoucherWorkflowService(new VoucherWorkflowRepository(jdbc,json),gate,vouchers,mock(AuditService.class),
+                clock,mock(MemberDirectoryService.class),mock(UserClaimService.class)),statements));
+    }
+
+    private AppUserPrincipal branchActor(String branch) {
+        UUID id=UUID.randomUUID();
+        jdbc.update("""
+            insert into members(id,sacco_id,station_id,member_no,full_name,status,position,staff_access_status,created_at,is_member,password_hash)
+            values(?,?,?,?,'Branch accountant','ACTIVE','ACCOUNTANT','ACTIVE',now(),false,'test')
+            """,id,institution,branch,id.toString());
+        return new AppUserPrincipal(Member.builder().id(id).saccoId(institution).stationId(branch).status(MemberStatus.ACTIVE)
+            .position(Position.ACCOUNTANT).staffAccessStatus(StaffAccessStatus.ACTIVE).build(),EnumSet.allOf(UserClaim.class));
+    }
+
+    private void confirmBank(FinancialYearService years,AppUserPrincipal staff) {
+        var detail=years.details(staff,2025,0);
+        var branch=detail.branches().stream().filter(b->b.id().equals(staff.getStationId())).findFirst().orElseThrow();
+        byte[] scan=detail.year().bankPdfRequired()?"%PDF-1.4 paper fixture".getBytes(java.nio.charset.StandardCharsets.US_ASCII):null;
+        var evidence=new Evidence(UUID.randomUUID(),detail.year().revision(),branch.id(),branch.bankPostings(),true,"Signed paper file",scan);
+        years.evidence(staff,2025,evidence);
+        years.evidence(staff,2025,evidence);
+    }
+
+    @Test @Tag("year-close") void directYearCloseRequiresConfiguredPermissionAndCarriesThePostedLossOnce() {
+        var years=yearService();
+        years.change(actor,2025,new Command(UUID.randomUUID(),null,Action.OPEN,"Policy",null));
+        var config=new Command(UUID.randomUUID(),0,Action.CONFIGURE,"Direct close approved",capital,false,true);
+        doThrow(new AccessDeniedException("Configure")).when(guard).requireActor(actor,"FINANCIAL_YEARS_CONFIGURE");
+        assertThatThrownBy(()->years.change(actor,2025,config)).isInstanceOf(AccessDeniedException.class);
+        doNothing().when(guard).requireActor(actor,"FINANCIAL_YEARS_CONFIGURE");
+        years.change(actor,2025,config);
+        years.change(actor,2025,config);
+        years.change(actor,2026,new Command(UUID.randomUUID(),null,Action.OPEN,"Next year",null));
+        assertThat(years.details(actor,2026,0).year().reviewRequired()).isFalse();
+        var expenseRoot=group("600000","Expenses","EXPENSE",null);
+        group("611000","Costs","EXPENSE",group("610000","Operating costs","EXPENSE",expenseRoot));
+        UUID expense=account("611001","Rent","EXPENSE","OTHER");
+        post(expense,bank,"500.00","Rent");
+        assertThatThrownBy(()->years.evidence(actor,2025,new Evidence(UUID.randomUUID(),1,"B1",0,true,"Signed paper",null)))
+            .hasMessage("financialYear.error.paperRequired");
+        confirmBank(years,actor);
+        confirmBank(years,branchActor("B2"));
+        var plan=years.plan(actor,2025);
+        assertThat(plan.profit()).isEqualByComparingTo("-83.33");
+        var close=new Command(UUID.randomUUID(),1,Action.CLOSE,"Signed closing papers",null);
+        assertThatThrownBy(()->years.change(actor,2025,close)).hasMessage("financialYear.error.blocked");
+        years.transfer(actor,2025,1,UUID.randomUUID(),plan.fingerprint());
+        assertThatThrownBy(()->years.change(actor,2025,new Command(UUID.randomUUID(),1,Action.PREPARE,"Review",null)))
+            .hasMessage("financialYear.error.changed");
+        years.change(actor,2025,close);
+        years.change(actor,2025,close);
+        var snapshot=years.carried(actor,2025);
+        assertThat(snapshot.statementId()).isNotNull();
+        assertThat(snapshot.trial()).filteredOn(row->row.type().equals("INCOME") || row.type().equals("EXPENSE"))
+            .allSatisfy(row->assertThat(row.end()).isZero());
+        assertThat(snapshot.trial()).filteredOn(row->row.code().equals("311001")).singleElement()
+            .satisfies(row->assertThat(row.end()).isEqualByComparingTo("-916.67"));
+        assertThat(jdbc.queryForObject("select count(*) from financial_year_event where sacco_id=? and action='PREPARE'",Integer.class,institution)).isZero();
+    }
+
+    @Test @Tag("year-close") void breakEvenAndExistingManualTransfersNeedNoDuplicatePosting() {
+        var years=yearService();
+        years.change(actor,2025,new Command(UUID.randomUUID(),null,Action.OPEN,"Policy",capital));
+        var expenses=group("600000","Expenses","EXPENSE",null);
+        group("611000","Costs","EXPENSE",group("610000","Operating costs","EXPENSE",expenses));
+        var expense=account("611001","Rent","EXPENSE","OTHER");
+        post(expense,bank,"416.67","Rent");
+        var plan=years.plan(actor,2025);
+        assertThat(plan.profit()).isZero();
+        assertThat(plan.lines()).hasSize(2);
+        years.transfer(actor,2025,0,UUID.randomUUID(),plan.fingerprint());
+        assertThat(years.plan(actor,2025).lines()).isEmpty();
+
+        post(bank,income,"415.00","Late receipt");
+        var before=years.plan(actor,2025);
+        var manual=post(income,capital,"415.00","Accountant closing journal");
+        assertThat(years.details(actor,2025,0).branches().getFirst().earningsReady()).isFalse();
+        var movements=new com.sacco.mvp.accounting.statements.service.EquityMovementService(
+            new com.sacco.mvp.accounting.statements.repository.StatementSetupRepository(jdbc),guard,mock(AuditService.class),
+            JsonMapper.builder().findAndAddModules().build());
+        proxy(movements).classify(actor,manual.journalId(),0,
+            com.sacco.mvp.accounting.statements.dto.StatementSetupModels.Category.EARNINGS_TRANSFER,"Closing journal");
+        assertThatThrownBy(()->years.transfer(actor,2025,0,UUID.randomUUID(),before.fingerprint())).hasMessage("financialYear.error.transferStale");
+        assertThat(years.plan(actor,2025).lines()).isEmpty();
+        assertThat(years.details(actor,2025,0).branches().getFirst().earningsReady()).isTrue();
+    }
+
     UUID group(String code,String name,String type,UUID parent) {UUID id=UUID.randomUUID();jdbc.update("insert into gl_account(id,sacco_id,code,name,type,normal_balance,kind,purpose,parent_id,maker_id,created_at) values(?,?,?,?,?,?,'HEADING','OTHER',?,?,now())",id,institution,code,name,type,Set.of("ASSET","EXPENSE").contains(type)?"DEBIT":"CREDIT",parent,actor.getMemberId());return id;}
     UUID account(String code,String name,String type,String purpose){UUID id=UUID.randomUUID();UUID parent=jdbc.queryForObject("select id from gl_account where sacco_id=? and code=?",UUID.class,institution,code.substring(0,3)+"000");jdbc.update("insert into gl_account(id,sacco_id,code,name,type,normal_balance,kind,purpose,parent_id,maker_id,created_at) values(?,?,?,?,?,?,'POSTING',?,?,?,now())",id,institution,code,name,type,Set.of("ASSET","EXPENSE").contains(type)?"DEBIT":"CREDIT",purpose,parent,actor.getMemberId());return id;}
     // Historical mappings remain read-only compatibility for cash-flow/notes; their line and section no longer govern reports.
     void map(UUID id,String line,String section,String cash,int note){jdbc.update("insert into statement_account_mapping(account_id,sacco_id,line_name,section,cash_section,equity_component,note_no,note_text,revision,updated_by,updated_at) values(?,?,?,?,?,'Owner capital',?,'Synthetic legacy note',?,?,now())",id,institution,line,section,cash,note,UUID.randomUUID(),actor.getMemberId());}
-    VoucherDtos.Voucher post(UUID debit,UUID credit,String amount,String description){var f=new VoucherDtos.Form();f.setEffectiveDate(LocalDate.of(2026,1,10));f.setParty("Synthetic counterparty");f.setDescription(description);f.setReference(UUID.randomUUID().toString());f.setEvidence("Synthetic test evidence");var row=new VoucherDtos.RowForm();row.setDebitAccountId(debit);row.setCreditAccountId(credit);row.setAmount(new BigDecimal(amount));row.setDescription(description);f.setRows(List.of(row));return vouchers.post(actor,VoucherDtos.Type.JOURNAL,f);}
+    VoucherDtos.Voucher post(UUID debit,UUID credit,String amount,String description){var f=new VoucherDtos.Form();f.setEffectiveDate(postingDay);f.setParty("Synthetic counterparty");f.setDescription(description);f.setReference(UUID.randomUUID().toString());f.setEvidence("Synthetic test evidence");var row=new VoucherDtos.RowForm();row.setDebitAccountId(debit);row.setCreditAccountId(credit);row.setAmount(new BigDecimal(amount));row.setDescription(description);f.setRows(List.of(row));return vouchers.post(actor,VoucherDtos.Type.JOURNAL,f);}
     @Test void directGeneralLedgerUsesTheScopedPostingAccountAndBranch(){
         var choices=statements.ledgerAccounts(actor,"111",0,null);
         assertThat(choices).containsExactly(new LedgerAccount(bank,"111001 — Bank"));

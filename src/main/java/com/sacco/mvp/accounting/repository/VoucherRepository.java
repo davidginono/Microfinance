@@ -123,6 +123,32 @@ public class VoucherRepository {
         return jdbc.query("select id,code,name,purpose,type,gl_loan_disbursement_account(id,sacco_id) money_eligible from gl_account where sacco_id=? and active and kind='POSTING'"+ORDINARY_ACCOUNT+filter+" and (strpos(lower(code||' '||name),?)>0) order by code,id limit 26 offset ?",this::account,institution,search.toLowerCase(Locale.ROOT),offset);}
     public List<Client> clients(String institution,String branch,String search,int offset){return jdbc.query("select id,member_no,full_name from members where sacco_id=? and station_id=? and is_member and status='ACTIVE' and strpos(lower(member_no||' '||full_name),?)>0 order by member_no,id limit 26 offset ?",(r,n)->new Client(r.getObject("id",UUID.class),r.getString("member_no"),r.getString("full_name")),institution,branch,search.toLowerCase(Locale.ROOT),offset);}
     public Optional<Client> client(String institution,String branch,UUID id,boolean lock){return jdbc.query("select id,member_no,full_name from members where id=? and sacco_id=? and station_id=? and is_member and status='ACTIVE'"+(lock?" for share":""),(r,n)->new Client(r.getObject("id",UUID.class),r.getString("member_no"),r.getString("full_name")),id,institution,branch).stream().findFirst();}
+    public boolean yearCloseJournal(String institution,String branch,UUID journal) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+            select exists(select 1 from gl_journal j join financial_year_transfer t
+              on (t.request_key,t.sacco_id,t.station_id)=(j.request_key,j.sacco_id,j.station_id)
+              where j.id=? and j.sacco_id=? and j.station_id=?)
+            """,Boolean.class,journal,institution,branch));
+    }
+
+    public Optional<String> yearCloseFormHash(String institution,String branch,UUID key) {
+        return jdbc.query("select form_hash from financial_year_transfer where sacco_id=? and station_id=? and request_key=?",
+            (r,n)->r.getString(1),institution,branch,key).stream().findFirst();
+    }
+
+    public void lockTransferYear(String institution,String branch,UUID key) {
+        jdbc.query("select financial_year_lock(sacco_id,year,true) from financial_year_transfer where sacco_id=? and station_id=? and request_key=?",
+            r->{},institution,branch,key);
+    }
+
+    public List<Account> closeAccounts(String institution,List<UUID> ids) {
+        if(ids.isEmpty())return List.of();
+        var args=new ArrayList<Object>();args.add(institution);args.addAll(ids);
+        return jdbc.query("select id,code,name,purpose,type,false money_eligible from gl_account where sacco_id=? and active "+
+            "and kind='POSTING' and type in ('INCOME','EXPENSE','EQUITY') and id in ("+String.join(",",Collections.nCopies(ids.size(),"?"))+
+            ") order by id for share",this::account,args.toArray());
+    }
+
     public List<Account> lockAccounts(String institution,List<UUID> ids){
         return selectedAccounts(institution,ids,true);
     }
