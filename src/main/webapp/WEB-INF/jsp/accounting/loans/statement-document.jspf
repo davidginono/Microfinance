@@ -13,7 +13,20 @@
                     <colgroup><c:forEach items="${section.columns}" var="column"><col /></c:forEach></colgroup>
                     <thead><tr><c:forEach items="${section.columns}" var="column"><th scope="col"><c:out value="${column}" /></th></c:forEach></tr></thead>
                     <tbody>
-                    <c:forEach items="${section.rows}" var="row"><tr><c:forEach items="${row}" var="cell" varStatus="position"><td class="${position.index >= section.monetaryColumnStart ? 'statement-money' : ''}"><c:out value="${cell}" /></td></c:forEach></tr></c:forEach>
+                    <c:forEach items="${section.rows}" var="row" varStatus="line">
+                        <c:set var="movement" value="${statementPage.source.movements[line.index]}" />
+                        <tr><c:forEach items="${row}" var="cell" varStatus="position">
+                            <td class="${position.index >= section.monetaryColumnStart ? 'statement-money' : ''}">
+                                <c:choose>
+                                    <c:when test="${position.index eq 1 and not empty movement.receiptId}">
+                                        <a class="resource-table-id-link" href="<c:url value='/finance/vouchers/receipts/${movement.receiptId}' />"><c:out value="${movement.posting.reference}" /></a>
+                                        <c:out value="${cell}" />
+                                    </c:when>
+                                    <c:otherwise><c:out value="${cell}" /></c:otherwise>
+                                </c:choose>
+                            </td>
+                        </c:forEach></tr>
+                    </c:forEach>
                     <c:if test="${empty section.rows}"><tr><td colspan="${section.columns.size()}"><div class="resource-table-empty-message"><c:out value="${document['empty']}" /></div></td></tr></c:if>
                     </tbody>
                 </table>

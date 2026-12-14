@@ -8,7 +8,7 @@
 <%@ include file="../../fragments/alerts.jspf" %>
 <c:if test="${not empty errorCode}"><p role="alert" class="console-message" data-message-type="error"><c:if test="${not empty rowIssue}"><c:out value="${rowIssue[0]}"/> · <c:out value="${rowIssue[1]}"/> · <c:out value="${rowIssue[2]}"/>. </c:if><spring:message code="${errorCode}" htmlEscape="true"/>
     <c:if test="${not empty comparison}"><spring:message code="migration.expected" arguments="${comparison[0]}" htmlEscape="true"/> <spring:message code="migration.entered" arguments="${comparison[1]}" htmlEscape="true"/></c:if></p></c:if>
-<header class="erp-page-header"><h1 class="erp-page-title"><spring:message code="migration.title"/></h1></header>
+<header class="erp-page-header" data-aws-page-header><h1 class="erp-page-title"><spring:message code="migration.title"/></h1></header>
 <c:choose><c:when test="${empty migration}">
     <form class="erp-resource-section" method="post" action="<c:url value='/finance/opening-balances/migration'/>">
         <input type="hidden" name="${_csrf.parameterName}" value="${_csrf.token}"/>
@@ -40,7 +40,7 @@
         <section class="erp-resource-section"><h2><spring:message code="migration.loans"/> (<c:out value="${p.loans.size()}"/>)</h2>
             <c:forEach var="loan" items="${p.loans}"><details><summary><c:out value="${loan.borrower}"/> · <c:out value="${loan.productName}"/> · TZS <c:out value="${loan.outstanding.toPlainString()}"/></summary>
                 <p><spring:message code="migration.interestDue"/> · TZS <c:out value="${loan.interestDue.toPlainString()}"/> · <spring:message code="migration.chargesDue"/> · TZS <c:out value="${loan.chargesDue.toPlainString()}"/></p>
-                <div class="erp-table-scroll"><table class="erp-table"><thead><tr><th><spring:message code="migration.due"/></th><th><spring:message code="migration.principal"/></th><th><spring:message code="migration.interest"/></th></tr></thead><tbody>
+                <div class="erp-table-scroll"><table class="erp-table" data-table-sort-mode="none" data-table-sort-reason="repayment-order"><thead><tr><th><spring:message code="migration.due"/></th><th><spring:message code="migration.principal"/></th><th><spring:message code="migration.interest"/></th></tr></thead><tbody>
                     <c:forEach var="i" items="${loan.instalments}"><tr><td><c:out value="${i.due}"/></td><td><c:out value="${i.unpaidPrincipal.toPlainString()}"/></td><td><c:out value="${i.unpaidInterest.toPlainString()}"/></td></tr></c:forEach>
                 </tbody></table></div>
             </details></c:forEach>
@@ -51,7 +51,7 @@
                 <p><c:out value="${v.partyName}"/></p><ul><c:forEach var="line" items="${v.lines}"><li><spring:message code="migration.row"/> <c:out value="${line.row}"/> · <c:out value="${line.kind}"/> · TZS <c:out value="${line.amount.toPlainString()}"/></li></c:forEach></ul>
             </details></c:forEach>
         </section>
-        <section class="erp-resource-section"><h2><spring:message code="openings.title"/></h2><div class="erp-table-scroll"><table class="erp-table">
+        <section class="erp-resource-section"><h2><spring:message code="openings.title"/></h2><div class="erp-table-scroll"><table class="erp-table" data-table-sort-mode="local">
             <thead><tr><th><spring:message code="migration.account"/></th><th><spring:message code="migration.debit"/></th><th><spring:message code="migration.credit"/></th></tr></thead>
             <tbody><c:forEach var="r" items="${p.openings}"><tr><td><c:out value="${r.code}"/></td><td><c:out value="${r.debit}"/></td><td><c:out value="${r.credit}"/></td></tr></c:forEach></tbody>
         </table></div></section>

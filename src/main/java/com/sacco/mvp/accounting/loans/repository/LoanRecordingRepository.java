@@ -951,14 +951,12 @@ public class LoanRecordingRepository {
             (row,n)->new LedgerClient(row.getObject("id",UUID.class),row.getString("member_no"),row.getString("full_name"),row.getString("status")),
             args.toArray());
     }
-    public Optional<Choice> ledgerClient(AppUserPrincipal a, UUID id) {
-        return statementClient(a, id).map(client -> new Choice(id, client.number()+" - "+client.name(), client.kind()));
-    }
-
-    public Optional<StatementClient> statementClient(AppUserPrincipal a, UUID id) {
-        return jdbc.query("select m.member_no,m.full_name,m.kind from ("+LEDGER_BORROWERS+") m where m.id=?",
-            (row,n) -> new StatementClient(row.getString(1),row.getString(2),row.getString(3)),
-            a.getSaccoId(),a.getStationId(),a.getSaccoId(),a.getStationId(),a.getSaccoId(),a.getStationId(),id).stream().findFirst();
+    public record LedgerClientAccess(StatementClient client, boolean visible) {}
+    public Optional<LedgerClientAccess> statementClient(AppUserPrincipal a, UUID id, UUID officer) {
+        return jdbc.query("select m.member_no,m.full_name,m.kind,portfolio_client_visible(?,?,m.id,?) from ("+LEDGER_BORROWERS+") m where m.id=?",
+            (row,n) -> new LedgerClientAccess(new StatementClient(row.getString(1),row.getString(2),row.getString(3)),row.getBoolean(4)),
+            a.getSaccoId(),a.getStationId(),officer,a.getSaccoId(),a.getStationId(),a.getSaccoId(),a.getStationId(),
+            a.getSaccoId(),a.getStationId(),id).stream().findFirst();
     }
 
     public List<StatementGroupLoan> statementGroupLoans(AppUserPrincipal actor, UUID client, int limit, int offset) {
@@ -1151,16 +1149,23 @@ public class LoanRecordingRepository {
             )
             """;
 
-    public List<StatementMovement> statementPosts(AppUserPrincipal actor, UUID loan, int limit, int offset) {
-        var parameters = Map.of("loan",loan,"institution",actor.getSaccoId(),"branch",actor.getStationId(),
-            "limit",limit,"offset",offset);
+    public List<StatementMovement> statementPosts(AppUserPrincipal actor, UUID loan, int limit, int offset,
+                                                   boolean viewReceipts, boolean viewGroups, UUID officer) {
+        var parameters = new org.springframework.jdbc.core.namedparam.MapSqlParameterSource()
+            .addValue("loan",loan).addValue("institution",actor.getSaccoId()).addValue("branch",actor.getStationId())
+            .addValue("limit",limit).addValue("offset",offset).addValue("viewReceipts",viewReceipts)
+            .addValue("viewGroups",viewGroups).addValue("officer",officer);
         return new org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate(jdbc).query(POSTED_LOAN_MOVEMENTS+"""
-            select * from posted p
+            select p.*,v.id as receipt_id from posted p
+            left join branch_migration_receipt h on :viewReceipts and p.kind='IMPORTED_RECEIPT' and h.id=p.id
+            left join branch_migration_document v on v.id=h.voucher_id and v.sacco_id=:institution and v.station_id=:branch
+                and (not v.has_group or :viewGroups)
+                and (v.client_id is null or portfolio_client_visible(v.sacco_id,v.station_id,v.client_id,:officer))
             order by p.recorded_at,case p.kind when 'CHARGE_ASSESS' then 0 when 'DISBURSEMENT' then 1 else 2 end,
                 p.movement_sequence nulls last,p.id
             limit :limit offset :offset
             """,parameters,
-            (row,n)->new StatementMovement(posting(row,n),row.getBigDecimal("outstanding_interest")));
+            (row,n)->new StatementMovement(posting(row,n),row.getBigDecimal("outstanding_interest"),row.getObject("receipt_id",UUID.class)));
     }
 
     public List<RepaymentHistoryRow> repaymentHistory(AppUserPrincipal actor, UUID loan, int limit, int offset) {

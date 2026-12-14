@@ -57,6 +57,16 @@ class ClientLoanStatementDocumentTest {
         assertThat(section.rows().get(0)).containsExactly("17/09/2026","Disbursement / Marejesho ya mkopo","1,000","","0","1,000","1,000","120");
         assertThat(section.rows().get(1)).containsExactly("18/09/2026","Repayment / Marejesho ya mkopo","","110","10","100","900","110");
         assertThat(section.rows().get(2)).containsExactly("19/09/2026","Repayment reversal / Marejesho ya mkopo","110","","10","100","1,000","120");
+        var imported=new Posting(UUID.randomUUID(),loan,"7526","James Mafumba","0001","IMPORTED_RECEIPT",date,
+            "RV-17",money("1050"),money("660"),money("330"),"Bank","Principal","Interest","","Morning collection",
+            UUID.randomUUID(),"Accountant",date.atStartOfDay().atOffset(ZoneOffset.UTC),null,null,null,null,money("340"),"Business loan");
+        var history=new LoanRecordingService.StatementExport(source.client(),List.of(row),
+            List.of(new StatementMovement(imported,money("120"))),List.of(terms));
+        when(service.loanStatement(actor,client,loan,0,false)).thenReturn(new LoanRecordingService.LoanStatementView(history,null,0,false));
+        controller.loanStatement(actor,client,loan,0,Locale.ENGLISH,screen);
+        var importedRow=((StatementDocument)screen.get("document")).sections().getFirst().rows().getFirst();
+        assertThat(importedRow.get(1)).contains("Morning collection","1,050","60");
+        assertThat(importedRow.subList(2,6)).containsExactly("","990","330","660");
         var model=new ExtendedModelMap();var request=new MockHttpServletRequest("GET","/finance/client-ledgers/"+client+"/print");
         var print=(ResponseEntity<?>)controller.statementExport(actor,client,request,Locale.ENGLISH,model);
         assertThat(print.getHeaders().getFirst("Content-Disposition")).startsWith("inline");

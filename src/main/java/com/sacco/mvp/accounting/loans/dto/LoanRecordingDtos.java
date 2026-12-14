@@ -278,10 +278,12 @@ public final class LoanRecordingDtos {
         public BigDecimal ordinaryFees(){return charges().subtract(penalties);}
         public BigDecimal getOrdinaryFees(){return ordinaryFees();}
         public Posting(UUID id,UUID loanId,String loanNumber,String client,String clientNumber,String kind,LocalDate date,String reference,BigDecimal amount,BigDecimal principal,BigDecimal interest,String moneyAccount,String principalAccount,String interestAccount,String evidence,String notes,UUID actorId,String actor,OffsetDateTime recordedAt,UUID journalId,UUID transactionId,UUID reversesId,UUID reversedBy,BigDecimal principalBalance,String product){this(id,loanId,loanNumber,client,clientNumber,kind,date,reference,amount,principal,interest,moneyAccount,principalAccount,interestAccount,evidence,notes,actorId,actor,recordedAt,journalId,transactionId,reversesId,reversedBy,principalBalance,product,null,BigDecimal.ZERO);}
-        public BigDecimal charges(){return Set.of("PAYMENT","REVERSAL").contains(kind)?amount.subtract(principal).subtract(interest):new BigDecimal("0.00");}
+        public BigDecimal charges(){return Set.of("PAYMENT","REVERSAL","IMPORTED_RECEIPT").contains(kind)?amount.subtract(principal).subtract(interest):new BigDecimal("0.00");}
         public BigDecimal getCharges(){return charges();}
     }
-    public record StatementMovement(Posting posting, BigDecimal outstandingInterest) {}
+    public record StatementMovement(Posting posting, BigDecimal outstandingInterest, UUID receiptId) {
+        public StatementMovement(Posting posting, BigDecimal outstandingInterest){this(posting,outstandingInterest,null);}
+    }
     public record Detail(LoanRow loan, String institution, String branch, String recordedBy, OffsetDateTime recordedAt,
         String purpose, String business, BigDecimal income, BigDecimal otherDebt,
         String informationSource, String guarantors, String collateral, String evidence, String notes,

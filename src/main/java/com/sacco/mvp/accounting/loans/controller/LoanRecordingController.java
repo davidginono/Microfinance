@@ -671,7 +671,7 @@ public class LoanRecordingController {
             for(var movement:movements){
                 var post=movement.posting();
                 boolean credit=Set.of("PAYMENT","SETTLEMENT","FUNDING_UNDO","IMPORTED_RECEIPT").contains(post.kind());
-                BigDecimal amount="IMPORTED_RECEIPT".equals(post.kind())?post.amount():post.principal().add(post.interest());
+                BigDecimal amount=post.principal().add(post.interest());
                 String postedAmount=amount.signum()==0?"":reportMoney(amount,locale);
                 String description=label(switch(post.kind()){
                     case "DISBURSEMENT" -> "recording.statement.disbursement";
@@ -679,6 +679,8 @@ public class LoanRecordingController {
                     default -> "recording.document."+post.kind();
                 },locale);
                 if(post.notes()!=null && !post.notes().isBlank())description+=" / "+post.notes();
+                if("IMPORTED_RECEIPT".equals(post.kind()) && post.getOrdinaryFees().signum()>0)
+                    description+=" / "+messages.getMessage("migration.receivedForLoan",new Object[]{reportMoney(post.amount(),locale)},locale);
                 if(post.getOrdinaryFees().signum()>0)description+=" / "+label("charges.title",locale)+": "+reportMoney(post.getOrdinaryFees(),locale);
                 if(post.penalties().signum()>0)description+=" / "+label("penalty.title",locale)+": "+reportMoney(post.penalties(),locale);
                 if(Set.of("CHARGE_ASSESS","CHARGE_UNDO").contains(post.kind()))description+=" / TZS "+reportMoney(post.amount(),locale);

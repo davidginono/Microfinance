@@ -130,6 +130,8 @@ class StatementWorkspacePostgresTest {
     @Test
     @EnabledIfEnvironmentVariable(named="MICROFINANCE_RECOVERY_TEST_TARGET",matches="jdbc:postgresql://127\\.0\\.0\\.1:[0-9]+/postgres\\?sslmode=disable")
     void encryptedRecoveryPreservesOneInstitutionsLedgerArchivedEvidenceAndFiles() throws Exception {
+        UUID migration=UUID.randomUUID();
+        new BranchMigrationRepository(jdbc).issue(actor,migration,from.minusDays(1),"a".repeat(64));
         String other="OTHER-"+UUID.randomUUID(),source=System.getenv("MICROFINANCE_STATEMENTS_TEST_URL");
         String target=System.getenv("MICROFINANCE_RECOVERY_TEST_TARGET");
         var pg=java.nio.file.Path.of(System.getenv("MICROFINANCE_RECOVERY_TEST_PG_BIN"));
@@ -207,6 +209,7 @@ class StatementWorkspacePostgresTest {
         String reference=restored.recoveryReference();
         var result=new JdbcTemplate(new DriverManagerDataSource(target.replace("/postgres?","/"+reference+"?"),"microfinance_test",""));
         assertThat(result.queryForList("select sacco_id from registered_saccos",String.class)).containsExactly(institution);
+        assertThat(result.queryForList("select id from branch_migration",UUID.class)).containsExactly(migration);
         assertThat(result.queryForObject("select count(*) from gl_journal where state='POSTED'",Integer.class)).isEqualTo(3);
         assertThat(result.queryForObject("select count(*) from accounting_archive.reconciliation_format where id=?",Integer.class,format)).isEqualTo(1);
         assertThat(result.queryForList("select distinct password_hash from members",String.class)).containsExactly("RECOVERY_DISABLED");
@@ -694,8 +697,11 @@ class StatementWorkspacePostgresTest {
             assertThat(detail.total()).isEqualByComparingTo("10");assertThat(detail.journalId()).isNull();
         }
         var history=new com.sacco.mvp.accounting.loans.repository.LoanRecordingRepository(jdbc);
-        var movements=history.statementPosts(actor,loan,25,0);
+        var movements=history.statementPosts(actor,loan,25,0,true,true,null);
         assertThat(movements).hasSize(2);
+        assertThat(movements).extracting(m->m.receiptId()).containsExactlyInAnyOrderElementsOf(receipts.stream().map(r->r.id()).toList());
+        assertThat(history.statementPosts(actor,loan,25,0,false,true,null)).allMatch(m->m.receiptId()==null);
+        if(reviewGroup)assertThat(history.statementPosts(actor,loan,25,0,true,false,null)).allMatch(m->m.receiptId()==null);
         for(var movement:movements)assertThat(history.receiptForPosting(actor,movement.posting().id()))
             .hasValueSatisfying(receiptId->assertThat(receipts).anyMatch(receipt->receipt.id().equals(receiptId)));
         var statementTerms=history.statementTerms(actor,reviewGroup?

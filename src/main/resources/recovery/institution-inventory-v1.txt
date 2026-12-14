@@ -64,11 +64,17 @@ public.audit_log|tenant|id,action,actor_member_id,after_state,before_state,creat
 public.bank_disbursement_link|tenant|transfer_id,revision,sacco_id,station_id,posting_id,superseded_at
 public.bank_disbursement_transfer|tenant|id,revision,sacco_id,station_id,account_id,reference,bank_date,debit,evidence,actor_id,recorded_at,superseded_at
 public.board_reviews|loan_application_id:loan_applications:id|id,board_member_id,comment,created_at,decided_at,decision,loan_application_id,board_signature_text,board_signature_verified_at,review_stage
+public.branch_migration|tenant|id,sacco_id,station_id,maker,cutoff,revision,state,draft,catalog_hash,approval_required,previous_id,workbook_key,created_at,updated_at
+public.branch_migration_loan|tenant|id,batch,sacco_id,station_id,source_row,client_id,group_id,product_id,principal_account,interest_account,initial_principal,cutoff_principal
+public.branch_migration_receipt|voucher_id:branch_migration_voucher:id|id,voucher_id,loan_id,principal,interest,fees,remaining_principal,remaining_interest
+public.branch_migration_voucher|tenant|id,batch,sacco_id,station_id,source_row,number,type,effective_date,party_id,party,description,money_account,total,lines
 public.branch_opening_entry|tenant|request_id,sacco_id,account_id,debit,credit
 public.branch_opening_request|tenant|id,sacco_id,station_id,opening_date,reference,maker,submitted_at,evidence,evidence_hash,payload_hash,state,reviewer,reviewed_at,reason,replaces,journal_id,reversal_id,approval_required,direct_posted_at
 public.client_application_command|tenant|id,application_id,client_id,sacco_id,station_id,version,request_key,payload_hash,actor_id,details,recorded_at
 public.client_exit_current|tenant|client_id,sacco_id,event_id,state
 public.client_exit_event|tenant|id,sacco_id,station_id,client_id,previous_id,action,reason,evidence,actor_id,recorded_at
+public.client_officer_assignment|tenant|sacco_id,station_id,client_id,revision,officer_id,staff_role,actor_id,request_key,effective_on,recorded_at,batch_key
+public.client_officer_batch|tenant|sacco_id,station_id,request_key,officer_id,staff_role,actor_id,database_operator,selection,recorded_at
 public.client_onboarding_creation|tenant|id,client_id,sacco_id,station_id,request_key,payload_hash,actor_id,recorded_at
 public.client_onboarding_decision|tenant|id,revision_id,client_id,sacco_id,station_id,kind,reason,identity_checked,address_checked,activity_checked,contact_checked,duplicates_checked,screening,screening_reference,checked_on,review_due,policy_reference,request_key,payload_hash,actor_id,recorded_at,client_message
 public.client_onboarding_document_link|tenant|revision_id,document_id,client_id,sacco_id,station_id
@@ -87,6 +93,9 @@ public.financial_year_evidence|tenant|id,sacco_id,year,station_id,cash,bank,mobi
 public.financial_year_policy|tenant|sacco_id,first_year,policy_reference,earnings_account,created_by,created_at
 public.financial_year_transfer|tenant|request_key,sacco_id,station_id,year,earnings_account,actor_id,plan_hash,form_hash,created_at
 public.financial_year|tenant|sacco_id,year,state,revision,review_id,earnings_account,review_required,bank_pdf_required
+public.fixed_asset|tenant|id,sacco_id,station_id,tag,name,category,acquired_on,ready_on,cost,residual,life_months,opening_on,opening_depreciation,cost_account,accumulated_account,expense_account,evidence,fingerprint,maker_id,recorded_at,source_journal,purchase_request
+public.fixed_asset_command|tenant|request_key,sacco_id,station_id,kind,effective_date,maker_id,expected_lines,fingerprint
+public.fixed_asset_event|tenant|request_key,asset_id,sacco_id,station_id,prior_depreciation,depreciation
 public.flyway_schema_history|exclude|
 public.gl_account_approval_policy|tenant|sacco_id,version,create_automatic,update_automatic,deactivate_automatic,reactivate_automatic,reason,created_by,created_at
 public.gl_account_reporting_section|tenant|account_id,sacco_id,section

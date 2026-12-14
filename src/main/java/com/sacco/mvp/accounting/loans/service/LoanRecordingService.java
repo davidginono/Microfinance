@@ -323,7 +323,12 @@ public class LoanRecordingService {
         productAccounts.bind(a,loan,application.getLoanProductSettingId(),records.principalAccount(loan),"EXISTING_LOAN");
     }
     @Transactional(readOnly=true) public Optional<UUID> receiptForPosting(AppUserPrincipal a,UUID id){authorize(a,"VIEW");return records.receiptForPosting(a,id);}
-    @Transactional(readOnly=true) public Choice receiptClient(AppUserPrincipal a,UUID id){authorize(a,"VIEW");accounting.requirePortfolioClient(a,id);return records.ledgerClient(a,id).orElseThrow(()->new AccessDeniedException("Client unavailable"));}
+    @Transactional(readOnly=true) public Choice receiptClient(AppUserPrincipal a,UUID id){
+        authorize(a,"VIEW");
+        accounting.requirePortfolioClient(a,id);
+        var client=statementClient(a,id);
+        return new Choice(id,client.number()+" - "+client.name(),client.kind());
+    }
     @Transactional(readOnly=true) public Choice receiptInterestAccount(AppUserPrincipal a,UUID id){authorize(a,"VIEW");return records.account(a,id,"INTEREST",false);}
     @Transactional(readOnly=true) public Choice receiptPrincipalAccount(AppUserPrincipal a,UUID loan){authorize(a,"VIEW");accounting.requirePortfolioLoan(a,loan);records.loan(a,loan,clock.today());return records.account(a,records.principalAccount(loan),"PRINCIPAL",false);}
     @Transactional(readOnly=true) public Choice receiptMoneyAccount(AppUserPrincipal a,UUID id){authorize(a,"VIEW");return records.account(a,id,"MONEY",false);}
@@ -1875,8 +1880,10 @@ public class LoanRecordingService {
     }
 
     private StatementClient statementClient(AppUserPrincipal a, UUID client) {
-        accounting.requirePortfolioClient(a,client);
-        return records.statementClient(a,client).orElseThrow(() -> new AccessDeniedException("Client unavailable"));
+        var record=records.statementClient(a,client,accounting.portfolioOfficer(a))
+            .orElseThrow(() -> new AccessDeniedException("Client unavailable"));
+        if(!record.visible())throw new com.sacco.mvp.security.MissingPermissionException(UserClaim.OTHER_OFFICER_PORTFOLIOS_VIEW);
+        return record.client();
     }
     public record LoanStatementView(StatementExport source,Posting opening,int page,boolean hasNext) {}
     @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ)
@@ -1885,7 +1892,11 @@ public class LoanRecordingService {
         var owner=statementClient(a,client);
         var record=records.loan(a,loan,clock.today());
         if(!Objects.equals(record.clientId(),client))throw new org.springframework.security.access.AccessDeniedException("Loan outside client statement");
-        var rows=records.statementPosts(a,loan,export?501:26,export?0:page*25);if(export)check(rows.size()<=500,"reportLimit");
+        Set<UserClaim> claims=export?Set.of():accounting.actorClaims(a);
+        boolean viewReceipts=claims.contains(UserClaim.ACCOUNTING_BUSINESS_VIEW);
+        var rows=records.statementPosts(a,loan,export?501:26,export?0:page*25,viewReceipts,
+            claims.contains(UserClaim.GROUP_LENDING_VIEW),viewReceipts?accounting.portfolioOfficer(a):null);
+        if(export)check(rows.size()<=500,"reportLimit");
         return new LoanStatementView(new StatementExport(owner,List.of(record),export?rows:rows.stream().limit(25).toList(),records.statementTerms(a,client,loan)),records.loanOpening(a,loan).orElse(null),page,!export && rows.size()>25);
     }
     public record StatementExport(StatementClient client,List<LoanRow> loans,List<StatementMovement> movements,List<StatementTerms> terms) {}

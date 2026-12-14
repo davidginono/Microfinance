@@ -872,7 +872,7 @@ class LoanRecordingPostgresTest {
         assertThat(service.loanStatement(actor,client,source,0,true).source().movements())
             .filteredOn(row->row.posting().kind().equals("SETTLEMENT")).singleElement()
             .satisfies(row->assertThat(row.outstandingInterest()).isZero());
-        assertThatThrownBy(()->service.topUpQuote(operator("B2"),source,TODAY,null)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(()->service.topUpQuote(operator("B2"),source,TODAY,null)).isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
     }
     @Test void topUpRequiresFreshPreviewAndKeepsRecordedTermsFrozen(){
         var source=topUpSource();var loan=recordTopUp(source);var f=topUpPost(loan);
@@ -1224,7 +1224,8 @@ class LoanRecordingPostgresTest {
             .thenReturn(Set.of(UserClaim.LOAN_RECORDING_CREATE));
         assertThatThrownBy(()->owners.assignOfficer(actor,client,UUID.randomUUID(),transfer))
             .isInstanceOf(com.sacco.mvp.security.MissingPermissionException.class);
-        assertThat(owners.officerState(actor,client).revision()).isOne();
+        assertThatThrownBy(()->owners.officerState(actor,client)).isInstanceOf(com.sacco.mvp.security.MissingPermissionException.class);
+        assertThat(owners.officerState(first,client).revision()).isOne();
     }
 
     @Test void bulkAssignmentMovesExistingLoansAtomicallyAndOnlyOnce() {
@@ -1494,7 +1495,8 @@ class LoanRecordingPostgresTest {
         assertThat(jdbc.queryForObject("select count(*) from loan_repayment_transactions where sacco_id=?",Integer.class,institution)).isZero();
         var repeated=receiptForm(first,first);assertThatThrownBy(()->receiptService().post(actor,repeated)).hasMessage("voucher.error.loanRow");
         var foreign=receiptForm(first);foreign.setClientId(UUID.randomUUID());assertThatThrownBy(()->receiptService().post(actor,foreign)).hasMessage("recording.error.client");
-        assertThat(receiptService().choices(operator("B2"),"loans",client,"",0)).isEmpty();
+        assertThatThrownBy(()->receiptService().choices(operator("B2"),"loans",client,"",0))
+            .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
     }
     @Test void unifiedReceiptRequiresCompleteIndependentCorrectionAndPreservesAllocations(){
         var first=disbursed("D-REVERSE-1");var second=disbursed("D-REVERSE-2");var saved=receiptService().post(actor,receiptForm(first,second));
@@ -2445,7 +2447,7 @@ class LoanRecordingPostgresTest {
         assertThat(service.statement(actor,client,0).principal()).isEqualByComparingTo("1000.00");
         assertThat(service.exportStatement(actor,client).loans()).hasSize(1);
         assertThat(service.choices(actor,"ledger-clients","",0)).extracting(Choice::id).contains(client);
-        assertThatThrownBy(()->service.save(actor,form())).hasMessage("recording.error.client");
+        assertThatThrownBy(()->service.save(actor,form())).isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
     }
     @Test void clientLedgerStatusUsesScopedRecordedLoansAndPostedInstallments(){
         String number=client.toString();
