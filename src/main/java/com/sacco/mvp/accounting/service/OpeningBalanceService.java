@@ -71,6 +71,16 @@ public class OpeningBalanceService {
         return openings.accounts(actor.getSaccoId(),search.strip(),page*25);
     }
 
+    @Transactional(readOnly=true)
+    public com.sacco.mvp.accounting.workflows.dto.WorkflowSettings.Rule assignedReviewer(AppUserPrincipal actor,UUID request) {
+        proposal(actor,request);
+        return openings.assignedReviewer(actor,request);
+    }
+
+    public boolean canReview(AppUserPrincipal actor,Proposal request) {
+        return !actor.getMemberId().equals(request.maker()) && ledger.reviewerAllowed(actor,"OPENING",request.id());
+    }
+
     public void authorize(AppUserPrincipal actor,String action) {
         ledger.requireActor(actor,"ACCOUNTING_OPENING_BALANCES_VIEW");
         if(!"VIEW".equals(action))ledger.requireActor(actor,"ACCOUNTING_OPENING_BALANCES_"+action);
@@ -121,7 +131,10 @@ public class OpeningBalanceService {
         openings.submit(actor,form,description,hash,amounts,approvalRequired,now);
         require(openings.entries(actor,form.getRequestKey()).size()==lines.size(),"account");
         require(openings.controlsAgree(actor,form.getRequestKey(),form.getDate()),"controls");
-        if(approvalRequired)log(actor,form.getRequestKey(),"SUBMITTED");
+        if(approvalRequired){
+            ledger.pinReviewer(actor,"OPENING",actor.getStationId(),"",form.getRequestKey());
+            log(actor,form.getRequestKey(),"SUBMITTED");
+        }
         else postOpening(actor,scoped(actor,form.getRequestKey()),baseline,correctionReason,now);
         return form.getRequestKey();
     }
@@ -137,6 +150,7 @@ public class OpeningBalanceService {
         var state=approved?"POSTED":"RETURNED";
         if(state.equals(request.state()) && actor.getMemberId().equals(request.reviewer()) && note.equals(request.reason()))return;
         require(request.approvalRequired() && "SUBMITTED".equals(request.state()),"changed");
+        ledger.requireReviewer(actor,"OPENING",id);
         var now=clock.now();
         if(!approved){
             openings.decide(actor,id,state,note,null,null,now);

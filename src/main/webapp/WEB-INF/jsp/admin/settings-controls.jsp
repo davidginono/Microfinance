@@ -6,17 +6,15 @@
 <%@ include file="../fragments/header.jspf" %>
 <%@ include file="../fragments/sidebar.jspf" %>
 <%@ include file="../fragments/alerts.jspf" %>
-<c:if test="${not empty createdLoanProductId}"><%@ include file="../fragments/loan-review-staffing.jspf" %></c:if>
 <%@ include file="../fragments/admin-workspace-support.jspf" %>
 
 
-<c:set var="customLoanConfiguration" value="${settingsSection eq 'loan' and param.custom eq 'true'}" />
-<c:set var="creatingLoanProduct" value="${settingsSection eq 'loan' and not customLoanConfiguration and (param.task eq 'create' or openProductModalKey eq 'create-product')}" />
-<c:set var="listingLoanProducts" value="${settingsSection eq 'loan' and not creatingLoanProduct and not customLoanConfiguration}" />
+<c:set var="creatingLoanProduct" value="${settingsSection eq 'loan' and (param.task eq 'create' or openProductModalKey eq 'create-product')}" />
+<c:set var="listingLoanProducts" value="${settingsSection eq 'loan' and not creatingLoanProduct}" />
 <div class="erp-page-header" data-aws-page-header>
     <p class="erp-breadcrumb"><spring:message code="admin.settings.breadcrumb" text="Admin Tools / Settings & Controls" /><c:if test="${creatingLoanProduct}"> / <spring:message code="admin.settings.createLoanProduct" /></c:if><c:if test="${listingLoanProducts}"> / <spring:message code="admin.workspace.loanProducts" /></c:if></p>
     <c:if test="${not listingLoanProducts}">
-    <h1 class="erp-page-title"><c:choose><c:when test="${creatingLoanProduct}"><spring:message code="admin.settings.createLoanProduct" /></c:when><c:when test="${customLoanConfiguration}"><spring:message code="menu.admin.settings.customisedLoan" /></c:when><c:otherwise><spring:message code="admin.settings.title" /></c:otherwise></c:choose></h1>
+    <h1 class="erp-page-title"><c:choose><c:when test="${creatingLoanProduct}"><spring:message code="admin.settings.createLoanProduct" /></c:when><c:otherwise><spring:message code="admin.settings.title" /></c:otherwise></c:choose></h1>
     </c:if>
 </div>
 
@@ -186,20 +184,7 @@
 
 <c:if test="${settingsSection eq 'loan'}">
     <sec:authorize access="@access.hasAny(principal,'LOAN_PRODUCTS_VIEW','APPROVAL_FLOW_VIEW')">
-    <c:if test="${customLoanConfiguration}">
-    <sec:authorize access="@access.has(principal,'APPROVAL_FLOW_VIEW')">
-      <section class="erp-panel">
-        <div class="erp-panel-header"><h2><spring:message code="admin.settings.workflow.title" /></h2></div>
-        <form method="post" action="<c:url value='/admin/settings-controls/custom-loan/approval' />" class="erp-panel-body">
-          <input type="hidden" name="${_csrf.parameterName}" value="${_csrf.token}" />
-          <c:set var="customWorkflow" value="true" /><%@ include file="../fragments/loan-product-approval-fields.jspf" %><c:remove var="customWorkflow" />
-          <sec:authorize access="@access.has(principal,'APPROVAL_FLOW_CONFIGURE')"><div class="aws-settings-footer"><button class="app-btn btn-launch"><spring:message code="common.save" /></button></div></sec:authorize>
-        </form>
-      </section>
-    </sec:authorize>
-    </c:if>
-
-    <c:if test="${not creatingLoanProduct and not customLoanConfiguration}">
+    <c:if test="${not creatingLoanProduct}">
     <section class="erp-table-wrap" data-resource-table="admin-loan-products" data-table-workspace data-resource-split>
       <div class="app-table-titlebar"><h2 data-workspace-title><spring:message code="admin.workspace.loanProducts" /> <span class="app-table-count">(${fn:length(products)})</span></h2><div class="app-table-toolbar">
       <sec:authorize access="@access.has(principal,'LOAN_PRODUCTS_CREATE')"><a class="app-btn btn-launch" href="<c:url value='/admin/settings-controls?section=loan&amp;task=create' />"><spring:message code="admin.settings.loanProducts.add" /></a></sec:authorize>
@@ -219,7 +204,7 @@
     </sec:authorize>
 </c:if>
 
-<c:if test="${settingsSection eq 'loan' and not customLoanConfiguration}">
+<c:if test="${settingsSection eq 'loan'}">
     <div class="app-modal-overlay hidden"
          data-product-modal="application-fee">
         <div class="app-modal-panel max-w-2xl">
@@ -291,7 +276,6 @@
                       method="post"
                       class="product-builder-form accounting-create-form admin-product-create"
                       data-inline-validation-form="loan-settings"
-                      data-product-workflow-builder="true"
                       data-product-config-form
                       data-tenant-loan-officer-enabled="${settings.loanOfficerReviewRequired}"
                       data-tenant-board-enabled="${settings.boardReviewRequired}">
@@ -324,15 +308,7 @@
                     </c:if>
 
                     <%@ include file="../fragments/loan-product-config-terms.jspf" %>
-                    <section class="product-builder-section product-config-step" data-product-config-step="workflow">
-                        <div class="product-builder-section-header"><h2><spring:message code="admin.settings.workflow.title" /></h2></div>
-                        <div class="product-builder-section-body" data-product-config-panel hidden>
-                            <c:set var="guarantorProduct" value="${null}" /><c:set var="guarantorFormId" value="loanProductCreateForm" />
-                            <%@ include file="../fragments/loan-product-guarantor-field.jspf" %>
-                            <sec:authorize access="@access.has(principal,'APPROVAL_FLOW_VIEW')"><%@ include file="../fragments/loan-product-approval-fields.jspf" %></sec:authorize>
-                            <%@ include file="../fragments/penalty-workflow.jspf" %>
-                        </div>
-                    </section>
+
                     <%@ include file="../fragments/loan-product-config-accounts-documents.jspf" %>
                     <div class="product-config-actionbar"><div class="product-config-save-actions">
                         <a class="app-btn btn-neutral" href="<c:url value='/admin/settings-controls?section=loan' />"><spring:message code="common.cancel" /></a>

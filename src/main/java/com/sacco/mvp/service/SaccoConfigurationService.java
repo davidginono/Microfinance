@@ -32,6 +32,7 @@ public class SaccoConfigurationService {
             var now=java.time.OffsetDateTime.now();var id=java.util.UUID.randomUUID();
             return loanProductSettingRepository.saveAndFlush(LoanProductSetting.builder().id(id).saccoId(institution).loanType(LoanType.CUSTOMIZED_LOAN)
                 .customRecordingConfiguration(true).productCode("CUSTOM-"+id.toString().substring(0,8)).productName("Custom loan")
+                .collateralRequired(false).minCollateralCoverageRatio(BigDecimal.ZERO)
                 .guarantorsRequired(0).applicationFee(java.math.BigDecimal.ZERO).insuranceRate(java.math.BigDecimal.ZERO).processingFeeRate(java.math.BigDecimal.ZERO)
                 .interestRate(java.math.BigDecimal.ZERO).interestMethod(com.sacco.mvp.domain.InterestMethod.FLAT_RATE).repaymentFrequency(com.sacco.mvp.domain.RepaymentFrequency.MONTHLY)
                 .managerReviewRequired(false).loanOfficerReviewRequired(false).chairpersonReviewRequired(false).boardReviewRequired(false).committeeReviewRequired(false).accountantReviewRequired(false)

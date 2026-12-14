@@ -4,7 +4,7 @@
 
 In **Configurations & Controls → Loan Products**, create or edit a product. On **Repayment & Charges**, turn on **Enable late penalties**. Choose the whole loan or individual instalments. Fixed charges use TZS. A percentage requires a rate and a base of overdue principal or overdue principal plus unpaid due interest. Extra days, a total TZS limit and repeat charging each have their own switch. Repetition follows the weekly or monthly repayment frequency.
 
-**Approval Workflow** has separate lists for posting and resuming. Each step needs a group and a number of different people. Use **Save loan product** to save the penalty settings, including both lists. The existing loan approval save action manages loan approvals separately. Under **Map to COA accounts**, choose an active asset with the fee receivable purpose and an active posting income account. Product terms apply to the institution. Each branch needs its own verification lists.
+**Accounting Setup → Approval workflows → Late loan penalties** has separate lists for posting and resuming. Each step needs a group and a number of different people. Save both lists on the workflow page. Save penalty amounts and accounts on the loan product. Under **Map to COA accounts**, choose an active asset with the fee receivable purpose and an active posting income account. Product terms apply to the institution. Each branch needs its own verification lists.
 
 Existing loan products start with late penalties off. Use an approved policy and the terms of the signed agreement. No rate, limit, group, account or staff permission is seeded.
 
@@ -14,7 +14,8 @@ Assign claims explicitly through staff permissions. Existing staff, branch and w
 
 | Staff task | Required claims |
 | --- | --- |
-| Manage penalty settings | LOAN_PENALTIES_CONFIGURE, LOAN_PRODUCTS_CONFIGURE, ACCOUNTING_ACCOUNTS_UPDATE, APPROVAL_FLOW_VIEW and APPROVAL_FLOW_CONFIGURE, plus the usual loan product view and create or update permissions |
+| Manage penalty pricing | LOAN_PENALTIES_CONFIGURE, LOAN_PRODUCTS_CONFIGURE and ACCOUNTING_ACCOUNTS_UPDATE, plus the usual loan product view and create or update permissions |
+| Manage penalty reviewers | APPROVAL_WORKFLOWS_VIEW, APPROVAL_WORKFLOWS_CONFIGURE, LOAN_PENALTIES_CONFIGURE, APPROVAL_FLOW_VIEW and APPROVAL_FLOW_CONFIGURE |
 | Open the register or history | LOAN_PENALTIES_VIEW |
 | Submit an assessment | Register access and LOAN_PENALTIES_CREATE |
 | Decide a posting request | Register access, LOAN_PENALTIES_VERIFY and the current group |

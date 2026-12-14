@@ -68,11 +68,6 @@ public class LoanGroupApprovalService {
             rows.stream().limit(25).toList(),records.reviewedLoanCount(actor,query,officer),page,rows.size()>25);
     }
 
-    @Transactional(readOnly=true)
-    public GroupRuleForm customRule(AppUserPrincipal a) {
-        access.requireActor(a,"APPROVAL_FLOW_VIEW");
-        return rule(a,products.customApprovalReference(a.getSaccoId()));
-    }
     @Transactional
     public void saveCustomRule(AppUserPrincipal a,GroupRuleForm form) {
         access.requireActor(a,"APPROVAL_FLOW_VIEW");access.requireActor(a,"APPROVAL_FLOW_CONFIGURE");
@@ -83,8 +78,9 @@ public class LoanGroupApprovalService {
     @Transactional(readOnly=true)
     public GroupLoan loan(AppUserPrincipal a,UUID id){access.requireActor(a,"LOAN_RECORDING_VIEW");return records.groupLoan(a,id,false);}
     @Transactional(readOnly=true)
-    public GroupRuleForm rule(AppUserPrincipal a,UUID product) {
-        access.requireActor(a,"APPROVAL_FLOW_VIEW");
+    public GroupRuleForm workspaceRule(AppUserPrincipal a,UUID product,boolean custom) {
+        access.requireActor(a,"APPROVAL_WORKFLOWS_VIEW");
+        if(custom) product=products.customApprovalReference(a.getSaccoId());
         var f=new GroupRuleForm();f.setProductId(product);
         if(product!=null) {
             records.filterProduct(a,product).orElseThrow(()->invalid("product"));
@@ -119,13 +115,14 @@ public class LoanGroupApprovalService {
         if(product==null || records.filterProduct(a,product).isEmpty())return;
         records.lockGroupRule(a,product);
         if(records.groupRule(a,product).filter(r->r.route()!=null).isPresent() || !records.waitForWorkflow(a,product))return;
-        for(var recipient:records.workflowRecipients(a,null,"APPROVAL_FLOW_CONFIGURE","APPROVAL_FLOW_VIEW"))
+        for(var recipient:records.workflowRecipients(a,null,"APPROVAL_WORKFLOWS_VIEW","APPROVAL_WORKFLOWS_CONFIGURE","APPROVAL_FLOW_CONFIGURE","APPROVAL_FLOW_VIEW"))
             notice(a,product,recipient,"SETUP_NEEDED",null,product);
     }
 
     @Transactional(readOnly=true)
-    public ReviewStaffing staffing(AppUserPrincipal actor,GroupRuleForm saved) {
-        access.requireActor(actor,"APPROVAL_FLOW_VIEW");
+    public ReviewStaffing workspaceStaffing(AppUserPrincipal actor,GroupRuleForm saved) {
+        access.requireActor(actor,"APPROVAL_WORKFLOWS_VIEW");
+
         if(saved.getExpectedRevision()==0 || saved.getGroups().isEmpty())return null;
         var plan=new ArrayList<GroupStep>();
         for(int i=0;i<saved.getGroups().size();i++)plan.add(new GroupStep(saved.getGroups().get(i),saved.getApprovals().get(i),

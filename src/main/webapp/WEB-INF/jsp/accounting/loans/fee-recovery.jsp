@@ -19,7 +19,7 @@
 </dl>
 </div></section>
 <sec:authorize access="@access.has(principal,'LOAN_FEE_RECOVERY_APPROVE')">
-<c:if test="${not recoveryReview.approved() and recoveryReview.makerId ne recoveryActor}">
+<c:if test="${canApproveRecovery}">
 <form action="${recoveryUrl}/${recoveryReview.id}/approve" method="post" class="accounting-create-form" data-resource-form-page="true">
 <input type="hidden" name="${_csrf.parameterName}" value="${_csrf.token}" />
 <section class="erp-resource-section"><h2><spring:message code="charges.recoveryApprove" /></h2><div class="loan-form-grid erp-panel-body">

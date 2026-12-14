@@ -1,6 +1,8 @@
 package com.sacco.mvp.accounting.repository;
 
 import com.sacco.mvp.support.ResourceTableSort;
+import com.sacco.mvp.accounting.workflows.dto.WorkflowSettings.Choice;
+import com.sacco.mvp.accounting.workflows.dto.WorkflowSettings.Operation;
 
 import com.sacco.mvp.accounting.dto.GeneralLedgerDtos.*;
 import com.sacco.mvp.accounting.dto.AccountVersionDtos.*;
@@ -21,6 +23,56 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class GeneralLedgerRepository {
     private final JdbcTemplate jdbc;
+
+    private record ReviewerTarget(UUID staff,String group) {}
+
+    public void pinReviewer(AppUserPrincipal actor,String workflow,String scope,String context,UUID request) {
+        var assigned=jdbc.query("""
+            with rule as (
+                select * from workflow_reviewer_rule where sacco_id=? and workflow=?
+                  and station_id is not distinct from ?::text and context_key=? order by id desc limit 1
+            ), assignment as (
+            insert into workflow_reviewer_assignment(sacco_id,workflow,request_id,rule_id,maker)
+            select sacco_id,workflow,?,id,? from rule where not direct returning rule_id
+            ) select rule.staff_id,rule.group_name from assignment join rule on rule.id=assignment.rule_id
+            """,(r,n)->new ReviewerTarget(r.getObject(1,UUID.class),r.getString(2)),actor.getSaccoId(),workflow,scope,context,request,actor.getMemberId());
+        if(assigned.isEmpty()) return;
+        var target=assigned.getFirst();
+        if(actor.getMemberId().equals(target.staff())) throw new IllegalArgumentException("workflows.error.self");
+        if(eligibleReviewers(actor,Operation.valueOf(workflow),"",target.staff(),target.group(),actor.getMemberId()).isEmpty())
+            throw new IllegalArgumentException("workflows.error.noReviewer");
+    }
+
+    public List<Choice> eligibleReviewers(AppUserPrincipal actor,Operation op,String query,UUID selected,String group,UUID exclude) {
+        return jdbc.query("""
+            select m.id,m.full_name from members m where m.sacco_id=? and (? or m.station_id=?)
+              and m.id is distinct from ?::uuid and m.status='ACTIVE' and m.position not in ('MEMBER','ADMIN') and not coalesce(m.is_member,false)
+              and not exists(select 1 from member_staff_roles p where p.member_id=m.id and p.role_name='ADMIN')
+              and (m.staff_access_status='ACTIVE' or (m.staff_access_status='NONE' and coalesce(m.staff_no,'')=''
+                  and m.staff_access_assigned_at is null and m.staff_access_activated_at is null))
+              and not exists(select 1 from unnest(string_to_array(?,',')) permission
+                  where not exists(select 1 from member_access_claims c where c.member_id=m.id and c.claim_name=permission))
+              and (?::text is null or m.position=? or exists(select 1 from member_staff_roles g where g.member_id=m.id and g.role_name=?))
+              and ((?::uuid is not null and m.id=?) or (?::uuid is null and strpos(lower(m.full_name||' '||coalesce(m.staff_no,'')),lower(?))>0))
+              order by m.full_name,m.id limit 50
+            """,(r,n)->new Choice(r.getObject(1,UUID.class),r.getString(2)),actor.getSaccoId(),op.institutionWide(),actor.getStationId(),
+            exclude,op.decisionClaim+","+op.viewClaims(),group,group,group,selected,selected,selected,query);
+    }
+
+    public boolean reviewerAllowed(AppUserPrincipal actor,String workflow,UUID request) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+            select not exists (
+              select 1 from workflow_reviewer_assignment a join workflow_reviewer_rule r on r.id=a.rule_id
+              where a.sacco_id=? and a.workflow=? and a.request_id=? and
+              (a.maker=? or not exists (
+                 select 1 from members m where m.id=? and m.sacco_id=a.sacco_id
+                 and (r.station_id is null or r.station_id=m.station_id) and
+                 (r.staff_id=m.id or r.group_name=m.position or exists (
+                    select 1 from member_staff_roles g where g.member_id=m.id and g.role_name=r.group_name))
+              ))
+            )
+            """,Boolean.class,actor.getSaccoId(),workflow,request,actor.getMemberId(),actor.getMemberId()));
+    }
 
     public Optional<Boolean> portfolioVisibility(String institution, String branch, UUID id, UUID officer, boolean loan) {
         String sql = loan

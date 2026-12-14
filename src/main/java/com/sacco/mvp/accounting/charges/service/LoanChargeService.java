@@ -323,6 +323,11 @@ public class LoanChargeService {
         return repository.recoveryReview(a,loan,null,false);
     }
 
+    public boolean canApproveRecovery(AppUserPrincipal actor,RecoveryReview review) {
+        return !review.approved() && !actor.getMemberId().equals(review.makerId())
+            && accounting.reviewerAllowed(actor,"FEE_RECOVERY",review.id());
+    }
+
     @Transactional(readOnly=true)
     public List<Choice> recoveryAccountChoices(AppUserPrincipal a,String search,int page){
         accounting.requireActor(a,"LOAN_FEE_RECOVERY_SUBMIT");
@@ -357,6 +362,7 @@ public class LoanChargeService {
         validateRecoveryReview(a,identity,form.getHoldingAccountId(),amounts,snapshot);
         var id=UUID.randomUUID();
         repository.submitRecoveryReview(a,id,loan,form,snapshot,json.writeValueAsString(amounts),clock.now());
+        accounting.pinReviewer(a,"FEE_RECOVERY",a.getStationId(),"",id);
         event(a,id,"LOAN_FEE_RECOVERY_REVIEW_SUBMITTED");
         return id;
     }
@@ -369,6 +375,7 @@ public class LoanChargeService {
         var identity=readable(a,loan,true);
         var review=repository.recoveryReview(a,loan,id,false).orElseThrow(()->new org.springframework.security.access.AccessDeniedException("Fee review unavailable"));
         require(!review.makerId().equals(a.getMemberId()),"independent");
+        accounting.requireReviewer(a,"FEE_RECOVERY",id);
         require(!review.approved() && repository.recoveryReview(a,loan,null,false).filter(latest->latest.id().equals(id)).isPresent(),"stale");
         var snapshot=repository.recoverySnapshot(loan);
         require(snapshot.sequence()==review.postingSnapshot() && snapshot.principal().compareTo(review.principalSnapshot())==0,"stale");

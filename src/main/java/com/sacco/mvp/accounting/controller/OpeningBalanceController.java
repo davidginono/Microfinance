@@ -63,14 +63,6 @@ public class OpeningBalanceController {
         return "accounting/openings/register";
     }
 
-    @PostMapping("/approval")
-    public String configureApproval(@AuthenticationPrincipal AppUserPrincipal a,@RequestParam boolean approvalRequired,
-                                    RedirectAttributes flash) {
-        service.configureApproval(a,approvalRequired);
-        flash.addFlashAttribute("successMessageCode","openings.approvalSaved");
-        return "redirect:"+ROOT;
-    }
-
     @GetMapping("/new")
     public String form(@AuthenticationPrincipal AppUserPrincipal a,Model model) {
         service.authorize(a,"CREATE");
@@ -113,7 +105,8 @@ public class OpeningBalanceController {
         var proposal=service.proposal(a,id);
         model.addAttribute("proposal",proposal);
         model.addAttribute("entries",service.entries(a,id));
-        model.addAttribute("independent",!a.getMemberId().equals(proposal.maker()));
+        if(proposal.approvalRequired()) model.addAttribute("assigned",service.assignedReviewer(a,id));
+        model.addAttribute("independent",service.canReview(a,proposal));
         return "accounting/openings/details";
     }
 

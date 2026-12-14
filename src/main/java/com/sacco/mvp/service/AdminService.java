@@ -79,7 +79,6 @@ public class AdminService {
     private final ApplicationClock applicationClock;
     private final com.sacco.mvp.accounting.loans.service.LoanProductAccountService productAccounts;
     private final com.sacco.mvp.accounting.charges.service.LoanChargeService loanCharges;
-    private final com.sacco.mvp.accounting.loans.service.LoanGroupApprovalService groupApprovals;
     private final com.sacco.mvp.accounting.penalties.service.PenaltyPolicyService penalties;
 
     public com.sacco.mvp.accounting.penalties.dto.Penalties.Setup penaltySetup(com.sacco.mvp.security.AppUserPrincipal actor,UUID product) {
@@ -3089,7 +3088,6 @@ public class AdminService {
                                                 LoanProductStatus productStatus,
                                                 Integer maximumActiveLoans, String tenureUnit, UUID principalGlAccountId, UUID interestGlAccountId,
                                                 com.sacco.mvp.security.AppUserPrincipal actor,
-                                                com.sacco.mvp.accounting.loans.dto.LoanRecordingDtos.GroupRuleForm approval,
                                                 boolean collateralRequired, BigDecimal collateralCoveragePercent,
                                                 com.sacco.mvp.service.dto.LoanProductDocumentsForm documents,
                                                 com.sacco.mvp.service.dto.LoanProductRepaymentForm repaymentForm) {
@@ -3120,12 +3118,6 @@ public class AdminService {
         if(repaymentForm!=null && repaymentForm.getPenalty()!=null && repaymentForm.getPenalty().isPresent()) {
             loanProductSettingRepository.flush();
             penalties.save(actor,product.getId(),repaymentForm.getPenalty());
-        }
-        if (approval != null && (approval.getRoute()!=null || approval.getGroups().stream().anyMatch(java.util.Objects::nonNull))) {
-            loanProductSettingRepository.flush();
-            approval.setProductId(product.getId());
-            approval.setExpectedRevision(0);
-            groupApprovals.saveRule(actor, approval);
         }
         if(applicantAttachmentRequired)productDocuments.replaceForProduct(product.getId(),documents);
         return product;

@@ -73,6 +73,15 @@ public class FinancialYearRepository {
             "from financial_year_policy p left join financial_year y on y.sacco_id=p.sacco_id and y.year=? where p.sacco_id=?",institution,year,year-1,institution);
     }
 
+    public void inheritReviewer(String institution,int year,UUID actor) {
+        jdbc.update("""
+            insert into workflow_reviewer_rule(sacco_id,workflow,context_key,staff_id,group_name,direct,reason,changed_by)
+            select sacco_id,workflow,?,staff_id,group_name,direct,reason,? from workflow_reviewer_rule
+            where sacco_id=? and workflow='YEAR_CLOSE' and station_id is null and context_key=?
+            order by id desc limit 1
+            """,Integer.toString(year),actor,institution,Integer.toString(year-1));
+    }
+
     public void transition(String institution,int year,String state,UUID review) {
         jdbc.update("update financial_year set state=?,review_id=?,revision=revision+1 where sacco_id=? and year=?",
             state,review,institution,year);

@@ -275,3 +275,5 @@ public.voucher_workflow_document|tenant|id,workflow_id,sacco_id,station_id,filen
 public.voucher_workflow_history|tenant|id,workflow_id,sacco_id,station_id,action,round,actor_id,comments,recorded_at,context,decision_stage
 public.voucher_workflow_item|tenant|id,workflow_id,sacco_id,station_id,line,version,form_json,issues,plan_hash,voucher_id
 public.voucher_workflow|tenant|id,number,sacco_id,station_id,type,scope,title,owner_id,request_key,version,approval,validation,posting,total,assessment_amount,item_count,stage,round,config_version,stages,force_allowed,failure,created_at,updated_at,auto_post,model_version,rule_name
+public.workflow_reviewer_assignment|tenant|sacco_id,workflow,request_id,rule_id,maker
+public.workflow_reviewer_rule|tenant|id,sacco_id,station_id,workflow,context_key,staff_id,group_name,direct,reason,changed_by,recorded_at

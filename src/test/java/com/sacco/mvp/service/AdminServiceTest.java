@@ -93,7 +93,6 @@ class AdminServiceTest {
         assertThat(policy.getGroupLoanModel()).isEqualTo(GroupLoanModel.SHARED);
         assertThat(policy.getApplicantMaxDefaultedLoans()).isZero();
     }
-    private final com.sacco.mvp.accounting.loans.service.LoanGroupApprovalService groupApprovals = org.mockito.Mockito.mock(com.sacco.mvp.accounting.loans.service.LoanGroupApprovalService.class);
     private final com.sacco.mvp.accounting.charges.service.LoanChargeService loanCharges = org.mockito.Mockito.mock(com.sacco.mvp.accounting.charges.service.LoanChargeService.class);
     @ParameterizedTest
     @NullSource
@@ -289,7 +288,7 @@ class AdminServiceTest {
             applicationClock,
             org.mockito.Mockito.mock(com.sacco.mvp.accounting.loans.service.LoanProductAccountService.class),
             loanCharges,
-            groupApprovals, org.mockito.Mockito.mock(com.sacco.mvp.accounting.penalties.service.PenaltyPolicyService.class)
+            org.mockito.Mockito.mock(com.sacco.mvp.accounting.penalties.service.PenaltyPolicyService.class)
         );
     }
 
@@ -449,19 +448,16 @@ class AdminServiceTest {
         var product = adminService.createLoanProductTenure("SACCO-01",actor.getMemberId(),"OPEN","Open loan","Open loan",1,
             new BigDecimal("100"),new BigDecimal("1000"),0,BigDecimal.ZERO,BigDecimal.ZERO,BigDecimal.ZERO,
             new BigDecimal("0.24"),InterestMethod.REDUCING_BALANCE,null,null,false,true,true,false,
-            LoanProductStatus.ACTIVE,null,"MONTHS",null,null,actor,null,false,null,new com.sacco.mvp.service.dto.LoanProductDocumentsForm(),terms);
+            LoanProductStatus.ACTIVE,null,"MONTHS",null,null,actor,false,null,new com.sacco.mvp.service.dto.LoanProductDocumentsForm(),terms);
         assertThat(product.isMonthlyMinimum()).isTrue();
         assertThat(product.getResolvedRepaymentFrequency()).isEqualTo(RepaymentFrequency.BIWEEKLY);
         assertThat(product.getInterestAccrualMode()).isEqualTo(InterestAccrualMode.DAILY);
     }
 
-    @Test void creatingProductSavesTheInitialWorkflowForTheGeneratedProduct() {
+    @Test void creatingProductKeepsItsOwnTopUpAndCollateralSettings() {
         var actor = new com.sacco.mvp.security.AppUserPrincipal(Member.builder().id(UUID.randomUUID()).saccoId("SACCO-01")
             .stationId("ST-1").position(Position.ICT_MANAGER).staffAccessStatus(StaffAccessStatus.ACTIVE).status(MemberStatus.ACTIVE).build(),
             Set.of(UserClaim.LOAN_PRODUCTS_CREATE,UserClaim.APPROVAL_FLOW_CONFIGURE));
-        var approval = new com.sacco.mvp.accounting.loans.dto.LoanRecordingDtos.GroupRuleForm();
-        var suppliedProduct=UUID.randomUUID();approval.setProductId(suppliedProduct);approval.setExpectedRevision(99);
-        approval.setGroups(List.of(Position.CREDIT_OFFICER));approval.setApprovals(List.of(2));
         when(loanProductSettingRepository.save(any())).thenAnswer(call -> call.getArgument(0));
         var topUp=new com.sacco.mvp.service.dto.LoanProductRepaymentForm();
         topUp.setTopUpSettingsPresent(true);topUp.setTopUpAllowed(true);topUp.setTopUpFeesEnabled(true);
@@ -469,10 +465,7 @@ class AdminServiceTest {
         var product=adminService.createLoanProductTenure("SACCO-01",actor.getMemberId(),"WORKFLOW","Workflow Loan","Staff approval",1,
             new BigDecimal("100"),new BigDecimal("1000"),0,BigDecimal.ZERO,BigDecimal.ZERO,BigDecimal.ZERO,
             BigDecimal.ZERO,InterestMethod.FLAT_RATE,1,12,false,true,true,false,
-            LoanProductStatus.ACTIVE,null,"MONTHS",null,null,actor,approval,true,new BigDecimal("75.50"),new com.sacco.mvp.service.dto.LoanProductDocumentsForm(),topUp);
-        assertThat(approval.getProductId()).isEqualTo(product.getId()).isNotEqualTo(suppliedProduct);
-        assertThat(approval.getExpectedRevision()).isZero();
-        verify(groupApprovals).saveRule(actor,approval);
+            LoanProductStatus.ACTIVE,null,"MONTHS",null,null,actor,true,new BigDecimal("75.50"),new com.sacco.mvp.service.dto.LoanProductDocumentsForm(),topUp);
         assertThat(product.isTopUpAllowed()).isTrue();
         assertThat(product.isTopUpFeesEnabled()).isTrue();
         assertThat(product.isTopUpProcessingFee()).isTrue();
@@ -492,7 +485,7 @@ class AdminServiceTest {
         assertThatThrownBy(()->adminService.createLoanProductTenure("SACCO-01",actor.getMemberId(),"CHARGES","Fee loan","Charges",1,
             new BigDecimal("100"),new BigDecimal("1000"),0,BigDecimal.TEN,BigDecimal.ZERO,new BigDecimal("0.01"),
             BigDecimal.ZERO,InterestMethod.FLAT_RATE,1,12,false,true,true,false,
-            LoanProductStatus.ACTIVE,null,"MONTHS",null,null,actor,null,false,null,new com.sacco.mvp.service.dto.LoanProductDocumentsForm(),null))
+            LoanProductStatus.ACTIVE,null,"MONTHS",null,null,actor,false,null,new com.sacco.mvp.service.dto.LoanProductDocumentsForm(),null))
             .hasMessage("charges.error.policy");
         verify(loanProductSettingRepository,never()).save(any());
     }

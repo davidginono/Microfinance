@@ -189,7 +189,7 @@ class AdminControllerUserAccessSecurityTest {
         mockMvc.perform(get("/admin/loan-products").param("custom", "true").with(restricted)
                 .header(WorkspaceDenial.REQUEST_HEADER, "1").locale(Locale.ENGLISH))
             .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("MISSING_PERMISSION"))
-            .andExpect(jsonPath("$.message").value("You need the Loan approval workflow setup – View permission to continue."));
+            .andExpect(jsonPath("$.message").value("You need the Approval workflows – View permission to continue."));
         mockMvc.perform(get("/admin/users").with(restricted).header(WorkspaceDenial.REQUEST_HEADER, "1")
                 .locale(Locale.forLanguageTag("sw")))
             .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("MISSING_PERMISSION"))
@@ -238,56 +238,6 @@ class AdminControllerUserAccessSecurityTest {
         mockMvc.perform(get("/admin/settings-controls/loan-products/"+id+"/edit").with(authentication(authenticationFor(actor))))
             .andExpect(status().isOk()).andExpect(model().attributeDoesNotExist("currentChargeMappings","generatedChargeAccounts","chargePolicy"));
         Mockito.verifyNoInteractions(loanCharges);
-    }
-
-    @Test void productWorkflowUsesThePathProductAndRequiresExplicitClaimsAndCsrf() throws Exception {
-        var actor=principal(Set.of(UserClaim.APPROVAL_FLOW_VIEW,UserClaim.APPROVAL_FLOW_CONFIGURE));
-        var product=UUID.randomUUID();var url="/admin/settings-controls/loan-products/"+product+"/approval";
-        when(saccoStationRepository.findBySaccoIdAndStationId("SACCO-01","ST-1")).thenReturn(Optional.of(station()));
-        mockMvc.perform(post(url).with(authentication(authenticationFor(actor)))).andExpect(status().isForbidden());
-        mockMvc.perform(post(url).with(authentication(authenticationFor(principal(Set.of(UserClaim.APPROVAL_FLOW_VIEW))))).with(csrf()))
-            .andExpect(status().isForbidden());
-        verify(groupApprovals,never()).saveRule(any(),any());
-        mockMvc.perform(post(url).with(authentication(authenticationFor(actor))).with(csrf())
-            .param("productId",UUID.randomUUID().toString()).param("expectedRevision","3")
-            .param("groups[0]","CREDIT_OFFICER").param("approvals[0]","2"))
-            .andExpect(redirectedUrl("/admin/settings-controls/loan-products/"+product+"/edit?tab=workflow"));
-        verify(groupApprovals).saveRule(eq(actor),org.mockito.ArgumentMatchers.argThat(f -> product.equals(f.getProductId())
-            && f.getExpectedRevision()==3 && f.getGroups().equals(List.of(Position.CREDIT_OFFICER)) && f.getApprovals().equals(List.of(2))));
-        verify(adminService,never()).loanProduct(any(),any());
-    }
-
-    @Test void invalidWorkflowReturnsToTheProductWithItsEnteredGroups() throws Exception {
-        var actor=principal(Set.of(UserClaim.APPROVAL_FLOW_VIEW,UserClaim.APPROVAL_FLOW_CONFIGURE));var id=UUID.randomUUID();
-        when(saccoStationRepository.findBySaccoIdAndStationId("SACCO-01","ST-1")).thenReturn(Optional.of(station()));
-        doThrow(new IllegalArgumentException("loanGroups.error.changed")).when(groupApprovals).saveRule(eq(actor),any());
-        mockMvc.perform(post("/admin/settings-controls/loan-products/"+id+"/approval").with(authentication(authenticationFor(actor))).with(csrf())
-            .param("groups[0]","ACCOUNTANT").param("approvals[0]","2").param("expectedRevision","1"))
-            .andExpect(redirectedUrl("/admin/settings-controls/loan-products/"+id+"/edit?tab=workflow"))
-            .andExpect(flash().attribute("groupError","loanGroups.error.changed")).andExpect(flash().attributeExists("groupRuleForm"));
-    }
-
-    @Test void customWorkflowSavesWithoutProductCreationPermissionsAndRequiresCsrf() throws Exception {
-        var actor=principal(Set.of(UserClaim.APPROVAL_FLOW_VIEW,UserClaim.APPROVAL_FLOW_CONFIGURE));
-        when(saccoStationRepository.findBySaccoIdAndStationId("SACCO-01","ST-1")).thenReturn(Optional.of(station()));
-        var url="/admin/settings-controls/custom-loan/approval";
-        mockMvc.perform(post(url).with(authentication(authenticationFor(actor)))).andExpect(status().isForbidden());
-        mockMvc.perform(post(url).with(authentication(authenticationFor(principal(Set.of(UserClaim.APPROVAL_FLOW_VIEW))))).with(csrf())).andExpect(status().isForbidden());
-        verify(groupApprovals,never()).saveCustomRule(any(),any());
-        mockMvc.perform(post(url).with(authentication(authenticationFor(actor))).with(csrf())
-            .param("productId",UUID.randomUUID().toString()).param("groups[0]","CREDIT_OFFICER").param("approvals[0]","2"))
-            .andExpect(redirectedUrl("/admin/settings-controls?section=loan&custom=true"));
-        verify(groupApprovals).saveCustomRule(eq(actor),org.mockito.ArgumentMatchers.argThat(f -> f.getProductId()==null && f.getGroups().equals(List.of(Position.CREDIT_OFFICER))));
-        Mockito.verifyNoInteractions(adminService);
-    }
-
-    @Test void customWorkflowOpensWithoutLoadingOrCreatingProducts() throws Exception {
-        var actor=principal(Set.of(UserClaim.APPROVAL_FLOW_VIEW));
-        when(saccoStationRepository.findBySaccoIdAndStationId("SACCO-01","ST-1")).thenReturn(Optional.of(station()));
-        when(groupApprovals.customRule(actor)).thenReturn(new com.sacco.mvp.accounting.loans.dto.LoanRecordingDtos.GroupRuleForm());
-        mockMvc.perform(get("/admin/settings-controls").param("section","loan").param("custom","true").with(authentication(authenticationFor(actor))))
-            .andExpect(status().isOk()).andExpect(model().attributeExists("groupRuleForm","userGroups"));
-        Mockito.verifyNoInteractions(adminService);
     }
 
     @Test
@@ -701,7 +651,7 @@ class AdminControllerUserAccessSecurityTest {
         LoanProductSetting createdProduct = LoanProductSetting.builder().id(productId).build();
         when(saccoStationRepository.findBySaccoIdAndStationId("SACCO-01", "ST-1")).thenReturn(Optional.of(station()));
         when(adminScopeService.currentSaccoId(any(AppUserPrincipal.class))).thenReturn("SACCO-01");
-        when(adminService.createLoanProductTenure(eq("SACCO-01"),eq(principal.getMemberId()),eq(null),eq("School Fees Booster"),eq("Created product"),eq(5),eq(new BigDecimal("0")),eq(new BigDecimal("500000")),eq(2),eq(new BigDecimal("15000")),eq(new BigDecimal("0.015000")),eq(new BigDecimal("0.000000")),eq(new BigDecimal("0.100000")),eq(InterestMethod.FLAT_RATE),eq(1),eq(12),eq(true),eq(false),eq(false),eq(false),eq(LoanProductStatus.ACTIVE),eq(2),eq("MONTHS"),eq(null),eq(null),eq(principal),any(com.sacco.mvp.accounting.loans.dto.LoanRecordingDtos.GroupRuleForm.class),eq(false),isNull(),any(com.sacco.mvp.service.dto.LoanProductDocumentsForm.class),any(com.sacco.mvp.service.dto.LoanProductRepaymentForm.class))).thenReturn(createdProduct);
+        when(adminService.createLoanProductTenure(eq("SACCO-01"),eq(principal.getMemberId()),eq(null),eq("School Fees Booster"),eq("Created product"),eq(5),eq(new BigDecimal("0")),eq(new BigDecimal("500000")),eq(2),eq(new BigDecimal("15000")),eq(new BigDecimal("0.015000")),eq(new BigDecimal("0.000000")),eq(new BigDecimal("0.100000")),eq(InterestMethod.FLAT_RATE),eq(1),eq(12),eq(true),eq(false),eq(false),eq(false),eq(LoanProductStatus.ACTIVE),eq(2),eq("MONTHS"),eq(null),eq(null),eq(principal),eq(false),isNull(),any(com.sacco.mvp.service.dto.LoanProductDocumentsForm.class),any(com.sacco.mvp.service.dto.LoanProductRepaymentForm.class))).thenReturn(createdProduct);
 
         mockMvc.perform(post("/admin/settings-controls/loan-products")
                 .param("modalKey", "create-product")
@@ -733,7 +683,7 @@ class AdminControllerUserAccessSecurityTest {
         AppUserPrincipal principal = principal(Set.of(UserClaim.LOAN_PRODUCTS_CREATE));
         when(saccoStationRepository.findBySaccoIdAndStationId("SACCO-01", "ST-1")).thenReturn(Optional.of(station()));
 
-        org.mockito.Mockito.doThrow(new IllegalStateException("Minimum amount is invalid.")).when(adminService).createLoanProductTenure(org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.anyBoolean(),org.mockito.ArgumentMatchers.anyBoolean(),org.mockito.ArgumentMatchers.anyBoolean(),org.mockito.ArgumentMatchers.anyBoolean(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.anyBoolean(),org.mockito.ArgumentMatchers.any(),any(com.sacco.mvp.service.dto.LoanProductDocumentsForm.class),any(com.sacco.mvp.service.dto.LoanProductRepaymentForm.class));
+        org.mockito.Mockito.doThrow(new IllegalStateException("Minimum amount is invalid.")).when(adminService).createLoanProductTenure(org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.anyBoolean(),org.mockito.ArgumentMatchers.anyBoolean(),org.mockito.ArgumentMatchers.anyBoolean(),org.mockito.ArgumentMatchers.anyBoolean(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.anyBoolean(),org.mockito.ArgumentMatchers.any(),any(com.sacco.mvp.service.dto.LoanProductDocumentsForm.class),any(com.sacco.mvp.service.dto.LoanProductRepaymentForm.class));
         mockMvc.perform(post("/admin/settings-controls/loan-products")
                 .param("modalKey", "create-product")
                 .param("productName", "School Fees Booster")
@@ -1112,8 +1062,7 @@ class AdminControllerUserAccessSecurityTest {
                 platformSupportContactSettingsService,
                 platformEmailSettingsService,
                 platformSmsGatewaySettingsService,
-                messageSource(),
-                groupApprovals()
+                messageSource()
             );
         }
 

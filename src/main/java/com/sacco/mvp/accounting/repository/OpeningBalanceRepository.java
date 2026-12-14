@@ -113,6 +113,17 @@ public class OpeningBalanceRepository {
                 r.getBigDecimal("debit"),r.getBigDecimal("credit")),id,a.getSaccoId(),a.getStationId());
     }
 
+    public com.sacco.mvp.accounting.workflows.dto.WorkflowSettings.Rule assignedReviewer(AppUserPrincipal actor,UUID request) {
+        return jdbc.query("""
+            select r.id,r.staff_id,m.full_name,r.group_name from workflow_reviewer_assignment a
+            join workflow_reviewer_rule r on r.id=a.rule_id and r.sacco_id=a.sacco_id
+            left join members m on m.id=r.staff_id where a.sacco_id=? and r.station_id=?
+            and a.workflow='OPENING' and a.request_id=?
+            """,(rs,n)->new com.sacco.mvp.accounting.workflows.dto.WorkflowSettings.Rule(rs.getLong(1),false,
+                rs.getObject(2,UUID.class),rs.getString(3),rs.getString(4)),
+            actor.getSaccoId(),actor.getStationId(),request).stream().findFirst().orElse(null);
+    }
+
     public boolean controlsAgree(AppUserPrincipal a,UUID id,LocalDate date) {
         return Boolean.TRUE.equals(jdbc.queryForObject("""
             select branch_opening_controls_agree(?,?,?,?)

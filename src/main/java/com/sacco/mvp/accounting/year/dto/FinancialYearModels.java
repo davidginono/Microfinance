@@ -30,7 +30,7 @@ public final class FinancialYearModels {
     }
     public record Snapshot(List<TrialLine> trial, List<Branch> branches, String postingFingerprint, String policyReference, UUID statementId) {}
     public record Details(Year year, Policy policy, List<Branch> branches, List<Event> history, boolean hasNext,
-                          boolean ready, boolean latestClosed, boolean yearEnded, UUID statementId) {}
+                          boolean ready, boolean latestClosed, boolean yearEnded, UUID statementId, boolean assignedReviewer, boolean independentReviewer) {}
     public record Command(UUID key, Integer expected, Action action, String reason, UUID earningsAccount, Boolean reviewRequired, boolean bankPdfRequired) {
         public Command(UUID key, Integer expected, Action action, String reason, UUID earningsAccount) {
             this(key,expected,action,reason,earningsAccount,null,false);

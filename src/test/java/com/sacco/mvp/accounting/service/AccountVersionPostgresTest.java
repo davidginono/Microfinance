@@ -4,6 +4,10 @@ import com.sacco.mvp.accounting.dto.AccountOnboardingForm;
 import com.sacco.mvp.accounting.dto.AccountVersionDtos.*;
 import com.sacco.mvp.accounting.dto.GeneralLedgerDtos.*;
 import com.sacco.mvp.accounting.repository.GeneralLedgerRepository;
+import com.sacco.mvp.accounting.workflows.dto.WorkflowSettings.*;
+import com.sacco.mvp.accounting.workflows.repository.WorkflowSettingsRepository;
+import com.sacco.mvp.accounting.workflows.service.WorkflowSettingsService;
+import com.sacco.mvp.accounting.year.repository.FinancialYearRepository;
 import com.sacco.mvp.domain.*;
 import com.sacco.mvp.security.AppUserPrincipal;
 import com.sacco.mvp.service.*;
@@ -351,6 +355,29 @@ class AccountVersionPostgresTest {
         ledger.accountVersionAction(reviewer,id,v.revision(),"APPROVE","Checked against institution chart");
         assertThat(jdbc.queryForObject("select count(*) from gl_account_version_event where version_id=? and action='APPROVE'",Integer.class,id)).isEqualTo(1);
     }
+    @Test void centralAccountRulePinsTheInstitutionReviewerAtSubmission() {
+        var reviewer=operator("B2",EnumSet.allOf(UserClaim.class));
+        var replacement=operator("B1",EnumSet.allOf(UserClaim.class));
+        for(var person:List.of(reviewer,replacement))
+            for(var claim:List.of("ACCOUNTING_ACCOUNT_APPROVAL_APPROVE","ACCOUNTING_ACCOUNTS_VIEW","ACCOUNTING_ACCOUNT_APPROVAL_VIEW"))
+                jdbc.update("insert into member_access_claims(member_id,claim_name) values(?,?)",person.getMemberId(),claim);
+        var rules=new WorkflowSettingsRepository(jdbc,books,new FinancialYearRepository(jdbc));
+        var settings=new WorkflowSettingsService(ledger,rules,null,null,null,null);
+        var tx=new org.springframework.transaction.support.TransactionTemplate(manager);
+        var original=settings.settings(maker,Operation.ACCOUNT_CREATE,null);
+        tx.executeWithoutResult(status->settings.save(maker,new Update(Operation.ACCOUNT_CREATE,null,0,original.sourceRevision(),
+            Mode.STAFF,reviewer.getMemberId(),null,"Institution account reviewer")));
+        var version=ledger.onboardVersion(maker,form(family,"111054","Review account"),false,true);
+        var saved=settings.settings(reviewer,Operation.ACCOUNT_CREATE,null);
+        tx.executeWithoutResult(status->settings.save(maker,new Update(Operation.ACCOUNT_CREATE,null,saved.rule().revision(),saved.sourceRevision(),
+            Mode.STAFF,replacement.getMemberId(),null,"Next reviewer")));
+        int revision=version(version).revision();
+        assertThatThrownBy(()->ledger.accountVersionAction(replacement,version,revision,"APPROVE","Late assignment"))
+            .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
+        ledger.accountVersionAction(reviewer,version,revision,"APPROVE","Verified");
+        assertThat(version(version).state()).isEqualTo("APPROVED");
+    }
+
     @Test void metadataReviewKeepsTheOldLiveVersionAndFreezesSubmittedContent(){
         UUID account=ledger.onboardAccount(maker,form(family,"111004","Old name"),false);var current=ledger.accountCurrent(maker,account);ledger.configureAccountApproval(maker,policy(true,false,true,true));
         UUID id=ledger.proposeAccountVersion(maker,account,current.id(),"UPDATE",UUID.randomUUID(),change(current.proposed(),"New name"),true);

@@ -69,10 +69,6 @@
                 <input type="hidden" name="${_csrf.parameterName}" value="${_csrf.token}"/>
                 <input type="hidden" name="requestKey" value="${requestKey}"/><input type="hidden" name="expected" value="${details.year.revision}"/>
                 <input type="hidden" name="action" value="CONFIGURE"/>
-                <div class="erp-form-field"><label><spring:message code="financialYear.closeMode"/>
-                    <select class="aws-control" name="reviewRequired"><c:set var="reviewMode" value="${settingsInput?selectedReview:details.year.reviewRequired}"/>
-                        <option value="true" ${reviewMode?'selected':''}><spring:message code="financialYear.independent"/></option>
-                        <option value="false" ${!reviewMode?'selected':''}><spring:message code="financialYear.direct"/></option></select></label></div>
                 <div class="erp-form-field"><label><spring:message code="financialYear.earningsAccount"/>
                     <select class="aws-control" name="earningsAccount"><option value=""></option><c:forEach items="${accounts}" var="a">
                         <option value="${a.id}" ${(settingsInput?selectedEquity:details.year.earningsAccount)==a.id?'selected':''}><c:out value="${a.code} · ${a.name}"/></option>
@@ -92,8 +88,8 @@
                 <div class="erp-form-field"><label for="year-reason"><spring:message code="clientExit.reason"/></label><input class="aws-control" id="year-reason" name="reason" maxlength="500" value="<c:out value='${reason}'/>" required/></div>
                 <div class="erp-form-actions">
                     <sec:authorize access="@access.has(principal,'FINANCIAL_YEARS_PREPARE')"><c:if test="${details.year.state!='CLOSED' and details.year.reviewRequired and details.yearEnded}"><button class="app-btn btn-neutral" name="action" value="PREPARE" ${details.ready?'':'disabled'}><spring:message code="financialYear.action.PREPARE"/></button></c:if></sec:authorize>
-                    <sec:authorize access="@access.has(principal,'FINANCIAL_YEARS_CLOSE')"><c:if test="${(details.year.state=='IN_REVIEW' or (details.year.state=='OPEN' and !details.year.reviewRequired)) and details.yearEnded}"><button class="app-btn btn-primary" name="action" value="CLOSE" ${details.ready?'':'disabled'}><spring:message code="financialYear.action.CLOSE"/></button></c:if></sec:authorize>
-                    <sec:authorize access="@access.has(principal,'FINANCIAL_YEARS_CLOSE')"><c:if test="${details.year.state=='IN_REVIEW'}"><button class="app-btn btn-neutral" name="action" value="RETURN"><spring:message code="financialYear.action.RETURN"/></button></c:if></sec:authorize>
+                    <sec:authorize access="@access.has(principal,'FINANCIAL_YEARS_CLOSE')"><c:if test="${(details.independentReviewer or (details.year.state=='OPEN' and !details.year.reviewRequired)) and details.yearEnded}"><button class="app-btn btn-primary" name="action" value="CLOSE" ${details.ready?'':'disabled'}><spring:message code="financialYear.action.CLOSE"/></button></c:if></sec:authorize>
+                    <sec:authorize access="@access.has(principal,'FINANCIAL_YEARS_CLOSE')"><c:if test="${details.assignedReviewer}"><button class="app-btn btn-neutral" name="action" value="RETURN"><spring:message code="financialYear.action.RETURN"/></button></c:if></sec:authorize>
                     <sec:authorize access="@access.has(principal,'FINANCIAL_YEARS_REOPEN')"><c:if test="${details.latestClosed}"><button class="app-btn btn-neutral" name="action" value="REOPEN"><spring:message code="financialYear.action.REOPEN"/></button></c:if></sec:authorize>
                 </div>
             </form>

@@ -106,17 +106,17 @@ public class FinancialYearController {
     @PostMapping("/{year}")
     public String change(@AuthenticationPrincipal AppUserPrincipal actor,@PathVariable int year,@RequestParam UUID requestKey,
                          @RequestParam int expected,@RequestParam Action action,@RequestParam String reason,
-                         @RequestParam(required=false) UUID earningsAccount,@RequestParam(required=false) Boolean reviewRequired,@RequestParam(defaultValue="false") boolean bankPdfRequired,
+                         @RequestParam(required=false) UUID earningsAccount,@RequestParam(defaultValue="false") boolean bankPdfRequired,
                          Model model,RedirectAttributes flash) {
         try {
             if (action==Action.OPEN) throw new IllegalArgumentException("financialYear.error.changed");
-            years.change(actor,year,new Command(requestKey,expected,action,reason,earningsAccount,reviewRequired,bankPdfRequired));
+            if(action==Action.CONFIGURE) years.updateBookSettings(actor,year,requestKey,expected,reason,earningsAccount,bankPdfRequired);
+            else years.change(actor,year,new Command(requestKey,expected,action,reason,earningsAccount));
         } catch (IllegalArgumentException failure) {
             model.addAttribute("yearError",failure.getMessage());
             model.addAttribute("reason",reason);
             model.addAttribute("settingsInput",action==Action.CONFIGURE);
             model.addAttribute("selectedEquity",earningsAccount);
-            model.addAttribute("selectedReview",reviewRequired);
             model.addAttribute("selectedBankPdf",bankPdfRequired);
             return details(actor,year,0,model);
         }

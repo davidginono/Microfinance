@@ -112,15 +112,15 @@ public class LoanRecordingRepository {
             returning w.maker_id
             """,(r,n)->r.getObject(1,UUID.class),a.getSaccoId(),a.getStationId(),product);
     }
-    public List<UUID> workflowRecipients(AppUserPrincipal a,com.sacco.mvp.domain.Position group,String claim,String view) {
+    public List<UUID> workflowRecipients(AppUserPrincipal a,com.sacco.mvp.domain.Position group,String... claims) {
         return jdbc.query("""
             select m.id from members m where m.sacco_id=? and m.station_id=? and m.status='ACTIVE'
               and (m.staff_access_status='ACTIVE' or (m.staff_access_status='NONE' and coalesce(m.staff_no,'')=''))
               and (?::text is null or m.position=? or exists(select 1 from member_staff_roles s where s.member_id=m.id and s.role_name=?))
-              and exists(select 1 from member_access_claims c where c.member_id=m.id and c.claim_name=?)
-              and exists(select 1 from member_access_claims c where c.member_id=m.id and c.claim_name=?)
+              and not exists(select 1 from unnest(string_to_array(?,',')) required
+                  where not exists(select 1 from member_access_claims c where c.member_id=m.id and c.claim_name=required))
               and exists(select 1 from member_access_claims c where c.member_id=m.id and c.claim_name='NOTIFICATIONS_VIEW')
-            """,(r,n)->r.getObject(1,UUID.class),a.getSaccoId(),a.getStationId(),name(group),name(group),name(group),claim,view);
+            """,(r,n)->r.getObject(1,UUID.class),a.getSaccoId(),a.getStationId(),name(group),name(group),name(group),String.join(",",claims));
     }
     public Optional<GroupRule> frozenRule(AppUserPrincipal a,UUID loan) {
         return jdbc.query("""

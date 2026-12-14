@@ -4,7 +4,7 @@ The 2026-10-18 user mandate supersedes direct-only account setup. Each account h
 
 ## Modes and access
 
-Settings → Account approval configuration selects automatic or independent approval for each of the four operations, across the institution. Unconfigured institutions retain automatic approval (policy version 0) for compatibility. Saving a complete valid version automatically approves and applies it in one transaction when automatic mode applies; Save draft never activates an incomplete proposal. Independent mode freezes the submitted version until a different authorized reviewer approves or rejects it. The existing account remains in effect, and new accounts are absent from posting lookups until approved.
+Accounting Setup → Approval workflows → Chart of accounts selects automatic or independent approval for each of the four operations, across the institution. Unconfigured institutions retain automatic approval (policy version 0) for compatibility. Saving a complete valid version automatically approves and applies it in one transaction when automatic mode applies; Save draft never activates an incomplete proposal. Independent mode freezes the submitted version until a different authorized reviewer approves or rejects it. The existing account remains in effect, and new accounts are absent from posting lookups until approved.
 
 The existing COA VIEW/CREATE/UPDATE permissions remain necessary. New claims are available in the access matrix, without assignment to role bundles or existing staff:
 

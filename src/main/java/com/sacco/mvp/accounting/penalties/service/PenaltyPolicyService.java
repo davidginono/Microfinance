@@ -54,6 +54,19 @@ public class PenaltyPolicyService {
         return form;
     }
 
+    @Transactional(readOnly=true)
+    public Setup workflowEditor(AppUserPrincipal actor,UUID product) {
+        access.requireActor(actor,"APPROVAL_WORKFLOWS_VIEW");
+        Settings current=policies.settings(actor,product,false);
+        Setup form=new Setup();
+        form.setRevision(current.revision());
+        if(current.workflow()!=null) {
+            form.setPosting(rows(current.workflow().posting()));
+            form.setResume(rows(current.workflow().resume()));
+        }
+        return form;
+    }
+
     private List<Reviewer> rows(List<Step> steps) {
         return steps.stream().map(step -> {
             Reviewer row = new Reviewer();
@@ -68,27 +81,33 @@ public class PenaltyPolicyService {
         if (form==null || !form.isPresent()) return;
         access.requireActor(actor,"LOAN_PENALTIES_CONFIGURE");
         Settings current = policies.settings(actor,product,true);
-        require(current.policy()==form.getPolicy() && current.revision()==form.getRevision(),"stale");
+        require(current.policy()==form.getPolicy(),"stale");
         Terms terms = form.isEnabled() ? terms(form) : null;
-        Workflow workflow = terms==null ? current.workflow() : new Workflow(steps(form.getPosting()),steps(form.getResume()));
-        boolean priceChanged = !Objects.equals(current.terms(),terms);
-        boolean stepsChanged = !Objects.equals(current.workflow(),workflow);
-        if (!priceChanged && !stepsChanged) return;
-        if (priceChanged) {
-            access.requireActor(actor,"LOAN_PRODUCTS_CONFIGURE");
-            if (terms!=null) {
-                access.requireActor(actor,"ACCOUNTING_ACCOUNTS_UPDATE");
-                charges.checkPenaltyAccounts(actor,terms.receivable(),terms.income());
-            }
-            policies.price(actor,product,terms,clock.now());
+        if (Objects.equals(current.terms(),terms)) return;
+        access.requireActor(actor,"LOAN_PRODUCTS_CONFIGURE");
+        if (terms!=null) {
+            access.requireActor(actor,"ACCOUNTING_ACCOUNTS_UPDATE");
+            charges.checkPenaltyAccounts(actor,terms.receivable(),terms.income());
         }
-        if (stepsChanged) {
-            access.requireActor(actor,"APPROVAL_FLOW_CONFIGURE");
-            policies.route(actor,product,workflow,clock.now());
-        }
+        policies.price(actor,product,terms,clock.now());
         audit.logEvent("ACCOUNTING_LOAN_CHARGES",product,"PENALTY_SETTINGS_SAVED",actor.getMemberId(),
             AuditEventStatus.SUCCESS,"Penalty configuration","LOAN_PRODUCT",product.toString(),
-            actor.getSaccoId(),actor.getStationId(),Map.of("enabled",terms!=null,"workflowChanged",stepsChanged));
+            actor.getSaccoId(),actor.getStationId(),Map.of("enabled",terms!=null));
+    }
+
+    @Transactional
+    public void saveWorkflow(AppUserPrincipal actor,UUID product,Setup input) {
+        access.requireActor(actor,"LOAN_PENALTIES_CONFIGURE");
+        access.requireActor(actor,"APPROVAL_FLOW_VIEW");
+        access.requireActor(actor,"APPROVAL_FLOW_CONFIGURE");
+        Settings current=policies.settings(actor,product,true);
+        require(current.revision()==input.getRevision(),"stale");
+        Workflow workflow=new Workflow(steps(input.getPosting()),steps(input.getResume()));
+        if (!workflow.equals(current.workflow())) {
+            policies.route(actor,product,workflow,clock.now());
+            audit.logEvent("ACCOUNTING_LOAN_CHARGES",product,"PENALTY_WORKFLOW_CONFIGURED",actor.getMemberId(),
+                AuditEventStatus.SUCCESS,"Penalty workflow","LOAN_PRODUCT",product.toString(),actor.getSaccoId(),actor.getStationId(),Map.of());
+        }
     }
 
     private Terms terms(Setup f) {
@@ -110,12 +129,13 @@ public class PenaltyPolicyService {
         require(rows!=null && !rows.isEmpty() && rows.size()<=10,"steps");
         List<Step> steps = new ArrayList<>();
         for (Reviewer row : rows) {
+            if(row==null || (row.getGroup()==null && row.getCount()==null)) continue;
             require(row!=null && row.getGroup()!=null && row.getGroup()!=Position.ADMIN
                 && Position.staffAssignableRoles().contains(row.getGroup()) && row.getCount()!=null
                 && row.getCount()>=1 && row.getCount()<=10,"steps");
             steps.add(new Step(row.getGroup(),row.getCount()));
         }
-        require(steps.stream().mapToInt(Step::count).sum()<=50,"steps");
+        require(!steps.isEmpty() && steps.stream().mapToInt(Step::count).sum()<=50,"steps");
         return List.copyOf(steps);
     }
 

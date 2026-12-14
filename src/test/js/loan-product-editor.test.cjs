@@ -19,21 +19,17 @@ test('the registry initializes and focuses the newly saved loan product',()=>{
 });
 
 function setup(query='',error=false,guarantorDraft=''){
-  const keys=['identity','eligibility','pricing','workflow','accounts','evidence'];
-  const section=key=>`<section data-product-config-step="${key}"><input name="${key}" value="retained">${key==='accounts'&&error==='charge-account'?'<p role="alert">Choose charge accounts</p>':''}</section>`;
-  const dom=new JSDOM(`<main data-product-config-workspace><nav data-product-config-tabs>${keys.map(key=>`<button data-product-config-nav="${key}"><strong>${key}</strong></button>`).join('')}</nav><form id="product" class="accounting-create-form" data-product-config-form data-product-edit-mode>${keys.filter(key=>key!=='workflow').map(section).join('')}${guarantorDraft}<div class="product-config-actionbar"><span hidden data-product-config-save-state></span><button type="button" data-product-config-previous>Previous</button><button type="button" data-product-config-next>Next</button></div></form><section data-product-config-step="workflow"><label>Number of guarantors<input form="product" name="guarantorsRequired" type="number" min="0" max="15" required value="2"></label><button type="submit" form="product">Save product</button><form data-product-approval-form><input name="group" value="CREDIT_OFFICER">${error===true?'<p role="alert">Choose a group</p>':''}</form></section></main>`,{runScripts:'outside-only',url:'http://localhost/admin/loan-products/1'+query});
+  const keys=['identity','eligibility','pricing','accounts','evidence'];
+  const section=key=>`<section data-product-config-step="${key}"><input name="${key}" value="retained">${key==='eligibility'?'<label>Number of guarantors<input form="product" name="guarantorsRequired" type="number" min="0" max="15" required value="2"></label>':''}${key==='accounts'&&error==='charge-account'?'<p role="alert">Choose charge accounts</p>':''}</section>`;
+  const dom=new JSDOM(`<main data-product-config-workspace><nav data-product-config-tabs>${keys.map(key=>`<button data-product-config-nav="${key}"><strong>${key}</strong></button>`).join('')}</nav><form id="product" class="accounting-create-form" data-product-config-form data-product-edit-mode>${keys.map(section).join('')}${guarantorDraft}<div class="product-config-actionbar"><span hidden data-product-config-save-state></span><button type="button" data-product-config-previous>Previous</button><button type="button" data-product-config-next>Next</button></div></form></main>`,{runScripts:'outside-only',url:'http://localhost/admin/loan-products/1'+query});
   dom.window.scrollTo=()=>{};dom.window.requestAnimationFrame=fn=>fn();dom.window.eval(source);return dom;
 }
-test('product tabs follow displayed order and keep approval in its own form',()=>{
+test('product tabs follow displayed order without an approval form',()=>{
   const dom=setup(),d=dom.window.document,w=dom.window;
   try{
     const selected=()=>d.querySelector('[role="tab"][aria-selected="true"]').dataset.productConfigNav;
     d.querySelector('[data-product-config-nav="pricing"]').click();
-    d.querySelector('[data-product-config-next]').click();assert.equal(selected(),'workflow');
-    assert.equal(d.querySelector('.product-config-actionbar').hidden,true);
-    assert.equal(d.querySelector('[data-product-approval-form]').closest('[data-product-config-form]'),null);
-    d.querySelector('[data-product-config-nav="workflow"]').dispatchEvent(new w.KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}));
-    assert.equal(selected(),'accounts');assert.equal(d.querySelector('.product-config-actionbar').hidden,false);
+    d.querySelector('[data-product-config-next]').click();assert.equal(selected(),'accounts');assert.equal(d.querySelector('.product-config-actionbar').hidden,false);
     assert.equal(d.querySelector('[name="pricing"]').value,'retained');
     d.querySelector('[name="identity"]').dispatchEvent(new w.Event('invalid'));
     assert.equal(selected(),'identity');
@@ -112,24 +108,24 @@ test('the active loan limit follows the checkbox and retains its selection when 
   }finally{restored.window.close();}
 });
 
-test('workflow guarantor count belongs to the product save, retains its bounds and reveals errors from another tab',()=>{
+test('eligibility guarantor count belongs to the product save, retains its bounds and reveals errors from another tab',()=>{
   const dom=setup(),w=dom.window,d=w.document;try{
-    const product=d.querySelector('[data-product-config-form]'),approval=d.querySelector('[data-product-approval-form]'),count=product.elements.guarantorsRequired;
-    assert.equal(count.closest('[data-product-config-step]').dataset.productConfigStep,'workflow');
-    assert.equal(new w.FormData(product).get('guarantorsRequired'),'2');assert.equal(new w.FormData(approval).has('guarantorsRequired'),false);
+    const product=d.querySelector('[data-product-config-form]'),count=product.elements.guarantorsRequired;
+    assert.equal(count.closest('[data-product-config-step]').dataset.productConfigStep,'eligibility');
+    assert.equal(new w.FormData(product).get('guarantorsRequired'),'2');
     count.value='3';count.dispatchEvent(new w.Event('input',{bubbles:true}));assert.equal(d.querySelector('[data-product-config-save-state]').hidden,false);
     assert.equal(new w.FormData(product).get('guarantorsRequired'),'3');
-    for(const invalid of ['','-1','16']){d.querySelector('[data-product-config-nav="evidence"]').click();count.value=invalid;assert.equal(product.checkValidity(),false);assert.equal(d.querySelector('[aria-selected="true"]').dataset.productConfigNav,'workflow');}
-    count.value='0';assert.equal(product.checkValidity(),true);assert.equal(d.querySelector('[data-product-config-step="workflow"] button[type="submit"]').form,product);
+    for(const invalid of ['','-1','16']){d.querySelector('[data-product-config-nav="evidence"]').click();count.value=invalid;assert.equal(product.checkValidity(),false);assert.equal(d.querySelector('[aria-selected="true"]').dataset.productConfigNav,'eligibility');}
+    count.value='0';assert.equal(product.checkValidity(),true);assert.equal(count.form,product);
   }finally{w.close();}
 });
 
-test('failed product saves restore an externally associated guarantor count and reveal its workflow error',()=>{
+test('failed product saves restore an guarantor count and reveal its eligibility error',()=>{
   const dom=setup('','', '<div data-loan-product-form-draft><span data-loan-product-form-value="guarantorsRequired">4</span></div>');
-  try{const d=dom.window.document,count=d.querySelector('[name="guarantorsRequired"]');assert.equal(count.value,'4');count.classList.add('field-error-input');d.querySelector('[data-product-config-form]').dispatchEvent(new dom.window.Event('submit',{cancelable:true}));count.dispatchEvent(new dom.window.Event('invalid'));assert.equal(d.querySelector('[aria-selected="true"]').dataset.productConfigNav,'workflow');}finally{dom.window.close();}
+  try{const d=dom.window.document,count=d.querySelector('[name="guarantorsRequired"]');assert.equal(count.value,'4');count.classList.add('field-error-input');d.querySelector('[data-product-config-form]').dispatchEvent(new dom.window.Event('submit',{cancelable:true}));count.dispatchEvent(new dom.window.Event('invalid'));assert.equal(d.querySelector('[aria-selected="true"]').dataset.productConfigNav,'eligibility');}finally{dom.window.close();}
 });
 
-test('guarantor edits outside the product form keep unsaved-change protection during page initialization',async()=>{
+test('guarantor edits keep unsaved-change protection during page initialization',async()=>{
   const dom=setup(),w=dom.window,d=w.document;try{
     d.body.insertAdjacentHTML('beforeend','<div id="accounting-discard-modal" hidden><div role="dialog"><div class="app-modal-actions"><button data-accounting-keep>Keep editing</button><button data-accounting-discard>Discard</button></div></div></div>');
     w.eval(readFileSync('src/main/resources/static/js/accounting-form-ux.js','utf8'));
@@ -137,13 +133,6 @@ test('guarantor edits outside the product form keep unsaved-change protection du
     w.dispatchEvent(new w.Event('pageshow'));await new Promise(resolve=>setImmediate(resolve));
     const leave=new w.CustomEvent('workspace:before-navigate',{cancelable:true,detail:{resume(){}}});d.dispatchEvent(leave);assert.equal(leave.defaultPrevented,true);assert.equal(d.querySelector('#accounting-discard-modal').hidden,false);assert.equal(count.value,'3');
   }finally{w.close();}
-});
-test('workflow return links and server errors reopen the approval form',()=>{
-  for(const [query,error] of [['?tab=workflow',false],['',true]]){
-    const dom=setup(query,error);
-    try{assert.equal(dom.window.document.querySelector('[aria-selected="true"]').dataset.productConfigNav,'workflow');assert.equal(dom.window.document.querySelector('[name="group"]').value,'CREDIT_OFFICER');}
-    finally{dom.window.close();}
-  }
 });
 
 test('charge return links reopen the account mappings and keep product values',()=>{
@@ -190,7 +179,7 @@ test('charge account errors reopen the COA tab and retain the other product fiel
   try{const d=dom.window.document;assert.equal(d.querySelector('[aria-selected="true"]').dataset.productConfigNav,'accounts');assert.equal(d.querySelector('[name="pricing"]').value,'retained');}finally{dom.window.close();}
 });
 
-test('penalties disclose only applicable inputs and serialize ordered steps',()=>{
+test('penalty pricing submits only the applicable fields',()=>{
   const dom=setup('',false,`<fieldset data-penalty-settings>
       <input name="penalty.enabled" type="checkbox" value="true">
       <div data-penalty-if="enabled">
@@ -200,11 +189,7 @@ test('penalties disclose only applicable inputs and serialize ordered steps',()=
         <input name="penalty.limit" type="checkbox">
         <label data-penalty-if="limit"><input name="penalty.cap" value="100"></label>
       </div></fieldset>
-      <div data-penalty-if="enabled"><fieldset data-penalty-route="posting">
-        <div data-penalty-step><span data-step-number></span>
-          <select data-part="group"><option value=""></option><option selected>ACCOUNTANT</option></select>
-          <input data-part="count" value="2"><button type="button" data-step-remove></button>
-        </div><button type="button" data-step-add></button></fieldset></div>`);
+      <div data-penalty-if="enabled"></div>`);
   const w=dom.window,d=w.document,form=d.querySelector('[data-product-config-form]');
   const data=()=>new w.FormData(form);
   const field=name=>form.elements.namedItem('penalty.'+name);
@@ -220,12 +205,6 @@ test('penalties disclose only applicable inputs and serialize ordered steps',()=
     assert.equal(data().has('penalty.cap'),false);
     field('limit').click();
     assert.equal(data().get('penalty.cap'),'100');
-    d.querySelector('[data-step-add]').click();
-    assert.equal(data().get('penalty.posting[0].count'),'2');
-    assert.equal(data().get('penalty.posting[1].count'),'1');
-    d.querySelector('[data-step-remove]').click();
-    assert.equal(data().get('penalty.posting[0].count'),'1');
-    assert.equal(data().has('penalty.posting[1].count'),false);
     field('enabled').click();
     assert.equal([...data().keys()].some(key=>key.startsWith('penalty.')),false);
   }finally{w.close();}

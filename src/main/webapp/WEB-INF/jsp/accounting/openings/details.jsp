@@ -22,6 +22,10 @@
         <c:if test="${proposal.hasEvidence}">
             <div><dt><spring:message code="voucher.evidence" /></dt><dd><a class="resource-table-id-link" href="<c:url value='/finance/opening-balances/${proposal.id}/evidence' />"><spring:message code="openings.evidence" /></a></dd></div>
         </c:if>
+        <c:if test="${proposal.approvalRequired}"><div><dt><spring:message code="workflows.approver"/></dt><dd>
+            <c:choose><c:when test="${not empty assigned.staff}"><c:out value="${assigned.staffName}"/></c:when>
+                <c:when test="${not empty assigned.group}"><spring:message code="userGroup.${assigned.group}"/></c:when>
+                <c:otherwise><spring:message code="workflows.permissionHolders"/></c:otherwise></c:choose></dd></div></c:if>
         <c:if test="${not empty proposal.reason}"><div><dt><spring:message code="loanGroups.reason" /></dt><dd><c:out value="${proposal.reason}" /></dd></div></c:if>
     </dl>
 </section>

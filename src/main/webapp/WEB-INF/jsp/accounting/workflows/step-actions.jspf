@@ -1,0 +1,4 @@
+<div class="erp-form-actions" hidden data-step-actions>
+    <button type="button" class="app-btn btn-neutral" data-add><spring:message code="workflows.addStep"/></button>
+    <button type="button" class="app-btn btn-neutral" data-remove><spring:message code="workflows.removeStep"/></button>
+</div>

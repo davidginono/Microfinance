@@ -1,5 +1,10 @@
 package com.sacco.mvp.accounting.statements;
 
+import com.sacco.mvp.accounting.workflows.dto.WorkflowSettings.Operation;
+import com.sacco.mvp.accounting.workflows.dto.WorkflowSettings.Mode;
+import com.sacco.mvp.accounting.workflows.dto.WorkflowSettings.Update;
+import com.sacco.mvp.accounting.workflows.repository.WorkflowSettingsRepository;
+import com.sacco.mvp.accounting.workflows.service.WorkflowSettingsService;
 import com.sacco.mvp.accounting.statements.dto.StatementModels.*;
 import com.sacco.mvp.accounting.statements.repository.StatementRepository;
 import com.sacco.mvp.accounting.statements.service.*;
@@ -81,6 +86,12 @@ class StatementWorkspacePostgresTest {
         var guards=mock(com.sacco.mvp.clients.onboarding.service.OnboardingService.class);
         var repository=new com.sacco.mvp.clients.exit.repository.ClientExitRepository(jdbc);
         var exits=proxy(new com.sacco.mvp.clients.exit.service.ClientExitService(repository,guards,guard));
+        var settings=workflowSettings(new com.sacco.mvp.accounting.repository.GeneralLedgerRepository(jdbc),null);
+        var reviewer=branchActor("B1");
+        for(var claim:List.of("CLIENT_EXIT_CONFIRM","CLIENT_ONBOARDING_VIEW"))
+            jdbc.update("insert into member_access_claims(member_id,claim_name) values(?,?)",reviewer.getMemberId(),claim);
+        settings.save(actor,new Update(Operation.CLIENT_EXIT,null,0,0,Mode.STAFF,reviewer.getMemberId(),null,"Exit reviewer"));
+
         var request=new com.sacco.mvp.clients.exit.dto.ClientExitModels.Command(UUID.randomUUID(),null,
             com.sacco.mvp.clients.exit.dto.ClientExitModels.Action.REQUEST,"Client requested exit","Client letter");
         exits.change(actor,client,request);
@@ -94,9 +105,22 @@ class StatementWorkspacePostgresTest {
         assertThatThrownBy(()->jdbc.update(draft,newLoan,institution,client,Math.abs(newLoan.getMostSignificantBits())))
             .hasMessageContaining("clientExit.error.lending");
         jdbc.update("update loan_applications set status='REJECTED' where id=?",application);
-        exits.change(actor,client,confirm);
+        assertThat(exits.view(actor,client,0).canConfirm()).isFalse();
+        assertThat(exits.view(reviewer,client,0).canConfirm()).isTrue();
+        assertThatThrownBy(()->exits.change(actor,client,confirm)).isInstanceOf(AccessDeniedException.class);
+        exits.change(reviewer,client,confirm);
         assertThat(exits.view(actor,client,0).state()).isEqualTo("CLOSED");
         assertThat(exits.view(actor,client,0).history()).hasSize(2);
+        UUID restored=UUID.randomUUID();
+        jdbc.update("""
+            insert into client_exit_event(id,sacco_id,station_id,client_id,previous_id,action,reason,evidence)
+            values(?,?,'B1',?,?,'RETURN_TO_EXIT','OBLIGATION_RESTORED',?)
+            """,restored,institution,client,confirm.requestKey(),application.toString());
+        assertThat(exits.view(actor,client,0).canConfirm()).isFalse();
+        var recheck=new com.sacco.mvp.clients.exit.dto.ClientExitModels.Command(UUID.randomUUID(),restored,
+            com.sacco.mvp.clients.exit.dto.ClientExitModels.Action.CONFIRM,"Rechecked the cleared obligation","");
+        assertThatThrownBy(()->exits.change(actor,client,recheck)).isInstanceOf(AccessDeniedException.class);
+        exits.change(reviewer,client,recheck);
         assertThat(jdbc.queryForObject("select status from members where id=?",String.class,client)).isEqualTo("ACTIVE");
         assertThatThrownBy(()->jdbc.update(draft,newLoan,institution,client,Math.abs(newLoan.getMostSignificantBits())))
             .hasMessageContaining("clientExit.error.lending");
@@ -409,6 +433,99 @@ class StatementWorkspacePostgresTest {
         var after=post(bank,capital,"1.75","Posted after capture");
         assertThat(statements.ledgerRows(actor,run,null,0,after.number())).isEmpty();
     }
+    private OpeningBalanceService openingService() {
+        return proxy(new OpeningBalanceService(new com.sacco.mvp.accounting.repository.OpeningBalanceRepository(jdbc),
+            new VoucherRepository(jdbc),guard,mock(AuditService.class),clock,JsonMapper.builder().findAndAddModules().build()));
+    }
+
+    private WorkflowSettingsService workflowSettings(com.sacco.mvp.accounting.repository.GeneralLedgerRepository books,OpeningBalanceService openings) {
+        var rules=new WorkflowSettingsRepository(jdbc,books,new FinancialYearRepository(jdbc));
+        doAnswer(call->{books.pinReviewer(call.getArgument(0),call.getArgument(1),call.getArgument(2),
+            call.getArgument(3),call.getArgument(4));return null;}).when(guard).pinReviewer(any(),anyString(),any(),anyString(),any());
+        doAnswer(call->books.reviewerAllowed(call.getArgument(0),call.getArgument(1),call.getArgument(2)))
+            .when(guard).reviewerAllowed(any(),anyString(),any());
+        doAnswer(call->{if(!books.reviewerAllowed(call.getArgument(0),call.getArgument(1),call.getArgument(2)))
+            throw new AccessDeniedException("Assigned reviewer");return null;}).when(guard).requireReviewer(any(),anyString(),any());
+        return proxy(new WorkflowSettingsService(guard,rules,openings,yearService(),null,null));
+    }
+
+    @Test @Tag("year-close") void yearCloseCanUseAnotherBranchReviewerAndTheNextYearInheritsTheRule() {
+        var years=yearService();
+        var settings=workflowSettings(new com.sacco.mvp.accounting.repository.GeneralLedgerRepository(jdbc),null);
+        var reviewer=branchActor("B2");
+        for(var claim:List.of("FINANCIAL_YEARS_CLOSE","FINANCIAL_YEARS_VIEW"))
+            jdbc.update("insert into member_access_claims(member_id,claim_name) values(?,?)",reviewer.getMemberId(),claim);
+        years.change(actor,2025,new Command(UUID.randomUUID(),null,Action.OPEN,"Opening year",capital));
+        settings.save(actor,new Update(Operation.YEAR_CLOSE,2025,0,0,Mode.STAFF,reviewer.getMemberId(),null,"Closing reviewer"));
+        years.change(actor,2026,new Command(UUID.randomUUID(),null,Action.OPEN,"Next year",null));
+        assertThat(settings.settings(actor,Operation.YEAR_CLOSE,2026).rule().staff()).isEqualTo(reviewer.getMemberId());
+        confirmBank(years,actor);
+        confirmBank(years,reviewer);
+        var revision=years.details(actor,2025,0).year().revision();
+        years.transfer(actor,2025,revision,UUID.randomUUID(),years.plan(actor,2025).fingerprint());
+        years.change(actor,2025,new Command(UUID.randomUUID(),revision,Action.PREPARE,"Balances checked",null));
+        var pending=years.details(reviewer,2025,0);
+        assertThat(pending.independentReviewer()).isTrue();
+        var close=new Command(UUID.randomUUID(),pending.year().revision(),Action.CLOSE,"Approved",null);
+        assertThatThrownBy(()->years.change(branchActor("B1"),2025,close)).isInstanceOf(AccessDeniedException.class);
+        years.change(reviewer,2025,close);
+        assertThat(years.details(actor,2025,0).year().state()).isEqualTo("CLOSED");
+    }
+
+    @Test void branchReviewRulesAreIndependentForEachAdjustmentAndForFeeRecovery() {
+        var books=new com.sacco.mvp.accounting.repository.GeneralLedgerRepository(jdbc);
+        var settings=workflowSettings(books,null);
+        var reviewer=branchActor("B1");
+        var otherBranch=branchActor("B2");
+        for(var claim:List.of("LOAN_ADJUSTMENTS_APPROVE","LOAN_ADJUSTMENTS_VIEW","LOAN_FEE_RECOVERY_APPROVE","LOAN_RECORDING_VIEW"))
+            jdbc.update("insert into member_access_claims(member_id,claim_name) values(?,?)",reviewer.getMemberId(),claim);
+        for(var op:List.of(Operation.PROVISION,Operation.WRITE_OFF,Operation.WRITE_BACK,Operation.DISBURSEMENT_REVERSAL,Operation.FEE_RECOVERY)) {
+            assertThatThrownBy(()->settings.save(actor,new Update(op,null,0,0,Mode.DIRECT,null,null,"No review")))
+                .hasMessage("workflows.error.required");
+            settings.save(actor,new Update(op,null,0,0,Mode.STAFF,reviewer.getMemberId(),null,"Review financial changes"));
+            var request=UUID.randomUUID();
+            books.pinReviewer(actor,op.name(),actor.getStationId(),"",request);
+            assertThat(books.reviewerAllowed(reviewer,op.name(),request)).isTrue();
+            assertThat(books.reviewerAllowed(otherBranch,op.name(),request)).isFalse();
+            assertThat(settings.settings(otherBranch,op,null).rule().revision()).isZero();
+        }
+    }
+
+    @Test void openingApproverIsFrozenAndDecisionsUseTheCurrentGroupAndBranch() {
+        var books=new com.sacco.mvp.accounting.repository.GeneralLedgerRepository(jdbc);
+        var openings=openingService();
+        var settings=workflowSettings(books,openings);
+        var named=branchActor("B1");var other=branchActor("B1");var outside=branchActor("B2");
+        for(var person:List.of(named,other,outside)) {
+            for(var claim:List.of("ACCOUNTING_OPENING_BALANCES_VIEW","ACCOUNTING_OPENING_BALANCES_APPROVE"))
+                jdbc.update("insert into member_access_claims(member_id,claim_name) values(?,?)",person.getMemberId(),claim);
+        }
+        assertThatThrownBy(()->settings.save(actor,new Update(Operation.OPENING,null,0,0,Mode.STAFF,outside.getMemberId(),null,"Wrong branch")))
+            .hasMessage("workflows.error.staff");
+        settings.save(actor,new Update(Operation.OPENING,null,0,0,Mode.STAFF,named.getMemberId(),null,"Assigned accountant"));
+        var form=new OpeningBalanceDtos.Form();form.setApprovalRequired(true);form.setDate(from.minusDays(1));
+        form.setRows(openingRows("20000000"));
+        assertThatThrownBy(()->openings.submit(named,form)).hasMessage("workflows.error.self");
+        var id=openings.submit(actor,form);
+        long revision=settings.settings(actor,Operation.OPENING,null).rule().revision();
+        var next=new Update(Operation.OPENING,null,revision,0,Mode.GROUP,null,Position.FINANCE_MANAGER,"Finance review team");
+        assertThatThrownBy(()->settings.save(actor,next)).hasMessage("workflows.error.emptyGroup");
+        jdbc.update("insert into member_staff_roles(member_id,role_name) values(?,'FINANCE_MANAGER')",other.getMemberId());
+        settings.save(actor,next);
+        assertThatThrownBy(()->settings.save(actor,next)).hasMessage("workflows.error.stale");
+        assertThat(openings.assignedReviewer(actor,id).staff()).isEqualTo(named.getMemberId());
+        assertThatThrownBy(()->openings.review(other,id,true,"Wrong reviewer")).isInstanceOf(AccessDeniedException.class);
+        openings.review(named,id,false,"Check supporting records");
+        form.setRequestKey(UUID.randomUUID());var resubmitted=openings.submit(actor,form);
+        assertThatThrownBy(()->openings.review(named,resubmitted,true,"Wrong group")).isInstanceOf(AccessDeniedException.class);
+        assertThat(books.reviewerAllowed(other,"OPENING",resubmitted)).isTrue();
+        jdbc.update("delete from member_staff_roles where member_id=?",other.getMemberId());
+        assertThatThrownBy(()->openings.review(other,resubmitted,true,"Revoked group")).isInstanceOf(AccessDeniedException.class);
+        jdbc.update("insert into member_staff_roles(member_id,role_name) values(?,'FINANCE_MANAGER')",other.getMemberId());
+        openings.review(other,resubmitted,true,"Checked");
+        assertThat(openings.proposal(actor,resubmitted).state()).isEqualTo("POSTED");
+    }
+
     @Test void independentVerifiedOpeningIsCarriedOnceAndCorrectionsKeepEarlierSnapshots() {
         var openings=proxy(new OpeningBalanceService(
             new com.sacco.mvp.accounting.repository.OpeningBalanceRepository(jdbc),new VoucherRepository(jdbc),
