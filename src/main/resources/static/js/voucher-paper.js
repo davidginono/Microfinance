@@ -5,9 +5,8 @@
     const paper = toolbar.querySelector('[data-voucher-paper]');
     const pdfLink = toolbar.querySelector('[data-download-action]');
     const printLink = toolbar.querySelector('[data-print-action]');
-    const standard = document.querySelector('[data-voucher-a4]');
-    const strip = document.querySelector('[data-strip-preview]');
-    const pages = strip.querySelector('[data-strip-pages]');
+    const region = document.querySelector('[data-voucher-preview]');
+    const pages = region.querySelector('[data-voucher-preview-pages]');
     const library = new URL('browser-print.mjs', document.currentScript.src);
     let request;
 
@@ -19,13 +18,13 @@
     }
 
     async function preview(url, signal) {
-        window.AppLoading?.begin(strip);
+        window.AppLoading?.begin(region);
         let loading, renderTask;
         const cancelRender = () => renderTask?.cancel();
         signal.addEventListener('abort', cancelRender, {once: true});
         try {
             const response = await fetch(url, {signal, redirect: 'error'});
-            if (signal.aborted || window.WorkspaceNavigation?.showDenial?.(response,strip)) return;
+            if (signal.aborted || window.WorkspaceNavigation?.showDenial?.(response, region)) return;
             if (!response.ok || !response.headers.get('Content-Type')?.includes('application/pdf')) throw Error();
             const data = await response.arrayBuffer();
             const {loadPdf} = await import(library.href);
@@ -36,7 +35,7 @@
             const page = await pdf.getPage(1);
             signal.throwIfAborted();
             const viewport = page.getViewport({scale: 2.5});
-            const placeholder = strip.querySelector('canvas');
+            const placeholder = region.querySelector('canvas');
             const canvas = placeholder.cloneNode(false);
             canvas.width = Math.ceil(viewport.width);
             canvas.height = Math.ceil(viewport.height);
@@ -45,15 +44,15 @@
             signal.throwIfAborted();
             canvas.hidden = false;
             placeholder.replaceWith(canvas);
-            if (pdf.numPages > 1) pages.textContent = strip.dataset.page + ' 1 / ' + pdf.numPages;
+            if (pdf.numPages > 1) pages.textContent = region.dataset.page + ' 1 / ' + pdf.numPages;
         } catch (error) {
-            if (!signal.aborted) window.AppLoading?.fail(strip, {
-                label: strip.dataset.error, retry: update
+            if (!signal.aborted) window.AppLoading?.fail(region, {
+                label: region.dataset.error, retry: update
             });
         } finally {
             signal.removeEventListener('abort', cancelRender);
             if (request?.signal === signal) {
-                window.AppLoading?.end(strip);
+                window.AppLoading?.end(region);
                 request = null;
             }
             await loading?.destroy();
@@ -63,7 +62,7 @@
     function cancel() {
         request?.abort();
         request = null;
-        window.AppLoading?.end(strip);
+        window.AppLoading?.end(region);
     }
 
     function update() {
@@ -71,13 +70,11 @@
         const size = paper.value;
         pdfLink.href = sizedUrl(pdfLink, size);
         printLink.href = sizedUrl(printLink, size);
-        standard.hidden = size !== 'A4';
-        strip.hidden = !standard.hidden;
-        strip.querySelector('canvas').hidden = true;
+        region.hidden = false;
+        region.querySelector('canvas').hidden = true;
         pages.textContent = '';
-        if (strip.hidden) return;
-        strip.dataset.size = size;
-        strip.querySelector('figcaption').textContent = paper.selectedOptions[0].textContent;
+        region.dataset.size = size;
+        region.querySelector('figcaption').textContent = paper.selectedOptions[0].textContent;
         request = new AbortController();
         void preview(pdfLink.href, request.signal);
     }
@@ -85,5 +82,6 @@
     paper.addEventListener('change', update);
     window.addEventListener('pagehide', cancel);
     window.addEventListener('pageshow', event => { if (event.persisted) update(); });
-    update();
+    if (window.WorkspaceNavigation?.onReady) window.WorkspaceNavigation.onReady(update);
+    else update();
 })();

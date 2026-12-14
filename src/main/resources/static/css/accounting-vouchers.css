@@ -46,18 +46,20 @@
     max-width: 100%;
 }
 .voucher-paper-choice select.aws-control { width: auto; max-width: 100%; }
-.voucher-strip-preview {
+.voucher-paper-preview {
     width: min(100%, 30rem);
     margin: 1rem auto;
     text-align: center;
 }
-.voucher-strip-preview[data-size="THERMAL_58"] { width: min(100%, 21.75rem); }
-.voucher-strip-preview figcaption { margin-bottom: 8px; font-weight: 600; }
-.voucher-strip-preview canvas {
+.voucher-paper-preview[data-size="A4"] { width: min(100%, 52rem); }
+.voucher-paper-preview[data-size="THERMAL_58"] { width: min(100%, 21.75rem); }
+.voucher-paper-preview figcaption { margin-bottom: 8px; font-weight: 600; }
+.voucher-paper-preview canvas {
     display: block;
     width: 100%;
     height: auto;
     border: 1px solid #8b9196;
     background: #fff;
 }
-[data-voucher-a4][hidden], .voucher-strip-preview[hidden], .voucher-strip-preview canvas[hidden] { display: none !important; }
+.voucher-paper-preview[hidden], .voucher-paper-preview canvas[hidden] { display: none !important; }
+.voucher-record-details > summary { cursor: pointer; padding-block: 12px; font-weight: 700; }

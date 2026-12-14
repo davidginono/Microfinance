@@ -21,11 +21,11 @@
     </c:if>
 </header>
 <c:if test="${canExportVoucher}">
-    <figure class="voucher-strip-preview" data-strip-preview data-ui-loading-region hidden
+    <figure class="voucher-paper-preview" data-voucher-preview data-ui-loading-region hidden
             data-error="<spring:message code='voucher.paper.previewError' />" data-page="<spring:message code='voucher.page' />">
         <figcaption id="voucher-paper-caption"></figcaption>
         <canvas hidden role="img" aria-labelledby="voucher-heading voucher-paper-caption"></canvas>
-        <small data-strip-pages></small>
+        <small data-voucher-preview-pages></small>
     </figure>
     <script src="<c:url value='/js/voucher-paper.js' />" defer></script>
 </c:if>
