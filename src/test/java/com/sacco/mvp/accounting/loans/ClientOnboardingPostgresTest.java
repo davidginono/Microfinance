@@ -126,7 +126,7 @@ class ClientOnboardingPostgresTest {
         assertThat(service.client(f.actor,f.client).state()).isEqualTo("RECORDED");
         assertThat(gate()).isNotNull();
         assertThat(f.jdbc.queryForObject("select employee_number from members where id=?",String.class,f.client)).isEqualTo("EMP-1001");
-        assertThat(service.decisions(f.actor,f.client)).isEmpty();
+        assertThat(service.history(f.actor,f.client,null,0).decisions()).isEmpty();
         assertThat(f.jdbc.queryForObject("select count(*) from client_onboarding_decision where client_id=?",Integer.class,f.client)).isZero();
         assertThat(f.jdbc.queryForObject("select client_portal_enabled from members where id=?",Boolean.class,f.client)).isFalse();
         assertThatThrownBy(()->service.latest(f.operator("B2"),f.client)).isInstanceOf(AccessDeniedException.class);

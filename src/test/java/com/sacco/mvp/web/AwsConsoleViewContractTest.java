@@ -22,6 +22,7 @@ class AwsConsoleViewContractTest {
         JSP_ROOT.resolve("accounting/account-rows.jsp"), "data-coa-row",
         JSP_ROOT.resolve("accounting/statements/preview-fragment.jsp"), "data-fs-report-section",
         JSP_ROOT.resolve("accounting/bank-disbursements/preview-fragment.jsp"), "data-bank-preview",
+        JSP_ROOT.resolve("onboarding/detail-panel.jsp"), "data-client-panel-content",
         JSP_ROOT.resolve("staff/loan-review-confirmation.jsp"), "data-review-confirmation-content",
         JSP_ROOT.resolve("staff/loan-review-preview.jsp"), "data-split-content");
     private static final Pattern JSP_INCLUDE = Pattern.compile("<%@\\s*include\\s+file=[\"']([^\"']+)[\"']\\s*%>");

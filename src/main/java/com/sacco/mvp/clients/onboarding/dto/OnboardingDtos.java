@@ -36,6 +36,10 @@ public final class OnboardingDtos {
     }
     public record Revision(UUID id, UUID clientId, int sequence, String mode, Profile profile,
                            UUID maker, String makerName, OffsetDateTime recordedAt) {}
+    public record DecisionState(String state, LocalDate reviewDue) {}
+    public record ClientDetails(Client client, Revision revision, DecisionState historicalState,
+                                boolean duplicate, String exitState) {}
+    public record ClientHistory(List<Decision> decisions, Page<History> entries) {}
     public record Decision(UUID id, String kind, String reason, String clientMessage, String screening, String screeningReference,
                            LocalDate checkedOn, LocalDate reviewDue, String policyReference,
                            UUID actor, String actorName, OffsetDateTime recordedAt) {}

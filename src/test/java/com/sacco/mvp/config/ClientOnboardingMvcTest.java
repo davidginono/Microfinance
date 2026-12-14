@@ -54,7 +54,7 @@ class ClientOnboardingMvcTest {
         client=UUID.randomUUID();revision=UUID.randomUUID();
         when(service.client(actor,client)).thenReturn(new Client(client,"CL-TEST","Example client","255712345678",null,"VERIFY",revision,1,null,false));
         when(service.latest(actor,client)).thenReturn(Optional.empty());when(service.documents(actor,client)).thenReturn(List.of());
-        when(service.history(actor,client,0)).thenReturn(new Page<>(List.of(),0,false));when(service.today()).thenReturn(LocalDate.of(2026,11,13));
+        when(service.today()).thenReturn(LocalDate.of(2026,11,13));
     }
     @Test void registryPassesClientStatusSelectedGroupAndSortToTheService() throws Exception {
         var group=new GroupChoice(UUID.randomUUID(),"Example group");
@@ -77,11 +77,23 @@ class ClientOnboardingMvcTest {
             .andExpect(jsonPath("$[0].label").value("Example group"));
         mvc.perform(get("/finance/clients/onboarding/group-filter-choices")).andExpect(status().is3xxRedirection());
     }
-    @Test void currentDetailsKeepPastDecisionsWithoutCreatingAReviewForm() throws Exception {
+    @Test void profileOpensWithoutReadingDocumentsOrHistoryAndHistoryPagesLoadIndependently() throws Exception {
+        var path="/finance/clients/onboarding/"+client;
+        var details=new ClientDetails(service.client(actor,client),null,null,true,"EXIT_REQUESTED");
+        when(service.details(actor,client,null)).thenReturn(details);
+        clearInvocations(service);
+        mvc.perform(get(path).with(user(actor))).andExpect(status().isOk()).andExpect(view().name("onboarding/details"))
+            .andExpect(model().attribute("duplicate",true)).andExpect(model().attribute("exitState","EXIT_REQUESTED"))
+            .andExpect(model().attributeDoesNotExist("history","documents","decisions","reviewForm"));
+        verify(service).details(actor,client,null);
+        verifyNoMoreInteractions(service);
         var past=new Decision(UUID.randomUUID(),"VERIFY","Earlier recorded decision","","UNAVAILABLE","",LocalDate.of(2026,11,1),null,"",actor.getMemberId(),"Earlier reviewer",OffsetDateTime.now());
-        when(service.decisions(actor,client)).thenReturn(List.of(past));
-        mvc.perform(get("/finance/clients/onboarding/"+client).with(user(actor))).andExpect(status().isOk()).andExpect(view().name("onboarding/details"))
-            .andExpect(model().attributeDoesNotExist("reviewForm")).andExpect(model().attribute("decisions",List.of(past)));
+        when(service.history(actor,client,null,1)).thenReturn(new ClientHistory(List.of(past),new Page<>(List.of(),1,false)));
+        mvc.perform(get(path).param("detailTab","client-history").param("page","1").header("X-Requested-With","XMLHttpRequest").with(user(actor)))
+            .andExpect(status().isOk()).andExpect(view().name("onboarding/detail-panel")).andExpect(header().string("Cache-Control","no-store"))
+            .andExpect(model().attributeDoesNotExist("client","revision","documents","reviewForm")).andExpect(model().attribute("decisions",List.of(past)));
+        verify(service).history(actor,client,null,1);
+        verifyNoMoreInteractions(service);
     }
     @Test void removedDecisionCommandsCannotBePostedWithAnOldPermissionAndValidCsrf() throws Exception {
         clearInvocations(service);
@@ -91,10 +103,16 @@ class ClientOnboardingMvcTest {
     }
     @Test void historicalVersionsRemainReadOnlyAndScopedThroughTheService() throws Exception {
         var old=new Revision(revision,client,1,"RECORDED",new Profile(),actor.getMemberId(),"Earlier staff",OffsetDateTime.now());
-        when(service.version(actor,client,1)).thenReturn(old);when(service.versionDecisions(actor,client,1)).thenReturn(List.of());when(service.versionDocuments(actor,client,1)).thenReturn(List.of());
+        var details=new ClientDetails(service.client(actor,client),old,new DecisionState("REVOKE",null),false,null);
+        when(service.details(actor,client,1)).thenReturn(details);
         mvc.perform(get("/finance/clients/onboarding/"+client+"/versions/1").with(user(actor))).andExpect(status().isOk()).andExpect(model().attribute("historical",true))
-            .andExpect(model().attribute("revision",old)).andExpect(model().attributeDoesNotExist("reviewForm"));
-        verify(service).version(actor,client,1);
+            .andExpect(model().attribute("revision",old)).andExpect(model().attribute("viewState","REVOKE"))
+            .andExpect(model().attributeDoesNotExist("history","decisions","documents","reviewForm"));
+        verify(service,never()).versionDocuments(actor,client,1);
+        mvc.perform(get("/finance/clients/onboarding/"+client+"/versions/1").param("detailTab","client-documents")
+            .header("X-Requested-With","XMLHttpRequest").with(user(actor))).andExpect(view().name("onboarding/detail-panel"))
+            .andExpect(model().attribute("historical",true)).andExpect(model().attributeDoesNotExist("history","revision"));
+        verify(service).versionDocuments(actor,client,1);
     }
     @Test void recordingAnUnassignedClientReturnsAnOfficerToTheirPortfolio() throws Exception {
         when(service.create(eq(actor),any())).thenReturn(client);

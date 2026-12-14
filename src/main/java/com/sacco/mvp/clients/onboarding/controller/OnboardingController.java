@@ -4,6 +4,7 @@ import com.sacco.mvp.clients.onboarding.dto.OnboardingDtos.*;
 import com.sacco.mvp.clients.onboarding.service.OnboardingService;
 import com.sacco.mvp.security.AppUserPrincipal;
 import lombok.RequiredArgsConstructor;
+import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.http.*;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.stereotype.Controller;
@@ -61,21 +62,58 @@ public class OnboardingController {
         }catch(IllegalArgumentException e){reject(errors,e);}catch(org.springframework.dao.DataIntegrityViolationException e){errors.reject("kyc.error.registration");}
         return form(m,"create");
     }
-    @GetMapping("/{id}") public String details(@AuthenticationPrincipal AppUserPrincipal a,@PathVariable UUID id,@RequestParam(defaultValue="0") int page,Model m) {
-        context(a,id,m);m.addAttribute("decisions",service.decisions(a,id));m.addAttribute("history",service.history(a,id,page));m.addAttribute("duplicate",service.duplicate(a,id));
-        m.addAttribute("exitState",service.exitState(a,id));
+    @GetMapping({"/{id}","/{id}/versions/{sequence}"})
+    public String details(@AuthenticationPrincipal AppUserPrincipal actor, @PathVariable UUID id,
+            @PathVariable(required=false) Integer sequence, @RequestParam(required=false) String detailTab,
+            @RequestParam(required=false) Integer page, HttpServletResponse response, Model model) {
+        response.addHeader(HttpHeaders.VARY,"X-Requested-With");
+        var details = service.details(actor,id,sequence);
+        model.addAttribute("client",details.client());
+        model.addAttribute("revision",details.revision());
+        model.addAttribute("duplicate",details.duplicate());
+        model.addAttribute("exitState",details.exitState());
+        model.addAttribute("historical",sequence != null);
+        if (details.historicalState() != null) {
+            model.addAttribute("viewState",details.historicalState().state());
+            model.addAttribute("viewReviewDue",details.historicalState().reviewDue());
+        }
+        // Direct links and native pagination can explicitly open one section.
+        String selected = detailTab == null && page != null ? "client-history" : detailTab;
+        if ("client-history".equals(selected) || ("client-documents".equals(selected) && details.revision() != null)) {
+            populatePanel(actor,id,sequence,selected,page == null ? 0 : page,model);
+        }
         return "onboarding/details";
+    }
+    @GetMapping(value={"/{id}","/{id}/versions/{sequence}"}, params="detailTab", headers="X-Requested-With=XMLHttpRequest")
+    public String panel(@AuthenticationPrincipal AppUserPrincipal actor, @PathVariable UUID id,
+            @PathVariable(required=false) Integer sequence, @RequestParam String detailTab,
+            @RequestParam(defaultValue="0") int page, HttpServletResponse response, Model model) {
+        response.addHeader(HttpHeaders.VARY,"X-Requested-With");
+        response.setHeader(HttpHeaders.CACHE_CONTROL,"no-store");
+        populatePanel(actor,id,sequence,detailTab,page,model);
+        return "onboarding/detail-panel";
+    }
+
+    private void populatePanel(AppUserPrincipal actor, UUID id, Integer sequence, String panel, int page, Model model) {
+        switch (panel) {
+            case "client-documents" -> model.addAttribute("documents",sequence == null
+                ? service.documents(actor,id) : service.versionDocuments(actor,id,sequence));
+            case "client-history" -> {
+                var history = service.history(actor,id,sequence,page);
+                model.addAttribute("decisions",history.decisions());
+                model.addAttribute("history",history.entries());
+            }
+            default -> throw new IllegalArgumentException("kyc.error.query");
+        }
+        model.addAttribute("clientId",id);
+        model.addAttribute("historical",sequence != null);
+        model.addAttribute("loadedPanel",panel);
     }
     @GetMapping({"/{id}/loan","/{id}/loan/edit","/{id}/loan/products","/{id}/loan/continue"}) public String retiredLoan(@AuthenticationPrincipal AppUserPrincipal a,@PathVariable UUID id) {
         service.client(a,id);return "redirect:"+ROOT+"/"+id;
     }
     @GetMapping("/{id}/edit") public String edit(@AuthenticationPrincipal AppUserPrincipal a,@PathVariable UUID id,Model m) {
         var f=service.profileForm(a,id);m.addAttribute("profileForm",f);m.addAttribute("notice",service.staffNotice(a));context(a,id,m);return form(m,"profile");
-    }
-    @GetMapping("/{id}/versions/{sequence}") public String version(@AuthenticationPrincipal AppUserPrincipal a,@PathVariable UUID id,@PathVariable int sequence,Model m) {
-        var r=service.version(a,id,sequence);var decisions=service.versionDecisions(a,id,sequence);
-        m.addAttribute("client",service.client(a,id));m.addAttribute("revision",r);m.addAttribute("documents",service.versionDocuments(a,id,sequence));m.addAttribute("decisions",decisions);
-        m.addAttribute("history",service.history(a,id,0));m.addAttribute("historical",true);m.addAttribute("viewState",decisions.isEmpty()?r.mode():decisions.getFirst().kind());m.addAttribute("viewReviewDue",decisions.isEmpty()?null:decisions.getFirst().reviewDue());return "onboarding/details";
     }
     @PostMapping("/{id}/edit") public String edit(@AuthenticationPrincipal AppUserPrincipal a,@PathVariable UUID id,@ModelAttribute("profileForm") ProfileForm f,BindingResult errors,Model m,RedirectAttributes flash) {
         service.authorize(a,"UPDATE");if(!errors.hasErrors())try{

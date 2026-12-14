@@ -7,7 +7,7 @@
                 <div class="kyc-upload-token">
                     <c:url var="fileUrl" value="${documentRoot}/${doc.id}"/>
                     <c:if test="${staffDocumentDetails and canReadProfileDocuments and (doc.category=='PROFILE_PHOTO' or doc.category=='SPOUSE_PHOTO')}">
-                        <img class="kyc-upload-thumbnail" src="<c:url value='/finance/clients/onboarding/${client.id}/photos/${doc.id}'/>" alt="" loading="lazy" decoding="async"/>
+                        <img class="kyc-upload-thumbnail" src="<c:url value='/finance/clients/onboarding/${clientId}/photos/${doc.id}'/>" alt="" loading="lazy" decoding="async"/>
                     </c:if>
                     <div class="kyc-upload-details">
                         <p class="kyc-upload-name" data-profile-file-name><c:choose>

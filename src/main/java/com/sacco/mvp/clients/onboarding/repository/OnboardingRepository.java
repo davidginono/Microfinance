@@ -209,6 +209,12 @@ public class OnboardingRepository {
                     p.getBusinessName(),p.getBusinessType(),p.getActivity(),p.getSourceOfFunds(),p.getEmployerName());
             },client,actor.getSaccoId(),actor.getStationId()).stream().findFirst();
     }
+    public Optional<DecisionState> lastDecisionState(UUID revision) {
+        return jdbc.query("""
+            select kind,review_due from client_onboarding_decision where revision_id=?
+            order by recorded_at desc,(kind='REVOKE') desc limit 1
+            """, (r,n)->new DecisionState(r.getString(1),r.getObject(2,LocalDate.class)),revision).stream().findFirst();
+    }
     public List<Decision> decisions(UUID revision) {
         return jdbc.query("select d.*,m.full_name actor from client_onboarding_decision d join members m on m.id=d.actor_id where revision_id=? order by d.recorded_at desc,(d.kind='REVOKE') desc limit 2",
             (r,n)->new Decision(r.getObject("id",UUID.class),r.getString("kind"),r.getString("reason"),r.getString("client_message"),r.getString("screening"),r.getString("screening_reference"),r.getObject("checked_on",LocalDate.class),r.getObject("review_due",LocalDate.class),r.getString("policy_reference"),r.getObject("actor_id",UUID.class),r.getString("actor"),r.getObject("recorded_at",OffsetDateTime.class)),revision);

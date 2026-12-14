@@ -137,6 +137,7 @@
             panels.forEach((panel,i)=>{panel.hidden=i!==index;buttons[i].setAttribute('aria-selected',String(i===index));buttons[i].tabIndex=i===index?0:-1;});
             if(focus)buttons[index].focus();
             if(syncUrl){const url=new URL(location.href);url.searchParams.set('detailTab',id);history.replaceState(history.state,'',url.href);document.dispatchEvent(new Event('resource-table:query'));}
+            panels[index].dispatchEvent(new Event('resource-details:activated',{bubbles:true}));
             window.dispatchEvent(new Event('resize'));
         };
         panels.forEach((panel,index)=>{
@@ -154,12 +155,13 @@
             });
             tabs.append(button);buttons.push(button);host.append(panel);
         });
-        const selected=new URL(location.href).searchParams.get('detailTab') || saved();
+        const selected=()=>new URL(location.href).searchParams.get('detailTab') || scope.querySelector('[data-detail-default]')?.dataset.detailDefault || saved();
         const invalid=panels.find(panel=>panel.querySelector('[aria-invalid=true],[data-detail-error]') || [...panel.querySelectorAll('.field-error')].some(error=>error.textContent.trim()));
-        activate(invalid?.id || panels.find(panel=>panel.id===selected)?.id || panels[0].id,false,false);
+        const initial=selected();
+        activate(invalid?.id || panels.find(panel=>panel.id===initial)?.id || panels[0].id,false,false);
         scope.addEventListener('submit',()=>remember(panels[active].id),true);
         scope.addEventListener('invalid',event=>{const panel=panels.find(panel=>panel.contains(event.target));if(panel)activate(panel.id);},true);
-        window.addEventListener('popstate',()=>activate(new URL(location.href).searchParams.get('detailTab') || saved() || panels[0].id,false,false));
+        window.addEventListener('popstate',()=>activate(selected() || panels[0].id,false,false));
     }
     const updateWorkspaceFlashbar = function (container, newNotice) {
         const notices = [...container.querySelectorAll(':scope > [data-app-toast]')];

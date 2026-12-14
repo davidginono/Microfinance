@@ -171,10 +171,17 @@ public class OnboardingService {
         return new Registry(new Page<>(rows.stream().limit(25).toList(),page,rows.size()>25),selectedGroup);
     }
     @Transactional(readOnly=true)
-    public String exitState(AppUserPrincipal actor,UUID client) {
-        authorize(actor,"VIEW");
-        access.requirePortfolioClient(actor,client);
-        return records.exitState(actor,client);
+    public ClientDetails details(AppUserPrincipal actor, UUID id, Integer sequence) {
+        var client = client(actor,id);
+        if (sequence != null) {
+            var revision = records.version(actor,id,sequence);
+            var state = records.lastDecisionState(revision.id()).orElse(new DecisionState(revision.mode(),null));
+            return new ClientDetails(client,revision,state,false,null);
+        }
+        var revision = records.latest(actor,id);
+        String identity = revision.map(r -> identity(r.profile())).orElse("");
+        boolean duplicate = !identity.isBlank() && records.duplicate(actor.getSaccoId(),identity,id);
+        return new ClientDetails(client,revision.orElse(null),null,duplicate,records.exitState(actor,id));
     }
     @Transactional(readOnly=true)
     public List<GroupChoice> registryGroups(AppUserPrincipal actor,String search,int page) {
@@ -227,11 +234,15 @@ public class OnboardingService {
     @Transactional(readOnly=true) public Optional<Revision> latest(AppUserPrincipal a,UUID client) {client(a,client);return records.latest(a,client);}
     @Transactional(readOnly=true) public Revision version(AppUserPrincipal a,UUID client,int sequence) {client(a,client);return records.version(a,client,sequence);}
     @Transactional(readOnly=true) public List<Document> versionDocuments(AppUserPrincipal a,UUID client,int sequence) {return records.attachments(version(a,client,sequence).id());}
-    @Transactional(readOnly=true) public List<Decision> versionDecisions(AppUserPrincipal a,UUID client,int sequence) {return records.decisions(version(a,client,sequence).id());}
     @Transactional(readOnly=true) public List<Document> documents(AppUserPrincipal a,UUID client) {var c=client(a,client);return c.revisionId()==null?List.of():records.attachments(c.revisionId());}
-    @Transactional(readOnly=true) public List<Decision> decisions(AppUserPrincipal a,UUID client) {var c=client(a,client);return c.revisionId()==null?List.of():records.decisions(c.revisionId());}
-    @Transactional(readOnly=true) public Page<History> history(AppUserPrincipal a,UUID client,int page) {client(a,client);page(page);var rows=records.history(a,client,page);return new Page<>(rows.stream().limit(25).toList(),page,rows.size()>25);}
-    @Transactional(readOnly=true) public boolean duplicate(AppUserPrincipal a,UUID client) {var r=latest(a,client);return r.isPresent()&&!identity(r.get().profile()).isBlank()&&records.duplicate(a.getSaccoId(),identity(r.get().profile()),client);}
+    @Transactional(readOnly=true)
+    public ClientHistory history(AppUserPrincipal actor, UUID id, Integer sequence, int page) {
+        UUID revision = sequence == null ? client(actor,id).revisionId() : version(actor,id,sequence).id();
+        page(page);
+        var decisions = revision == null ? List.<Decision>of() : records.decisions(revision);
+        var rows = records.history(actor,id,page);
+        return new ClientHistory(decisions,new Page<>(rows.stream().limit(25).toList(),page,rows.size()>25));
+    }
 
     public UUID create(AppUserPrincipal a,CreateForm f) {
         authorize(a,"CREATE");var enrollment=f.getEnrollGroupId()!=null?f.getEnrollGroupId():f.getProfile()==null?null:f.getProfile().getGroupId();if(enrollment!=null)groups.authorize(a,"UPDATE");check(f.getDocuments()!=null&&f.getDocuments().size()<=DocumentForm.MAX_FILES,"uploadLimit");
