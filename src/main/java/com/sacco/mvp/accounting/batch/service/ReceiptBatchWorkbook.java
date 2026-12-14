@@ -17,7 +17,7 @@ import java.io.*;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.*;
-import java.util.zip.ZipInputStream;
+import static com.sacco.mvp.support.WorkbookArchive.checkArchive;
 
 @Component
 @RequiredArgsConstructor
@@ -257,27 +257,6 @@ public class ReceiptBatchWorkbook {
         String value = cell.getStringCellValue().strip();
         require(value.length() <= maximum && value.chars().noneMatch(Character::isISOControl), "importRow");
         return value;
-    }
-
-    static void checkArchive(byte[] content, int maxEntryBytes) throws IOException {
-        try (var zip = new ZipInputStream(new ByteArrayInputStream(content))) {
-            int entries = 0;
-            int total = 0;
-            var buffer = new byte[8192];
-            java.util.zip.ZipEntry entry;
-            while ((entry = zip.getNextEntry()) != null) {
-                String name = entry.getName().toLowerCase(Locale.ROOT);
-                require(++entries <= 128 && !name.contains("vbaproject") && !name.contains("externallinks/"), "importFile");
-                int size = 0;
-                int read;
-                while ((read = zip.read(buffer)) != -1) {
-                    size += read;
-                    total += read;
-                    require(size <= maxEntryBytes && total <= 16 * 1024 * 1024, "importFile");
-                }
-            }
-            require(entries > 0, "importFile");
-        }
     }
 
     private String label(String key, Locale locale) {

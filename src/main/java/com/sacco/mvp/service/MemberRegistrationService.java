@@ -160,18 +160,29 @@ public class MemberRegistrationService {
         }
         if (email!=null&&!email.isBlank()&&memberRepository.existsByEmailIgnoreCase(email)) {
             log.info("Client registration blocked: email already registered");
-            throw new IllegalStateException("That email address is already registered in this system.");
+            throw new ContactInUse("email", "That email address is already registered in this system.");
         }
         if (memberRepository.existsByPhone(normalizedPhone)) {
             log.info("Client registration blocked: phone already registered");
-            throw new IllegalStateException("That phone number is already registered in this system.");
+            throw new ContactInUse("phone", "That phone number is already registered in this system.");
         }
         String normalizedEmployeeNumber = EmployeeNumber.normalize(employeeNumber);
         if (normalizedEmployeeNumber != null && memberRepository.existsBySaccoIdAndStationIdIgnoreCaseAndEmployeeNumberIgnoreCase(
             normalizeSaccoId(saccoId), normalizeStationId(stationId), normalizedEmployeeNumber)) {
             log.info("Client registration blocked: employee number already registered");
-            throw new IllegalStateException("That employee number is already registered in this branch.");
+            throw new ContactInUse("employeeNumber", "That employee number is already registered in this branch.");
         }
+    }
+
+    public static final class ContactInUse extends IllegalStateException {
+        private final String field;
+
+        private ContactInUse(String field, String message) {
+            super(message);
+            this.field = field;
+        }
+
+        public String field() { return field; }
     }
 
     private String allocateClientNumber() {

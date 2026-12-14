@@ -17,6 +17,7 @@ import java.time.*;
 import java.util.*;
 
 import static com.sacco.mvp.accounting.batch.service.ReceiptBatchWorkbook.*;
+import static com.sacco.mvp.support.WorkbookArchive.checkArchive;
 
 @Component @RequiredArgsConstructor
 public class ExpectedRepaymentWorkbook {

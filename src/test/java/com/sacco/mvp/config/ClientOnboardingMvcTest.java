@@ -1,6 +1,10 @@
 package com.sacco.mvp.config;
 
 import com.sacco.mvp.clients.onboarding.controller.OnboardingController;
+import com.sacco.mvp.clients.onboarding.controller.ClientImportController;
+import com.sacco.mvp.clients.onboarding.service.ClientImportService;
+import com.sacco.mvp.clients.onboarding.dto.ClientImport.Batch;
+import com.sacco.mvp.security.MissingPermissionException;
 import com.sacco.mvp.clients.onboarding.controller.PortfolioAssignmentController;
 import com.sacco.mvp.clients.onboarding.dto.OnboardingDtos.*;
 import com.sacco.mvp.clients.onboarding.service.OnboardingService;
@@ -29,7 +33,23 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class ClientOnboardingMvcTest {
     @Autowired WebApplicationContext context;
     @Autowired OnboardingService service;
+    @Autowired ClientImportService imports;
     MockMvc mvc;AppUserPrincipal actor;UUID client,revision;
+    @Test void importRoutesCheckCsrfAndRenderTheExactPermissionDenial() throws Exception {
+        String root = "/finance/clients/onboarding/import";
+        mvc.perform(get(root).with(user(actor))).andExpect(view().name("onboarding/import"));
+        mvc.perform(post(root + "/" + client).with(user(actor))).andExpect(status().isForbidden());
+        verify(imports,never()).confirm(actor,client);
+        var file = new org.springframework.mock.web.MockMultipartFile("file","clients.xlsx","application/octet-stream",new byte[]{1});
+        when(imports.preview(actor,file)).thenReturn(new Batch(client,List.of()));
+        mvc.perform(multipart(root).file(file).with(user(actor)).with(csrf())).andExpect(redirectedUrl(root+"/"+client));
+        when(imports.latest(actor)).thenThrow(new MissingPermissionException(UserClaim.CLIENT_ONBOARDING_IMPORT));
+        mvc.perform(get(root).with(user(actor))).andExpect(status().isForbidden()).andExpect(forwardedUrl("/error/403"));
+        doThrow(new MissingPermissionException(UserClaim.CLIENT_ONBOARDING_IMPORT)).when(imports).confirm(actor,client);
+        mvc.perform(post(root+"/"+client).with(user(actor)).with(csrf()).header("X-Workspace-Request","1"))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("MISSING_PERMISSION"))
+                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("Import")));
+    }
     @Test void bulkAssignmentReviewsMultipleClientsAndRequiresCsrfToConfirm() throws Exception {
         String path="/finance/clients/onboarding/assign-officer";
         var ids=List.of(client,UUID.randomUUID());
@@ -166,6 +186,8 @@ class ClientOnboardingMvcTest {
     @Configuration @EnableWebMvc static class Config {
         @Bean("access") @Primary AccessControlService access(){return new AccessControlService();}
         @Bean OnboardingService service(){return mock(OnboardingService.class);}
+        @Bean ClientImportService imports(){return mock(ClientImportService.class);}
+        @Bean ClientImportController clientImports(ClientImportService imports){return new ClientImportController(imports);}
         @Bean OnboardingController controller(OnboardingService service){return new OnboardingController(service);}
         @Bean PortfolioAssignmentController assignments(OnboardingService service){return new PortfolioAssignmentController(service);}
     }

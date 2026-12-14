@@ -7,6 +7,7 @@
         <button type="button" class="app-btn btn-neutral" data-table-command data-group-command="view" disabled><spring:message code="group.open"/></button>
         <c:if test="${canAssignOfficer}"><button type="button" class="app-btn btn-neutral" data-table-command data-group-command="assign" data-target="${registerUrl}/assign-officer" disabled><spring:message code="officer.batch.assign"/></button></c:if>
         <span class="sr-only" data-group-selection-status aria-live="polite"></span>
+        <sec:authorize access="@access.has(principal,'CLIENT_ONBOARDING_VIEW') and @access.has(principal,'CLIENT_ONBOARDING_CREATE') and @access.has(principal,'CLIENT_ONBOARDING_IMPORT')"><a class="app-btn btn-neutral" href="${registerUrl}/import"><spring:message code="clientImport.title"/></a></sec:authorize>
         <sec:authorize access="@access.has(principal,'CLIENT_ONBOARDING_CREATE')"><a class="app-btn btn-launch" href="${registerUrl}/new"><spring:message code="kyc.create"/></a></sec:authorize>
     </div>
     <form method="get" action="${registerUrl}" data-table-filter-for="client-onboarding">

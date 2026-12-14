@@ -266,15 +266,15 @@ public class OnboardingService {
     }
     private record PreparedCreationDocument(DocumentForm metadata,Download content,String checksum) {}
     private UUID create(AppUserPrincipal a,CreateForm f,List<PreparedCreationDocument> documents) {
-        authorize(a,"CREATE");check(f.getProfile()!=null,"profile");text(f.getName(),255,"name",true);text(f.getEmail(),255,"email",false);
-        check(f.getName().strip().split("\\s+").length>=2,"name");check(f.getEmail().isBlank()||f.getEmail().matches("[^\\s@]+@[^\\s@]+\\.[^\\s@]+"),"email");
+        authorize(a,"CREATE");check(f.getProfile()!=null,"profile");text(f.getName(),255,"name",true);validateEmail(f.getEmail());
+        check(f.getName().strip().split("\\s+").length>=2,"name");
         if(f.getEnrollGroupId()!=null){check(f.getProfile().getGroupId()==null||f.getEnrollGroupId().equals(f.getProfile().getGroupId()),"group");f.getProfile().setGroupId(f.getEnrollGroupId());}
         boolean structured=!f.getProfile().getFirstName().isBlank()||!f.getProfile().getLastName().isBlank();if(structured)names(f.getProfile());
         try {String phone=TanzaniaPhoneNumber.normalizeRequired(f.getPhone());f.setPhone(phone);if(structured)f.getProfile().setPhone(phone);}catch(IllegalStateException e){throw invalid("phone");}
         String hash=documents.isEmpty()?hash(f):hash(List.of(f,documents.stream().map(d->List.of(d.metadata().getCategory(),Objects.toString(d.metadata().getExpiresOn(),""),d.content().name(),d.checksum())).toList()));var old=retry(a,"client_onboarding_creation",f.getRequestKey(),hash);if(old.isPresent())return records.created(old.get());
         var form=new MemberRegistrationForm();form.setEmail(f.getEmail());form.setPhone(f.getPhone());form.setEmployeeNumber(f.getProfile().getEmployeeNumber());form.setSaccoId(a.getSaccoId());form.setStationId(a.getStationId());
         UUID client;
-        try {client=registration.registerAssisted(form,f.getName(),a.getSaccoId(),a.getStationId()).getId();}catch(IllegalStateException e){throw invalid("registration");}
+        try {client=registration.registerAssisted(form,f.getName(),a.getSaccoId(),a.getStationId()).getId();}catch(IllegalStateException e){throw new IllegalArgumentException("kyc.error.registration",e);}
         records.creation(a,client,UUID.randomUUID(),f.getRequestKey(),hash,clock.now());event(a,client,"CLIENT_ASSISTED_REGISTRATION");
         if(structured||!documents.isEmpty()){var profile=new ProfileForm();profile.setRequestKey(f.getRequestKey());profile.setAction("RECORDED");profile.setProfile(json.readValue(json.writeValueAsString(f.getProfile()),Profile.class));saveRevision(a,client,profile,hash(List.of(client,profile)));}
         if(!documents.isEmpty()) {
@@ -388,8 +388,19 @@ public class OnboardingService {
         p.setMiddleName(parts.length>2?String.join(" ",Arrays.copyOfRange(parts,1,parts.length-1)):"");p.setPhone(Objects.toString(c.phone(),""));p.setEmail(Objects.toString(c.email(),""));
     }
     private void names(ClientProfile p) {
-        text(p.getFirstName(),80,"firstName",true);text(p.getLastName(),80,"lastName",true);text(p.getMiddleName(),80,"middleName",false);
-        check(p.getFirstName().strip().matches("\\S+")&&p.getLastName().strip().matches("\\S+")&&(p.getMiddleName().isBlank()||p.getMiddleName().strip().matches("\\S+")),"nameParts");
+        validateNamePart(p.getFirstName(),"firstName",true);
+        validateNamePart(p.getLastName(),"lastName",true);
+        validateNamePart(p.getMiddleName(),"middleName",false);
+    }
+
+    static void validateNamePart(String value,String field,boolean required) {
+        text(value,80,field,required);
+        check(value.isBlank() || value.strip().matches("\\S+"),"nameParts");
+    }
+
+    static void validateEmail(String value) {
+        text(value,255,"email",false);
+        check(value.isBlank() || value.matches("[^\\s@]+@[^\\s@]+\\.[^\\s@]+"),"email");
     }
     private void validate(Profile p) {
         if(Boolean.FALSE.equals(p.getHasBusiness())) {
