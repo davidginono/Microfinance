@@ -15,13 +15,14 @@ import java.util.*;
 @Component
 public class BranchMigrationWorkbook {
     static final int HEAD=4, FIRST=5, LOANS=500, DUES=4000, FEES=1500, VOUCHERS=4000;
-    static final String FORMAT="MF-BRANCH-2";
+    static final String FORMAT="MF-BRANCH-3";
+    static final String TRANSACTIONS="Transactions";
     static final String[] LOAN_FIELDS={"Workbook loan no.","Loan model","Registered client","Registered group","Product","Disbursed on",
         "Last due date","Original principal","Contract rate","Rate period","Interest method","Frequency","Contract state","History coverage",
         "Principal at cutoff","Interest due at cutoff","Charges due at cutoff","Principal account","Interest account","Charge accounts"};
     static final String[] DUE_FIELDS={"Workbook loan no.","Instalment no.","Due date","Contract principal","Contract interest","Principal unpaid","Interest unpaid"};
     static final String[] CHARGE_FIELDS={"Workbook loan no.","Charge type","Assessed on","Due date","Assessed amount","Unpaid at cutoff"};
-    static final String[] VOUCHER_FIELDS={"Row","Voucher type","Voucher date","Description","Voucher party","Cash or bank account","Voucher total",
+    static final String[] TRANSACTION_FIELDS={"Row type","Voucher type","Voucher date","Description","Voucher party","Cash or bank account","Voucher total",
         "Line kind","Ordinary account","Workbook loan no.","Instalment no.","Charge type","Charge due date","Principal paid","Interest paid","Line amount"};
     static final String[] OPEN_FIELDS={"Account code","Account name","Account type","Debit (TZS)","Credit (TZS)"};
 
@@ -35,7 +36,7 @@ public class BranchMigrationWorkbook {
                 {sw?"Siku ya kwanza":"First live day",cutoff.plusDays(1).toString()},{"Currency","TZS"},{"Workbook",ticket.toString()},
                 {"Loans",sw?"Chagua mteja au kikundi na bidhaa. Weka masharti ya mkataba wa zamani.":"Select a client or group and product. Enter the original contract terms."},
                 {"Instalments",sw?"Weka ratiba ya awali. Kwa historia kamili mfumo huhesabu salio.":"Enter the original schedule. For complete history the system calculates unpaid amounts."},
-                {"Vouchers",sw?"Chagua aina ya vocha kwenye mstari mpya. Weka mistari yake chini.":"Choose a voucher type to start a new voucher. Place its lines directly below."},
+                {TRANSACTIONS,sw?"Chagua Voucher kuanza vocha na Line kwa kila mstari wake.":"Select Voucher to start a voucher and Line for each entry below it."},
                 {"Opening balances",sw?"Weka salio la vitabu vya zamani ili kulinganisha.":"Enter independent closing figures from the old books for comparison."}};
             for(int i=0;i<guide.length;i++) {
                 Row row=start.createRow(i); row.setHeightInPoints(26);
@@ -44,10 +45,11 @@ public class BranchMigrationWorkbook {
             var loans=sheet(book,styles,"Loans",LOAN_FIELDS,LOANS);
             var dues=sheet(book,styles,"Instalments",DUE_FIELDS,DUES);
             var fees=sheet(book,styles,"Charges",CHARGE_FIELDS,FEES);
-            var vouchers=sheet(book,styles,"Vouchers",VOUCHER_FIELDS,VOUCHERS);
+            var vouchers=sheet(book,styles,TRANSACTIONS,TRANSACTION_FIELDS,VOUCHERS);
             var eligible=catalog.accounts().stream().filter(Account::opening).toList();
             var opening=sheet(book,styles,"Opening balances",OPEN_FIELDS,eligible.size());
             var lists=sheet(book,styles,"Choices",new String[]{"Registered client","Registered group","Product","Principal account","Interest account","Charge accounts","Cash or bank account","Ordinary account","Voucher party"},0);
+            book.setSheetHidden(book.getSheetIndex(lists),true);
             List<String> clients=catalog.clients().stream().map(Choice::label).toList();
             List<String> groups=catalog.groups().stream().map(Choice::label).toList();
             var parties=new ArrayList<>(clients);parties.addAll(groups);
@@ -80,13 +82,10 @@ public class BranchMigrationWorkbook {
             }
             pick(dues,0,DUES,"LoanNumbers");pick(fees,0,FEES,"LoanNumbers");
             pick(fees,1,FEES,"Application","Processing","Insurance");
+            pick(vouchers,0,VOUCHERS,"Voucher","Line");
             pick(vouchers,1,VOUCHERS,"Receipt","Payment","Journal");pick(vouchers,4,VOUCHERS,"Parties");pick(vouchers,5,VOUCHERS,"MoneyAccounts");
             pick(vouchers,7,VOUCHERS,"Loan allocation","Charge","Ordinary","Debit","Credit");pick(vouchers,8,VOUCHERS,"OrdinaryAccounts");
             pick(vouchers,9,VOUCHERS,"LoanNumbers");pick(vouchers,11,VOUCHERS,"Application","Processing","Insurance");
-            for(int i=0;i<VOUCHERS;i++) {
-                Row row=vouchers.getRow(FIRST+i);int n=row.getRowNum()+1;
-                formula(row,0,"IF(B"+n+"<>\"\",\"Voucher\",IF(H"+n+"<>\"\",\"Line\",\"\"))",styles.derived);
-            }
             for(int i=0;i<eligible.size();i++) {
                 var a=eligible.get(i);Row row=opening.getRow(FIRST+i);
                 value(row,0,a.choice().code(),styles.derived);value(row,1,a.choice().name(),styles.derived);value(row,2,a.type(),styles.derived);
@@ -96,11 +95,11 @@ public class BranchMigrationWorkbook {
             setFormats(loans,styles.amount,7,14,15,16);setFormats(loans,styles.rate,8);setFormats(dues,styles.amount,3,4,5,6);
             setFormats(fees,styles.amount,4,5);setFormats(vouchers,styles.amount,6,13,14,15);setFormats(opening,styles.amount,3,4);
             String[] notes=sw?new String[]{"Chagua mteja au kikundi. Akaunti hujazwa ukichagua bidhaa.","Weka tarehe na kiasi. Namba ya awamu inaweza kujazwa kwa mpangilio.",
-                "Weka tozo zilizokubaliwa tu.","Chagua aina ya vocha au aina ya mstari. Jumla inaweza kuhesabiwa.","Weka kiasi cha kila akaunti kutoka kwenye vitabu vya zamani."}
+                "Weka tozo zilizokubaliwa tu.","Katika safu A, chagua Voucher au Line. Acha jumla wazi ili ihesabiwe.","Weka kiasi cha kila akaunti kutoka kwenye vitabu vya zamani."}
                 :new String[]{"Select a client or group. The product supplies its accounts. The last due date can be left blank.",
                 "Enter each due date and amount. Leave the instalment number blank to number in loan order.",
                 "Enter assessed charges only. With complete history, unpaid amounts can be left blank.",
-                "Select a voucher type or a line kind. Leave the header total blank to use the line total.",
+                "In column A, select Voucher or Line. Leave the voucher total blank to use the line total.",
                 "Enter the independent closing debit or credit from the old books."};
             for(int i=0;i<notes.length;i++){
                 Sheet s=book.getSheetAt(i+1);Row row=s.createRow(2);row.setHeightInPoints(24);
@@ -154,6 +153,7 @@ public class BranchMigrationWorkbook {
     private static void pick(Sheet s,int col,int count,String... values){
         var helper=s.getDataValidationHelper();var rule=values.length==1?helper.createFormulaListConstraint(values[0]):helper.createExplicitListConstraint(values);
         var v=helper.createValidation(rule,new CellRangeAddressList(FIRST,FIRST+count-1,col,col));
+        v.setErrorStyle(DataValidation.ErrorStyle.STOP);
         v.setShowErrorBox(true);v.setEmptyCellAllowed(true);s.addValidationData(v);
     }
     private static class Styles {

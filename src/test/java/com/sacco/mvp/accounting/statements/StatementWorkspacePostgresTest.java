@@ -630,22 +630,28 @@ class StatementWorkspacePostgresTest {
             row.getCell(14).setCellValue(100);row.getCell(15).setCellValue(0);row.getCell(16).setCellValue(0);
             var due=book.getSheet("Instalments").getRow(5);due.getCell(0).setCellValue(ref);
             due.getCell(2).setCellValue(cutoff.plusDays(2));due.getCell(3).setCellValue(120);due.getCell(4).setCellValue(0);
+            var vouchersSheet=book.getSheet("Transactions");
             for(int n:List.of(5,7)){
-                var header=book.getSheet("Vouchers").getRow(n);header.getCell(1).setCellValue("Receipt");header.getCell(2).setCellValue(cutoff);
+                var header=vouchersSheet.getRow(n);header.getCell(0).setCellValue("Voucher");
+                header.getCell(1).setCellValue("Receipt");header.getCell(2).setCellValue(cutoff);
                 header.getCell(3).setCellValue("Principal repayment");header.getCell(5).setCellValue(bankName);
-                var line=book.getSheet("Vouchers").getRow(n+1);line.getCell(7).setCellValue("Loan allocation");line.getCell(9).setCellValue(ref);
+                var line=vouchersSheet.getRow(n+1);line.getCell(0).setCellValue("Line");
+                line.getCell(7).setCellValue("Loan allocation");line.getCell(9).setCellValue(ref);
                 line.getCell(10).setCellValue(1);line.getCell(13).setCellValue(10);line.getCell(14).setCellValue(0);
             }
-            var vouchersSheet=book.getSheet("Vouchers");
             var payment=vouchersSheet.getRow(9);
+            payment.getCell(0).setCellValue("Voucher");
             payment.getCell(1).setCellValue("Payment");payment.getCell(2).setCellValue(cutoff);
             payment.getCell(3).setCellValue("Purchase");payment.getCell(5).setCellValue(bankName);
             var paymentLine=vouchersSheet.getRow(10);
+            paymentLine.getCell(0).setCellValue("Line");
             paymentLine.getCell(7).setCellValue("Ordinary");paymentLine.getCell(8).setCellValue(expenseAccount);paymentLine.getCell(15).setCellValue(5);
             var journal=vouchersSheet.getRow(11);
+            journal.getCell(0).setCellValue("Voucher");
             journal.getCell(1).setCellValue("Journal");journal.getCell(2).setCellValue(cutoff);journal.getCell(3).setCellValue("Capital contribution");
             for(int n:List.of(12,13)){
-                var line=vouchersSheet.getRow(n);line.getCell(7).setCellValue(n==12?"Debit":"Credit");
+                var line=vouchersSheet.getRow(n);line.getCell(0).setCellValue("Line");
+                line.getCell(7).setCellValue(n==12?"Debit":"Credit");
                 line.getCell(8).setCellValue(n==12?expenseAccount:capitalAccount);line.getCell(15).setCellValue(5);
             }
             for(var opening:book.getSheet("Opening balances")){

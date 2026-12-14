@@ -30,9 +30,13 @@ public class BranchMigrationReader {
         try(var book=new XSSFWorkbook(new ByteArrayInputStream(bytes))){
             if(book.getNumberOfSheets()!=7 || book.isDate1904() || book.isMacroEnabled() || !book.getExternalLinksTable().isEmpty())throw invalid("format");
             Sheet start=book.getSheet("Start");
-            if(start==null || !FORMAT.equals(text(start.getRow(0),1)) || !ticket.toString().equals(text(start.getRow(6),1))
+            if(start==null)throw invalid("format");
+            String format=text(start.getRow(0),1);
+            boolean legacy="MF-BRANCH-2".equals(format);
+            if(!legacy && !FORMAT.equals(format))throw invalid("format");
+            if(!ticket.toString().equals(text(start.getRow(6),1))
                 || !cutoff.toString().equals(text(start.getRow(3),1)))throw invalid("scope");
-            return new Parse(catalog,cutoff).read(book);
+            return new Parse(catalog,cutoff).read(book,legacy);
         }catch(Invalid e){throw e;}catch(IOException|RuntimeException e){throw invalid("format");}
     }
     private static void checkPackage(byte[] bytes){
@@ -69,7 +73,7 @@ public class BranchMigrationReader {
             this.cutoff=cutoff;clients=index(c.clients(),Choice::label);groups=index(c.groups(),Choice::label);
             products=index(c.products(),p->p.choice().label());accounts=index(c.accounts(),a->a.choice().label());accountCodes=index(c.accounts(),a->a.choice().code());
         }
-        Preview read(XSSFWorkbook b) {
+        Preview read(XSSFWorkbook b,boolean legacy) {
             var sources=rows(b,"Loans",LOAN_FIELDS,LOANS,Set.of(1,17,18,19));
             for(Row r:sources){
                 Cell number=r.getCell(0);
@@ -80,11 +84,14 @@ public class BranchMigrationReader {
                 if(client==null && group==null)throw error(r,2,"choice");
                 borrowers.put(r.getRowNum()+1,client==null?group:client);
             }
-            var vouchers=readVouchers(rows(b,"Vouchers",VOUCHER_FIELDS,VOUCHERS,Set.of(0)));
+            String sheet=legacy?"Vouchers":TRANSACTIONS;
+            String[] fields=TRANSACTION_FIELDS.clone();
+            if(legacy)fields[0]="Row";
+            var vouchers=readVouchers(rows(b,sheet,fields,VOUCHERS,legacy?Set.of(0):Set.of()),legacy);
             readSchedule(rows(b,"Instalments",DUE_FIELDS,DUES,Set.of()));
             readCharges(rows(b,"Charges",CHARGE_FIELDS,FEES,Set.of()));
             if(!usedInstalments.containsAll(repayments.keySet()) || !assessed.containsAll(collections.keySet()))
-                throw new Invalid("Vouchers",FIRST+1,"Workbook loan no.","allocation");
+                throw new Invalid(sheet,FIRST+1,"Workbook loan no.","allocation");
             var loans=loanRows.values().stream().map(this::loan).toList();
             var openingRows=rows(b,"Opening balances",OPEN_FIELDS,
                 com.sacco.mvp.accounting.migration.repository.BranchMigrationRepository.MAX_CHOICES,Set.of(0,1,2));
@@ -147,10 +154,10 @@ public class BranchMigrationReader {
             if(full && entered!=null)same(r,col,entered,computed);
             return full?computed:entered;
         }
-        private List<Voucher> readVouchers(List<Row> rows){
+        private List<Voucher> readVouchers(List<Row> rows,boolean legacy){
             var result=new ArrayList<Voucher>();Row head=null;List<Line> lines=new ArrayList<>();
             for(Row r:rows){
-                if(!text(r,1).isEmpty()){
+                if(legacy ? !text(r,1).isEmpty() : isVoucherHeader(r)){
                     if(head!=null)result.add(voucher(head,lines));
                     empty(r,7,15);head=r;lines=new ArrayList<>();continue;
                 }
@@ -227,6 +234,20 @@ public class BranchMigrationReader {
         }
         private Row loanRef(Row r,int col){Row l=loanRows.get(req(r,col));if(l==null)throw error(r,col,"choice");return l;}
     }
+    private static boolean isVoucherHeader(Row row){
+        Cell type=row.getCell(0);
+        if(type!=null && type.getCellType()==CellType.STRING){
+            switch(type.getStringCellValue()){
+                case "Voucher": return true;
+                case "Line": return false;
+            }
+        }
+        throw invalidRowType(row);
+    }
+    private static Invalid invalidRowType(Row row){
+        int number=row.getRowNum()+1;
+        return new Invalid(TRANSACTIONS,number,"A"+number,"rowType");
+    }
     private record DueKey(int loan,int n){}
     private record ChargeKey(int loan,String kind,LocalDate date){}
     private record Splits(BigDecimal p,BigDecimal i){}
@@ -243,7 +264,10 @@ public class BranchMigrationReader {
                     && loanNumberFormula(r.getRowNum()+1).equals(c.getCellFormula()))continue;
                 if(c.getCellType()==CellType.BLANK || c.getCellType()==CellType.STRING&&c.getStringCellValue().isBlank())continue;
                 if(c.getColumnIndex()>=labels.length)throw invalid("format");
-                if(c.getCellType()==CellType.FORMULA)throw error(r,c.getColumnIndex(),"formula");
+                if(c.getCellType()==CellType.FORMULA){
+                    if(TRANSACTIONS.equals(name) && c.getColumnIndex()==0)throw invalidRowType(r);
+                    throw error(r,c.getColumnIndex(),"formula");
+                }
                 used=true;
             }
             if(used)result.add(r);
