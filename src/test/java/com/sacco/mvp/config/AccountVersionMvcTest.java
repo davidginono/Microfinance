@@ -36,9 +36,9 @@ class AccountVersionMvcTest {
         mvc.perform(post("/finance/accounts/versions/"+id+"/edit").with(user(actor)).with(csrf()).param("command","DRAFT").param("revision","3").param("name","Tax expense").param("incomeTaxExpense","true").param("nameSw","Uneditable name").param("saccoId","OTHER").param("active","false").param("reviewer","OTHER")).andExpect(redirectedUrl("/finance/accounts/versions/"+id));
         verify(ledger).saveAccountVersion(eq(actor),eq(id),argThat(f->f.getRevision()==3 && f.getName().equals("Tax expense") && Boolean.TRUE.equals(f.getIncomeTaxExpense()) && f.getNameSw().isEmpty()),eq(false));
     }
-    @Test void policyUsesExpectedVersionAndFourIndependentModes()throws Exception{
-        mvc.perform(post("/finance/accounts/approval-configuration").with(user(actor)).with(csrf()).param("version","4").param("createAutomatic","true").param("updateAutomatic","false").param("deactivateAutomatic","false").param("reactivateAutomatic","true").param("reason","Institution decision")).andExpect(redirectedUrl("/finance/accounts/approval-configuration"));
-        verify(ledger).configureAccountApproval(eq(actor),argThat(f->f.getVersion()==4 && f.isCreateAutomatic() && !f.isUpdateAutomatic() && !f.isDeactivateAutomatic() && f.isReactivateAutomatic()));
+    @Test void retiredPolicyRouteCannotChangeRules()throws Exception{
+        mvc.perform(post("/finance/accounts/approval-configuration").with(user(actor)).with(csrf())).andExpect(status().is4xxClientError());
+        verifyNoInteractions(ledger);
     }
     @Test void decisionRetainsVersionAndReasonAndRequiresCsrf()throws Exception{
         UUID id=UUID.randomUUID();mvc.perform(post("/finance/accounts/versions/"+id+"/action").with(user(actor)).param("revision","5").param("action","APPROVE").param("reason","Checked")).andExpect(status().isForbidden());verifyNoInteractions(ledger);
@@ -46,7 +46,6 @@ class AccountVersionMvcTest {
     }
     @Test void missingClaimsAndClientSessionsCannotChangeConfiguration()throws Exception{
         mvc.perform(get("/finance/accounts/versions").with(user(principal(Set.of(),true)))).andExpect(status().isForbidden());
-        mvc.perform(post("/finance/accounts/approval-configuration").with(user(principal(Set.of(UserClaim.ACCOUNTING_ACCOUNTS_VIEW),true))).with(csrf())).andExpect(status().isForbidden());
         mvc.perform(get("/finance/accounts/versions").with(user(principal(EnumSet.allOf(UserClaim.class),false)))).andExpect(status().isForbidden());verifyNoInteractions(ledger);
     }
     @Test void legacyLifecycleRoutesOpenVersionCreationWithoutChangingTheAccount()throws Exception{

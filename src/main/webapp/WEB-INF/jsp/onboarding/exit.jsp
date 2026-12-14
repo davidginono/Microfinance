@@ -42,7 +42,7 @@
                             <c:otherwise><button class="app-btn btn-primary" name="action" value="REQUEST"><spring:message code="clientExit.action.REQUEST"/></button></c:otherwise></c:choose>
                     </sec:authorize>
                     <sec:authorize access="@access.has(principal,'CLIENT_EXIT_CONFIRM')">
-                        <c:if test="${exit.state=='EXIT_REQUESTED'}"><button class="app-btn btn-primary" name="action" value="CONFIRM" ${empty exit.blockers ? '' : 'disabled'}><spring:message code="clientExit.action.CONFIRM"/></button></c:if>
+                        <c:if test="${exit.canConfirm}"><button class="app-btn btn-primary" name="action" value="CONFIRM" ${empty exit.blockers ? '' : 'disabled'}><spring:message code="clientExit.action.CONFIRM"/></button></c:if>
                     </sec:authorize>
                 </div>
             </form>

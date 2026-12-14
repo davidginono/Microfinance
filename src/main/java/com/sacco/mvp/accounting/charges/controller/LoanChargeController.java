@@ -27,9 +27,10 @@ public class LoanChargeController {
 
     @GetMapping("/finance/loan-records/{id}/fee-recovery")
     public String recovery(@AuthenticationPrincipal AppUserPrincipal actor,@PathVariable UUID id,Model model){
-        model.addAttribute("recoveryReview",charges.recoveryReview(actor,id).orElse(null));
+        var review=charges.recoveryReview(actor,id);
+        model.addAttribute("recoveryReview",review.orElse(null));
+        model.addAttribute("canApproveRecovery",review.filter(r->charges.canApproveRecovery(actor,r)).isPresent());
         model.addAttribute("loanId",id);
-        model.addAttribute("recoveryActor",actor.getMemberId());
         if(!model.containsAttribute("recoveryForm"))model.addAttribute("recoveryForm",new RecoveryReviewForm());
         if(actor.getClaims().contains("LOAN_FEE_RECOVERY_SUBMIT")){
             var form=(RecoveryReviewForm)model.getAttribute("recoveryForm");
@@ -75,5 +76,5 @@ public class LoanChargeController {
         return "redirect:/finance/loan-records/"+id+"/fee-recovery";
     }
 
-    private String key(IllegalArgumentException ex){return ex.getMessage()!=null && (ex.getMessage().startsWith("charges.error.") || ex.getMessage().startsWith("voucher.error.") || ex.getMessage().startsWith("accounting.error."))?ex.getMessage():"charges.error.input";}
+    private String key(IllegalArgumentException ex){return ex.getMessage()!=null && (ex.getMessage().startsWith("workflows.error.") || ex.getMessage().startsWith("charges.error.") || ex.getMessage().startsWith("voucher.error.") || ex.getMessage().startsWith("accounting.error."))?ex.getMessage():"charges.error.input";}
 }

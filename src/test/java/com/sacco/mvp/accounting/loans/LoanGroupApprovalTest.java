@@ -134,7 +134,7 @@ class LoanGroupApprovalTest {
         saved.setApprovals(List.of(1,1));
         when(records.groupCandidates(eq(actor),isNull(),anyString())).thenReturn(
             Map.of(Position.CREDIT_OFFICER,List.of(shared),Position.MANAGER,List.of(shared)));
-        assertThat(service.staffing(actor,saved)).isEqualTo(new ReviewStaffing(2,1));
+        assertThat(service.workspaceStaffing(actor,saved)).isEqualTo(new ReviewStaffing(2,1));
         verify(records,never()).groupStatus(any(),any(),anyString(),any());
     }
 

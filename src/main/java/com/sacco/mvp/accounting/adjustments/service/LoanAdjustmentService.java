@@ -63,6 +63,7 @@ public class LoanAdjustmentService {
             default -> throw error("parameters");
         }
         UUID id=UUID.randomUUID();adjustments.insert(a,id,f,c,hash,amount,allowanceChange,principalChange,debit,credit,reverses,clock.now());
+        accounting.pinReviewer(a,f.getKind().name(),a.getStationId(),"",id);
         event(a,id,"LOAN_ADJUSTMENT_REQUESTED",Map.of("loan",c.id(),"kind",f.getKind().name(),"amount",amount));return id;
     }
     @Transactional public UUID decide(AppUserPrincipal a,UUID id,UUID key,boolean approve,String reason){
@@ -71,6 +72,7 @@ public class LoanAdjustmentService {
         var c=adjustments.context(a,q.loanId(),true);q=adjustments.find(a,id);
         if(!q.state().equals("PENDING")){check(adjustments.decisionRetry(a,id,key,approve,reason.strip()),"decided");return id;}
         check(!q.requestedBy().equals(a.getMemberId()),"independent");
+        accounting.requireReviewer(a,q.kind().name(),id);
         if(approve){
             if(q.kind()==Kind.DISBURSEMENT_REVERSAL)check(!adjustments.hasRepaymentHistory(c.id()),"repayments");
             check(q.sequence()==c.sequence() && Objects.equals(q.lastAdjustment(),c.lastAdjustment()) && q.outstanding().compareTo(c.outstanding())==0 && q.allowance().compareTo(c.allowance())==0 && q.writtenOff().compareTo(c.writtenOff())==0,"changed");
@@ -92,7 +94,7 @@ public class LoanAdjustmentService {
     @Transactional(readOnly=true) public List<com.sacco.mvp.grouplending.dto.GroupSharedLoanDtos.AccountingBenefit> benefits(AppUserPrincipal a,UUID id){var q=view(a,id);return q.state().equals("APPROVED")?shared.accountingBenefits(a,q.loanId(),id):List.of();}
     @Transactional(readOnly=true) public boolean memberAccountingRequired(AppUserPrincipal a,UUID id){var q=view(a,id);return Set.of(Kind.WRITE_OFF,Kind.WRITE_BACK).contains(q.kind())&&shared.isSharedLoan(a,q.loanId());}
     @Transactional(readOnly=true) public boolean canExport(AppUserPrincipal a,UUID id){try{export(a,id);return true;}catch(org.springframework.security.access.AccessDeniedException ignored){return false;}}
-    @Transactional(readOnly=true) public boolean canDecide(AppUserPrincipal a,UUID id){try{authorize(a,"APPROVE");var q=view(a,id);shared.authorizeAdjustment(a,q.loanId(),q.kind().name(),"POST");return true;}catch(org.springframework.security.access.AccessDeniedException ignored){return false;}}
+    @Transactional(readOnly=true) public boolean canDecide(AppUserPrincipal a,UUID id){try{authorize(a,"APPROVE");var q=view(a,id);shared.authorizeAdjustment(a,q.loanId(),q.kind().name(),"POST");return !q.requestedBy().equals(a.getMemberId()) && accounting.reviewerAllowed(a,q.kind().name(),id);}catch(org.springframework.security.access.AccessDeniedException ignored){return false;}}
     private void validate(Form f){check(f!=null && f.getRequestKey()!=null && f.getLoanId()!=null && f.getKind()!=null && f.getDate()!=null,"parameters");text(f.getReason());text(f.getEvidence());}
     private void date(Form f,Context c){check(f.getDate()!=null && !f.getDate().isAfter(clock.today()) && !f.getDate().isBefore(c.disbursed()) && (c.lastDate()==null || !f.getDate().isBefore(c.lastDate())),"date");}
     private static void active(Context c){check(Set.of("DISBURSED","PAR","DEFAULTED").contains(c.status()),"state");}

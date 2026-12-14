@@ -26,7 +26,8 @@ public class ClientExitService {
         var current=exits.current(actor.getSaccoId(),client);
         var history=exits.history(actor.getSaccoId(),client,page);
         return new View(current.eventId(),current.state(),history.stream().limit(25).toList(),
-            exits.blockers(actor,client),history.size()>25);
+            exits.blockers(actor,client),history.size()>25,current.state().equals("EXIT_REQUESTED")
+                && access.reviewerAllowed(actor,"CLIENT_EXIT",current.reviewRequest()));
     }
 
     @Transactional
@@ -50,7 +51,9 @@ public class ClientExitService {
             throw invalid("changed");
         }
         if (command.action()==Action.CONFIRM && exits.blocked(institution,client)) throw invalid("blocked");
+        if(command.action()==Action.CONFIRM) access.requireReviewer(actor,"CLIENT_EXIT",current.reviewRequest());
         exits.record(actor,client,command);
+        if(command.action()==Action.REQUEST) access.pinReviewer(actor,"CLIENT_EXIT",actor.getStationId(),"",command.requestKey());
     }
 
     private static IllegalArgumentException invalid(String code) {

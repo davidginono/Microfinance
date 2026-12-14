@@ -27,8 +27,8 @@ class SidebarWorkspaceFilterTest {
         String vouchers=finance.substring(finance.indexOf("id=\"financeVouchersHeading\""),finance.indexOf("accountingSetupHeading"));
         String accounts=finance.substring(finance.indexOf("id=\"accountingSetupHeading\""),finance.indexOf("financeReportsHeading"));
         assertThat(vouchers).contains("'VOUCHER_RULE_VIEW'","value='/finance/approval/configuration'");
-        assertThat(accounts).contains("'ACCOUNTING_ACCOUNT_RULES_VIEW'","value='/finance/accounts/approval-configuration'");
-        assertThat(finance).contains("'ACCOUNTING_JOURNALS_VIEW', 'VOUCHER_RULE_VIEW'","'ACCOUNTING_ACCOUNTS_VIEW', 'ACCOUNTING_ACCOUNT_RULES_VIEW'");
+        assertThat(accounts).contains("'APPROVAL_WORKFLOWS_VIEW'","value='/finance/approval-workflows'");
+        assertThat(finance).contains("'ACCOUNTING_JOURNALS_VIEW', 'VOUCHER_RULE_VIEW'","'ACCOUNTING_ACCOUNTS_VIEW', 'APPROVAL_WORKFLOWS_VIEW'");
     }
 
     @Test

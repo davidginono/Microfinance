@@ -67,9 +67,11 @@ public class FinancialYearService {
         var branches=closed?reviewed.branches()
             :books.branches(institution,year,current.earningsAccount());
         var history=books.history(institution,year,page(page));
+        boolean assigned=current.state().equals("IN_REVIEW") && access.reviewerAllowed(actor,"YEAR_CLOSE",current.reviewId());
+        boolean independent=assigned && !books.event(institution,year,current.reviewId()).actorId().equals(actor.getMemberId());
         return new Details(current,policy,branches.stream().limit(500).toList(),history.stream().limit(25).toList(),
             history.size()>25,ready(branches),closed&&!books.closedAfter(institution,year),clock.today().isAfter(LocalDate.of(year,12,31)),
-            reviewed==null?null:reviewed.statementId());
+            reviewed==null?null:reviewed.statementId(),assigned,independent);
     }
 
     @Transactional(readOnly=true)
@@ -93,6 +95,13 @@ public class FinancialYearService {
         var data=books.document(actor.getSaccoId(),year,id);
         if (data==null) throw new AccessDeniedException("Evidence unavailable");
         return data;
+    }
+
+    @Transactional
+    public void updateBookSettings(AppUserPrincipal actor,int year,UUID key,int expected,String reason,UUID earnings,boolean bankPdf) {
+        viewAccess(actor);
+        var current=requiredYear(actor.getSaccoId(),year);
+        change(actor,year,new Command(key,expected,Action.CONFIGURE,reason,earnings,current.reviewRequired(),bankPdf));
     }
 
     @Transactional
@@ -125,6 +134,7 @@ public class FinancialYearService {
                 books.initialize(institution,year,command.reason(),command.earningsAccount(),actor.getMemberId());
             } else if (year<=policy.firstYear() || books.year(institution,year-1)==null) throw invalid("sequence");
             books.open(institution,year);
+            books.inheritReviewer(institution,year,actor.getMemberId());
             books.log(institution,year,command,actor.getMemberId(),null,null,null);
             return;
         }
@@ -148,6 +158,7 @@ public class FinancialYearService {
         boolean direct=!current.reviewRequired();
         if (command.action()==Action.RETURN) {
             if (!current.state().equals("IN_REVIEW")) throw invalid("changed");
+            access.requireReviewer(actor,"YEAR_CLOSE",current.reviewId());
             books.log(institution,year,command,actor.getMemberId(),current.reviewId(),null,null);
             books.transition(institution,year,"OPEN",null);
             return;
@@ -160,6 +171,8 @@ public class FinancialYearService {
             throw invalid("blocked");
         Event review=approval?books.event(institution,year,current.reviewId()):null;
         if (approval && actor.getMemberId().equals(review.actorId())) throw invalid("independent");
+        if(approval) access.requireReviewer(actor,"YEAR_CLOSE",current.reviewId());
+        if(command.action()==Action.PREPARE) access.pinReviewer(actor,"YEAR_CLOSE",null,String.valueOf(year),command.key());
         UUID statement;
         if (approval) {
             statement=readSnapshot(institution,year,review.id()).statementId();

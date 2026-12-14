@@ -44,6 +44,9 @@
 
                         <c:set var="eligibilityProduct" value="${product}" />
                         <%@ include file="loan-product-eligibility-fields.jspf" %>
+                        <c:set var="guarantorFormId" value="${creatingLoanProduct?'loanProductCreateForm':'loanProductConfigForm'}" />
+                        <c:set var="guarantorProduct" value="${eligibilityProduct}" />
+                        <%@ include file="loan-product-guarantor-field.jspf" %>
                         <label class="aws-settings-checkbox-row">
                             <input name="collateralRequired" type="checkbox" value="true" class="aws-settings-checkbox" ${product.collateralRequired ? 'checked' : ''} />
                             <span><spring:message code="productCollateral.required" /></span>

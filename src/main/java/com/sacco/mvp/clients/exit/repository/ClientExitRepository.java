@@ -35,11 +35,19 @@ public class ClientExitRepository {
             """, (rs,n) -> event(rs), institution, client, page*25);
     }
 
-    public View current(String institution, UUID client) {
+    public Current current(String institution, UUID client) {
         return jdbc.query("""
-            select event_id,state from client_exit_current where sacco_id=? and client_id=?
-            """, (rs,n) -> new View(rs.getObject(1,UUID.class),rs.getString(2),List.of(),List.of(),false),
-            institution, client).stream().findFirst().orElse(new View(null,"NONE",List.of(),List.of(),false));
+            with recursive chain(id,previous_id,action) as (
+                select e.id,e.previous_id,e.action from client_exit_current c join client_exit_event e on e.id=c.event_id
+                where c.sacco_id=? and c.client_id=? and c.state='EXIT_REQUESTED'
+                union all
+                select e.id,e.previous_id,e.action from chain c join client_exit_event e on e.id=c.previous_id
+                where c.action in ('RETURN_TO_EXIT','CONFIRM') and e.sacco_id=? and e.client_id=?
+            )
+            select event_id,state,(select id from chain where action='REQUEST') review_request
+            from client_exit_current where sacco_id=? and client_id=?
+            """, (rs,n) -> new Current(rs.getObject(1,UUID.class),rs.getString(2),rs.getObject(3,UUID.class)),
+            institution,client,institution,client,institution,client).stream().findFirst().orElse(new Current(null,"NONE",null));
     }
 
     public List<Blocker> blockers(AppUserPrincipal actor, UUID client) {

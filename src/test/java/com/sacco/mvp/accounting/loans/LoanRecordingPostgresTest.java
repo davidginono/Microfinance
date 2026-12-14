@@ -417,6 +417,7 @@ class LoanRecordingPostgresTest {
         setup.setIncome(account("LATE-INCOME","INCOME","CREDIT","POSTING","INCOME"));
         var step=new Penalties.Reviewer();step.setGroup(Position.ACCOUNTANT);step.setCount(1);
         setup.setPosting(List.of(step,step));setup.setResume(List.of(step));
+        config.saveWorkflow(actor,product,setup);
         tx.executeWithoutResult(status->config.save(actor,product,setup));
         var f=form();
         f.setPenaltyPolicy(config.editor(actor,product).getPolicy());
@@ -428,7 +429,7 @@ class LoanRecordingPostgresTest {
         for(var user:List.of(reviewer,second))for(var claim:List.of("LOAN_PENALTIES_VIEW","LOAN_PENALTIES_VERIFY","LOAN_PENALTIES_RESUME_VERIFY"))
             jdbc.update("insert into member_access_claims(member_id,claim_name) values(?,?)",user.getMemberId(),claim);
         assertThat(penalties.list(actor,Penalties.Tab.ELIGIBLE,"",0).rows()).hasSize(1);
-        assertThatThrownBy(()->penalties.detail(operator("B2"),id,null,0)).hasMessage("penalty.error.loan");
+        assertThatThrownBy(()->penalties.detail(operator("B2"),id,null,0)).isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
         var page=penalties.detail(actor,id,null,0);
         assertThat(page.preview().total()).isEqualByComparingTo("15.00");
         var declined=new Penalties.Command();declined.setReason("Confirm the clause");declined.setChecked(true);
@@ -450,7 +451,10 @@ class LoanRecordingPostgresTest {
         penalties.act(actor,id,null,Action.POST,submit);
         var key=submit.getKey();
         var changed=config.editor(actor,product);
-        changed.setPosting(List.of(step));changed.setAmount(new BigDecimal("30.00"));
+        var changedRoute=config.workflowEditor(actor,product);
+        changedRoute.setPosting(List.of(step));
+        config.saveWorkflow(actor,product,changedRoute);
+        changed.setAmount(new BigDecimal("30.00"));
         tx.executeWithoutResult(status->config.save(actor,product,changed));
         assertThat(penalties.detail(actor,id,key,0).request().steps()).hasSize(2);
         assertThat(penalties.list(actor,Penalties.Tab.REVIEW,"",0).rows()).hasSize(1);

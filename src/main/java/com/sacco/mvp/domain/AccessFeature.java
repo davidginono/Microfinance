@@ -29,6 +29,7 @@ public enum AccessFeature {
     PLATFORM_SETTINGS("Platform Settings"),
     WORKSPACE_SETTINGS("Workspace Settings"),
     LOAN_PRODUCTS("Loan Products"),
+    APPROVAL_WORKFLOWS("Approval workflows"),
     APPROVAL_FLOW("Loan approval workflow setup"),
     SMS_USAGE("SMS Usage"),
     OUTBOX("Outbox"),

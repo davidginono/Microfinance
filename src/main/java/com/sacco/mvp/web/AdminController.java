@@ -1,8 +1,6 @@
 package com.sacco.mvp.web;
 
 import com.sacco.mvp.domain.MemberStatus;
-import com.sacco.mvp.accounting.loans.dto.LoanRecordingDtos.GroupRuleForm;
-import com.sacco.mvp.accounting.loans.service.LoanGroupApprovalService;
 import com.sacco.mvp.domain.IncidentStatus;
 import com.sacco.mvp.domain.GroupLoanModel;
 import com.sacco.mvp.domain.InterestMethod;
@@ -97,7 +95,6 @@ public class AdminController {
     private final PlatformEmailSettingsService platformEmailSettingsService;
     private final PlatformSmsGatewaySettingsService platformSmsGatewaySettingsService;
     private final org.springframework.context.MessageSource messages;
-    private final LoanGroupApprovalService groupApprovals;
 
     @InitBinder("loanProductRepaymentForm")
     public void bindLoanProductRepaymentForm(org.springframework.web.bind.WebDataBinder binder,HttpServletRequest request) {
@@ -117,15 +114,8 @@ public class AdminController {
         binder.setAllowedFields("penalty.present","penalty.enabled","penalty.policy","penalty.revision","penalty.scope",
             "penalty.method","penalty.amount","penalty.rate","penalty.basis","penalty.grace","penalty.graceDays",
             "penalty.limit","penalty.cap","penalty.repeat","penalty.income","penalty.receivable",
-            "penalty.posting[*].group","penalty.posting[*].count","penalty.resume[*].group","penalty.resume[*].count",
             "topUpSettingsPresent", "topUpAllowed", "topUpFeesEnabled", "topUpApplicationFee",
             "topUpInsuranceFee", "topUpProcessingFee", "topUpPercentageBasis", "earlyPayoffInterest", "interestAccrualMode", "monthlyMinimum", "openEndedFrequency");
-    }
-
-    @InitBinder("groupRuleForm")
-    public void approvalBinder(org.springframework.web.bind.WebDataBinder binder) {
-        binder.setAutoGrowCollectionLimit(10);
-        binder.setAllowedFields("expectedRevision", "groups[*]", "approvals[*]", "route", "senderGroup", "payoutGroup", "actions[*]");
     }
 
     private void productCharges(AppUserPrincipal actor,UUID product,Model model) {
@@ -136,47 +126,6 @@ public class AdminController {
         model.addAttribute("generatedChargeAccounts",summary.generated());
         model.addAttribute("currentChargeMappings",summary.currentMappings());
     }
-    private void productApproval(AppUserPrincipal actor, UUID product, Model model) {
-        if (!actor.getClaims().contains(UserClaim.APPROVAL_FLOW_VIEW.name())) return;
-        var saved=groupApprovals.rule(actor,product);
-        if (!model.containsAttribute("groupRuleForm")) model.addAttribute("groupRuleForm",saved);
-        if(saved!=null)model.addAttribute("reviewStaffing",groupApprovals.staffing(actor,saved));
-        model.addAttribute("userGroups", Position.staffAssignableRoles().stream().filter(g -> g != Position.ADMIN).toList());
-    }
-
-    @PostMapping("/settings-controls/custom-loan/approval")
-    @PreAuthorize("@authz.workspaceAdminOnly(principal) and @access.requirePermissions(principal, 'APPROVAL_FLOW_VIEW', 'APPROVAL_FLOW_CONFIGURE')")
-    public String saveCustomApproval(@AuthenticationPrincipal AppUserPrincipal actor,
-            @ModelAttribute("groupRuleForm") GroupRuleForm form, org.springframework.validation.BindingResult errors,
-            RedirectAttributes flash) {
-        try {
-            if (errors.hasErrors()) throw new IllegalArgumentException("loanGroups.error.steps");
-            groupApprovals.saveCustomRule(actor,form);
-            flash.addFlashAttribute("message", messages.getMessage("recording.saved", null, org.springframework.context.i18n.LocaleContextHolder.getLocale()));
-        } catch (IllegalArgumentException ex) {
-            flash.addFlashAttribute("groupRuleForm",form);
-            flash.addFlashAttribute("groupError",ex.getMessage().startsWith("loanGroups.error.") ? ex.getMessage() : "loanGroups.error.steps");
-        }
-        return "redirect:/admin/settings-controls?section=loan&custom=true";
-    }
-
-    @PostMapping("/settings-controls/loan-products/{id}/approval")
-    @PreAuthorize("@authz.workspaceAdminOnly(principal) and @access.requirePermissions(principal, 'APPROVAL_FLOW_VIEW', 'APPROVAL_FLOW_CONFIGURE')")
-    public String saveProductApproval(@AuthenticationPrincipal AppUserPrincipal actor, @PathVariable UUID id,
-            @ModelAttribute("groupRuleForm") GroupRuleForm form, org.springframework.validation.BindingResult errors,
-            RedirectAttributes flash) {
-        form.setProductId(id);
-        try {
-            if (errors.hasErrors()) throw new IllegalArgumentException("loanGroups.error.steps");
-            groupApprovals.saveRule(actor, form);
-            flash.addFlashAttribute("message", messages.getMessage("recording.saved", null, org.springframework.context.i18n.LocaleContextHolder.getLocale()));
-        } catch (IllegalArgumentException ex) {
-            flash.addFlashAttribute("groupRuleForm", form);
-            flash.addFlashAttribute("groupError", ex.getMessage().startsWith("loanGroups.error.") || ex.getMessage().startsWith("recording.error.") ? ex.getMessage() : "loanGroups.error.steps");
-        }
-        return "redirect:/admin/settings-controls/loan-products/" + id + "/edit?tab=workflow";
-    }
-
     @GetMapping("/dashboard")
     @PreAuthorize("@access.hasAdminAreaIdentity(principal) and @access.requirePermissions(principal, 'ADMIN_DASHBOARD_VIEW')")
     public String dashboard(@AuthenticationPrincipal AppUserPrincipal principal, Model model) {
@@ -1156,23 +1105,15 @@ public class AdminController {
     }
 
     @GetMapping({"/loan-products", "/settings-controls"})
-    @PreAuthorize("@authz.workspaceAdminOnly(principal) and (#custom "
-        + "? @access.requirePermissions(principal, 'APPROVAL_FLOW_VIEW') "
-        + ": @access.requireAnyPermission(principal, 'WORKSPACE_SETTINGS_VIEW', 'LOAN_PRODUCTS_VIEW', 'APPROVAL_FLOW_VIEW'))")
+    @PreAuthorize("@authz.workspaceAdminOnly(principal) and (#custom ? @access.requirePermissions(principal, 'APPROVAL_WORKFLOWS_VIEW')"
+        + " : @access.requireAnyPermission(principal, 'WORKSPACE_SETTINGS_VIEW', 'LOAN_PRODUCTS_VIEW'))")
     public String loanProducts(@AuthenticationPrincipal AppUserPrincipal principal,
                                @RequestParam(required = false, defaultValue = "loan") String section,
                                @RequestParam(required = false) String modal,
                                @RequestParam(defaultValue = "false") boolean custom,
                                @RequestParam(defaultValue = "") String task,
                                Model model) {
-        if (custom) {
-            model.addAttribute("settingsSection","loan");
-            var saved=groupApprovals.customRule(principal);
-            if (!model.containsAttribute("groupRuleForm")) model.addAttribute("groupRuleForm",saved);
-            if(saved!=null)model.addAttribute("reviewStaffing",groupApprovals.staffing(principal,saved));
-            model.addAttribute("userGroups",Position.staffAssignableRoles().stream().filter(g -> g != Position.ADMIN).toList());
-            return "admin/settings-controls";
-        }
+        if (custom) return "redirect:/finance/approval-workflows/LOANS?custom=true";
         String saccoId = adminScopeService.currentSaccoId(principal);
         List<LoanProductSetting> products = adminService.loanProducts(saccoId);
         model.addAttribute("products", products);
@@ -1204,7 +1145,6 @@ public class AdminController {
         model.addAttribute("settingsSection", normalizeSettingsSection(section));
         model.addAttribute("openProductModalKey", normalizeLoanSettingsModalKey(modal));
         model.addAttribute("suppressToastMessages", normalizeLoanSettingsModalKey(modal) != null);
-        productApproval(principal, null, model);
         return "admin/settings-controls";
     }
 
@@ -1295,7 +1235,6 @@ public class AdminController {
         model.addAttribute("requiredAttachments", requiredAttachmentService.activeForProduct(id));
         model.addAttribute("requiredAttachmentsByProductId", Map.of(id, requiredAttachmentService.activeForProduct(id)));
         model.addAttribute("suppressToastMessages", true);
-        productApproval(principal, id, model);
         productCharges(principal,id,model);
         return "admin/loan-product-edit";
     }
@@ -1317,8 +1256,6 @@ public class AdminController {
     @PostMapping({"/loan-products", "/settings-controls/loan-products"})
     @PreAuthorize("@authz.workspaceAdminOnly(principal) and @access.requirePermissions(principal, 'LOAN_PRODUCTS_CREATE')")
     public String createLoanProduct(@AuthenticationPrincipal AppUserPrincipal principal,
-                                              @ModelAttribute("groupRuleForm") GroupRuleForm groupRuleForm,
-                                              org.springframework.validation.BindingResult groupErrors,
                                               @RequestParam(required = false) String productCode,
                                               @RequestParam(required = false) String productName,
                                               @RequestParam(required = false) String productDescription,
@@ -1355,7 +1292,6 @@ public class AdminController {
         String resolvedModalKey = normalizeLoanSettingsModalKey(modalKey) == null ? "create-product" : normalizeLoanSettingsModalKey(modalKey);
         try {
                 if (documentErrors.hasErrors()) throw new IllegalArgumentException("productDocuments.invalid");
-                if (groupErrors.hasErrors()) throw new IllegalArgumentException("loanGroups.error.steps");
                 if (repaymentErrors.hasFieldErrors("earlyPayoffInterest")) throw new IllegalArgumentException("prepayment.error.payoffRule");
                 if (repaymentErrors.hasFieldErrors("interestAccrualMode")) throw new IllegalArgumentException("prepayment.error.accrualMode");
                 if (repaymentErrors.hasFieldErrors("penalty.*")) throw new IllegalArgumentException("penalty.error.terms");
@@ -1385,20 +1321,16 @@ public class AdminController {
                 disbursementProofRequired,
                 applicantAttachmentRequired,
                 productStatus,
-                maximumActiveLoans, tenureUnit, principalGlAccountId, interestGlAccountId, principal, groupRuleForm,collateralRequired,collateralCoveragePercent,productDocuments,loanProductRepaymentForm
+                maximumActiveLoans, tenureUnit, principalGlAccountId, interestGlAccountId, principal,collateralRequired,collateralCoveragePercent,productDocuments,loanProductRepaymentForm
             );
             ra.addFlashAttribute("message", "Loan product created successfully.");
             ra.addFlashAttribute("createdLoanProductId", product.getId());
-            if(principal.getClaims().contains(UserClaim.APPROVAL_FLOW_VIEW.name())){
-                var saved=groupApprovals.rule(principal,product.getId());
-                if(saved!=null)ra.addFlashAttribute("reviewStaffing",groupApprovals.staffing(principal,saved));
-            }
+
             return "redirect:/admin/settings-controls?section=loan";
         } catch (IllegalArgumentException | IllegalStateException ex) {
             ra.addFlashAttribute("penaltySetup", loanProductRepaymentForm.getPenalty());
             attachLoanSettingsValidationFeedback(ra, ex.getMessage());
             attachLoanProductFormDraft(ra, request);
-            if (ex.getMessage().startsWith("loanGroups.error.")) ra.addFlashAttribute("groupError", ex.getMessage());
         }
         return loanSettingsRedirect(resolvedModalKey);
     }
@@ -1535,7 +1467,6 @@ public class AdminController {
     private void attachLoanSettingsValidationFeedback(RedirectAttributes ra, String message) {
         if (message!=null && (message.startsWith("penalty.error.") || "charges.error.account".equals(message))) {
             String tab=switch(message) {
-                case "penalty.error.steps" -> "workflow";
                 case "penalty.error.accounts","charges.error.account" -> "accounts";
                 default -> "pricing";
             };
@@ -1563,7 +1494,7 @@ public class AdminController {
             return;
         }
         if(message!=null && (message.startsWith("productCollateral.") || message.startsWith("charges.error.") || message.startsWith("loanGroups.error."))){
-            String tab=message.startsWith("productCollateral.")?"eligibility":message.startsWith("charges.")?"pricing":"workflow";
+            String tab=message.startsWith("productCollateral.")?"eligibility":message.startsWith("charges.")?"pricing":"eligibility";
             ra.addFlashAttribute("productErrorTab",tab);
             ra.addFlashAttribute("error",messages.getMessage(message,null,message,org.springframework.context.i18n.LocaleContextHolder.getLocale()));
             return;

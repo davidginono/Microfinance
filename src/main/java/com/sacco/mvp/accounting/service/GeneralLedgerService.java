@@ -365,6 +365,7 @@ public class GeneralLedgerService {
             books.decideVersion(actor.getSaccoId(),v,automatic?"APPROVED":"PENDING",p.version(),automatic?"AUTOMATIC":"INDEPENDENT",null,"",clock.now());
             v=books.version(actor.getSaccoId(),id).orElseThrow();
             if(automatic)books.applyAccountVersion(actor.getSaccoId(),v);
+            else pinReviewer(actor,"ACCOUNT_"+v.operation(),null,"",v.id());
             versionEvent(actor,v,automatic?"AUTOMATIC_APPROVAL":"SUBMITTED",v.reason());
         }
         return id;
@@ -457,6 +458,7 @@ public class GeneralLedgerService {
         require(v.revision()==revision,"versionStale");
         require(action.equals("WITHDRAW")?owner(actor,v) && Set.of("DRAFT","PENDING").contains(v.state()):v.state().equals("PENDING"),"versionTransition");
         text(reason,500,"versionReason");
+        if(!action.equals("WITHDRAW"))requireReviewer(actor,"ACCOUNT_"+v.operation(),id);
         if(action.equals("APPROVE")){require(v.policyVersion()==books.accountPolicy(actor.getSaccoId()).version(),"versionPolicyChanged");validateVersion(actor,v);}
         books.decideVersion(actor.getSaccoId(),v,target,v.policyVersion(),v.mode(),action.equals("WITHDRAW")?null:actor.getMemberId(),reason.strip(),clock.now());
         v=books.version(actor.getSaccoId(),id).orElseThrow();if(action.equals("APPROVE"))books.applyAccountVersion(actor.getSaccoId(),v);
@@ -475,7 +477,7 @@ public class GeneralLedgerService {
             String claim=v.operation().equals("CREATE")?"ACCOUNTING_ACCOUNTS_CREATE":"ACCOUNTING_ACCOUNTS_UPDATE";
             if(access.has(actor,claim)) {requireActor(actor,claim);if(v.state().equals("DRAFT"))actions.add("EDIT");if(Set.of("DRAFT","PENDING").contains(v.state()))actions.add("WITHDRAW");if(Set.of("REJECTED","WITHDRAWN").contains(v.state()))actions.add("REVISE");}
         }
-        if(v.state().equals("PENDING") && !v.creator().equals(actor.getMemberId()) && institutionReview(actor)) {
+        if(v.state().equals("PENDING") && !v.creator().equals(actor.getMemberId()) && institutionReview(actor) && books.reviewerAllowed(actor,"ACCOUNT_"+v.operation(),v.id())) {
             for(String act:List.of("APPROVE","REJECT"))if(access.has(actor,"ACCOUNTING_ACCOUNT_APPROVAL_"+act)){requireActor(actor,"ACCOUNTING_ACCOUNT_APPROVAL_"+act);actions.add(act);}
         }
         var history=books.accountVersions(actor.getSaccoId(),v.accountId(),historyPage,actor.getMemberId(),actor.getStationId(),institutionReview(actor));var events=books.accountVersionEvents(actor.getSaccoId(),id,eventPage);
@@ -507,6 +509,19 @@ public class GeneralLedgerService {
         try {return HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(GeneralLedgerRepository.json(value).getBytes(java.nio.charset.StandardCharsets.UTF_8)));}
         catch(java.security.NoSuchAlgorithmException impossible){throw new IllegalStateException(impossible);}
     }
+    /** Called in the transaction that submits the underlying request. Older requests keep their original reviewers. */
+    public void pinReviewer(AppUserPrincipal actor,String workflow,String branch,String context,UUID request) {
+        books.pinReviewer(actor,workflow,branch,context,request);
+    }
+
+    public boolean reviewerAllowed(AppUserPrincipal actor,String workflow,UUID request) {
+        return books.reviewerAllowed(actor,workflow,request);
+    }
+
+    public void requireReviewer(AppUserPrincipal actor,String workflow,UUID request) {
+        if (!books.reviewerAllowed(actor,workflow,request)) throw new AccessDeniedException("Assigned workflow reviewer required");
+    }
+
     public void requireActor(AppUserPrincipal actor,String claim) {
         requireScope(actor);
         if (!access.has(actor, claim)) {
