@@ -98,7 +98,7 @@ Fee levels, reasonableness/affordability, overrides, account mappings, timing an
 
 - Financed fees, income recognition/EIR amortization, insurer remittance/refunds, tax/third-party fees, new penalties, discretionary waivers and early-settlement/cancellation fees need their own approved policy and specialized accounting. None is synthesized by this increment.
 - Separate cash collections before funding and arbitrary new charge kinds are unsupported. The enabled separate-collection timing is after disbursement.
-- Batch receipts support separately outstanding fees with the same allocation as individual receipts. See [receipt batch processing](receipt-batch-processing.md).
+- Batch receipts support separately outstanding fees with the same allocation as individual receipts. See [repayment batch processing](receipt-batch-processing.md).
 - Unverified legacy charges/openings and other borrower-originated fee-posting paths are not migrated. Do not infer a verified legacy settlement from product settings or a JSON estimate.
 - The existing supported scheduled-interest settlement convention, legal agreement/consent requirements and underwriting gates still apply. Complete bank reconciliation and the broader accounting/report-builder backlog are not declared complete.
 

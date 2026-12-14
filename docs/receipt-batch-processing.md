@@ -1,4 +1,4 @@
-# Receipt batch processing
+# Repayment batch processing
 
 ## Joint group repayments from Excel
 
@@ -7,7 +7,7 @@ The current template supports eligible individual and joint group loans in the s
 
 2026-10-19: principal and interest routing now uses immutable loan bindings from product account links; batch entry shows the loan product without its GL mapping. The shared interest-account setup described in the historical increment below is superseded. Existing loans require explicit linking before collection. See [loan product account links](loan-product-account-links.md).
 
-The staff sidebar provides **Batch Processing → Receipt Batch Processing** at `/finance/batches/receipts`. This increment covers verified TZS repayments for directly recorded, disbursed loans with an existing ledger opening.
+The staff sidebar provides **Batch Processing → Repayment Batch Processing** at `/finance/batches/receipts`. This increment covers verified TZS repayments for directly recorded, disbursed loans with an existing ledger opening.
 
 Choose **Create batch** in the register to open a new draft. The system assigns its name in `BP-XXXXXX` format.
 
