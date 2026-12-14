@@ -4,7 +4,7 @@
     <c:if test="${not empty statement}"><sec:authorize access="@access.has(principal,'FINANCIAL_REPORTS_INSTITUTION') and @access.has(principal,'FINANCIAL_REPORTS_VIEW') and @access.has(principal,'BALANCE_SHEET_VIEW')"><a class="resource-table-id-link" href="<c:url value='/reports/financial/statements/${statement}?kind=POSITION'/>"><spring:message code="financialYear.statements"/></a></sec:authorize></c:if>
     <section class="erp-table-wrap" data-resource-table="financial-year-trial" data-table-workspace>
         <h2 data-workspace-title><spring:message code="${carried?'financialYear.carried':'financialYear.trial'}"/> <c:out value="${carried?year+1:year}"/> (TZS)</h2>
-        <div class="erp-table-scroll"><table class="erp-table"><thead><tr>
+        <div class="erp-table-scroll"><table data-table-sort-mode="none" data-table-sort-reason="financial-statement" class="erp-table"><thead><tr>
             <th scope="col"><spring:message code="financialYear.branch"/></th><th scope="col"><spring:message code="financialYear.account"/></th>
             <c:if test="${!carried}"><th scope="col"><spring:message code="financialYear.opening"/></th></c:if>
             <th scope="col"><spring:message code="financialYear.debit"/></th><th scope="col"><spring:message code="financialYear.credit"/></th>

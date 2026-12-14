@@ -1360,3 +1360,59 @@ test('externally populated tables wait for data before reporting an update',asyn
         assert.equal(caption.querySelector('time').textContent,i18nStrings.justUpdated);
     } finally {dom.window.close();}
 });
+
+test('progressive client rows keep filters focused and discard superseded and denied pages',async()=>{
+    const markup=table('client-onboarding','','data-table-fragment data-table-await-load')
+        .replace('<input name="search">','<input name="search"><input type="hidden" name="sort" value="number_asc">');
+    const fragment=table('client-onboarding',row,'data-table-sort="group_desc"')
+        .replace('<form method="get"><input name="search"></form>','');
+    const shell=readFileSync('src/main/resources/static/js/shell.js','utf8');
+    const {dom,window:w,document:d}=await setup(markup,loadingSource+shell+`
+        window.pending=[];
+        window.fetch=(url,options)=>new Promise(resolve=>window.pending.push({url,options,resolve}));
+    `);
+    try {
+        const region=d.querySelector('[data-resource-table]'), search=region.querySelector('[name=search]');
+        assert.equal(w.pending.length,1);
+        assert.equal(w.pending[0].options.headers['X-Requested-With'],'XMLHttpRequest');
+        w.dispatchEvent(new w.PageTransitionEvent('pageshow',{persisted:false}));
+        await new Promise(resolve=>w.requestAnimationFrame(resolve));
+        assert.ok(region.querySelector('tbody .app-loading-spinner'));
+        assert.equal(region.querySelector('.app-table-count'),null);
+        const firstVisit=w.pending.shift();
+        w.dispatchEvent(new w.PageTransitionEvent('pagehide',{persisted:true}));
+        assert.ok(firstVisit.options.signal.aborted);
+        w.dispatchEvent(new w.PageTransitionEvent('pageshow',{persisted:true}));
+        assert.equal(w.pending.length,1);
+        assert.ok(region.querySelector('tbody .app-loading-spinner'));
+        search.focus(); search.value='V001';
+        search.form.dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true}));
+        assert.ok(w.pending[0].options.signal.aborted);
+        w.pending[1].resolve({ok:true,text:async()=>fragment});
+        await settle();
+        w.pending[0].resolve({ok:true,text:async()=>fragment.replace('V001','STALE')});
+        await settle();
+        assert.equal(d.activeElement,search);
+        assert.equal(search.value,'V001');
+        assert.equal(search.form.elements.sort.value,'group_desc');
+        assert.match(region.querySelector('tbody').textContent,/V001/);
+        assert.doesNotMatch(region.textContent,/STALE/);
+        assert.equal(region.querySelector('.app-loading-spinner'),null);
+        region.querySelector('[data-resource-refresh]').click();
+        w.pending[2].resolve({ok:false,status:503});
+        await settle();
+        const retry=region.querySelector('.resource-table-load-error button');
+        assert.ok(retry);
+        retry.click();
+        w.WorkspaceNavigation={showDenial(response,target){
+            if(response.status!==403)return false;
+            w.AppLoading.fail(target,{label:'You need permissions'});return true;
+        }};
+        w.pending[3].resolve({ok:false,status:403});
+        await settle();
+        assert.equal(region.querySelector('tbody').rows.length,0);
+        assert.equal(region.querySelector('.app-loading-spinner,.resource-table-load-error'),null);
+        assert.equal(region.querySelector('[role=alert]').textContent,'You need permissions');
+        assert.equal(search.value,'V001');
+    } finally {dom.window.close();}
+});

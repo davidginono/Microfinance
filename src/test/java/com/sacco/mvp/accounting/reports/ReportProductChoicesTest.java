@@ -4,6 +4,7 @@ import com.sacco.mvp.accounting.management.dto.ManagementReports.*;
 import com.sacco.mvp.accounting.management.service.ManagementReportService;
 import com.sacco.mvp.accounting.service.GeneralLedgerService;
 import com.sacco.mvp.security.AppUserPrincipal;
+import com.sacco.mvp.domain.UserClaim;
 import org.junit.jupiter.api.Test;
 import java.util.*;
 import static org.assertj.core.api.Assertions.*;
@@ -14,10 +15,10 @@ class ReportProductChoicesTest {
     final GeneralLedgerService guard=mock(GeneralLedgerService.class);
     final AppUserPrincipal actor=mock(AppUserPrincipal.class);
     final ManagementReportService service=new ManagementReportService(repository,guard,null,null,messages());
+    final Set<UserClaim> reportGrants=EnumSet.of(UserClaim.FINANCIAL_REPORTS_VIEW,UserClaim.LOAN_REPORTS_VIEW,
+        UserClaim.DAILY_COLLECTIONS_VIEW,UserClaim.CASH_BOOK_VIEW);
     @org.junit.jupiter.api.BeforeEach void grants(){
-        when(guard.actorClaims(actor)).thenReturn(EnumSet.of(com.sacco.mvp.domain.UserClaim.FINANCIAL_REPORTS_VIEW,
-            com.sacco.mvp.domain.UserClaim.LOAN_REPORTS_VIEW,com.sacco.mvp.domain.UserClaim.DAILY_COLLECTIONS_VIEW,
-            com.sacco.mvp.domain.UserClaim.CASH_BOOK_VIEW));
+        when(guard.actorClaims(actor)).thenReturn(reportGrants);
     }
     static org.springframework.context.MessageSource messages(){var messages=new org.springframework.context.support.ResourceBundleMessageSource();messages.setBasename("messages");messages.setDefaultEncoding("UTF-8");return messages;}
     @Test void reportReadersUseTheScopedPagedProductLookup(){
@@ -53,7 +54,18 @@ class ReportProductChoicesTest {
         } finally {org.springframework.context.i18n.LocaleContextHolder.setLocaleContext(previous);}
     }
 
+    @Test void portfolioStaffLookupReturnsOnlyTheCurrentOfficerWithoutBranchWideAccess(){
+        var id=UUID.randomUUID();
+        when(actor.getMemberId()).thenReturn(id);
+        when(actor.getFullName()).thenReturn("Example officer");
+        when(actor.getStaffNo()).thenReturn("10031");
+        assertThat(service.choices(actor,Kind.LOAN_PORTFOLIO,"staff","10031",0)).extracting(Choice::id).containsExactly(id);
+        assertThat(service.choices(actor,Kind.LOAN_PORTFOLIO,"staff","10031",1)).isEmpty();
+        verifyNoInteractions(repository);
+    }
+
     @Test void staffLookupUsesReportClaimsAndRejectsUnsupportedReportsOrUnknownStaff(){
+        reportGrants.add(UserClaim.OTHER_OFFICER_PORTFOLIOS_VIEW);
         var choice=new Choice(UUID.randomUUID(),"10031","Synthetic officer");
         when(repository.staff(actor,"10031",1,null)).thenReturn(List.of(choice));
         assertThat(service.choices(actor,Kind.LOAN_PORTFOLIO,"staff","10031",1)).containsExactly(choice);

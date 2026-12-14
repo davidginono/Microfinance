@@ -79,7 +79,7 @@
         const heading=region.querySelector(':scope > h2,:scope > h3');if(heading)heading.after(error);else region.prepend(error);
         return error;
     }
-    window.AppLoading={begin,end,status,clear,fail,action};
+    window.AppLoading={begin,end,status,clear,fail,action,isPending:region=>pending.has(region)};
     const sync=region=>{if(region.getAttribute('aria-busy')==='true')begin(region,{table:region.matches('.erp-table-wrap')});else end(region);};
     function init() {
         document.querySelectorAll('[data-ui-loading-region], .erp-table-wrap[aria-busy="true"]').forEach(sync);

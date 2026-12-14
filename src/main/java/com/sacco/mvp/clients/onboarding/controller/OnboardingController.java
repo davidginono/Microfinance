@@ -5,6 +5,7 @@ import com.sacco.mvp.clients.onboarding.service.OnboardingService;
 import com.sacco.mvp.security.AppUserPrincipal;
 import lombok.RequiredArgsConstructor;
 import jakarta.servlet.http.HttpServletResponse;
+import com.sacco.mvp.web.WorkspaceDenial;
 import org.springframework.http.*;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.stereotype.Controller;
@@ -43,11 +44,20 @@ public class OnboardingController {
 
     @GetMapping public String register(@AuthenticationPrincipal AppUserPrincipal a,@RequestParam(defaultValue="") String search,
             @RequestParam(defaultValue="") String status,@RequestParam(required=false) UUID groupId,
-            @RequestParam(defaultValue="0") int page,@RequestParam(defaultValue="number_asc") String sort,Model m) {
-        var result=service.registry(a,search,status,groupId,page,sort);
+            @RequestParam(defaultValue="0") int page,@RequestParam(defaultValue="number_asc") String sort,
+            @RequestHeader(value=WorkspaceDenial.REQUEST_HEADER,defaultValue="") String workspace,
+            @RequestHeader(value="X-Requested-With",defaultValue="") String requestedWith,HttpServletResponse response,Model m) {
+        boolean fragment = "XMLHttpRequest".equals(requestedWith);
+        boolean pending = "1".equals(workspace) && !fragment;
+        response.setHeader(HttpHeaders.VARY,WorkspaceDenial.REQUEST_HEADER+", X-Requested-With");
+        response.setHeader(HttpHeaders.CACHE_CONTROL,"no-store");
+        var result=service.registry(a,search,status,groupId,page,sort,!pending);
+        m.addAttribute("pending",pending);
+        m.addAttribute("page",page);
         m.addAttribute("records",result.records());
         m.addAttribute("selectedGroup",result.selectedGroup());
-        m.addAttribute("search",search);m.addAttribute("status",status);m.addAttribute("sort",sort);return "onboarding/register";
+        m.addAttribute("search",search);m.addAttribute("status",status);m.addAttribute("sort",sort);
+        return fragment ? "onboarding/register-rows" : "onboarding/register";
     }
     @GetMapping("/new") public String create(@AuthenticationPrincipal AppUserPrincipal a,@RequestParam(required=false) UUID groupId,Model m) {
         service.authorize(a,"CREATE");var f=new CreateForm();f.setEnrollGroupId(groupId);f.getProfile().setGroupId(groupId);m.addAttribute("createForm",f);return form(m,"create");

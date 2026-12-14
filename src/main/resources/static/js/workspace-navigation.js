@@ -154,6 +154,21 @@
         }
         return true;
     }
+    const initialTableRequests=new WeakMap();
+    function startTableRows(main,url){
+        for(const region of main.querySelectorAll('[data-table-fragment][data-table-await-load]')){
+            const controller=new AbortController();
+            const response=window.fetch(url,{credentials:'same-origin',cache:'no-store',
+                headers:{Accept:'text/html','X-Requested-With':'XMLHttpRequest'},signal:controller.signal})
+                .catch(()=>null);
+            initialTableRequests.set(region,{controller,response});
+        }
+    }
+    function takeTableRows(region){
+        const pending=initialTableRequests.get(region);
+        initialTableRequests.delete(region);
+        return pending;
+    }
     window.fetch=async(url,options={})=>{
         const owner=scope, signal=options.signal ? AbortSignal.any([options.signal,owner.controller.signal]) : owner.controller.signal;
         const sameOrigin=new URL(url?.url || url,location.href).origin===location.origin;
@@ -465,6 +480,7 @@
             viewKey=options.pop?.key || ++serial;
             if(options.pop || options.replace || (recover && finalUrl.pathname===location.pathname && finalUrl.search===location.search)){entry={url:finalUrl.href,index:options.pop?.index ?? entry.index};native.replace(state(history.state),'',finalUrl.href);}
             else{entry={url:finalUrl.href,index:entry.index+1};native.push(state({},viewKey,entry.index),'',finalUrl.href);}
+            startTableRows(document.querySelector('.shell-main'),finalUrl.href);
             const deferred=scripts.filter(script=>script.defer || script.type==='module');
             for(const script of scripts.filter(script=>!deferred.includes(script)))await execute(script,version);
             for(const script of deferred)await execute(script,version);
@@ -504,7 +520,7 @@
         }
         return true;
     }
-    window.WorkspaceNavigation={visit,navigate,handles,handlesForm,onReady,prepare,denial,showDenial,renderDenial,inlineDenial,rememberSidebar(value){collapsed=value;},get sidebarCollapsed(){return collapsed;},get restoring(){return committing;}};
+    window.WorkspaceNavigation={visit,navigate,handles,handlesForm,onReady,prepare,takeTableRows,denial,showDenial,renderDenial,inlineDenial,rememberSidebar(value){collapsed=value;},get sidebarCollapsed(){return collapsed;},get restoring(){return committing;}};
     native.add.call(window,'click',event=>{
         if(event.defaultPrevented || event.button!==0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)return;
         const link=event.target.closest?.('a[href]');if(!handles(link))return;

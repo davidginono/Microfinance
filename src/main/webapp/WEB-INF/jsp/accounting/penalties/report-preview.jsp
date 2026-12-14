@@ -35,7 +35,7 @@
                     <div><dt><spring:message code="penalty.resumed" /></dt><dd>${report.resumed}</dd></div>
                     <div><dt><spring:message code="penalty.open" /></dt><dd>${report.open}</dd></div>
                 </dl>
-                <table class="reference-table">
+                <table data-table-sort-mode="none" data-table-sort-reason="document" class="reference-table">
                     <thead><tr>
                         <c:forEach items="${['loan','client','product','stoppedOn','stoppedBy','reason','evidence','resumedOn','requestedBy','resumeReason','verifiedBy','duration']}" var="column">
                             <th scope="col"><spring:message code="penalty.${column}" /></th>

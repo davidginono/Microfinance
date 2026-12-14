@@ -59,13 +59,25 @@ class ClientOnboardingMvcTest {
     @Test void registryPassesClientStatusSelectedGroupAndSortToTheService() throws Exception {
         var group=new GroupChoice(UUID.randomUUID(),"Example group");
         var records=new Page<>(List.of(new RegistryClient(client,"CL-TEST","Example client","INACTIVE","Example group","Example officer")),1,true);
-        when(service.registry(actor,"Example","INACTIVE",group.id(),1,"group_desc")).thenReturn(new Registry(records,group));
+        when(service.registry(actor,"Example","INACTIVE",group.id(),1,"group_desc",true)).thenReturn(new Registry(records,group));
         mvc.perform(get("/finance/clients/onboarding").with(user(actor)).param("search","Example")
                 .param("status","INACTIVE").param("groupId",group.id().toString()).param("page","1").param("sort","group_desc"))
             .andExpect(status().isOk()).andExpect(view().name("onboarding/register"))
             .andExpect(model().attribute("records",records)).andExpect(model().attribute("selectedGroup",group))
             .andExpect(model().attribute("status","INACTIVE"))
             .andExpect(model().attribute("sort","group_desc"));
+    }
+    @Test void workspaceLoadsTheFiltersBeforeRequestingTheScopedRows() throws Exception {
+        String url="/finance/clients/onboarding";
+        when(service.registry(actor,"","",null,0,"number_asc",false)).thenReturn(new Registry(null,null));
+        mvc.perform(get(url).with(user(actor)).header("X-Workspace-Request","1"))
+            .andExpect(view().name("onboarding/register")).andExpect(model().attribute("pending",true))
+            .andExpect(model().attributeDoesNotExist("records"));
+        var records=new Page<RegistryClient>(List.of(),0,false);
+        when(service.registry(actor,"","",null,0,"number_asc",true)).thenReturn(new Registry(records,null));
+        mvc.perform(get(url).with(user(actor)).header("X-Workspace-Request","1").header("X-Requested-With","XMLHttpRequest"))
+            .andExpect(view().name("onboarding/register-rows")).andExpect(model().attribute("records",records))
+            .andExpect(header().string("Cache-Control","no-store"));
     }
     @Test void registryGroupLookupAcceptsSearchAndPageForSignedInStaff() throws Exception {
         var group=new GroupChoice(UUID.randomUUID(),"Example group");

@@ -2,9 +2,10 @@ package com.sacco.mvp.clients.onboarding.repository;
 
 import com.sacco.mvp.clients.onboarding.dto.OnboardingDtos.*;
 import com.sacco.mvp.security.AppUserPrincipal;
-import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
+import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Repository;
 import tools.jackson.databind.ObjectMapper;
@@ -12,10 +13,17 @@ import java.time.*;
 import java.util.*;
 
 @Repository
-@RequiredArgsConstructor
 public class OnboardingRepository {
     private final JdbcTemplate jdbc;
     private final ObjectMapper json;
+    private final NamedParameterJdbcTemplate namedJdbc;
+
+    public OnboardingRepository(JdbcTemplate jdbc, ObjectMapper json) {
+        this.jdbc = jdbc;
+        this.json = json;
+        this.namedJdbc = new NamedParameterJdbcTemplate(jdbc);
+    }
+
     public List<GroupChoice> groups(AppUserPrincipal a,String search,int page) {
         return jdbc.query("select id,code||' - '||name from lending_group where sacco_id=? and station_id=? and status='ACTIVE' and strpos(lower(code||' '||name),?)>0 order by name,id limit 26 offset ?",
             (r,n)->new GroupChoice(r.getObject(1,UUID.class),r.getString(2)),a.getSaccoId(),a.getStationId(),search.toLowerCase(Locale.ROOT),page*25);
@@ -39,35 +47,61 @@ public class OnboardingRepository {
             .stream().findFirst();
     }
     public List<RegistryClient> registry(AppUserPrincipal actor,String search,String status,UUID groupId,int page,String order,LocalDate day,UUID officer) {
-        String matching=pattern(search);
-        return jdbc.query("""
-            select m.id,m.member_no,m.full_name,coalesce(nullif(e.state,'CANCELLED'),
-                case when m.status='ACTIVE' then 'ACTIVE' else 'INACTIVE' end) client_status,
-                (select string_agg(g.name, ', ' order by g.name,g.id)
-                 from lending_group_member gm join lending_group g
-                   on g.id=gm.group_id and g.sacco_id=gm.sacco_id and g.station_id=gm.station_id
-                 where gm.sacco_id=m.sacco_id and gm.station_id=m.station_id and gm.client_id=m.id
-                   and gm.ends_on is null and gm.starts_on<=?) group_names, officer.full_name officer_name
-            from members m left join client_exit_current e on e.client_id=m.id and e.sacco_id=m.sacco_id
-            left join lateral (
-                select h.officer_id from client_officer_assignment h
-                where h.client_id=m.id and h.sacco_id=m.sacco_id and h.station_id=m.station_id
-                order by h.revision desc limit 1
-            ) assignment on true
-            left join members officer on officer.id=assignment.officer_id and officer.sacco_id=m.sacco_id
-            where m.sacco_id=? and m.station_id=? and (m.is_member or (m.is_member is null and m.position='MEMBER'))
-              and (?::uuid is null or assignment.officer_id=?)
-              and (m.member_no ilike ? escape '!' or m.full_name ilike ? escape '!')
-              and (?='' or coalesce(nullif(e.state,'CANCELLED'),case when m.status='ACTIVE' then 'ACTIVE' else 'INACTIVE' end)=?)
-              and (?::uuid is null or exists (
-                  select 1 from lending_group_member gm
-                  where gm.group_id=? and gm.sacco_id=m.sacco_id and gm.station_id=m.station_id and gm.client_id=m.id
-                    and gm.ends_on is null and gm.starts_on<=?
-              ))
-            order by %s,m.id limit 26 offset ?
-            """.formatted(order),(r,n)->new RegistryClient(r.getObject("id",UUID.class),r.getString("member_no"),
-                r.getString("full_name"),r.getString("client_status"),r.getString("group_names"),r.getString("officer_name")),
-            day,actor.getSaccoId(),actor.getStationId(),officer,officer,matching,matching,status,status,groupId,groupId,day,page*25);
+        boolean groupSort = order.contains("group_names");
+        boolean officerSort = order.contains("officer_name");
+        boolean needState = !status.isEmpty() || order.contains("client_status");
+        String state = "coalesce(nullif(e.state,'CANCELLED'), case when m.status='ACTIVE' then 'ACTIVE' else 'INACTIVE' end)";
+        String exits = " left join client_exit_current e on e.client_id=m.id and e.sacco_id=m.sacco_id ";
+        String groups = """
+            select gm.client_id,string_agg(g.name, ', ' order by g.name,g.id) group_names
+            from lending_group_member gm join lending_group g
+              on g.id=gm.group_id and g.sacco_id=gm.sacco_id and g.station_id=gm.station_id
+            where gm.sacco_id=:institution and gm.station_id=:branch and gm.ends_on is null and gm.starts_on<=:day
+            """;
+        String assignments = """
+            select h.officer_id from client_officer_assignment h
+            where h.sacco_id=:institution and h.station_id=:branch and h.client_id=m.id
+            order by h.revision desc limit 1
+            """;
+        String officerName = " left join members officer on officer.id=assignment.officer_id and officer.sacco_id=m.sacco_id ";
+        // Resolve display-only values for the visible page. Derived sort keys must be known before pagination.
+        var pageSql = new StringBuilder("select m.id,m.sacco_id,m.member_no,m.full_name,m.status");
+        if (needState) pageSql.append(",").append(state).append(" client_status");
+        if (groupSort) pageSql.append(",groups.group_names");
+        if (officerSort) pageSql.append(",officer.full_name officer_name");
+        pageSql.append(" from members m ");
+        if (needState) pageSql.append(exits);
+        if (groupSort) pageSql.append(" left join (").append(groups).append(" group by gm.client_id) groups on groups.client_id=m.id ");
+        if (officerSort) pageSql.append("""
+            left join (select distinct on (h.client_id) h.client_id,h.officer_id from client_officer_assignment h
+                       where h.sacco_id=:institution and h.station_id=:branch order by h.client_id,h.revision desc)
+                       assignment on assignment.client_id=m.id
+            """).append(officerName);
+        pageSql.append("""
+             where m.sacco_id=:institution and m.station_id=:branch and (m.is_member or (m.is_member is null and m.position='MEMBER'))
+            """);
+        if (officer != null) pageSql.append(officerSort ? " and assignment.officer_id=:officer" : " and :officer=("+assignments+")");
+        if (!search.isEmpty()) pageSql.append(" and (m.member_no ilike :match escape '!' or m.full_name ilike :match escape '!')");
+        if (!status.isEmpty()) pageSql.append(" and ").append(state).append("=:status");
+        if (groupId != null) pageSql.append("""
+             and exists (select 1 from lending_group_member gm where gm.sacco_id=:institution and gm.station_id=:branch
+                         and gm.group_id=:groupId and gm.client_id=m.id and gm.ends_on is null and gm.starts_on<=:day)
+            """);
+        String ordering = " order by "+order+",m.id";
+        pageSql.append(ordering).append(" limit 26 offset :offset");
+        String sql = "with client_page as ("+pageSql+") select m.id,m.member_no,m.full_name,"
+            +(needState ? "m.client_status" : state+" client_status")+","
+            +(groupSort ? "m.group_names" : "groups.group_names")+","
+            +(officerSort ? "m.officer_name" : "officer.full_name officer_name")+" from client_page m "
+            +(needState ? "" : exits)
+            +(groupSort ? "" : " left join lateral ("+groups+" and gm.client_id=m.id group by gm.client_id) groups on true ")
+            +(officerSort ? "" : " left join lateral ("+assignments+") assignment on true "+officerName)
+            +ordering;
+        var parameters = new MapSqlParameterSource("institution",actor.getSaccoId()).addValue("branch",actor.getStationId())
+            .addValue("day",day).addValue("officer",officer).addValue("match",pattern(search)).addValue("status",status)
+            .addValue("groupId",groupId).addValue("offset",page*25);
+        return namedJdbc.query(sql,parameters,(r,n)->new RegistryClient(r.getObject("id",UUID.class),
+            r.getString("member_no"),r.getString("full_name"),r.getString("client_status"),r.getString("group_names"),r.getString("officer_name")));
     }
     public OfficerState officerState(AppUserPrincipal a, UUID client) {
         return jdbc.query("""

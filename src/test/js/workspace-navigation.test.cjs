@@ -30,6 +30,25 @@ async function setup({guard=false,holdNavigation=false,pageScript=init,assets={}
 }
 const until=async predicate=>{for(let i=0;i<100;i++){if(predicate())return;await new Promise(resolve=>setTimeout(resolve,10));}assert.fail('Navigation did not settle');};
 
+test('pending table rows start while the workspace initializes and have a single owner',async()=>{
+ const {dom,w,d,requests}=await setup({holdNavigation:true});
+ try{
+  const visit=w.WorkspaceNavigation.visit('/admin/users');
+  const page=requests.find(r=>r.url.pathname==='/admin/users');
+  const view=html('Users').replace('</main>','<section data-table-fragment data-table-await-load></section></main>');
+  page.resolve({ok:true,url:page.url.href,headers:{get:()=> 'text/html'},text:async()=>view});
+  await visit;
+  const region=d.querySelector('[data-table-fragment]');
+  const rows=requests.filter(r=>r.url.href===page.url.href && r!==page);
+  assert.equal(rows.length,1);
+  assert.equal(new w.Headers(rows[0].options.headers).get('X-Requested-With'),'XMLHttpRequest');
+  const pending=w.WorkspaceNavigation.takeTableRows(region);
+  assert.ok(pending);assert.equal(w.WorkspaceNavigation.takeTableRows(region),undefined);
+  rows[0].resolve({status:200,ok:true,headers:{get:()=> 'text/html'}});
+  assert.equal((await pending.response).status,200);
+ }finally{dom.window.close();}
+});
+
 test('session timing retains the workspace request start across delayed responses and initialization', async()=>{
  const {dom,w,d,requests}=await setup({holdNavigation:true});
  try{

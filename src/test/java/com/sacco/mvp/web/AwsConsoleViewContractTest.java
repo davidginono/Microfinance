@@ -22,6 +22,8 @@ class AwsConsoleViewContractTest {
         JSP_ROOT.resolve("accounting/account-rows.jsp"), "data-coa-row",
         JSP_ROOT.resolve("accounting/statements/preview-fragment.jsp"), "data-fs-report-section",
         JSP_ROOT.resolve("accounting/bank-disbursements/preview-fragment.jsp"), "data-bank-preview",
+        JSP_ROOT.resolve("accounting/penalties/register-section.jsp"), "data-penalty-register",
+        JSP_ROOT.resolve("onboarding/register-rows.jsp"), "data-resource-table",
         JSP_ROOT.resolve("onboarding/detail-panel.jsp"), "data-client-panel-content",
         JSP_ROOT.resolve("staff/loan-review-confirmation.jsp"), "data-review-confirmation-content",
         JSP_ROOT.resolve("staff/loan-review-preview.jsp"), "data-split-content");
@@ -203,7 +205,8 @@ class AwsConsoleViewContractTest {
                     && getForms.group().contains("/documents/reports/")) continue;
                 // Report parameters are a focused creation form, not controls for a registry table.
                 if((path.equals(JSP_ROOT.resolve("accounting/management/report.jsp"))
-                    || path.equals(JSP_ROOT.resolve("accounting/bank-disbursements/report.jsp")))
+                    || path.equals(JSP_ROOT.resolve("accounting/bank-disbursements/report.jsp"))
+                    || path.equals(JSP_ROOT.resolve("accounting/penalties/report-parameters.jsp")))
                     && getForms.group().contains("management-report-form")){
                     assertThat(view).contains("management-parameters","management-filter-grid");continue;
                 }
@@ -302,9 +305,9 @@ class AwsConsoleViewContractTest {
             .contains("finish?.();")
             .doesNotContain("showPageSubmitPreloader", "pageSubmitPreloader")
             .contains("if (!event.defaultPrevented)")
-            .contains("window.AppLoading?.end(region)");
+            .contains("window.AppLoading?.end(region)", "window.AppLoading?.isPending?.(region)");
         assertThat(loading)
-            .contains("window.AppLoading={begin,end,status,clear,fail,action}")
+            .contains("window.AppLoading={begin,end,status,clear,fail,action,", "isPending:region=>pending.has(region)")
             .contains("element.setAttribute('aria-label'")
             .contains("state.loader.remove()");
     }
@@ -369,6 +372,8 @@ class AwsConsoleViewContractTest {
             || Pattern.compile("(?s)data-resource-table=[\"'][^\"']+[\"'].*?<h2\\b").matcher(view).find())return true;
         var includes=JSP_INCLUDE.matcher(view);
         while(includes.find())if(hasWorkspaceHeader(path.getParent().resolve(includes.group(1)),visited))return true;
+        var embedded=Pattern.compile("<jsp:include\\s+page=\"([^\"$]+)\"").matcher(view);
+        while(embedded.find())if(hasWorkspaceHeader(path.getParent().resolve(embedded.group(1)),visited))return true;
         return false;
     }
 
@@ -392,7 +397,8 @@ class AwsConsoleViewContractTest {
 
     private static boolean isStatementDocumentPreview(Path path) {
         // Reference financial stationery intentionally retains its own typography and columns.
-        return path.normalize().equals(JSP_ROOT.resolve("accounting/statements/preview.jsp").normalize())
+        return path.normalize().equals(JSP_ROOT.resolve("accounting/penalties/report-preview.jsp"))
+            || path.normalize().equals(JSP_ROOT.resolve("accounting/statements/preview.jsp").normalize())
             || path.normalize().equals(JSP_ROOT.resolve("accounting/management/document.jspf").normalize())
             || path.normalize().equals(JSP_ROOT.resolve("accounting/management/source-tables.jspf").normalize());
     }

@@ -70,9 +70,9 @@
             const bottom=main?.getBoundingClientRect().bottom || window.innerHeight;
             return Math.max(390,Math.floor(Math.min(bottom,window.innerHeight)-layout.getBoundingClientRect().top-(main?.scrollTop || 0)-12));
         };
-        const limits=()=>side()
+        const limits=(total)=>side()
             ? {min:280,max:Math.max(280,Math.min(640,(layout.clientWidth || window.innerWidth)-240))}
-            : {min:workspace?160:200,max:Math.min(workspace?Infinity:640,bottomTotal()-96)};
+            : {min:workspace?160:200,max:Math.min(workspace?Infinity:640,total-96)};
         let hasPreference=false;
         try {
             const saved=JSON.parse(localStorage.getItem(key));
@@ -83,17 +83,17 @@
         } catch { /* Optional display storage. */ }
         let chosenSize=state.size;
         // Leave room to drag in both directions even below tall filters or summary tiles.
-        const preferredSize=()=>workspace && !side() && !hasPreference ? Math.round(bottomTotal()*.5) : chosenSize;
+        const preferredSize=total=>workspace && !side() && !hasPreference ? Math.round(total*.5) : chosenSize;
         const save=()=>{hasPreference=true;chosenSize=state.size;try{localStorage.setItem(key,JSON.stringify(state));}catch{/* Optional. */}};
-        const apply=()=>{
-            const {min,max}=limits();
+        const apply=(total=bottomTotal())=>{
+            const {min,max}=limits(total);
             state.size=Math.min(max,Math.max(min,state.size));
             layout.classList.toggle('resource-split-side',state.position==='side'); position.value=state.position;
             layout.style.setProperty('--split-size',state.size+'px');
             // Move the divider by exchanging space with the table, keeping the total height stable.
             if (workspace) {
-                layout.style.setProperty('--split-total',bottomTotal()+'px');
-            } else if (!panel.hidden && !side()) scroller.style.height=(bottomTotal()-state.size)+'px';
+                layout.style.setProperty('--split-total',total+'px');
+            } else if (!panel.hidden && !side()) scroller.style.height=(total-state.size)+'px';
             else scroller.style.removeProperty('height');
             resize.setAttribute('aria-orientation',side()?'vertical':'horizontal');
             resize.setAttribute('aria-valuemin',String(min));resize.setAttribute('aria-valuemax',String(max));resize.setAttribute('aria-valuenow',String(state.size));
@@ -193,7 +193,7 @@
             showGroups(content,groups,id,l.details);
             window.ConsoleResourceDetails?.init(content);
         };
-        const open=()=>{panel.hidden=false;layout.classList.add('resource-split-open');show.setAttribute('aria-expanded','true');render();state.size=preferredSize();apply();};
+        const open=()=>{panel.hidden=false;layout.classList.add('resource-split-open');show.setAttribute('aria-expanded','true');render();const total=bottomTotal();state.size=preferredSize(total);apply(total);};
         const collapse=(focus=false)=>{
             panel.hidden=true;layout.classList.remove('resource-split-open');show.setAttribute('aria-expanded','false');
             clearRequest();content.replaceChildren();content.removeAttribute('aria-busy');
@@ -226,7 +226,7 @@
         position.addEventListener('change',()=>{state.position=position.value;apply();save();gear.click();gear.focus();});
         resize.addEventListener('keydown',event=>{
             if(![...(side()?['ArrowLeft','ArrowRight']:['ArrowUp','ArrowDown']),'Home','End'].includes(event.key))return;
-            const {min,max}=limits();
+            const {min,max}=limits(bottomTotal());
             event.preventDefault();state.size=event.key==='Home'?min:event.key==='End'?max:state.size+(['ArrowUp','ArrowLeft'].includes(event.key)?20:-20);apply();save();
         });
         let dragging=false;
@@ -248,7 +248,7 @@
         });
         table.addEventListener('click',()=>queueMicrotask(sync));table.addEventListener('change',()=>queueMicrotask(sync));
         region.addEventListener('resource-table:reset',()=>{if(remote)collapse();queueMicrotask(sync);});
-        const fit=()=>{if(!dragging){state.size=preferredSize();apply();}};
+        const fit=()=>{if(!dragging){const total=bottomTotal();state.size=preferredSize(total);apply(total);}};
         wide?.addEventListener('change',fit,{signal});
         window.addEventListener('resize',fit,{signal});
         window.addEventListener('pageshow',event=>{if(event.persisted && region.isConnected)collapse();},{signal});

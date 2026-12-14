@@ -519,7 +519,8 @@
     const clearConsoleTableLoading = function (options) {
         const force = options && options.force === true;
         document.querySelectorAll('.erp-table-wrap.is-loading').forEach(function (region) {
-            if (!force && region.getAttribute('data-aws-async-table-loading') === 'true') {
+            // A mounted component ends its own request, including across a workspace pageshow.
+            if (window.AppLoading?.isPending?.(region) || (!force && region.getAttribute('data-aws-async-table-loading') === 'true')) {
                 return;
             }
             region.classList.remove('is-loading');

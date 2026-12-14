@@ -5,7 +5,7 @@
     <section class="erp-table-wrap" data-resource-table="financial-years" data-table-workspace>
         <h2 data-workspace-title><spring:message code="financialYear.title"/></h2>
         <div class="erp-table-scroll">
-            <table class="erp-table">
+            <table data-table-sort-mode="none" data-table-sort-reason="fiscal-year-order" class="erp-table">
                 <thead><tr><th scope="col"><spring:message code="financialYear.year"/></th><th scope="col"><spring:message code="kyc.field.state"/></th></tr></thead>
                 <tbody><c:forEach items="${rows}" var="row"><tr>
                     <td><a class="resource-table-id-link" href="${yearsUrl}/${row.year}"><c:out value="${row.year}"/></a></td>

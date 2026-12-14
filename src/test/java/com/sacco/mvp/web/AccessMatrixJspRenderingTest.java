@@ -89,7 +89,7 @@ class AccessMatrixJspRenderingTest {
         var response=render(page,Map.of("user",user,"accessMatrixRows",UserClaim.matrixRows(),
             "canGrantBranchView",true,"lockedAdminClaims",user.getLockedClaims()),language);
         assertThat(response.body()).contains("<span class=\"access-matrix-name\">"+approvalLabel+"</span>");
-        assertThat(response.body()).doesNotContain("data-access-sort=\"ASSIGN\"", "data-access-claim=\"PLATFORM_SETTINGS_UPDATE\"");
+        assertThat(response.body()).contains("data-access-sort=\"ASSIGN\"").doesNotContain("data-access-claim=\"PLATFORM_SETTINGS_UPDATE\"");
         for(var claim:UserClaim.matrixRows().stream().flatMap(row->row.claimsByAction().values().stream()).toList()){
             var input=Pattern.compile("<input[^>]*data-access-claim=\""+claim.name()+"\"[^>]*>").matcher(response.body());
             assertThat(input.find()).as(claim.name()).isTrue();

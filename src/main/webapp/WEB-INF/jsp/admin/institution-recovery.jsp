@@ -36,7 +36,7 @@
             </sec:authorize>
         </c:if>
         <div class="erp-table-scroll">
-            <table class="erp-table">
+            <table data-table-sort-mode="none" data-table-sort-reason="evidence-history" class="erp-table">
                 <thead><tr>
                     <th scope="col"><spring:message code="institutionRecovery.operation"/></th>
                     <th scope="col"><spring:message code="kyc.field.state"/></th>

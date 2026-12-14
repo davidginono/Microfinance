@@ -8,7 +8,7 @@
     <c:if test="${not empty assignmentError}"><p class="coa-error" role="alert"><spring:message code="${assignmentError}"/></p></c:if>
     <section class="erp-table-wrap" data-resource-table="officer-assignment-clients" data-table-selection="none">
         <h2><spring:message code="officer.batch.clients"/> (${clients.size()})</h2>
-        <div class="erp-table-scroll"><table class="erp-table">
+        <div class="erp-table-scroll"><table data-table-sort-mode="none" data-table-sort-reason="recorded-roster" class="erp-table">
             <thead><tr><th scope="col"><spring:message code="kyc.field.number"/></th><th scope="col"><spring:message code="kyc.field.name"/></th>
                 <th scope="col"><spring:message code="officer.primary"/></th><th scope="col"><spring:message code="officer.batch.activeLoans"/></th></tr></thead>
             <tbody><c:forEach items="${clients}" var="client"><tr>

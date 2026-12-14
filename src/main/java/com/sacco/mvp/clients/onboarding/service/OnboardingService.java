@@ -161,12 +161,17 @@ public class OnboardingService {
     }
     @Transactional(readOnly=true)
     public Registry registry(AppUserPrincipal actor,String search,String status,UUID groupId,int page,String sort) {
+        return registry(actor,search,status,groupId,page,sort,true);
+    }
+    @Transactional(readOnly=true)
+    public Registry registry(AppUserPrincipal actor,String search,String status,UUID groupId,int page,String sort,boolean loadRows) {
         authorize(actor,"VIEW");check(search!=null&&search.length()<=100,"query");page(page);
         check(Set.of("","ACTIVE","INACTIVE","EXIT_REQUESTED","CLOSED").contains(status),"query");
         var fields=Map.of("number","m.member_no","name","m.full_name","state","client_status","group","group_names","officer","officer_name");
         var order=clientOrder(sort,fields)+ResourceTableSort.secondary("client-onboarding",fields);
         var selectedGroup=groupId==null?null:records.registryGroup(actor,groupId)
             .orElseThrow(()->new org.springframework.security.access.AccessDeniedException("Group unavailable"));
+        if (!loadRows) return new Registry(null,selectedGroup);
         var rows=records.registry(actor,search,status,groupId,page,order,today(),access.portfolioOfficer(actor));
         return new Registry(new Page<>(rows.stream().limit(25).toList(),page,rows.size()>25),selectedGroup);
     }

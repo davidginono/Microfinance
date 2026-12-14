@@ -55,9 +55,10 @@
         if (!scroller || scrollRegions.has(scroller)) return;
         const update=()=>{
             const left=Math.abs(scroller.scrollLeft);
-            scroller.classList.toggle('table-scrolled-down',scroller.scrollTop>0);
+            const down=scroller.scrollTop>0, more=left+scroller.clientWidth<scroller.scrollWidth-1;
+            scroller.classList.toggle('table-scrolled-down',down);
             scroller.classList.toggle('table-scrolled-right',left>0);
-            scroller.classList.toggle('table-more-right',left+scroller.clientWidth<scroller.scrollWidth-1);
+            scroller.classList.toggle('table-more-right',more);
         };
         scrollRegions.set(scroller,update);
         scroller.addEventListener('scroll',update,{passive:true});
@@ -785,7 +786,9 @@
         const live = node('span','sr-only');
         live.setAttribute('role','status');live.setAttribute('aria-atomic','true');scroller.before(live);
         let pageInfo = {};
+        const fragment = region.hasAttribute('data-table-fragment');
         const syncCount = source => {
+            if (fragment && region.hasAttribute('data-table-await-load')) return;
             if (!region.isConnected || table.querySelector('.app-loading-row')) return;
             const {total, size, page} = pageInfo;
             const visible = [...table.tBodies].flatMap(body=>[...body.rows]).filter(row =>
@@ -1267,17 +1270,29 @@
         retry.type='button'; retry.addEventListener('click',()=>void updateTable(retryTarget));
         errorCell.append(retry);
         errorCell.colSpan = headers.length; errorCell.setAttribute('role','alert'); errorRow.append(errorCell);
-        const updateTable = async (target, changeHistory = true) => {
+        const updateTable = async (target, changeHistory = true, initialRequest) => {
             const url = new URL(target || queryUrl, location.href);
             if (url.origin !== location.origin) return;
             retryTarget=url;
-            const current = ++version; request?.abort(); const currentRequest = new AbortController(); request=currentRequest;
+            const current = ++version; request?.abort(); const currentRequest = initialRequest?.controller || new AbortController(); request=currentRequest;
             const timeout = setTimeout(()=>currentRequest.abort(),20000);
             clearSelection(); errorRow.remove();window.AppLoading?.begin(region);
             try {
-                const response = await fetch(url.href,{credentials:'same-origin',cache:'no-store',headers:{Accept:'text/html'},signal:currentRequest.signal});
+                const requestHeaders = {Accept:'text/html'};
+                if (fragment) requestHeaders['X-Requested-With']='XMLHttpRequest';
+                const response = await (initialRequest?.response || fetch(url.href,{credentials:'same-origin',cache:'no-store',headers:requestHeaders,signal:currentRequest.signal}));
                 if(current !== version || !region.isConnected) return;
-                if(window.WorkspaceNavigation?.showDenial?.(response,region))return;
+                if (!response) throw new Error('table');
+                if(window.WorkspaceNavigation?.showDenial?.(response,region)){
+                    if (fragment) {
+                        for (const body of table.tBodies) body.replaceChildren();
+                        renderPager();
+                        tableHeading?.querySelector('.app-table-count')?.remove();
+                        live.textContent='';
+                        region.setAttribute('data-table-await-load','');
+                    }
+                    return;
+                }
                 if (!response.ok || response.redirected) throw new Error('table');
                 const page = new DOMParser().parseFromString(await response.text(),'text/html');
                 if (current !== version || !region.isConnected) return;
@@ -1288,6 +1303,11 @@
                 if (!freshTable?.tBodies[0] || freshHeaders.length !== headers.length) throw new Error('table');
                 window.AppLoading?.end(region);
                 [...table.tBodies].forEach((body,index)=>body.replaceChildren(...[...(freshTable.tBodies[index]?.childNodes || [])].map(child=>document.importNode(child,true))));
+                if (fragment) {
+                    region.removeAttribute('data-table-await-load');
+                    const sortField=filters?.elements.namedItem('sort');
+                    if (sortField && fresh.hasAttribute('data-table-sort')) sortField.value=fresh.dataset.tableSort;
+                }
                 noMatches = undefined;
                 if (fresh.dataset.tablePageSize) region.dataset.tablePageSize = fresh.dataset.tablePageSize;
                 region.querySelectorAll('.admin-register-count').forEach((summary,index)=>{
@@ -1366,7 +1386,7 @@
                 if(changeHistory){history.replaceState(history.state,'',url.href);document.dispatchEvent(new Event('resource-table:query'));}
                 syncCount(fresh);
                 region.dispatchEvent(new CustomEvent('resource-table:updated',{bubbles:true}));
-                queueMicrotask(()=>{apply();applySearch();syncSelection();});
+                // The row observer applies column preferences and selection to the replacement rows.
             } catch (error) {
                 if(current===version && region.isConnected) {
                     window.AppLoading?.end(region);
@@ -1376,6 +1396,9 @@
         };
         signal.addEventListener('abort',()=>{version++;request?.abort();window.AppLoading?.end(region);});
         window.addEventListener('pagehide',()=>{version++;request?.abort();window.AppLoading?.end(region);clearSelection();},{signal});
+        window.addEventListener('pageshow',event=>{
+            if (event.persisted && fragment && region.isConnected) void updateTable(location.href,false);
+        },{signal});
         document.addEventListener('click',event=>{
             if(event.defaultPrevented || event.button!==0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)return;
             const link=event.target.closest('a[data-table-query-for]');
@@ -1630,6 +1653,7 @@
             dialog.showModal(); close.focus();
         });
         if (showTools) window.ResourceSplitView?.init(region, {headers, originalCells, selectable:selectable || batch, labels:l, workspace, signal});
+        if (fragment && region.hasAttribute('data-table-await-load')) void updateTable(queryUrl,false,window.WorkspaceNavigation?.takeTableRows?.(region));
     }
     // Each expandable row owns its request and its own pending, empty and retry rows.
     const treeByRegion=new WeakMap();
