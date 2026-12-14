@@ -12,6 +12,7 @@
 <header class="erp-page-header" data-aws-page-header><h1 class="erp-page-title"><spring:message code="openings.details" /></h1></header>
 <section class="erp-resource-section">
     <h2><spring:message code="openings.title" /></h2>
+    <c:if test="${migrationOpening}"><a class="resource-table-id-link" href="<c:url value='/finance/opening-balances/migration/${proposal.id}'/>"><spring:message code="migration.preview"/></a></c:if>
     <dl class="erp-detail-facts">
         <div><dt><spring:message code="openings.date" /></dt><dd><c:out value="${appTime:display(proposal.date)}" /></dd></div>
         <c:if test="${not empty proposal.reference}">

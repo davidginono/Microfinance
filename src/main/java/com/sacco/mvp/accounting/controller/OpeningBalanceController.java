@@ -104,6 +104,7 @@ public class OpeningBalanceController {
     public String detail(@AuthenticationPrincipal AppUserPrincipal a,@PathVariable UUID id,Model model) {
         var proposal=service.proposal(a,id);
         model.addAttribute("proposal",proposal);
+        model.addAttribute("migrationOpening",service.isMigration(a,id));
         model.addAttribute("entries",service.entries(a,id));
         if(proposal.approvalRequired()) model.addAttribute("assigned",service.assignedReviewer(a,id));
         model.addAttribute("independent",service.canReview(a,proposal));

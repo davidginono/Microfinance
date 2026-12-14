@@ -637,7 +637,15 @@ public class LoanRecordingController {
             var disbursement=opening!=null?opening:movements.stream().map(StatementMovement::posting).filter(p->"DISBURSEMENT".equals(p.kind())).findFirst().orElse(null);
             var fields=new ArrayList<StatementField>();
             statementField(fields,"loan",loan.number(),locale);statementField(fields,"product",loan.product(),locale);
-            statementField(fields,"disbursementDate",disbursement==null?missing:statementDate(disbursement.date(),locale),locale);
+            var imported=term==null?null:term.migration();
+            boolean verified=disbursement!=null || imported!=null;
+            statementField(fields,"disbursementDate",imported!=null?statementDate(imported.funded(),locale):disbursement==null?missing:statementDate(disbursement.date(),locale),locale);
+            if(imported!=null){
+                fields.add(new StatementField(label("migration.principalAtOpening",locale)+" · "+statementDate(imported.cutoff(),locale),
+                    reportMoney(imported.principal(),locale)));
+                fields.add(new StatementField(label("migration.history",locale),label("Cutoff only".equals(imported.coverage())?
+                    "migration.partialHistory":"migration.completeHistory",locale)));
+            }
             statementField(fields,"principal",reportMoney(loan.principal(),locale),locale);
             statementField(fields,"months",term==null?missing:("OPEN".equals(term.tenureUnit())?"":term.tenureValue()+" ")+label("recording.tenure."+term.tenureUnit(),locale),locale);
             if(term!=null && "AMOUNT".equals(term.rateBasis())){
@@ -649,21 +657,21 @@ public class LoanRecordingController {
             }
             statementField(fields,"paymentDates",term==null?missing:statementDate(term.firstPaymentDate(),locale)+" / "+statementDate(term.lastPaymentDate(),locale),locale);
             statementField(fields,"installment",term==null || term.frequency()==null?missing:reportMoney(term.installment(),locale)+" / "+label("recording.frequency."+term.frequency(),locale),locale);
-            statementField(fields,"disbursed",disbursement==null?missing:reportMoney(disbursement.amount(),locale),locale);
-            statementField(fields,"outstanding",disbursement==null?missing:reportMoney(loan.outstandingPrincipal(),locale),locale);
-            statementField(fields,"dueInterest",disbursement==null?missing:reportMoney(loan.dueInterest(),locale),locale);
-            fields.add(new StatementField(label("charges.outstanding",locale),disbursement==null?missing:reportMoney(loan.charges(),locale)));
+            statementField(fields,"disbursed",imported!=null?reportMoney(loan.principal(),locale):disbursement==null?missing:reportMoney(disbursement.amount(),locale),locale);
+            statementField(fields,"outstanding",verified?reportMoney(loan.outstandingPrincipal(),locale):missing,locale);
+            statementField(fields,"dueInterest",verified?reportMoney(loan.dueInterest(),locale):missing,locale);
+            fields.add(new StatementField(label("charges.outstanding",locale),verified?reportMoney(loan.charges(),locale):missing));
             if(loan.penalties().signum()>0) {
                 fields.add(new StatementField(label("penalty.fees",locale),reportMoney(loan.getOrdinaryFees(),locale)));
                 fields.add(new StatementField(label("penalty.due",locale),reportMoney(loan.penalties(),locale)));
             }
-            statementField(fields,"arrears",disbursement==null?missing:reportMoney(loan.arrears(),locale),locale);
+            statementField(fields,"arrears",verified?reportMoney(loan.arrears(),locale):missing,locale);
             statementField(fields,"branch",term==null?missing:term.institution()+" / "+term.branch(),locale);
             var rows=new ArrayList<List<String>>();
             for(var movement:movements){
                 var post=movement.posting();
-                boolean credit=Set.of("PAYMENT","SETTLEMENT","FUNDING_UNDO").contains(post.kind());
-                BigDecimal amount=post.principal().add(post.interest());
+                boolean credit=Set.of("PAYMENT","SETTLEMENT","FUNDING_UNDO","IMPORTED_RECEIPT").contains(post.kind());
+                BigDecimal amount="IMPORTED_RECEIPT".equals(post.kind())?post.amount():post.principal().add(post.interest());
                 String postedAmount=amount.signum()==0?"":reportMoney(amount,locale);
                 String description=label(switch(post.kind()){
                     case "DISBURSEMENT" -> "recording.statement.disbursement";

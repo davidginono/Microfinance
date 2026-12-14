@@ -134,12 +134,17 @@ public final class VoucherDtos {
                        String branchName,List<Transaction> transactions) {
             this(id,number,type,effectiveDate,party,reference,description,evidence,moneyAccountId,total,transactionCount,journalId,postedBy,postedByName,postedAt,reversesId,reversedBy,institutionName,branchName,transactions,null,null);
         }
-        public String status(){return reversesId!=null?"REVERSAL":reversedBy!=null?"REVERSED":"POSTED";}
+        public boolean imported(){return systemIssued && journalId==null;}
+        public String status(){return imported()?"IMPORTED":reversesId!=null?"REVERSAL":reversedBy!=null?"REVERSED":"POSTED";}
     }
     public record Filter(String search,LocalDate from,LocalDate through,String status,String sort,int page,int size) {
         public Filter(String search,LocalDate from,LocalDate through,String status,String sort,int page) {this(search,from,through,status,sort,page,25);}
     }
-    public record RegisterScope(String institution,String branch,Type type,boolean allApprovals,UUID approvalOwner,UUID postingMaker) {
+    public record RegisterScope(String institution,String branch,Type type,boolean allApprovals,UUID approvalOwner,UUID postingMaker,
+                                UUID officer,boolean viewLoans,boolean viewGroups) {
+        public RegisterScope(String institution,String branch,Type type,boolean allApprovals,UUID approvalOwner,UUID postingMaker){
+            this(institution,branch,type,allApprovals,approvalOwner,postingMaker,null,false,false);
+        }
         public boolean canViewApprovals(){return allApprovals || approvalOwner!=null;}
     }
     public record RegisterRow(UUID id,String number,LocalDate effectiveDate,String party,String reference,

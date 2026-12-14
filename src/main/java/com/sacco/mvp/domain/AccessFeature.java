@@ -48,6 +48,7 @@ public enum AccessFeature {
     ACCOUNTING_JOURNALS("Journal vouchers"),
     ACCOUNTING_OPENINGS("Opening balances"),
     ACCOUNTING_OPENING_BALANCES("Opening balances"),
+    BRANCH_MIGRATION("Bring in existing records"),
     ACCOUNTING_PERIODS("Accounting periods"),
     ACCOUNTING_POLICIES("Accounting policies"),
     ACCOUNTING_BUSINESS("Receipt and payment vouchers"),

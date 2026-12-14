@@ -674,6 +674,7 @@ public class LoanRecordingRepository {
         coalesce((select x.id from accountant_loan_movement x where x.reverses_id=p.id),(select x.id from accountant_loan_topup x where x.reverses_id=p.id)) reversed_by
         """.formatted(POST_REFERENCE,PostingDescriptionSql.withoutLoanPickerLabel("p.notes","a.loan_id","r.product_name"))
         +POST_FROM+PostingDescriptionSql.repaymentActivity("j");
+    private static final String STATEMENT_POSTS=POSTS.replace("from accountant_loan_movement p","from branch_migration_statement_movement p");
     public void lockRequest(AppUserPrincipal a,UUID key){jdbc.queryForList("select pg_advisory_xact_lock(hashtextextended(?,0))","LOAN_RECORD/"+a.getSaccoId()+"/"+a.getStationId()+"/"+key);}
 
     public Optional<String> completedGroupLoanType(AppUserPrincipal actor, UUID key) {
@@ -689,7 +690,15 @@ public class LoanRecordingRepository {
             key, actor.getSaccoId(), actor.getStationId()).stream().findFirst();
     }
     public UUID disbursementCorrection(AppUserPrincipal a,UUID posting){return jdbc.query("select q.id from loan_adjustment_request q join loan_adjustment_decision d on d.request_id=q.id join gl_journal j on j.id=d.journal_id and j.state='POSTED' join accountant_loan_post p on p.journal_id=q.reverses_journal_id where p.id=? and q.sacco_id=? and q.station_id=? and q.kind='DISBURSEMENT_REVERSAL'",(r,n)->r.getObject(1,UUID.class),posting,a.getSaccoId(),a.getStationId()).stream().findFirst().orElse(null);}
-    public Optional<UUID> receiptForPosting(AppUserPrincipal a,UUID id){return jdbc.query("select receipt_id from accountant_loan_receipt_row where posting_id=? and sacco_id=? and station_id=? union all select receipt_id from lending_group_receipt_loan where posting_id=? and sacco_id=? and station_id=?",(r,n)->r.getObject(1,UUID.class),id,a.getSaccoId(),a.getStationId(),id,a.getSaccoId(),a.getStationId()).stream().findFirst();}
+    public Optional<UUID> receiptForPosting(AppUserPrincipal a,UUID id){
+        return jdbc.query("""
+            select receipt_id from accountant_loan_receipt_row where posting_id=? and sacco_id=? and station_id=?
+            union all select receipt_id from lending_group_receipt_loan where posting_id=? and sacco_id=? and station_id=?
+            union all select h.voucher_id from branch_migration_receipt h join branch_migration_loan l on l.id=h.loan_id
+              where h.id=? and l.sacco_id=? and l.station_id=?
+            """,(r,n)->r.getObject(1,UUID.class),id,a.getSaccoId(),a.getStationId(),id,a.getSaccoId(),a.getStationId(),
+            id,a.getSaccoId(),a.getStationId()).stream().findFirst();
+    }
     public List<LoanRow> repaymentLoans(AppUserPrincipal a,UUID client,String search,int page,LocalDate today){
         return jdbc.query(LOANS+" where r.sacco_id=? and r.station_id=? and m.party_id=? and a.status in ('DISBURSED','PAR','DEFAULTED') and l.loan_application_id is not null and strpos(lower(a.loan_id),?)>0 order by a.loan_id,a.id limit 26 offset ?",(org.springframework.jdbc.core.RowMapper<LoanRow>)this::loan,today,today,today,a.getSaccoId(),a.getStationId(),client,search.toLowerCase(Locale.ROOT),page*25);
     }
@@ -1003,22 +1012,28 @@ public class LoanRecordingRepository {
         select coalesce((a.financial_snapshot->'recordedCharges')::text,'') charge_snapshot,a.id,a.tenor_months,coalesce(a.first_repayment_date,r.first_payment_date) first_payment_date,a.final_due_date,
         case when a.financial_snapshot->>'calculationVersion' in ('MONTHLY_MINIMUM_V1','OPEN_ENDED_V2') then 'OPEN' else coalesce(a.financial_snapshot->>'tenureUnit','MONTHS') end tenure_unit,
         coalesce((a.financial_snapshot->>'tenureValue')::integer,a.tenor_months) tenure_value,
-        case when a.financial_snapshot->>'loanMode'='CUSTOM' then case when a.financial_snapshot->>'interestEntry'='AMOUNT' then 'AMOUNT' else coalesce(a.financial_snapshot->>'interestBasis','WHOLE_LOAN') end else 'ANNUAL' end rate_basis,
+        case when r.metadata->>'migration' is not null then a.financial_snapshot->>'migrationRateBasis'
+             when a.financial_snapshot->>'loanMode'='CUSTOM' then case when a.financial_snapshot->>'interestEntry'='AMOUNT' then 'AMOUNT' else coalesce(a.financial_snapshot->>'interestBasis','WHOLE_LOAN') end else 'ANNUAL' end rate_basis,
         (a.financial_snapshot::jsonb->>'interestRate')::numeric rate,
         case when a.financial_snapshot->>'loanMode'='CUSTOM' and a.financial_snapshot->>'interestEntry'='AMOUNT'
             then (a.financial_snapshot->>'interestAmount')::numeric end fixed_interest,
         a.financial_snapshot::jsonb->>'repaymentFrequency' frequency,
         (a.financial_snapshot::jsonb->>'numberOfPayments')::integer installments,
         (a.financial_snapshot::jsonb->>'periodicRepaymentAmount')::numeric installment,
-        i.sacco_name,coalesce(nullif(s.address_location,''),r.station_id) branch_name
+        i.sacco_name,coalesce(nullif(s.address_location,''),r.station_id) branch_name,
+        a.disbursement_date,mb.cutoff,ml.cutoff_principal,r.metadata->>'coverage' migration_coverage
         from accountant_loan_record r join loan_applications a on a.id=r.loan_id
+        left join branch_migration_loan ml on ml.id=a.id and ml.sacco_id=r.sacco_id and ml.station_id=r.station_id
+        left join branch_migration mb on mb.id=ml.batch and mb.state='POSTED'
         join registered_saccos i on i.sacco_id=r.sacco_id
         join sacco_stations s on s.sacco_id=r.sacco_id and s.station_id=r.station_id
         where a.borrower_party_id=? and r.sacco_id=? and r.station_id=? and (?::uuid is null or a.id=?)
         order by r.application_date,a.id limit 501
         """,(r,n)->new StatementTerms(r.getObject("id",UUID.class),r.getBigDecimal("rate"),r.getString("frequency"),
             r.getInt("tenor_months"),r.getInt("installments"),r.getObject("first_payment_date",LocalDate.class),
-            r.getBigDecimal("installment"),r.getString("sacco_name"),r.getString("branch_name"),r.getString("rate_basis"),r.getString("tenure_unit"),r.getInt("tenure_value"),r.getObject("final_due_date",LocalDate.class),r.getString("charge_snapshot"),r.getBigDecimal("fixed_interest")),client,a.getSaccoId(),a.getStationId(),loan,loan);}
+            r.getBigDecimal("installment"),r.getString("sacco_name"),r.getString("branch_name"),r.getString("rate_basis"),r.getString("tenure_unit"),r.getInt("tenure_value"),r.getObject("final_due_date",LocalDate.class),r.getString("charge_snapshot"),r.getBigDecimal("fixed_interest"),
+            r.getDate("cutoff")==null?null:new MigrationTerms(r.getObject("disbursement_date",LocalDate.class),r.getObject("cutoff",LocalDate.class),
+                r.getBigDecimal("cutoff_principal"),r.getString("migration_coverage"))),client,a.getSaccoId(),a.getStationId(),loan,loan);}
     public List<Choice> products(AppUserPrincipal a,String search,int page,boolean topUp){return jdbc.query("""
         select id,coalesce(product_name,loan_type) label,coalesce(tenure_unit,'MONTHS') tenure_unit,minimum_amount,maximum_amount,monthly_minimum,
              case tenure_unit when 'WEEKS' then 'WEEKLY' when 'BIWEEKS' then 'BIWEEKLY' else repayment_frequency end repayment_frequency,
@@ -1091,7 +1106,12 @@ public class LoanRecordingRepository {
                 select loan_application_id,sacco_id,station_id from loan_ledgers
                 where loan_application_id=:loan and sacco_id=:institution and station_id=:branch
             ), contract as (
-                select sum(i.interest) as opening_interest from scoped_ledger l
+                select sum(i.interest)-coalesce((select sum((s->>'interest')::numeric-(s->>'unpaidInterest')::numeric)
+                    from branch_migration_loan o join branch_migration m on m.id=o.batch
+                    cross join lateral jsonb_array_elements(m.draft->'loans') c
+                    cross join lateral jsonb_array_elements(c->'instalments') s
+                    where o.id=:loan and o.sacco_id=:institution and o.station_id=:branch and (c->>'row')::int=o.source_row),0)
+                    as opening_interest from scoped_ledger l
                 join loan_ledger_installments i on i.loan_application_id=l.loan_application_id
             ), interest_movements as (
                 select t.id as transaction_id,t.sequence,
@@ -1109,9 +1129,11 @@ public class LoanRecordingRepository {
                 select transaction_id,sequence,sum(reduction) over (order by sequence rows unbounded preceding) as interest_reduced
                 from interest_movements
             ), posted as (
-            select p.*, b.sequence as movement_sequence, balance.outstanding_interest
+            select p.*, coalesce(b.sequence,case when p.kind='IMPORTED_RECEIPT' then
+                (select v.source_row from branch_migration_receipt h join branch_migration_voucher v on v.id=h.voucher_id
+                 where h.id=p.id) end) as movement_sequence, balance.outstanding_interest
             from (
-            """+POSTS+"""
+            """+STATEMENT_POSTS+"""
                 where p.loan_id=:loan and p.sacco_id=:institution and p.station_id=:branch and p.state='POSTED'
                     and a.sacco_id=p.sacco_id and a.station_id=p.station_id
             ) p cross join contract c left join running b on b.transaction_id=p.transaction_id
@@ -1119,6 +1141,7 @@ public class LoanRecordingRepository {
                 select case
                     when exists(select from loan_ledgers l where l.loan_application_id=p.loan_id and l.monthly_principal_minimum is not null)
                       then (select sum(interest-interest_paid-excluded) from loan_monthly_minimum_cycles(p.loan_id,p.effective_date,p.recorded_at,'[]',case when p.kind='DISBURSEMENT' then 1 else b.sequence+1 end))
+                    when p.kind='IMPORTED_RECEIPT' then (select h.remaining_interest from branch_migration_receipt h where h.id=p.id)
                     when c.opening_interest is null then null
                     when p.kind='DISBURSEMENT' then c.opening_interest
                     when p.kind='FUNDING_UNDO' then 0
@@ -1165,7 +1188,7 @@ public class LoanRecordingRepository {
                 row.getBigDecimal("interest_due")));
     }
     public List<Posting> clientPosts(AppUserPrincipal a, UUID client, MovementFilter filter, int limit, int offset) {
-        return jdbc.query(POSTS+"""
+        return jdbc.query(STATEMENT_POSTS+"""
             where a.borrower_party_id=? and p.sacco_id=? and p.station_id=? and p.state='POSTED'
               and a.sacco_id=p.sacco_id and a.station_id=p.station_id
               and (?::date is null or p.effective_date>=?) and (?::date is null or p.effective_date<=?)
@@ -1176,7 +1199,8 @@ public class LoanRecordingRepository {
     }
     private String historyOrder() {
         var columns=Map.of("date","p.effective_date","loan","a.loan_id","product","r.product_name","reference","display_reference","kind","p.kind","amount","cash_amount","principal","p.principal_amount","interest","p.interest_amount","balance","p.principal_balance");
-        return ResourceTableSort.order("client-statement-movements",columns,"p.id","p.recorded_at,p.id");
+        return ResourceTableSort.order("client-statement-movements",columns,"p.id",
+            "p.recorded_at,case when p.kind='IMPORTED_RECEIPT' then (select v.source_row from branch_migration_receipt h join branch_migration_voucher v on v.id=h.voucher_id where h.id=p.id) end,p.id");
     }
     private String postWhere(){return """
         where p.sacco_id=? and p.station_id=? and a.sacco_id=p.sacco_id and a.station_id=p.station_id and portfolio_client_visible(a.sacco_id,a.station_id,a.borrower_party_id,?) and (p.kind=? or (?='PAYMENT' and p.kind='REVERSAL') or (?='DISBURSEMENT' and p.kind='FUNDING_UNDO')) and p.state='POSTED'
@@ -1259,7 +1283,10 @@ public class LoanRecordingRepository {
     public List<JournalLine> journalLines(AppUserPrincipal a,UUID journal){return jdbc.query("select g.code||' - '||g.name account,z.debit,z.credit from gl_journal_line z join gl_account g on g.id=z.account_id where z.journal_id=? and z.sacco_id=? and z.station_id=? order by z.debit desc,z.id limit 10",(r,n)->new JournalLine(r.getString(1),r.getBigDecimal(2),r.getBigDecimal(3)),journal,a.getSaccoId(),a.getStationId());}
     public List<Object[]> reversedLines(UUID journal){return jdbc.query("select account_id,credit,debit from loan_base_journal_line where journal_id=? order by account_id",(r,n)->new Object[]{r.getObject(1,UUID.class),r.getBigDecimal(2),r.getBigDecimal(3)},journal);}
     public UUID postingInterestAccount(UUID id){return jdbc.queryForObject("select interest_account_id from accountant_loan_post where id=?",UUID.class,id);}
-    public UUID principalAccount(UUID loan){return jdbc.queryForObject("select principal_account_id from accountant_loan_post where loan_id=? and kind='DISBURSEMENT'",UUID.class,loan);}
+    public UUID principalAccount(UUID loan){return jdbc.queryForObject("""
+        select principal_account_id from accountant_loan_post where loan_id=? and kind='DISBURSEMENT'
+        union all select principal_account from branch_migration_loan where id=? and branch_migration_origin(id,sacco_id,station_id)
+        """,UUID.class,loan,loan);}
     private LoanRow loan(ResultSet r,int n)throws SQLException{return new LoanRow(r.getObject("id",UUID.class),r.getString("loan_id"),r.getObject("client_id",UUID.class),r.getString("full_name"),r.getString("member_no"),r.getString("product_name"),r.getObject("application_date",LocalDate.class),r.getBigDecimal("requested_principal"),r.getBigDecimal("amount"),r.getString("status"),r.getBigDecimal("outstanding"),r.getBigDecimal("due_interest"),r.getBigDecimal("arrears"),r.getBigDecimal("future_interest"),r.getBigDecimal("principal_paid"),r.getBigDecimal("interest_paid"),r.getBoolean("topup_eligible"),r.getBigDecimal("charges"),r.getBoolean("cancel_eligible"),r.getString("loan_for"),r.getString("review_group"),r.getBigDecimal("accrued_interest"),r.getBigDecimal("penalties"));}
     private Posting posting(ResultSet r,int n)throws SQLException{return posting(r,"display_reference");}
     private Posting posting(ResultSet r,String referenceColumn)throws SQLException{

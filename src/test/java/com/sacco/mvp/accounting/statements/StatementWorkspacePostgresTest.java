@@ -10,6 +10,8 @@ import com.sacco.mvp.accounting.statements.repository.StatementRepository;
 import com.sacco.mvp.accounting.statements.service.*;
 import com.sacco.mvp.accounting.dto.OpeningBalanceDtos;
 import com.sacco.mvp.accounting.dto.VoucherDtos;
+import com.sacco.mvp.accounting.migration.repository.BranchMigrationRepository;
+import com.sacco.mvp.accounting.migration.service.*;
 import com.sacco.mvp.accounting.repository.VoucherRepository;
 import com.sacco.mvp.accounting.service.*;
 import com.sacco.mvp.domain.*;
@@ -569,6 +571,138 @@ class StatementWorkspacePostgresTest {
         assertThat(run(firstRun).snapshot()).isEqualTo(frozen);
         assertThat(run(preview()).snapshot().balances().stream()
             .filter(b->b.id().equals(bank)).findFirst().orElseThrow().opening()).isEqualByComparingTo("6000");
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans={false,true})
+    void migrationPublishesTheOpeningAndLinksEachReceiptOnce(boolean reviewGroup) throws Exception {
+        UUID client=UUID.randomUUID(),product=UUID.randomUUID();
+        jdbc.update("""
+            insert into members(id,sacco_id,station_id,member_no,full_name,status,position,is_member,password_hash,created_at)
+            values(?,?,'B1',?,'Asha','ACTIVE','MEMBER',true,'test-only',now())
+            """,client,institution,client.toString());
+        var principal=account("121002","Client principal","ASSET","LOAN_PRINCIPAL");
+        jdbc.update("""
+            insert into loan_product_settings(id,sacco_id,loan_type,active,product_status,product_code,product_name,form_schema,
+              guarantors_required,interest_rate,interest_method,repayment_frequency,min_repayment_months,max_repayment_months,
+              principal_gl_account_id,interest_gl_account_id,created_at,updated_at)
+            values(?,?,'DEVELOPMENT_LOAN',true,'ACTIVE','BIZ','Business loan','{}',0,0,'FLAT_RATE','MONTHLY',1,24,?,?,now(),now())
+            """,product,institution,principal,income);
+        var json=JsonMapper.builder().findAndAddModules().build();
+        var openings=proxy(new OpeningBalanceService(new com.sacco.mvp.accounting.repository.OpeningBalanceRepository(jdbc),
+            new VoucherRepository(jdbc),guard,mock(AuditService.class),clock,json));
+        var service=proxy(new BranchMigrationService(new BranchMigrationRepository(jdbc),new BranchMigrationReader(),guard,openings,clock,json));
+        UUID groupId=UUID.randomUUID();
+        if(reviewGroup){
+            jdbc.update("""
+                insert into lending_group(id,sacco_id,station_id,request_key,payload_hash,code,name,legal_form,identity_evidence,created_by,created_at)
+                values(?,?,'B1',?,?,'GRP1','Umoja','INFORMAL','Test group agreement',?,now())
+                """,groupId,institution,UUID.randomUUID(),"a".repeat(64),actor.getMemberId());
+            openings.configureApproval(actor,true);
+        }
+        var cutoff=from.minusDays(1);
+        var ticket=service.issue(actor,cutoff);
+        var outsider=branchActor("B2");
+        assertThatThrownBy(()->service.download(outsider,ticket.ticket())).isInstanceOf(AccessDeniedException.class);
+        var catalog=ticket.catalog();
+        String who=reviewGroup?catalog.groups().getFirst().label():catalog.clients().stream().filter(c->c.id().equals(client)).findFirst().orElseThrow().label();
+        String bankName=catalog.accounts().stream().filter(a->a.choice().id().equals(bank)).findFirst().orElseThrow().choice().label();
+        String expenseAccount=catalog.accounts().stream().filter(a->a.choice().id().equals(investments)).findFirst().orElseThrow().choice().label();
+        String capitalAccount=catalog.accounts().stream().filter(a->a.choice().id().equals(capital)).findFirst().orElseThrow().choice().label();
+        byte[] blank=new BranchMigrationWorkbook().write(catalog,cutoff,ticket.ticket(),false);
+        byte[] submitted;
+        try(var book=new org.apache.poi.xssf.usermodel.XSSFWorkbook(new java.io.ByteArrayInputStream(blank));
+            var out=new java.io.ByteArrayOutputStream()){
+            var loans=book.getSheet("Loans");var row=loans.getRow(5);
+            var input=row.getCell(2).getCellStyle();
+            assertThat(input.getVerticalAlignment()).isEqualTo(org.apache.poi.ss.usermodel.VerticalAlignment.CENTER);
+            assertThat(List.of(input.getBorderTop(),input.getBorderBottom(),input.getBorderLeft(),input.getBorderRight()))
+                .containsOnly(org.apache.poi.ss.usermodel.BorderStyle.THIN);
+            String ref=reviewGroup?"L-001":"0007";
+            if(!reviewGroup){row.getCell(0).setBlank();row.getCell(0).setCellValue(ref);}
+            row.getCell(reviewGroup?3:2).setCellValue(who);row.getCell(4).setCellValue(catalog.products().getFirst().choice().label());
+            row.getCell(5).setCellValue(cutoff.minusMonths(1));row.getCell(7).setCellValue(120);row.getCell(8).setCellValue(0);
+            row.getCell(9).setCellValue("Month");row.getCell(10).setCellValue("Flat");row.getCell(11).setCellValue("Monthly");
+            row.getCell(12).setCellValue("Active");row.getCell(13).setCellValue("From disbursement");
+            row.getCell(14).setCellValue(100);row.getCell(15).setCellValue(0);row.getCell(16).setCellValue(0);
+            var due=book.getSheet("Instalments").getRow(5);due.getCell(0).setCellValue(ref);
+            due.getCell(2).setCellValue(cutoff.plusDays(2));due.getCell(3).setCellValue(120);due.getCell(4).setCellValue(0);
+            for(int n:List.of(5,7)){
+                var header=book.getSheet("Vouchers").getRow(n);header.getCell(1).setCellValue("Receipt");header.getCell(2).setCellValue(cutoff);
+                header.getCell(3).setCellValue("Principal repayment");header.getCell(5).setCellValue(bankName);
+                var line=book.getSheet("Vouchers").getRow(n+1);line.getCell(7).setCellValue("Loan allocation");line.getCell(9).setCellValue(ref);
+                line.getCell(10).setCellValue(1);line.getCell(13).setCellValue(10);line.getCell(14).setCellValue(0);
+            }
+            var vouchersSheet=book.getSheet("Vouchers");
+            var payment=vouchersSheet.getRow(9);
+            payment.getCell(1).setCellValue("Payment");payment.getCell(2).setCellValue(cutoff);
+            payment.getCell(3).setCellValue("Purchase");payment.getCell(5).setCellValue(bankName);
+            var paymentLine=vouchersSheet.getRow(10);
+            paymentLine.getCell(7).setCellValue("Ordinary");paymentLine.getCell(8).setCellValue(expenseAccount);paymentLine.getCell(15).setCellValue(5);
+            var journal=vouchersSheet.getRow(11);
+            journal.getCell(1).setCellValue("Journal");journal.getCell(2).setCellValue(cutoff);journal.getCell(3).setCellValue("Capital contribution");
+            for(int n:List.of(12,13)){
+                var line=vouchersSheet.getRow(n);line.getCell(7).setCellValue(n==12?"Debit":"Credit");
+                line.getCell(8).setCellValue(n==12?expenseAccount:capitalAccount);line.getCell(15).setCellValue(5);
+            }
+            for(var opening:book.getSheet("Opening balances")){
+                if(opening.getRowNum()<5)continue;
+                switch(opening.getCell(0).getStringCellValue()){
+                    case "121002"->opening.getCell(3).setCellValue(100);
+                    case "311001"->opening.getCell(4).setCellValue(100);
+                }
+            }
+            book.write(out);submitted=out.toByteArray();service.preview(actor,ticket.ticket(),0,submitted);
+        }
+        var preview=service.screen(actor,ticket.ticket());
+        assertThat(preview.preview().vouchers()).hasSize(4);
+        assertThat(preview.preview().possibleDuplicates()).containsExactlyInAnyOrder(6,8);
+        assertThat(preview.preview().vouchers().stream().filter(v->v.type().equals("RECEIPT"))).allMatch(v->who.equals(v.partyName()));
+        assertThatThrownBy(()->service.confirm(actor,ticket.ticket(),0,reviewGroup)).hasMessage("migration.changed");
+        assertThat(preview.preview().loans().getFirst().instalments().getFirst().unpaidPrincipal()).isEqualByComparingTo("100");
+        assertThat(jdbc.queryForObject("select count(*) from branch_migration_loan where batch=?",Integer.class,ticket.ticket())).isZero();
+        assertThat(service.confirm(actor,ticket.ticket(),preview.revision(),reviewGroup)).isEqualTo(ticket.ticket());
+        UUID accepted=ticket.ticket();
+        if(reviewGroup){
+            assertThat(openings.proposal(actor,ticket.ticket()).state()).isEqualTo("SUBMITTED");
+            assertThat(jdbc.queryForObject("select count(*) from branch_migration_voucher where batch=?",Integer.class,ticket.ticket())).isZero();
+            assertThatThrownBy(()->openings.review(actor,ticket.ticket(),true,"Checked")).isInstanceOf(AccessDeniedException.class);
+            var reviewer=branchActor("B1");
+            openings.review(reviewer,ticket.ticket(),false,"Recheck the two same-day receipts");
+            accepted=service.revise(actor,ticket.ticket());
+            assertThat(service.revise(actor,ticket.ticket())).isEqualTo(accepted);
+            service.preview(actor,accepted,0,submitted);
+            service.confirm(actor,accepted,1,true);
+            openings.review(reviewer,accepted,true,"Verified group schedules and both receipts");
+        }
+        assertThat(service.confirm(actor,accepted,preview.revision(),reviewGroup)).isEqualTo(accepted);
+        UUID loan=jdbc.queryForObject("select id from branch_migration_loan where batch=?",UUID.class,accepted);
+        assertThat(jdbc.queryForObject("select principal-principal_paid from loan_ledgers where loan_application_id=?",BigDecimal.class,loan)).isEqualByComparingTo("100");
+        assertThat(jdbc.queryForList("select number from branch_migration_document where batch=?",String.class,accepted)).hasSize(4).doesNotHaveDuplicates();
+        var filter=new VoucherDtos.Filter("",null,null,"IMPORTED","newest",0);
+        for(var type:List.of(VoucherDtos.Type.PAYMENT,VoucherDtos.Type.JOURNAL)){
+            var header=vouchers.list(actor,type,filter).rows().getFirst();
+            var document=vouchers.export(actor,type,header.id());
+            assertThat(document.total()).isEqualByComparingTo("5");
+            assertThat(document.transactions().stream().flatMap(t->t.postings().stream()).map(VoucherDtos.Entry::side)).containsExactlyInAnyOrder("DEBIT","CREDIT");
+        }
+        var receipts=vouchers.list(actor,VoucherDtos.Type.RECEIPT,filter).rows();
+        assertThat(receipts).hasSize(2);
+        for(var receipt:receipts){
+            var detail=vouchers.view(actor,VoucherDtos.Type.RECEIPT,receipt.id());
+            assertThat(detail.status()).isEqualTo("IMPORTED");assertThat(detail.transactions()).hasSize(1);
+            assertThat(detail.total()).isEqualByComparingTo("10");assertThat(detail.journalId()).isNull();
+        }
+        var history=new com.sacco.mvp.accounting.loans.repository.LoanRecordingRepository(jdbc);
+        var movements=history.statementPosts(actor,loan,25,0);
+        assertThat(movements).hasSize(2);
+        for(var movement:movements)assertThat(history.receiptForPosting(actor,movement.posting().id()))
+            .hasValueSatisfying(receiptId->assertThat(receipts).anyMatch(receipt->receipt.id().equals(receiptId)));
+        var statementTerms=history.statementTerms(actor,reviewGroup?
+            jdbc.queryForObject("select borrower_party_id from loan_applications where id=?",UUID.class,loan):client,loan).getFirst();
+        assertThat(statementTerms.migration().principal()).isEqualByComparingTo("100");
+        assertThat(jdbc.queryForList("select remaining_principal from branch_migration_receipt where loan_id=? order by remaining_principal",BigDecimal.class,loan))
+            .usingElementComparator(BigDecimal::compareTo).containsExactly(new BigDecimal("100"),new BigDecimal("110"));
     }
 
     @Test void openingPostsDirectlyWithoutDescriptionOrUploadAndRetainsItsMode() {

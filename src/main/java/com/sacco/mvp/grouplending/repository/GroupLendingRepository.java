@@ -17,15 +17,21 @@ import java.util.*;
 public class GroupLendingRepository {
     private final JdbcTemplate jdbc;
 
-    public List<MemberLoanApplication> memberLoanApplications(AppUserPrincipal actor,UUID group,int page) {
+    public List<MemberLoanApplication> memberLoanApplications(AppUserPrincipal actor,UUID group,int page,UUID officer) {
         return jdbc.query("""
-            select a.id,a.principal,a.recorded_at,case when d.batch_id is not null then 'DISBURSED' else l.status end status
+            select a.id,a.principal,a.recorded_at,case when d.batch_id is not null then 'DISBURSED' else l.status end status,null::text loan_number
             from member_group_application a join member_group_loan m on m.application_id=a.id and m.line_no=1
             join loan_applications l on l.id=m.loan_id left join member_group_disbursement d on d.application_id=a.id
             where a.group_id=? and a.sacco_id=? and a.station_id=?
-            order by a.recorded_at desc,a.id limit 26 offset ?
+            union all
+            select ml.id,ml.initial_principal,l.disbursement_date::timestamp at time zone 'Africa/Dar_es_Salaam',l.status,l.loan_id
+            from branch_migration_loan ml join loan_applications l on l.id=ml.id
+            where ml.group_id=? and ml.sacco_id=? and ml.station_id=?
+              and portfolio_client_visible(ml.sacco_id,ml.station_id,l.borrower_party_id,?)
+            order by recorded_at desc,id limit 26 offset ?
             """,(r,n)->new MemberLoanApplication(r.getObject("id",UUID.class),r.getBigDecimal("principal"),r.getString("status"),
-            r.getObject("recorded_at",OffsetDateTime.class)),group,actor.getSaccoId(),actor.getStationId(),page*25);
+            r.getObject("recorded_at",OffsetDateTime.class),r.getString("loan_number")),group,actor.getSaccoId(),actor.getStationId(),
+            group,actor.getSaccoId(),actor.getStationId(),officer,page*25);
     }
     private static final String GROUPS = """
         select g.*,(select count(*) from lending_group_member gm where gm.group_id=g.id and gm.ends_on is null) members

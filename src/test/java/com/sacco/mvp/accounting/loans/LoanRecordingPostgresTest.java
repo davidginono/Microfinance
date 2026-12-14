@@ -2034,6 +2034,39 @@ class LoanRecordingPostgresTest {
         assertThat(jdbc.queryForObject("select count(*) from gl_transaction_code where sacco_id=? and system_key is not null",Integer.class,institution)).isEqualTo(2);
     }
     @BeforeAll void start(){context=new AnnotationConfigApplicationContext(Config.class);jdbc=context.getBean(JdbcTemplate.class);service=context.getBean(LoanRecordingService.class);ledger=context.getBean(LoanRepaymentLedgerService.class);}
+    @Test void firstPaymentAfterMigrationUsesTheVerifiedOpeningOnce() {
+        var cutoff=TODAY.minusDays(2);
+        var clock=context.getBean(ApplicationClock.class);
+        var json=context.getBean(ObjectMapper.class);
+        var access=context.getBean(GeneralLedgerService.class);
+        var repo=new com.sacco.mvp.accounting.migration.repository.BranchMigrationRepository(jdbc);
+        var openings=new com.sacco.mvp.accounting.service.OpeningBalanceService(
+            new com.sacco.mvp.accounting.repository.OpeningBalanceRepository(jdbc),new VoucherRepository(jdbc),access,context.getBean(AuditService.class),clock,json);
+        var migration=new com.sacco.mvp.accounting.migration.service.BranchMigrationService(repo,
+            new com.sacco.mvp.accounting.migration.service.BranchMigrationReader(),access,openings,clock,json);
+        account("CAPITAL","EQUITY","CREDIT","POSTING","CAPITAL");
+        var tx=new org.springframework.transaction.support.TransactionTemplate(context.getBean(org.springframework.transaction.PlatformTransactionManager.class));
+        UUID loan=tx.execute(s->{
+            var download=migration.issue(actor,cutoff);
+            var amount=new BigDecimal("120.00");var outstanding=new BigDecimal("100.00");var zero=BigDecimal.ZERO;
+            var schedule=new com.sacco.mvp.accounting.migration.dto.MigrationData.Instalment(1,cutoff,amount,zero,outstanding,zero);
+            var old=new com.sacco.mvp.accounting.migration.dto.MigrationData.Loan(6,client,null,product,"Client","Business",principal,interest,
+                cutoff.minusMonths(1),cutoff,amount,zero,"Month","Flat","Monthly","Active","Cutoff only",outstanding,zero,zero,List.of(schedule),List.of());
+            var preview=new com.sacco.mvp.accounting.migration.dto.MigrationData.Preview(cutoff,List.of(old),List.of(),
+                List.of(new com.sacco.mvp.accounting.dto.OpeningBalanceDtos.RowForm("LOANS","100","0"),
+                    new com.sacco.mvp.accounting.dto.OpeningBalanceDtos.RowForm("CAPITAL","0","100")));
+            repo.stage(actor,download.ticket(),0,json.writeValueAsString(preview));
+            migration.confirm(actor,download.ticket(),1,false);
+            return jdbc.queryForObject("select id from branch_migration_loan where batch=?",UUID.class,download.ticket());
+        });
+        var form=new PostForm();form.setLoanId(loan);form.setEffectiveDate(TODAY);form.setMoneyAccountId(cash);
+        form.setAmount(new BigDecimal("10.00"));form.setReference("FIRST-LIVE-RECEIPT");form.setInterestAccountId(interest);
+        var payment=service.repay(actor,form);
+        assertThat(service.repay(actor,form).id()).isEqualTo(payment.id());
+        assertThat(jdbc.queryForObject("select principal-principal_paid from loan_ledgers where loan_application_id=?",BigDecimal.class,loan))
+            .isEqualByComparingTo("90.00");
+        assertThat(jdbc.queryForObject("select count(*) from loan_repayment_transactions where loan_application_id=?",Integer.class,loan)).isOne();
+    }
     @AfterAll void stop(){if(context!=null)context.close();}
     @BeforeEach void fixture(){
         when(context.getBean(ApplicationClock.class).now()).thenReturn(OffsetDateTime.parse("2026-10-08T12:00:00+03:00"));

@@ -129,6 +129,19 @@ public class OpeningBalanceRepository {
             select branch_opening_controls_agree(?,?,?,?)
             """,Boolean.class,id,a.getSaccoId(),a.getStationId(),date));
     }
+    public boolean migration(AppUserPrincipal a,UUID id) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("select exists(select 1 from branch_migration where id=? and sacco_id=? and station_id=? and state<>'DRAFT')",
+            Boolean.class,id,a.getSaccoId(),a.getStationId()));
+    }
+    public boolean migrationPortfolio(AppUserPrincipal a,UUID id,UUID officer) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+            select not exists(select 1 from branch_migration m cross join lateral (
+              select (l->>'client')::uuid client from jsonb_array_elements(m.draft->'loans') l union all
+              select (v->>'party')::uuid from jsonb_array_elements(m.draft->'vouchers') v
+            ) p join members c on c.id=p.client where m.id=? and m.sacco_id=? and m.station_id=?
+              and not portfolio_client_visible(m.sacco_id,m.station_id,c.id,?))
+            """,Boolean.class,id,a.getSaccoId(),a.getStationId(),officer));
+    }
 
     public Evidence evidence(AppUserPrincipal a,UUID id) {
         return jdbc.queryForObject("""

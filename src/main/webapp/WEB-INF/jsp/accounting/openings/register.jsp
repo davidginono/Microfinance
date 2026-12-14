@@ -11,6 +11,9 @@
 <section class="erp-table-wrap" data-resource-table="opening-balances" data-table-workspace>
     <div class="app-table-titlebar">
         <h1 class="erp-panel-title"><spring:message code="openings.title" /></h1>
+        <sec:authorize access="@access.has(principal,'BRANCH_MIGRATION_CREATE')">
+            <c:if test="${empty baseline}"><a class="app-btn" href="<c:url value='/finance/opening-balances/migration'/>"><spring:message code="migration.title"/></a></c:if>
+        </sec:authorize>
         <sec:authorize access="@access.has(principal,'ACCOUNTING_OPENING_BALANCES_CREATE')">
             <c:if test="${empty baseline or not baseline.archived}">
                 <a class="app-btn btn-launch" href="<c:url value='/finance/opening-balances/new' />">

@@ -78,7 +78,7 @@ public final class ThermalVoucherPdf {
         String totalKey = v.type() == Type.RECEIPT && v.reversesId() == null ? "batch.total" : "voucher.print.totalAmount";
         strip.amount(label(totalKey), money.format(v.total()), true);
         strip.rule();
-        strip.text(label("voucher.postedBy") + " " + v.postedByName());
+        strip.text(label(v.imported()?"migration.importedBy":"voucher.postedBy") + " " + v.postedByName());
         strip.text(v.postedAt().atZoneSameInstant(ZoneId.of("Africa/Dar_es_Salaam"))
                 .format(DateTimeFormatter.ofPattern("dd/MM/uuuu HH:mm z", Locale.ENGLISH)));
     }

@@ -187,6 +187,12 @@ public class SimpleGroupLoanRepository {
     }
     public boolean partyContract(AppUserPrincipal a,UUID party){return Boolean.TRUE.equals(jdbc.queryForObject("select exists(select 1 from staff_group_loan c join loan_applications l on l.id=c.loan_id where l.borrower_party_id=? and c.sacco_id=? and c.station_id=? and l.sacco_id=c.sacco_id and l.station_id=c.station_id)",Boolean.class,party,a.getSaccoId(),a.getStationId()));}
     public boolean simple(AppUserPrincipal a,UUID loan) {return Boolean.TRUE.equals(jdbc.queryForObject("select exists(select 1 from staff_group_loan where loan_id=? and sacco_id=? and station_id=?)",Boolean.class,loan,a.getSaccoId(),a.getStationId()));}
+    public boolean jointCollection(AppUserPrincipal a,UUID loan){
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+            select exists(select 1 from staff_group_loan where loan_id=? and sacco_id=? and station_id=?
+                union all select 1 from branch_migration_loan where id=? and sacco_id=? and station_id=? and client_id is null)
+            """,Boolean.class,loan,a.getSaccoId(),a.getStationId(),loan,a.getSaccoId(),a.getStationId()));
+    }
     public String fingerprint(String input){return jdbc.queryForObject("select encode(sha256(convert_to(loan_group_canonical(?::jsonb)::text,'UTF8')),'hex')",String.class,input);}
     public Optional<UUID> retry(AppUserPrincipal a,UUID key,String fingerprint){var rows=jdbc.queryForList("select g.loan_id,g.request_hash,r.actor_id from accountant_loan_record r join staff_group_loan g on g.loan_id=r.loan_id where r.sacco_id=? and r.station_id=? and r.request_key=?",a.getSaccoId(),a.getStationId(),key);if(rows.isEmpty())return Optional.empty();var row=rows.getFirst();if(!a.getMemberId().equals(row.get("actor_id"))||!fingerprint.equals(row.get("request_hash")))throw new IllegalArgumentException("simpleGroup.error.changed");return Optional.of((UUID)row.get("loan_id"));}
     public boolean related(AppUserPrincipal a,UUID loan){return Boolean.TRUE.equals(jdbc.queryForObject("select exists(select 1 from staff_group_borrower b join staff_group_loan g on g.loan_id=b.loan_id where b.loan_id=? and b.client_id=? and g.sacco_id=? and g.station_id=?)",Boolean.class,loan,a.getMemberId(),a.getSaccoId(),a.getStationId()));}

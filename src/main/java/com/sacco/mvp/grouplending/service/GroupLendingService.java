@@ -32,7 +32,7 @@ public class GroupLendingService {
     @Transactional(readOnly=true)
     public Page<MemberLoanApplication> memberLoanApplications(AppUserPrincipal actor,UUID group,int page) {
         authorize(actor,"VIEW");access.requireActor(actor,"LOAN_RECORDING_VIEW");query("",page);
-        var rows=groups.memberLoanApplications(actor,group,page);
+        var rows=groups.memberLoanApplications(actor,group,page,access.portfolioOfficer(actor));
         return new Page<>(rows.stream().limit(25).toList(),page,rows.size()>25);
     }
     @Transactional public UUID create(AppUserPrincipal a,GroupForm f) {

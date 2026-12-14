@@ -291,8 +291,8 @@ public class SimpleGroupLoanService {
     @Transactional public boolean fund(AppUserPrincipal a,UUID loan,UUID posting,UUID journal,LocalDate day){
         access.requireActor(a,"DISBURSEMENT_QUEUE_DISBURSE");if(!records.simple(a,loan))return false;access.requireActor(a,"GROUP_LENDING_EXECUTE");check(!records.related(a,loan),"independent");check(records.mayFund(a,loan,day),"funding");records.funding(a,loan,posting,journal,clock.now());return true;
     }
-    @Transactional(readOnly=true) public void payment(AppUserPrincipal a,UUID loan,String payer){if(records.simple(a,loan)){access.requireActor(a,"GROUP_LENDING_POST");text(payer,160);}}
-    @Transactional(readOnly=true) public void correction(AppUserPrincipal a,UUID loan){if(records.simple(a,loan))access.requireActor(a,"GROUP_LENDING_REVERSE");}
+    @Transactional(readOnly=true) public void payment(AppUserPrincipal a,UUID loan,String payer){if(records.jointCollection(a,loan)){access.requireActor(a,"GROUP_LENDING_POST");text(payer,160);}}
+    @Transactional(readOnly=true) public void correction(AppUserPrincipal a,UUID loan){if(records.jointCollection(a,loan))access.requireActor(a,"GROUP_LENDING_REVERSE");}
     @Transactional public void recordGuarantors(AppUserPrincipal a,UUID loan,RecordForm f){
         access.requireActor(a,"LOAN_RECORDING_CREATE");var people=f.getApplicationDetails().getGuarantors();
         if(people.isEmpty())return;

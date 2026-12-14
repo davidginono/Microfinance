@@ -142,6 +142,14 @@ public class OpeningBalanceService {
     @Transactional(timeout=25)
     public void review(AppUserPrincipal actor,UUID id,boolean approved,String reason) {
         authorize(actor,"APPROVE");
+        if(openings.migration(actor,id)){
+            var claims=ledger.actorClaims(actor);
+            com.sacco.mvp.security.MissingPermissionException.requireAll(claims::contains,
+                com.sacco.mvp.domain.UserClaim.BRANCH_MIGRATION_APPROVE,com.sacco.mvp.domain.UserClaim.LOAN_RECORDING_VIEW,
+                com.sacco.mvp.domain.UserClaim.CLIENT_ONBOARDING_VIEW,com.sacco.mvp.domain.UserClaim.GROUP_LENDING_VIEW,
+                com.sacco.mvp.domain.UserClaim.LOAN_PRODUCTS_VIEW,com.sacco.mvp.domain.UserClaim.ACCOUNTING_ACCOUNTS_VIEW);
+            if(!openings.migrationPortfolio(actor,id,ledger.portfolioOfficer(actor)))throw new AccessDeniedException("Migration outside portfolio");
+        }
         require(reason!=null && !reason.isBlank(),"reason");
         String note=text(reason,500,"reason");
         openings.lockBranch(actor);
@@ -182,6 +190,11 @@ public class OpeningBalanceService {
 
     private Proposal scoped(AppUserPrincipal actor,UUID id) {
         return openings.find(actor,id).orElseThrow(()->new AccessDeniedException("Opening balance unavailable"));
+    }
+    @Transactional(readOnly=true)
+    public boolean isMigration(AppUserPrincipal actor,UUID id){
+        authorize(actor,"VIEW");
+        return openings.migration(actor,id);
     }
 
     private Baseline verifyBoundary(AppUserPrincipal actor,java.time.LocalDate date,UUID replaces) {

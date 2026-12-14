@@ -78,8 +78,8 @@ public class VoucherPdfService {
             }
         }
         totals.add(field("voucher.print.totalAmount",money(v.total(),locale),locale));
-        var posting=new ArrayList<Field>(List.of(field("voucher.postedBy",v.postedByName(),locale),
-            field("voucher.postedAt",v.postedAt().atZoneSameInstant(java.time.ZoneId.of("Africa/Dar_es_Salaam")).format(DateTimeFormatter.ofPattern("dd/MM/uuuu HH:mm:ss z")),locale),
+        var posting=new ArrayList<Field>(List.of(field(v.imported()?"migration.importedBy":"voucher.postedBy",v.postedByName(),locale),
+            field(v.imported()?"migration.importedAt":"voucher.postedAt",v.postedAt().atZoneSameInstant(java.time.ZoneId.of("Africa/Dar_es_Salaam")).format(DateTimeFormatter.ofPattern("dd/MM/uuuu HH:mm:ss z")),locale),
             field("voucher.status",label("voucher.status."+v.status(),locale),locale)));
         if(v.equityMovement()!=null)posting.add(field("fs.setup.category",label("fs.movement."+v.equityMovement(),locale),locale));
         if(v.reversesId()!=null)posting.add(field("voucher.reversal",v.reference(),locale));
@@ -158,8 +158,8 @@ public class VoucherPdfService {
             total("voucher.total");y-=10;
             section(label("voucher.print.narration",locale));paragraph(v.description().isBlank()?"-":v.description(),9,ink);
             section(label("voucher.print.postingRecord",locale));
-            paragraph(label("voucher.postedBy",locale)+": "+v.postedByName(),9,ink);
-            paragraph(label("voucher.postedAt",locale)+": "+v.postedAt().atZoneSameInstant(java.time.ZoneId.of("Africa/Dar_es_Salaam")).format(DateTimeFormatter.ofPattern("dd/MM/uuuu HH:mm:ss z")),9,muted);
+            paragraph(label(v.imported()?"migration.importedBy":"voucher.postedBy",locale)+": "+v.postedByName(),9,ink);
+            paragraph(label(v.imported()?"migration.importedAt":"voucher.postedAt",locale)+": "+v.postedAt().atZoneSameInstant(java.time.ZoneId.of("Africa/Dar_es_Salaam")).format(DateTimeFormatter.ofPattern("dd/MM/uuuu HH:mm:ss z")),9,muted);
             if(v.reversesId()!=null)paragraph(label("voucher.reversal",locale)+": "+v.reference(),9,muted);
             if(v.reversedBy()!=null)paragraph(label("voucher.reversedHelp",locale)+" "+Objects.toString(v.reversedByNumber(),""),9,muted);
             close();

@@ -51,7 +51,15 @@ final class VoucherRegisterQuery {
     static List<RegisterRow> list(JdbcTemplate jdbc, RegisterScope scope, Filter filter,
                                   String postedSql, List<?> postedArgs) {
         var args = new ArrayList<Object>(postedArgs);
-        String sources = POSTED.formatted(postedSql);
+        String sources = POSTED.formatted(postedSql) + """
+             union all select v.id,v.sacco_id,v.station_id,v.number,v.effective_date,v.party,v.description,
+                 jsonb_array_length(v.lines),v.total,'IMPORTED',false,false
+             from branch_migration_document v
+             where v.sacco_id=? and v.station_id=? and v.type=? and (not v.has_loan or ?) and (not v.has_group or ?)
+               and (v.client_id is null or portfolio_client_visible(v.sacco_id,v.station_id,v.client_id,?))
+            """;
+        args.addAll(List.of(scope.institution(),scope.branch(),scope.type().name(),scope.viewLoans(),scope.viewGroups()));
+        args.add(scope.officer());
         if (scope.canViewApprovals() && (filter.status().isEmpty() || isApprovalStatus(filter.status()))) {
             sources += " union all " + APPROVALS;
             args.add(scope.postingMaker());

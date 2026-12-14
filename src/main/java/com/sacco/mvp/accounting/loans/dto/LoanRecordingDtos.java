@@ -335,7 +335,12 @@ public final class LoanRecordingDtos {
     public record StatementMovements(Page<Posting> page, Choice loan, Choice product) {}
     public record Totals(long count, BigDecimal amount, BigDecimal principal, BigDecimal interest) {}
     public record StatementTerms(UUID loanId, BigDecimal rate, String frequency, int months, int installments,
-        LocalDate firstPaymentDate, BigDecimal installment, String institution, String branch, String rateBasis, String tenureUnit, int tenureValue, LocalDate maturityDate,String chargeSnapshot,BigDecimal fixedInterest) {
+        LocalDate firstPaymentDate, BigDecimal installment, String institution, String branch, String rateBasis, String tenureUnit, int tenureValue, LocalDate maturityDate,String chargeSnapshot,BigDecimal fixedInterest,MigrationTerms migration) {
+        public StatementTerms(UUID loanId,BigDecimal rate,String frequency,int months,int installments,LocalDate firstPaymentDate,
+            BigDecimal installment,String institution,String branch,String rateBasis,String tenureUnit,int tenureValue,
+            LocalDate maturityDate,String chargeSnapshot,BigDecimal fixedInterest){
+            this(loanId,rate,frequency,months,installments,firstPaymentDate,installment,institution,branch,rateBasis,tenureUnit,tenureValue,maturityDate,chargeSnapshot,fixedInterest,null);
+        }
         public StatementTerms(UUID loanId,BigDecimal rate,String frequency,int months,int installments,LocalDate firstPaymentDate,BigDecimal installment,String institution,String branch,String rateBasis,String tenureUnit,int tenureValue,LocalDate maturityDate){this(loanId,rate,frequency,months,installments,firstPaymentDate,installment,institution,branch,rateBasis,tenureUnit,tenureValue,maturityDate,"",null);}
         public StatementTerms(UUID loanId,BigDecimal rate,String frequency,int months,int installments,LocalDate firstPaymentDate,BigDecimal installment,String institution,String branch){this(loanId,rate,frequency,months,installments,firstPaymentDate,installment,institution,branch,"ANNUAL","MONTHS",months,null);}
         public LocalDate lastPaymentDate() {
@@ -345,6 +350,7 @@ public final class LoanRecordingDtos {
         }
     }
 
+    public record MigrationTerms(LocalDate funded,LocalDate cutoff,BigDecimal principal,String coverage) {}
     public record BranchLoan(UUID id,String number,String client,String product,String status,BigDecimal principal,LocalDate disbursed,String reviewGroup) {
         public BranchLoan(UUID id,String number,String client,String product,String status,BigDecimal principal,LocalDate disbursed) {
             this(id,number,client,product,status,principal,disbursed,null);

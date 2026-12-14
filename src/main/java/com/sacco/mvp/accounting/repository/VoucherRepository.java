@@ -112,6 +112,57 @@ public class VoucherRepository {
                 return new Entry(debit?"DEBIT":"CREDIT",account,r.getBigDecimal(debit?"debit":"credit"));
             },institution,branch,journal);
     }
+    public record ImportedDocument(Voucher voucher,boolean loan,boolean group){}
+    public Optional<ImportedDocument> imported(String institution,String branch,Type type,UUID id,UUID officer){
+        return jdbc.query("""
+            select v.id,v.number,v.type,v.effective_date,v.party,v.number reference,v.description,'' evidence,
+                   v.money_account money_account_id,v.total,jsonb_array_length(v.lines) transaction_count,
+                   null::uuid journal_id,v.maker posted_by,m.full_name posted_by_name,v.import_time posted_at,
+                   null::uuid reverses_id,null::uuid reversed_by,null::text reversed_by_number,i.sacco_name institution_name,
+                   coalesce(nullif(s.address_location,''),v.station_id) branch_name,v.client_id,v.client_number,
+                   null::text equity_movement,'BRANCH_MIGRATION' source_type,null::text source_reference,v.has_loan,v.has_group
+            from branch_migration_document v join members m on m.id=v.maker
+            join registered_saccos i on i.sacco_id=v.sacco_id
+            join sacco_stations s on (s.sacco_id,s.station_id)=(v.sacco_id,v.station_id)
+            where v.id=? and v.sacco_id=? and v.station_id=? and v.type=?
+              and (v.client_id is null or portfolio_client_visible(v.sacco_id,v.station_id,v.client_id,?))
+            """,(r,n)->new ImportedDocument(voucher(r,n),r.getBoolean("has_loan"),r.getBoolean("has_group")),
+            id,institution,branch,type.name(),officer).stream().findFirst();
+    }
+    public List<Transaction> importedTransactions(String institution,String branch,UUID id){
+        return jdbc.query("""
+            select l.ord,(l.item->>'amount')::numeric line_amount,
+                coalesce(a.loan_id,v.description) description,coalesce(l.item->>'charge','') charge,
+                e.side,e.amount,g.id,g.code,g.name,g.purpose
+            from branch_migration_document v cross join lateral jsonb_array_elements(v.lines) with ordinality l(item,ord)
+            left join branch_migration_loan ml on (ml.id,ml.sacco_id,ml.station_id)=((l.item->>'loanId')::uuid,v.sacco_id,v.station_id)
+            left join loan_applications a on a.id=ml.id
+            cross join lateral (values
+                (case when v.type='RECEIPT' then 'DEBIT' else 'CREDIT' end,v.money_account,(l.item->>'amount')::numeric),
+                (case when v.type='PAYMENT' or l.item->>'kind'='Debit' then 'DEBIT' else 'CREDIT' end,
+                    (l.item->>'account')::uuid,(l.item->>'amount')::numeric),
+                ('CREDIT',ml.principal_account,(l.item->>'principal')::numeric),
+                ('CREDIT',ml.interest_account,(l.item->>'interest')::numeric),
+                ('CREDIT',(l.item->>'chargeAccount')::uuid,(l.item->>'amount')::numeric)
+            ) e(side,account_id,amount)
+            join gl_account g on g.id=e.account_id and g.sacco_id=v.sacco_id and e.amount>0
+            where v.id=? and v.sacco_id=? and v.station_id=? order by l.ord,e.side desc,g.code
+            """,r->{
+                var rows=new ArrayList<Transaction>();List<Entry> entries=null;int previous=0;
+                while(r.next()){
+                    int n=r.getInt("ord");
+                    if(n!=previous){
+                        entries=new ArrayList<>();
+                        rows.add(new Transaction(id,n,null,null,r.getString("charge"),"TOTAL",r.getString("description"),
+                            r.getBigDecimal("line_amount"),null,null,entries));
+                        previous=n;
+                    }
+                    entries.add(new Entry(r.getString("side"),new Account(r.getObject("id",UUID.class),r.getString("code"),
+                        r.getString("name"),r.getString("purpose")),r.getBigDecimal("amount")));
+                }
+                return rows;
+            },id,institution,branch);
+    }
     public List<RegisterRow> list(RegisterScope scope,Filter filter,boolean includeSystem){
         String headers=includeSystem?HEAD+" union all "+SYSTEM_HEAD:HEAD;
         String posted="select v.* from ("+headers+") v where v.sacco_id=? and v.station_id=? and v.type=?";

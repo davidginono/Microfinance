@@ -89,11 +89,15 @@ public class VoucherService {
     }
     RegisterScope registerScope(AppUserPrincipal actor,Type type){
         UUID postingMaker=approvals.hasLivePostingAccess(actor,type,true)?actor.getMemberId():null;
+        var claims=ledger.actorClaims(actor);
+        boolean loans=claims.contains(com.sacco.mvp.domain.UserClaim.LOAN_RECORDING_VIEW);
+        boolean groups=claims.contains(com.sacco.mvp.domain.UserClaim.GROUP_LENDING_VIEW);
+        UUID officer=ledger.portfolioOfficer(actor);
         if(actor.getClaims().contains("VOUCHER_WORKSPACE_VIEW"))try {
             approvals.authorize(actor,"VOUCHER_WORKSPACE_VIEW");
-            return new RegisterScope(actor.getSaccoId(),actor.getStationId(),type,true,null,postingMaker);
+            return new RegisterScope(actor.getSaccoId(),actor.getStationId(),type,true,null,postingMaker,officer,loans,groups);
         }catch(AccessDeniedException denied){/* Own vouchers remain available through voucher-type access. */}
-        return new RegisterScope(actor.getSaccoId(),actor.getStationId(),type,false,postingMaker,postingMaker);
+        return new RegisterScope(actor.getSaccoId(),actor.getStationId(),type,false,postingMaker,postingMaker,officer,loans,groups);
     }
     @Transactional(readOnly=true)
     public Voucher view(AppUserPrincipal actor,Type type,UUID id){authorize(actor,type,"VIEW");return readDocument(actor,type,id,false);}
@@ -135,6 +139,15 @@ public class VoucherService {
     private Voucher readDocument(AppUserPrincipal actor,Type type,UUID id,boolean export){
         var ordinary=vouchers.find(actor.getSaccoId(),actor.getStationId(),type,id,false);
         if(ordinary.isPresent())return details(ordinary.get());
+        var imported=vouchers.imported(actor.getSaccoId(),actor.getStationId(),type,id,ledger.portfolioOfficer(actor));
+        if(imported.isPresent()){
+            var doc=imported.get();
+            if(doc.loan())ledger.requireActor(actor,"LOAN_RECORDING_VIEW");
+            if(doc.group())ledger.requireActor(actor,"GROUP_LENDING_VIEW");
+            if(export && doc.loan())ledger.requireActor(actor,"LOAN_RECORDING_EXPORT");
+            if(export && doc.group())ledger.requireActor(actor,"GROUP_LENDING_EXPORT");
+            return withTransactions(doc.voucher(),vouchers.importedTransactions(actor.getSaccoId(),actor.getStationId(),id));
+        }
         ledger.requireActor(actor,"LOAN_RECORDING_VIEW");
         if(export)ledger.requireActor(actor,"LOAN_RECORDING_EXPORT");
         var v=vouchers.findSystem(actor.getSaccoId(),actor.getStationId(),type,id)
@@ -479,6 +492,6 @@ public class VoucherService {
     }catch(java.security.NoSuchAlgorithmException e){throw new IllegalStateException(e);}}
     private static void text(String s,int max,boolean required,String field){boolean multiline=field.equals("equityReason")||field.equals("description")||field.endsWith(".description");require(s!=null && (!required || !s.isBlank()) && s.length()<=max && s.chars().noneMatch(c->c<32 && !(multiline && (c=='\n'||c=='\r'||c=='\t'))),field,"text");}
     private static void query(String search,int page){require(search!=null && search.length()<=100 && page>=0 && page<=1000,"","filter");}
-    static void validateFilter(Filter f){require(f!=null,"","filter");query(f.search(),f.page());require(Set.of(10,25,30,50).contains(f.size()),"","filter");require(Set.of("","POSTED","REVERSED","REVERSAL","APPROVED_NOT_POSTED","POSTING_FAILED").contains(f.status()) && com.sacco.mvp.accounting.dto.RegisterSort.valid(f.sort(),Set.of("number","date","party","reference","transactions","amount","status")) && (f.from()==null || f.through()==null || !f.through().isBefore(f.from())),"","filter");}
+    static void validateFilter(Filter f){require(f!=null,"","filter");query(f.search(),f.page());require(Set.of(10,25,30,50).contains(f.size()),"","filter");require(Set.of("","POSTED","IMPORTED","REVERSED","REVERSAL","APPROVED_NOT_POSTED","POSTING_FAILED").contains(f.status()) && com.sacco.mvp.accounting.dto.RegisterSort.valid(f.sort(),Set.of("number","date","party","reference","transactions","amount","status")) && (f.from()==null || f.through()==null || !f.through().isBefore(f.from())),"","filter");}
     private static void require(boolean ok,String field,String code){if(!ok)throw new Invalid(field,code);}
 }

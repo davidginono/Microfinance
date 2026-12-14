@@ -1,13 +1,14 @@
 <%@ taglib prefix="loanui" tagdir="/WEB-INF/tags" %>
 <c:if test="${not empty memberLoanApplications.rows or memberLoanApplications.page>0}">
     <section class="erp-table-wrap" data-resource-table="member-loan-applications">
-        <h2><spring:message code="memberGroup.separate"/></h2>
+        <h2><spring:message code="migration.groupContracts"/></h2>
         <div class="erp-table-scroll">
             <table class="erp-table" data-table-sort-mode="none" data-table-sort-reason="application-history">
                 <thead><tr><th scope="col"><spring:message code="memberGroup.reference"/></th><th scope="col"><spring:message code="voucher.date"/></th><th scope="col"><spring:message code="memberGroup.amount"/></th><th scope="col"><spring:message code="voucher.status"/></th></tr></thead>
                 <tbody>
                     <c:forEach items="${memberLoanApplications.rows}" var="loan">
-                        <tr><td><a class="resource-table-id-link" href="<c:url value='/finance/member-group-loans/${loan.id}'/>">GL-<c:out value="${loan.id}"/></a></td>
+                        <tr><td><c:choose><c:when test="${not empty loan.loanNumber}"><a class="resource-table-id-link" href="<c:url value='/finance/loan-records/${loan.id}'/>"><c:out value="${loan.loanNumber}"/></a></c:when>
+                            <c:otherwise><a class="resource-table-id-link" href="<c:url value='/finance/member-group-loans/${loan.id}'/>">GL-<c:out value="${loan.id}"/></a></c:otherwise></c:choose></td>
                             <td><c:out value="${appTime:display(loan.recordedAt)}"/></td><td><c:out value="${loan.amount}"/></td><td><loanui:loanStatus status="${loan.status}"/></td></tr>
                     </c:forEach>
                 </tbody>
