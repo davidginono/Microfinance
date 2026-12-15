@@ -31,7 +31,7 @@
             });
             refresh();
         }
-        for (const form of document.querySelectorAll('[data-workflow-rule], [data-workflow-loan]')) {
+        for (const form of document.querySelectorAll('[data-workflow-rule]')) {
             if (form.dataset.workflowReady) continue;
             form.dataset.workflowReady = 'true';
             const refresh = () => {
@@ -41,8 +41,6 @@
                     field.querySelector('select').disabled = !show;
                     field.querySelector('select').required = show;
                 });
-                const sender = form.querySelector('[data-workflow-sender]');
-                if (sender) sender.hidden = form.elements.route.value !== 'DIRECT';
             };
             form.addEventListener('change', refresh);
             refresh();

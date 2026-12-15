@@ -10,7 +10,7 @@
         <c:otherwise><p><spring:message code="workflows.branch"/> · <c:out value="${branch}"/></p></c:otherwise></c:choose>
     <c:if test="${not empty error}"><div class="console-message" data-message-type="error" role="alert"><spring:message code="${error}" text="${error}"/></div></c:if>
     <c:choose>
-        <c:when test="${area=='LOANS' or area=='PENALTIES'}"><%@ include file="product.jspf" %></c:when>
+        <c:when test="${area=='PENALTIES'}"><%@ include file="product.jspf" %></c:when>
         <c:otherwise><%@ include file="rule.jspf" %></c:otherwise>
     </c:choose>
 </div>

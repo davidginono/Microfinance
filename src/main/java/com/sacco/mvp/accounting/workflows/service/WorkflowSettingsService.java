@@ -1,8 +1,6 @@
 package com.sacco.mvp.accounting.workflows.service;
 
 import com.sacco.mvp.accounting.dto.AccountVersionDtos.PolicyForm;
-import com.sacco.mvp.accounting.loans.dto.LoanRecordingDtos.GroupRuleForm;
-import com.sacco.mvp.accounting.loans.service.LoanGroupApprovalService;
 import com.sacco.mvp.accounting.penalties.dto.Penalties.Setup;
 import com.sacco.mvp.accounting.penalties.service.PenaltyPolicyService;
 import com.sacco.mvp.accounting.service.GeneralLedgerService;
@@ -28,7 +26,6 @@ public class WorkflowSettingsService {
     private final WorkflowSettingsRepository rules;
     private final OpeningBalanceService openings;
     private final FinancialYearService years;
-    private final LoanGroupApprovalService loans;
     private final PenaltyPolicyService penalties;
 
     public void view(AppUserPrincipal actor) {access.requireActor(actor,"APPROVAL_WORKFLOWS_VIEW");}
@@ -38,10 +35,6 @@ public class WorkflowSettingsService {
     }
     public List<Choice> products(AppUserPrincipal actor,String query) {
         view(actor); return rules.products(actor,search(query),null);
-    }
-    public boolean isCustomProduct(AppUserPrincipal actor,UUID product) {
-        view(actor);
-        return rules.isCustomProduct(actor,product);
     }
     public Choice product(AppUserPrincipal actor,UUID id) {
         view(actor);
@@ -59,7 +52,7 @@ public class WorkflowSettingsService {
             case OPENING -> required.add("ACCOUNTING_OPENING_BALANCES_VIEW");
             case ACCOUNTS -> required.add("ACCOUNTING_ACCOUNT_RULES_VIEW");
             case YEAR_CLOSE -> required.add("FINANCIAL_YEARS_VIEW");
-            case LOANS,PENALTIES -> required.addAll(List.of("APPROVAL_FLOW_VIEW","APPROVAL_FLOW_CONFIGURE"));
+            case PENALTIES -> required.addAll(List.of("APPROVAL_FLOW_VIEW","APPROVAL_FLOW_CONFIGURE"));
             default -> { }
         }
         if(area==Area.PENALTIES) required.add("LOAN_PENALTIES_CONFIGURE");
@@ -130,23 +123,6 @@ public class WorkflowSettingsService {
         rules.save(actor,u,context);
     }
 
-    public GroupRuleForm loan(AppUserPrincipal actor,UUID product,boolean custom) {
-        view(actor);
-        return loans.workspaceRule(actor,custom?null:product(actor,product).id(),custom);
-    }
-    public com.sacco.mvp.accounting.loans.dto.LoanRecordingDtos.ReviewStaffing staffing(AppUserPrincipal actor,GroupRuleForm rule) {
-        view(actor);
-        return loans.workspaceStaffing(actor,rule);
-    }
-    @Transactional
-    public void saveLoan(AppUserPrincipal actor,UUID product,boolean custom,GroupRuleForm form) {
-        requireEdit(actor,Area.LOANS,null);
-        if(custom) loans.saveCustomRule(actor,form);
-        else {
-            form.setProductId(product(actor,product).id());
-            loans.saveRule(actor,form);
-        }
-    }
     public Setup penalty(AppUserPrincipal actor,UUID product) {
         view(actor); return penalties.workflowEditor(actor,product(actor,product).id());
     }

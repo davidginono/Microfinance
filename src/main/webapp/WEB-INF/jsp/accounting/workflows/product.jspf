@@ -1,25 +1,16 @@
 <%@ page pageEncoding="UTF-8" %>
-<c:choose><c:when test="${empty product and not customWorkflow}">
+<c:choose><c:when test="${empty product}">
     <section class="erp-resource-section"><h2><spring:message code="workflows.product"/></h2>
         <form method="get" class="erp-form-field"><label><spring:message code="workflows.findProduct"/>
             <input class="aws-control" name="search" maxlength="100" value="<c:out value='${search}'/>"/></label>
             <button class="app-btn btn-neutral" type="submit"><spring:message code="workflows.find"/></button>
         </form>
-        <ul><c:if test="${area=='LOANS'}"><li><a class="resource-table-id-link" href="?custom=true"><spring:message code="workflows.custom"/></a></li></c:if>
+        <ul>
         <c:forEach items="${products}" var="p"><li><a class="resource-table-id-link" href="?product=${p.id}"><c:out value="${p.name}"/></a></li></c:forEach></ul>
         <c:if test="${empty products}"><p><spring:message code="workflows.noProducts"/></p></c:if>
     </section>
 </c:when><c:otherwise>
-<section class="erp-resource-section"><h2><c:choose><c:when test="${customWorkflow}"><spring:message code="workflows.custom"/></c:when><c:otherwise><c:out value="${product.name}"/></c:otherwise></c:choose></h2>
-<c:choose><c:when test="${area=='LOANS'}">
-    <form method="post" action="${workflowRoot}/loan" data-workflow-loan data-workspace-submit="recover">
-        <input type="hidden" name="${_csrf.parameterName}" value="${_csrf.token}"/>
-        <c:choose><c:when test="${customWorkflow}"><input type="hidden" name="custom" value="true"/></c:when><c:otherwise><input type="hidden" name="product" value="${product.id}"/></c:otherwise></c:choose>
-        <%@ include file="loan-fields.jspf" %>
-        <c:if test="${canEdit}"><div class="erp-form-actions"><a class="app-btn btn-neutral" href="${workflowRoot}/LOANS"><spring:message code="common.cancel"/></a>
-            <button type="submit" class="app-btn btn-primary"><spring:message code="common.save"/></button></div></c:if>
-    </form>
-</c:when><c:otherwise>
+<section class="erp-resource-section"><h2><c:out value="${product.name}"/></h2>
     <form method="post" action="${workflowRoot}/penalties" data-workspace-submit="recover">
         <input type="hidden" name="${_csrf.parameterName}" value="${_csrf.token}"/><input type="hidden" name="product" value="${product.id}"/>
         <input type="hidden" name="revision" value="${penaltySetup.revision}"/>
@@ -32,11 +23,11 @@
                     <c:forEach items="${userGroups}" var="g"><option value="${g}" ${i<fn:length(steps) and steps[i].group==g?'selected':''}><spring:message code="userGroup.${g}"/></option></c:forEach></select></label>
                     <label><spring:message code="penalty.count"/><input class="aws-control" type="number" min="1" max="10"
                         name="${routeKey}[${i}].count" value="${i<fn:length(steps)?steps[i].count:''}"/></label></div>
-            </c:forEach><c:if test="${canEdit}"><%@ include file="step-actions.jspf" %></c:if></fieldset>
+            </c:forEach><c:if test="${canEdit}"><%@ include file="../../fragments/review-step-actions.jspf" %></c:if></fieldset>
         </c:forEach>
         <c:if test="${canEdit}"><div class="erp-form-actions"><a class="app-btn btn-neutral" href="${workflowRoot}/PENALTIES"><spring:message code="common.cancel"/></a>
             <button type="submit" class="app-btn btn-primary"><spring:message code="common.save"/></button></div></c:if>
     </form>
-</c:otherwise></c:choose></section>
+</section>
 </c:otherwise></c:choose>
 <script src="<c:url value='/js/workflow-settings.js'/>" defer></script>

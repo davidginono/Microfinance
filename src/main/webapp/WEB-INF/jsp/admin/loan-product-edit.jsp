@@ -101,7 +101,19 @@
                 </div>
     </div>
         </form>
+        <sec:authorize access="@access.has(principal,'APPROVAL_FLOW_VIEW')">
+            <section class="product-builder-section product-config-step" data-product-config-step="workflow">
+                <div class="product-builder-section-header"><h2><spring:message code="admin.settings.workflow.title" /></h2></div>
+                <div class="product-builder-section-body" data-product-config-panel hidden>
 
+                    <form method="post" action="<c:url value='/admin/settings-controls/loan-products/${product.id}/approval' />" data-workspace-submit="recover" data-product-approval-form>
+                        <input type="hidden" name="${_csrf.parameterName}" value="${_csrf.token}" />
+                        <%@ include file="../fragments/loan-product-approval-fields.jspf" %>
+                        <sec:authorize access="@access.has(principal,'APPROVAL_FLOW_CONFIGURE')"><div class="accounting-actions product-approval-actions"><button class="app-btn btn-launch"><spring:message code="common.save" /></button></div></sec:authorize>
+                    </form>
+                </div>
+            </section>
+        </sec:authorize>
 </div>
 </div>
 
@@ -149,4 +161,5 @@
 <%@ include file="../fragments/confirm-modal.jspf" %>
 <link rel="stylesheet" href="<c:url value='/css/loan-tenure-config.css' />" /><script src="<c:url value='/js/loan-tenure-config.js' />" defer></script><script src="<c:url value='/js/loan-recording.js' />" defer></script><%@ include file="../accounting/accounting-form-support.jspf" %>
 <%@ include file="../fragments/loan-product-editor-script.jspf" %>
+<script src="<c:url value='/js/workflow-settings.js' />" defer></script>
 <%@ include file="../fragments/footer.jspf" %>

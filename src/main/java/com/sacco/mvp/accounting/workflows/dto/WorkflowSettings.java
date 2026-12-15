@@ -7,7 +7,7 @@ public final class WorkflowSettings {
     private WorkflowSettings() {}
 
     public enum Area {
-        OPENING, ACCOUNTS, YEAR_CLOSE, LOANS, PENALTIES, ADJUSTMENTS, FEE_RECOVERY, CLIENT_EXIT
+        OPENING, ACCOUNTS, YEAR_CLOSE, PENALTIES, ADJUSTMENTS, FEE_RECOVERY, CLIENT_EXIT
     }
 
     public enum Operation {

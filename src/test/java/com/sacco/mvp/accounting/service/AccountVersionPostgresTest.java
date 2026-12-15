@@ -362,7 +362,7 @@ class AccountVersionPostgresTest {
             for(var claim:List.of("ACCOUNTING_ACCOUNT_APPROVAL_APPROVE","ACCOUNTING_ACCOUNTS_VIEW","ACCOUNTING_ACCOUNT_APPROVAL_VIEW"))
                 jdbc.update("insert into member_access_claims(member_id,claim_name) values(?,?)",person.getMemberId(),claim);
         var rules=new WorkflowSettingsRepository(jdbc,books,new FinancialYearRepository(jdbc));
-        var settings=new WorkflowSettingsService(ledger,rules,null,null,null,null);
+        var settings=new WorkflowSettingsService(ledger,rules,null,null,null);
         var tx=new org.springframework.transaction.support.TransactionTemplate(manager);
         var original=settings.settings(maker,Operation.ACCOUNT_CREATE,null);
         tx.executeWithoutResult(status->settings.save(maker,new Update(Operation.ACCOUNT_CREATE,null,0,original.sourceRevision(),

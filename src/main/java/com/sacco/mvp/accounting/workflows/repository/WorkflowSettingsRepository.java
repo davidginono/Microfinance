@@ -50,13 +50,6 @@ public class WorkflowSettingsRepository {
             """,(r,n)->new Choice(r.getObject(1,UUID.class),r.getString(2)),a.getSaccoId(),selected,selected,selected,query);
     }
 
-    public boolean isCustomProduct(AppUserPrincipal actor,UUID product) {
-        return Boolean.TRUE.equals(jdbc.queryForObject("""
-            select exists(select 1 from loan_product_settings
-                where sacco_id=? and id=? and custom_recording_configuration)
-            """,Boolean.class,actor.getSaccoId(),product));
-    }
-
     public boolean openingReview(AppUserPrincipal a) {
         return Boolean.TRUE.equals(jdbc.queryForObject("select opening_balance_approval_required from sacco_stations where sacco_id=? and station_id=?",
             Boolean.class,a.getSaccoId(),a.getStationId()));

@@ -451,7 +451,7 @@ class StatementWorkspacePostgresTest {
             .when(guard).reviewerAllowed(any(),anyString(),any());
         doAnswer(call->{if(!books.reviewerAllowed(call.getArgument(0),call.getArgument(1),call.getArgument(2)))
             throw new AccessDeniedException("Assigned reviewer");return null;}).when(guard).requireReviewer(any(),anyString(),any());
-        return proxy(new WorkflowSettingsService(guard,rules,openings,yearService(),null,null));
+        return proxy(new WorkflowSettingsService(guard,rules,openings,yearService(),null));
     }
 
     @Test @Tag("year-close") void yearCloseCanUseAnotherBranchReviewerAndTheNextYearInheritsTheRule() {

@@ -96,6 +96,7 @@ class StaffNavigationRenderingTest {
                     assertThat(body).contains("Office activities","href=\""+QUEUE+"\"","href=\""+ARCHIVE+"\"").doesNotContain("href=\""+CLIENT+"\"");
                 }
             }
+            assertWorkflowNavigation(client, base);
             String admin = render(client,base,Position.ADMIN,all,"en");
             assertStaticSections(admin);
             assertThat(admin).doesNotContain("Office activities","href=\""+CLIENT+"\"","href=\""+QUEUE+"\"","href=\""+ARCHIVE+"\"");
@@ -128,6 +129,25 @@ class StaffNavigationRenderingTest {
             }
         }finally{tomcat.stop();tomcat.destroy();spring.close();}
     }
+    private void assertWorkflowNavigation(HttpClient client, String base) throws Exception {
+        String path = "/finance/approval-workflows";
+        String link = "href=\"" + path + "\"";
+        for (String language : List.of("en", "sw")) {
+            String title = language.equals("en") ? "Approval workflows" : "Mipangilio ya idhini";
+            for (var role : List.of(Position.MINOR_ADMIN, Position.ICT_MANAGER, Position.ACCOUNTANT)) {
+                String claims = role == Position.ACCOUNTANT ? "APPROVAL_WORKFLOWS_VIEW" :
+                    UserClaim.defaultClaims(List.of(role), false).stream().map(Enum::name).collect(java.util.stream.Collectors.joining(","));
+                String html = render(client, base, role, claims, language, false, path + "/LOANS");
+                String group = role == Position.ACCOUNTANT ? "accountingSetupHeading" : "adminSettingsHeading";
+                String groupHtml = html.split("aria-labelledby=\"" + group + "\"", 2)[1].split("</div>", 2)[0];
+                assertThat(html).containsOnlyOnce(link);
+                assertThat(groupHtml).containsPattern(link + "[^>]*aria-current=\"page\"[^>]*>" + title + "</a>");
+            }
+        }
+        assertThat(render(client, base, Position.MINOR_ADMIN, "LOAN_PRODUCTS_VIEW", "en")).doesNotContain(link);
+        assertThat(render(client, base, Position.ADMIN, "APPROVAL_WORKFLOWS_VIEW", "en")).doesNotContain(link);
+    }
+
     private static void assertStaticSections(String body) {
         int start = body.indexOf("<nav id=\"shellSidebarNavigation\"");
         assertThat(start).isNotNegative();

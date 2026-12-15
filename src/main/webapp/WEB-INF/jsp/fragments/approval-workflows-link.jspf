@@ -1,0 +1,2 @@
+<c:set var="approvalWorkflowsActive" value="${fn:startsWith(requestUri, '/finance/approval-workflows')}" />
+<a href="<c:url value='/finance/approval-workflows' />" class="shell-sidebar-subitem ${approvalWorkflowsActive ? 'shell-nav-active' : ''}" ${approvalWorkflowsActive ? 'aria-current="page"' : ''}><spring:message code="workflows.title" /></a>

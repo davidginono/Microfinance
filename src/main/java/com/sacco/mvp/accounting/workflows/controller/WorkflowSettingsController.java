@@ -1,6 +1,5 @@
 package com.sacco.mvp.accounting.workflows.controller;
 
-import com.sacco.mvp.accounting.loans.dto.LoanRecordingDtos.GroupRuleForm;
 import com.sacco.mvp.accounting.penalties.dto.Penalties.Setup;
 import com.sacco.mvp.accounting.workflows.dto.WorkflowSettings.*;
 import com.sacco.mvp.accounting.workflows.service.WorkflowSettingsService;
@@ -25,10 +24,6 @@ public class WorkflowSettingsController {
     private static final String ROOT="/finance/approval-workflows";
     private final WorkflowSettingsService workflows;
 
-    @InitBinder("groupRuleForm") void bindLoan(WebDataBinder b) {
-        b.setAutoGrowCollectionLimit(10);
-        b.setAllowedFields("expectedRevision","groups[*]","approvals[*]","actions[*]","route","senderGroup","payoutGroup");
-    }
     @InitBinder("penaltySetup") void bindPenalty(WebDataBinder b) {
         b.setAutoGrowCollectionLimit(10);
         b.setAllowedFields("revision","posting[*].group","posting[*].count","resume[*].group","resume[*].count");
@@ -44,28 +39,19 @@ public class WorkflowSettingsController {
     @GetMapping("/{area}")
     public String section(@AuthenticationPrincipal AppUserPrincipal a,@PathVariable Area area,
                           @RequestParam(required=false) Operation operation,@RequestParam(required=false) Integer year,
-                          @RequestParam(required=false) UUID product,@RequestParam(defaultValue="false") boolean custom,
+                          @RequestParam(required=false) UUID product,
                           @RequestParam(defaultValue="") String search,Model m) {
         workflows.view(a);
         m.addAttribute("area",area.name());
         m.addAttribute("branch",a.getStationId());
         m.addAttribute("userGroups",Position.staffAssignableRoles().stream().filter(g->g!=Position.ADMIN).toList());
-        if (area==Area.LOANS || area==Area.PENALTIES) {
+        if (area==Area.PENALTIES) {
             m.addAttribute("canEdit",workflows.canEdit(a,area,null));
-            if(area==Area.LOANS && !custom && product!=null && workflows.isCustomProduct(a,product))
-                return "redirect:"+ROOT+"/LOANS?custom=true";
-            custom=custom && area==Area.LOANS;
-            m.addAttribute("customWorkflow",custom);
             m.addAttribute("search",search);
-            if(product==null && !custom) m.addAttribute("products",workflows.products(a,search));
+            if (product==null) m.addAttribute("products",workflows.products(a,search));
             else {
-                if(!custom) m.addAttribute("product",workflows.product(a,product));
-                if(area==Area.LOANS) {
-                    var saved=workflows.loan(a,product,custom);
-                    if(!m.containsAttribute("groupRuleForm")) m.addAttribute("groupRuleForm",saved);
-                    m.addAttribute("reviewStaffing",workflows.staffing(a,saved));
-                }
-                if(area==Area.PENALTIES && !m.containsAttribute("penaltySetup")) m.addAttribute("penaltySetup",workflows.penalty(a,product));
+                m.addAttribute("product",workflows.product(a,product));
+                if (!m.containsAttribute("penaltySetup")) m.addAttribute("penaltySetup",workflows.penalty(a,product));
             }
         } else {
             var operations=Arrays.stream(Operation.values()).filter(op->op.area==area).toList();
@@ -103,23 +89,10 @@ public class WorkflowSettingsController {
         try {workflows.save(a,u);}
         catch(IllegalArgumentException e) {
             m.addAttribute("input",u);m.addAttribute("error",e.getMessage());
-            return section(a,operation.area,operation,year,null,false,"",m);
+            return section(a,operation.area,operation,year,null,"",m);
         }
         saved(flash);
         return "redirect:"+ROOT+"/"+operation.area+"?operation="+operation+(year==null?"":"&year="+year);
-    }
-    @PostMapping("/loan")
-    @PreAuthorize("@access.requirePermissions(principal,'APPROVAL_WORKFLOWS_VIEW','APPROVAL_WORKFLOWS_CONFIGURE')")
-    public String loan(@AuthenticationPrincipal AppUserPrincipal a,@RequestParam(required=false) UUID product,@RequestParam(defaultValue="false") boolean custom,
-                       @ModelAttribute("groupRuleForm") GroupRuleForm form,BindingResult errors,Model m,RedirectAttributes flash) {
-        try {
-            if(errors.hasErrors()) throw new IllegalArgumentException("loanGroups.error.steps");
-            workflows.saveLoan(a,product,custom,form);
-        } catch(IllegalArgumentException e) {
-            m.addAttribute("error",e.getMessage());return section(a,Area.LOANS,null,null,product,custom,"",m);
-        }
-        saved(flash);
-        return "redirect:"+ROOT+"/LOANS?"+(custom?"custom=true":"product="+product);
     }
     @PostMapping("/penalties")
     @PreAuthorize("@access.requirePermissions(principal,'APPROVAL_WORKFLOWS_VIEW','APPROVAL_WORKFLOWS_CONFIGURE')")
@@ -129,7 +102,7 @@ public class WorkflowSettingsController {
             if(errors.hasErrors()) throw new IllegalArgumentException("penalty.error.steps");
             workflows.savePenalty(a,product,form);
         } catch(IllegalArgumentException e) {
-            m.addAttribute("error",e.getMessage());return section(a,Area.PENALTIES,null,null,product,false,"",m);
+            m.addAttribute("error",e.getMessage());return section(a,Area.PENALTIES,null,null,product,"",m);
         }
         saved(flash);
         return "redirect:"+ROOT+"/PENALTIES?product="+product;

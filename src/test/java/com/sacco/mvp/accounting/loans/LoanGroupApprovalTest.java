@@ -61,6 +61,14 @@ class LoanGroupApprovalTest {
         assertThatThrownBy(()->service.progress(p,UserClaim.LOAN_RECORDING_POST,loan)).isInstanceOf(AccessDeniedException.class);
         verify(records,never()).groupRequest(any(),any());
     }
+    @Test void ordinaryProductEditorCannotChangeTheCustomLoanRule() {
+        var actor = person(UUID.randomUUID(), Position.ICT_MANAGER);
+        var form = new GroupRuleForm();
+        form.setProductId(product);
+        when(products.customApprovalReference(actor.getSaccoId())).thenReturn(product);
+        assertThatThrownBy(() -> service.saveRule(actor, form)).hasMessage("loanGroups.error.product");
+        verify(records, never()).lockGroupRule(any(), any());
+    }
     @Test void customWorkflowUsesInstitutionReferenceAndExistingVersionChecks(){
         var p=person(UUID.randomUUID(),Position.ICT_MANAGER);
         when(products.ensureCustomApprovalReference("I1")).thenReturn(product);
@@ -134,7 +142,7 @@ class LoanGroupApprovalTest {
         saved.setApprovals(List.of(1,1));
         when(records.groupCandidates(eq(actor),isNull(),anyString())).thenReturn(
             Map.of(Position.CREDIT_OFFICER,List.of(shared),Position.MANAGER,List.of(shared)));
-        assertThat(service.workspaceStaffing(actor,saved)).isEqualTo(new ReviewStaffing(2,1));
+        assertThat(service.staffing(actor,saved)).isEqualTo(new ReviewStaffing(2,1));
         verify(records,never()).groupStatus(any(),any(),anyString(),any());
     }
 

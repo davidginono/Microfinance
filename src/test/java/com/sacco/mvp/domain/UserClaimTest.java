@@ -110,13 +110,23 @@ class UserClaimTest {
     }
 
     @Test
-    void workspaceAdministratorDefaultsAreLockedForTheirOwnRole() {
+    void institutionAdminsCanViewApprovalWorkflowsByDefaultAndTheGrantCanBeRemoved() {
         for (var role : java.util.List.of(Position.MINOR_ADMIN, Position.ICT_MANAGER)) {
             var roles = java.util.List.of(role);
-            assertThat(UserClaim.lockedClaims(roles)).containsExactlyInAnyOrderElementsOf(UserClaim.defaultClaims(roles, false))
+            assertThat(UserClaim.defaultClaims(roles, false)).contains(UserClaim.APPROVAL_WORKFLOWS_VIEW)
+                .doesNotContain(UserClaim.APPROVAL_WORKFLOWS_CONFIGURE);
+            assertThat(UserClaim.lockedClaims(roles)).doesNotContain(UserClaim.APPROVAL_WORKFLOWS_VIEW)
                 .contains(UserClaim.USER_ACCESS_CREATE, UserClaim.LOAN_PRODUCTS_CONFIGURE, UserClaim.ACCOUNTING_ACCOUNTS_UPDATE)
                 .doesNotContain(UserClaim.SMS_USAGE_CONFIGURE, UserClaim.LOAN_RECORDING_POST, UserClaim.VOUCHER_APPROVAL_APPROVE);
         }
+        for (var role : java.util.List.of(Position.ADMIN, Position.LOAN_OFFICER, Position.ACCOUNTANT)) {
+            assertThat(UserClaim.defaultClaims(java.util.List.of(role), false)).doesNotContain(UserClaim.APPROVAL_WORKFLOWS_VIEW);
+        }
+        assertThat(UserClaim.defaultClaims(java.util.List.of(Position.MANAGER, Position.ICT_MANAGER), false))
+            .contains(UserClaim.APPROVAL_WORKFLOWS_VIEW);
+        assertThat(UserClaim.defaultClaims(java.util.List.of(Position.ADMIN, Position.ICT_MANAGER), false))
+            .doesNotContain(UserClaim.APPROVAL_WORKFLOWS_VIEW);
+        assertThat(UserClaim.defaultClaims(java.util.List.of(Position.ICT_MANAGER), true)).isEmpty();
         assertThat(UserClaim.lockedClaims(java.util.List.of(Position.MINOR_ADMIN))).contains(UserClaim.WORKSPACE_SETTINGS_UPDATE);
         assertThat(UserClaim.lockedClaims(java.util.List.of(Position.ICT_MANAGER))).doesNotContain(UserClaim.WORKSPACE_SETTINGS_UPDATE);
     }

@@ -476,6 +476,9 @@ public enum UserClaim {
                 default -> { }
             }
         }
+        if (Position.containsAdminRole(staffRoles) && !Position.containsSuperAdminRole(staffRoles)) {
+            claims.add(APPROVAL_WORKFLOWS_VIEW);
+        }
         claims.removeIf(claim -> !claim.isAvailable());
         claims.addAll(lockedClaims(staffRoles));
         return claims;
