@@ -109,6 +109,9 @@ public final class VoucherDtos {
             this(id,lineNo,transactionId,templateKey,transactionName,component,description,amount,debit,credit,List.of());
         }
         public List<Entry> postings(){return entries==null || entries.isEmpty()?List.of(new Entry("DEBIT",debit,amount),new Entry("CREDIT",credit,amount)):entries;}
+        public List<Entry> paymentPostings(UUID moneyAccountId) {
+            return postings().stream().sorted(Comparator.comparing(entry -> !entry.account().id().equals(moneyAccountId))).toList();
+        }
         public boolean split(){return entries!=null && !entries.isEmpty();}
     }
     public record Voucher(UUID id,String number,Type type,LocalDate effectiveDate,String party,String reference,String description,

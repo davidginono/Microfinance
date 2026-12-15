@@ -31,7 +31,7 @@ public final class ThermalVoucherPdf {
     public static byte[] render(Voucher voucher, LoanReceipt loan, PaperSize size, MessageSource messages, Locale locale) {
         try (var doc = new PDDocument(); var out = new ByteArrayOutputStream();
              var font = new ClassPathResource("report-fonts/NotoSans-Regular.ttf").getInputStream()) {
-            var strip = new ThermalStrip(size, PDType0Font.load(doc, font));
+            var strip = new ThermalStrip(size, PDType0Font.load(doc, font), voucher.type() == Type.PAYMENT);
             var layout = new ThermalVoucherPdf(strip, messages, locale);
             layout.voucher(voucher, loan);
             strip.write(doc, voucher.number(), layout.label("voucher.page"));
@@ -46,11 +46,23 @@ public final class ThermalVoucherPdf {
     private void voucher(Voucher v, LoanReceipt loan) throws IOException {
         strip.heading(v.institutionName(), true);
         strip.heading(v.branchName(), false);
-        strip.heading(label("voucher.title." + v.type()), true);
-        strip.rule();
-        field("voucher.number", v.number());
-        field("voucher.status", label("voucher.status." + v.status()));
-        field("loan.date", v.effectiveDate().format(DateTimeFormatter.ofPattern("dd/MM/uuuu")));
+        boolean payment = v.type() == Type.PAYMENT;
+        String date = v.effectiveDate().format(DateTimeFormatter.ofPattern("dd/MM/uuuu"));
+        String status = label("voucher.status." + v.status());
+        if (payment) {
+            strip.gap(5);
+            strip.pair(date, status, false);
+            strip.gap(4);
+            strip.heading(label("voucher.title.PAYMENT"), true);
+            strip.heading(v.number(), false);
+            strip.gap(6);
+        } else {
+            strip.heading(label("voucher.title." + v.type()), true);
+            strip.rule();
+            field("voucher.number", v.number());
+            field("voucher.status", status);
+            field("loan.date", date);
+        }
         if (loan == null) {
             field(switch (v.type()) {
                 case RECEIPT -> "voucher.receivedFrom";
@@ -70,30 +82,62 @@ public final class ThermalVoucherPdf {
             field(v.reversesId() == null ? "voucher.status.REVERSAL" : "voucher.reversal", loan.linkedReceiptNumber());
         }
         if (v.equityMovement() != null) field("fs.setup.category", label("fs.movement." + v.equityMovement()));
-        strip.rule();
-        if (loan == null) ordinary(v);
-        else repayment(loan);
-        field("voucher.evidence", v.evidence());
-        strip.rule();
-        String totalKey = v.type() == Type.RECEIPT && v.reversesId() == null ? "batch.total" : "voucher.print.totalAmount";
-        strip.amount(label(totalKey), money.format(v.total()), true);
-        strip.rule();
+        if (payment) {
+            payment(v);
+            strip.gap(6);
+            field("voucher.evidence", v.evidence());
+        } else {
+            strip.rule();
+            if (loan == null) ordinary(v);
+            else repayment(loan);
+            field("voucher.evidence", v.evidence());
+            strip.rule();
+            String totalKey = v.type() == Type.RECEIPT && v.reversesId() == null ? "batch.total" : "voucher.print.totalAmount";
+            strip.amount(label(totalKey), money.format(v.total()), true);
+            strip.rule();
+        }
         strip.text(label(v.imported()?"migration.importedBy":"voucher.postedBy") + " " + v.postedByName());
         strip.text(v.postedAt().atZoneSameInstant(ZoneId.of("Africa/Dar_es_Salaam"))
                 .format(DateTimeFormatter.ofPattern("dd/MM/uuuu HH:mm z", Locale.ENGLISH)));
     }
 
+    private void payment(Voucher v) throws IOException {
+        boolean multiple = v.transactions().size() > 1;
+        if (!v.description().isBlank()) strip.text(v.description());
+        strip.gap(6);
+        strip.paymentHeader(label("statement.account"), label("common.type"), label("voucher.amount"));
+        BigDecimal debits = BigDecimal.ZERO, credits = BigDecimal.ZERO;
+        int postings = 0;
+        for (var transaction : v.transactions()) {
+            String description = transaction.description().strip();
+            String name = transaction.transactionName().strip();
+            if (description.equalsIgnoreCase(v.description().strip()) && !multiple) description = "";
+            if (!name.isBlank() && !name.equalsIgnoreCase(transaction.description().strip()))
+                description += (description.isBlank() ? "" : " - ") + name;
+            if (!"TOTAL".equals(transaction.component()))
+                description += (description.isBlank() ? "" : " - ") + label("library.component." + transaction.component());
+            if (multiple) description = transaction.lineNo() + ". " + description;
+            if (!description.isBlank()) strip.paymentDescription(description);
+            for (var entry : transaction.paymentPostings(v.moneyAccountId())) {
+                boolean debit = "DEBIT".equals(entry.side());
+                strip.paymentRow(entry.account().code(), entry.account().name(),
+                        label(debit ? "accounting.debit" : "accounting.credit"), money.format(entry.amount()), false);
+                if (debit) debits = debits.add(entry.amount()); else credits = credits.add(entry.amount());
+                postings++;
+            }
+        }
+        strip.endPaymentTable();
+        if (postings > 2 || debits.compareTo(v.total()) != 0 || credits.compareTo(v.total()) != 0) {
+            strip.pair(label("voucher.print.totalDebit"), money.format(debits), false);
+            strip.pair(label("voucher.print.totalCredit"), money.format(credits), false);
+        }
+        strip.pair(label("voucher.print.totalAmount"), money.format(v.total()), true);
+    }
+
     private void ordinary(Voucher v) throws IOException {
         field("voucher.description", v.description());
-        if (v.type() == Type.PAYMENT) strip.payment(new PaymentPdfTable(v.paymentTable(), messages, locale));
         BigDecimal debits = BigDecimal.ZERO, credits = BigDecimal.ZERO;
         for (var t : v.transactions()) {
-            if (v.type() == Type.PAYMENT) {
-                if (!t.transactionName().isBlank() && !t.description().isBlank() && !t.transactionName().equalsIgnoreCase(t.description()))
-                    strip.text(t.lineNo() + ". " + t.transactionName());
-                if (!"TOTAL".equals(t.component())) strip.text(label("library.component." + t.component()));
-                continue;
-            }
             if (v.transactions().size() > 1) strip.text("#" + t.lineNo());
             if (!t.description().equals(v.description())) field("voucher.description", t.description());
             if (!t.transactionName().isBlank() && !t.transactionName().equalsIgnoreCase(t.description()))

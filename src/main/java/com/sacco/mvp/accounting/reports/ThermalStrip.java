@@ -13,18 +13,20 @@ final class ThermalStrip {
     private static final float MM = 72f / 25.4f, MARGIN = 4 * MM, BODY = 7.6f;
     private static final float MAX_CONTENT = 450 * MM;
     private final float width, usable;
-    private final boolean narrow;
-    private final PDFont regular = new PDType1Font(Standard14Fonts.FontName.COURIER);
-    private final PDFont bold = new PDType1Font(Standard14Fonts.FontName.COURIER_BOLD);
-    private final PDFont fallback;
+    private final boolean narrow, payment;
+    private final PDFont regular, bold, fallback;
     private record Run(String text, PDFont font, float size, float x) {}
-    private record Line(float height, List<Run> runs, PaymentPdfTable.Line payment) {
-        Line(float height, List<Run> runs) { this(height, runs, null); }
+    private record Line(float height, List<Run> runs, boolean rule) {
+        Line(float height, List<Run> runs) { this(height, runs, false); }
     }
-    private PaymentPdfTable.Line paymentHeader;
     private final List<Line> lines = new ArrayList<>();
+    private final BitSet keepWithNext = new BitSet();
+    private int tableStart = -1, tableEnd = -1;
 
-    ThermalStrip(PaperSize size, PDFont fallback) {
+    ThermalStrip(PaperSize size, PDFont fallback, boolean payment) {
+        this.payment = payment;
+        regular = new PDType1Font(payment ? Standard14Fonts.FontName.HELVETICA : Standard14Fonts.FontName.COURIER);
+        bold = new PDType1Font(payment ? Standard14Fonts.FontName.HELVETICA_BOLD : Standard14Fonts.FontName.COURIER_BOLD);
         narrow = size == PaperSize.THERMAL_58;
         width = switch (size) {
             case THERMAL_58 -> 58 * MM;
@@ -45,7 +47,7 @@ final class ThermalStrip {
 
     void field(String label, String value) throws IOException {
         if (value == null || value.isBlank()) return;
-        if (narrow) {
+        if (narrow || payment) {
             // Keep a reference together when it doesn't fit beside its label.
             String pair = label + ": " + value;
             if (fits(pair, BODY, false, usable)) text(pair);
@@ -82,13 +84,65 @@ final class ThermalStrip {
         }
     }
 
-    void payment(PaymentPdfTable table) throws IOException {
-        var layout = table.layout(fallback, usable);
-        paymentHeader = layout.header();
-        for (var row : layout.lines()) lines.add(new Line(row.height(), List.of(), row));
+    void gap(float height) { lines.add(new Line(height, List.of())); }
+
+    void pair(String left, String right, boolean strong) throws IOException {
+        float size = strong ? (narrow ? 8.4f : 9.5f) : BODY;
+        float x = usable - measure(right, size, strong);
+        if (fits(left, size, strong, x - 5)) {
+            lines.add(new Line(size + 3, List.of(run(left, size, strong, 0), run(right, size, strong, x))));
+        } else {
+            paragraph(left, size, strong, false, 0, usable);
+            keepWithNext.set(lines.size() - 1);
+            lines.add(new Line(size + 3, List.of(run(right, size, strong, x))));
+        }
     }
 
-    void rule() { lines.add(new Line(7, List.of())); }
+    void paymentHeader(String account, String side, String amount) throws IOException {
+        tableStart = lines.size();
+        paymentRow(account, "", side, amount, true);
+        rule();
+        keepWithNext.set(tableStart, lines.size());
+    }
+
+    void paymentRow(String code, String name, String side, String amount, boolean header) throws IOException {
+        float size = narrow ? 7.5f : 8.3f;
+        float sideX = usable * (narrow ? .40f : .51f);
+        float amountX = usable - measure(amount, size, header);
+        var runs = new ArrayList<Run>();
+        String account = name.isBlank() ? code : code + "  " + name;
+        boolean separateName = !fits(account, size, header, sideX - 5);
+        int first = lines.size();
+        if (separateName && !fits(code, size, header, sideX - 5)) {
+            paragraph(code, size, header, false, 0, usable);
+        } else {
+            runs.add(run(separateName ? code : account, size, header, 0));
+        }
+        runs.add(run(side, size, header, sideX));
+        if (amountX < sideX + measure(side, size, header) + 4) {
+            lines.add(new Line(size + 2, runs));
+            runs = new ArrayList<>();
+        }
+        runs.add(run(amount, size, header, amountX));
+        lines.add(new Line(size + 2, runs));
+        if (separateName && !name.isBlank()) paragraph(name, size - .5f, false, false, 0, usable);
+        keepWithNext.set(first, lines.size() - 1);
+    }
+
+    void paymentDescription(String description) throws IOException {
+        int start = lines.size();
+        paragraph(description, BODY, true, false, 0, usable);
+        keepWithNext.set(start, lines.size());
+    }
+
+    void endPaymentTable() {
+        tableEnd = lines.size();
+        keepWithNext.set(tableEnd - 1);
+        rule();
+        keepWithNext.set(tableEnd);
+    }
+
+    void rule() { lines.add(new Line(7, List.of(), true)); }
 
     private Run run(String text, float size, boolean strong, float x) throws IOException {
         PDFont font = strong ? bold : regular;
@@ -133,16 +187,20 @@ final class ThermalStrip {
         int start = 0;
         while (start < lines.size()) {
             int end = start;
-            boolean repeat = lines.get(start).payment() != null && lines.get(start).payment() != paymentHeader;
-            float height = repeat ? paymentHeader.height() : 0;
+            boolean repeat = start > tableStart && start < tableEnd;
+            float height = repeat ? lines.get(tableStart).height() + lines.get(tableStart + 1).height() : 0;
             while (end < lines.size()) {
-                var line = lines.get(end);
-                float required = line.height();
-                if (line.payment() != null && line.payment().keepWithNext())
-                    required += lines.get(end + 1).height();
-                if (height + required > MAX_CONTENT && end > start) break;
-                height += line.height();
-                end++;
+                int next = Math.min(lines.size(), keepWithNext.nextClearBit(end) + 1);
+                float required = 0;
+                for (int i = end; i < next; i++) required += lines.get(i).height();
+                if (height + required > MAX_CONTENT) {
+                    if (end > start) break;
+                    // An unusually long description must still make progress on a new page.
+                    next = end + 1;
+                    required = lines.get(end).height();
+                }
+                height += required;
+                end = next;
             }
             boolean continued = end < lines.size() || start > 0;
             float footer = continued ? BODY + 5 : 0;
@@ -150,22 +208,8 @@ final class ThermalStrip {
             document.addPage(page);
             try (var stream = new PDPageContentStream(document, page)) {
                 float y = page.getMediaBox().getHeight() - MARGIN;
-                if (repeat) {
-                    paymentHeader.draw(stream, MARGIN, y);
-                    y -= paymentHeader.height();
-                }
-                for (var line : lines.subList(start, end)) {
-                    if (line.payment() != null) {
-                        line.payment().draw(stream, MARGIN, y);
-                    } else if (line.runs().isEmpty()) {
-                        stream.setLineDashPattern(new float[]{2, 1.6f}, 0);
-                        stream.setLineWidth(.45f);
-                        stream.moveTo(MARGIN, y - 3); stream.lineTo(width - MARGIN, y - 3); stream.stroke();
-                    } else {
-                        for (Run run : line.runs()) draw(stream, run, y - run.size());
-                    }
-                    y -= line.height();
-                }
+                if (repeat) y = drawLines(stream, tableStart, tableStart + 2, y);
+                y = drawLines(stream, start, end, y);
                 if (continued) {
                     String id = number + " / " + pageLabel + " " + document.getNumberOfPages();
                     float size = Math.min(BODY, usable * BODY / measure(id, BODY, false));
@@ -174,6 +218,21 @@ final class ThermalStrip {
             }
             start = end;
         }
+    }
+
+    private float drawLines(PDPageContentStream stream, int start, int end, float y) throws IOException {
+        for (var line : lines.subList(start, end)) {
+            if (line.rule()) {
+                stream.setLineDashPattern(new float[]{2, 1.6f}, 0);
+                stream.setLineWidth(.45f);
+                stream.moveTo(MARGIN, y - 3);
+                stream.lineTo(width - MARGIN, y - 3);
+                stream.stroke();
+            }
+            for (Run run : line.runs()) draw(stream, run, y - run.size());
+            y -= line.height();
+        }
+        return y;
     }
 
     private static void draw(PDPageContentStream stream, Run run, float y) throws IOException {

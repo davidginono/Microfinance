@@ -27,7 +27,7 @@ class ThermalVoucherPdfTest {
                 OffsetDateTime.parse("2026-12-01T07:42:00Z"),null,null,"Example Microfinance","Main branch",rows);
     }
 
-    @Test void paymentColumnsAndTotalsKeepTheSamePositionsAtEveryWidth() throws Exception {
+    @Test void paymentUsesReadableReceiptRowsOnThermalPaperAndSixColumnsOnlyOnA4() throws Exception {
         var amount = new BigDecimal("317500.00");
         var cash = new Account(UUID.randomUUID(), "1000-00", "Cash and bank accounts", "BANK");
         var petty = new Account(UUID.randomUUID(), "1010-00", "Petty cash", "CASH");
@@ -47,21 +47,57 @@ class ThermalVoucherPdfTest {
                 var codes = new ArrayList<Integer>();
                 String text = new PDFTextStripper() {
                     @Override protected void writeString(String value, List<TextPosition> glyphs) throws java.io.IOException {
+                        if (size != PaperSize.A4 && !value.isBlank())
+                            assertThat(glyphs.getFirst().getFontSizeInPt()).isGreaterThanOrEqualTo(7f);
                         if (value.equals("317,500.00") || value.equals("0.00")) {
                             var last = glyphs.getLast();
                             amounts.add(Math.round((last.getXDirAdj() + last.getWidthDirAdj() - margin) / scale));
                         }
-                        if (value.equals("1000-00") || value.equals("1010-00"))
+                        if (value.equals("1000-00") || value.equals("1010-00")
+                                || (size != PaperSize.A4 && (value.startsWith("1000-00 ") || value.startsWith("1010-00 "))))
                             codes.add(Math.round((glyphs.getFirst().getXDirAdj() - margin) / scale));
                         super.writeString(value, glyphs);
                     }
                 }.getText(doc);
-                assertThat(text).contains("PARTICULARS", "ACCOUNT NO", "GENERAL LEDGER", "TOTAL", "Head Office petty cash")
+                assertThat(text).contains("Head Office petty cash", "Cash and bank accounts", "Petty cash")
                         .doesNotContain("MEMBER");
-                assertThat(codes).containsExactly(201, 201);
-                assertThat(amounts).startsWith(523, 612, 523, 612, 523, 612);
+                if (size == PaperSize.A4) {
+                    assertThat(text).contains("PARTICULARS", "ACCOUNT NO", "GENERAL LEDGER", "TOTAL");
+                    assertThat(codes).containsExactly(201, 201);
+                    assertThat(amounts).startsWith(523, 612, 523, 612, 523, 612);
+                } else {
+                    assertThat(text).contains("Account", "Type", "Amount", "Debit", "Credit", "Total amount (TZS)")
+                            .containsOnlyOnce("Head Office petty cash").doesNotContain("GENERAL LEDGER", "PARTICULARS");
+                    assertThat(codes).containsExactly(0, 0);
+                    assertThat(amounts).containsExactly(619, 619, 619);
+                }
             }
             Files.write(Path.of("target", "payment-" + size + ".pdf"), bytes);
+        }
+    }
+
+    @Test void splitReversalKeepsExactLargeAmountsAndFullAccountNamesOnNarrowPaper() throws Exception {
+        var amount = new BigDecimal("9999999999999999.99");
+        var account = new Account(UUID.randomUUID(),"5100-10-1000-9000","Office equipment and stationery","OTHER");
+        var transaction = new Transaction(UUID.randomUUID(),1,null,null,"","TOTAL","Correct office expenses",amount,
+                null,null,List.of(new Entry("CREDIT",other,BigDecimal.ONE),new Entry("DEBIT",bank,amount),
+                new Entry("CREDIT",account,amount.subtract(BigDecimal.ONE))));
+        var payment = new Voucher(UUID.randomUUID(),"PV-CORRECTION",Type.PAYMENT,LocalDate.of(2026,12,1),
+                "Example payee","PV-ORIGINAL","","",bank.id(),amount,1,UUID.randomUUID(),UUID.randomUUID(),
+                "A. Staff",OffsetDateTime.parse("2026-12-01T07:42:00Z"),UUID.randomUUID(),null,
+                "Example Microfinance","Main branch",List.of(transaction));
+        for (var size : List.of(PaperSize.THERMAL_58, PaperSize.THERMAL_80)) {
+            try (var doc = Loader.loadPDF(ThermalVoucherPdf.render(payment,null,size,messages,Locale.ENGLISH))) {
+                String text = new PDFTextStripper() {
+                    @Override protected void processTextPosition(TextPosition glyph) {
+                        assertThat(glyph.getXDirAdj()).isGreaterThanOrEqualTo(11f);
+                        assertThat(glyph.getXDirAdj()+glyph.getWidthDirAdj()).isLessThan(glyph.getPageWidth()-11);
+                        super.processTextPosition(glyph);
+                    }
+                }.getText(doc);
+                assertThat(text).contains("Reversal", "PV-ORIGINAL", "PV-CORRECTION", account.code(), account.name(),
+                        "9,999,999,999,999,999.99", "9,999,999,999,999,998.99", "Total debit", "Total credit");
+            }
         }
     }
 
@@ -103,8 +139,12 @@ class ThermalVoucherPdfTest {
                     }
                 }.getText(doc);
                 assertThat(text).contains("line-50",bank.code(),other.code(),"180,000.00");
-                if (type == Type.PAYMENT) assertThat(text).contains("MAELEZO", "NA. YA AKAUNTI", "DEBITI", "KREDITI", "JUMLA", "0.00");
-                else assertThat(text).contains(messages.getMessage("voucher.print.totalDebit",null,sw),
+                if (type == Type.PAYMENT) {
+                    assertThat(text).contains("Akaunti", "Aina", "Kiasi", "Debiti", "Krediti", "Jumla ya kiasi (TZS)")
+                            .containsOnlyOnce("line-50");
+                    assertThat(text.split("Akaunti", -1).length - 1).isEqualTo(doc.getNumberOfPages());
+                }
+                assertThat(text).contains(messages.getMessage("voucher.print.totalDebit",null,sw),
                         messages.getMessage("voucher.print.totalCredit",null,sw));
                 for (var page : doc.getPages()) assertThat(page.getMediaBox().getWidth()).isEqualTo(doc.getPage(0).getMediaBox().getWidth());
             }

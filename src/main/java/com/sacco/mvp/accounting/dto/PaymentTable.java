@@ -18,9 +18,7 @@ public record PaymentTable(List<Row> rows, BigDecimal debit, BigDecimal credit) 
         var rows = new ArrayList<Row>();
         for (var transaction : transactions) {
             String description = transaction.description().isBlank() ? transaction.transactionName() : transaction.description();
-            var postings = transaction.postings().stream()
-                    .sorted(Comparator.comparing(entry -> !entry.account().id().equals(moneyAccountId))).toList();
-            for (var entry : postings) {
+            for (var entry : transaction.paymentPostings(moneyAccountId)) {
                 boolean debit = "DEBIT".equals(entry.side());
                 rows.add(new Row(description, entry.account().code(), entry.account().name(),
                         debit ? entry.amount() : BigDecimal.ZERO, debit ? BigDecimal.ZERO : entry.amount()));
