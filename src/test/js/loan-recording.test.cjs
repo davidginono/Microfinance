@@ -73,8 +73,13 @@ function fixture(withCharges=false) {
   const dom = new JSDOM(`<html lang="en"><form data-loan-form data-quote-url="/finance/loan-recording/quote">
     <input name="_csrf" value="token">
     <div data-configured-product><select id="productId" name="productId"><option value="product" data-tenure-unit="MONTHS" data-minimum-amount="1000.00" data-maximum-amount="9007199254740991.01" data-minimum-tenure="3" data-maximum-tenure="24">Business loan</option><option value="daily-product" data-tenure-unit="DAYS" data-minimum-amount="500.00" data-maximum-amount="5000.00" data-minimum-tenure="7" data-maximum-tenure="30">Day loan</option><option value="yearly-product" data-tenure-unit="YEARS">Year loan</option><option value="weekly-product" data-tenure-unit="WEEKS" data-minimum-tenure="2" data-maximum-tenure="8">Week loan</option></select></div>
-    <p data-open-period hidden><span></span></p><label><input id="monthlyPrincipalMinimum" name="monthlyPrincipalMinimum"></label><input id="principal" name="principal"><small data-product-amount-limits data-unavailable="Unavailable" hidden><span data-limit-min></span> to <span data-limit-max></span></small><input type="hidden" id="tenureUnit" name="tenureUnit">
-    <label data-tenure-number><span data-tenure-label data-empty="Number of" data-days="Number of days" data-weeks="Number of weeks" data-months="Number of months" data-years="Number of years"></span><input id="tenureValue" name="tenureValue"><small data-product-tenure-limits hidden><span data-limit-min></span> to <span data-limit-max></span> <span data-limit-unit></span></small></label>
+    <div class="loan-form-grid">
+      <input type="hidden" id="tenureUnit" name="tenureUnit">
+      <p data-open-period hidden><span></span></p>
+      <label data-monthly-minimum hidden><input id="monthlyPrincipalMinimum" name="monthlyPrincipalMinimum"></label>
+      <label data-tenure-number><span data-tenure-label data-empty="Number of" data-days="Number of days" data-weeks="Number of weeks" data-months="Number of months" data-years="Number of years"></span><input id="tenureValue" name="tenureValue" required><small data-product-tenure-limits hidden><span data-limit-min></span> to <span data-limit-max></span> <span data-limit-unit></span></small></label>
+    </div>
+    <input id="principal" name="principal"><small data-product-amount-limits data-unavailable="Unavailable" hidden><span data-limit-min></span> to <span data-limit-max></span></small>
     <div data-interest-preview data-error="Check the loan terms" data-days="Days" data-weeks="Weeks" data-months="Months" data-years="Years"><span data-interest-spinner hidden><span class="app-loading-spinner" data-loading-size="small"></span></span><output data-interest-value></output><p data-interest-description></p></div>
     <section data-schedule-preview hidden><span data-schedule-summary data-biweekly="Bi-weekly" data-biweekly-period="Installment {0}" data-monthly="Monthly" data-weekly="Weekly" data-monthly-period="Month {0}" data-weekly-period="Week {0}"></span><table><tbody data-schedule-rows></tbody><tfoot><tr><td data-schedule-principal-total></td><td data-schedule-interest-total></td></tr></tfoot></table></section>
     ${withCharges ? '<section data-charge-preview><h2>Charges<span data-charge-loading data-ui-loading-region hidden></span></h2><div data-charge-kind="APPLICATION"><output data-charge-display></output></div><div data-top-up-no-fees hidden></div></section><p data-charge-error hidden></p>' : ''}
@@ -97,6 +102,41 @@ function fixture(withCharges=false) {
   const respond=(index,interest,ok=true,schedule=[],method='FLAT_RATE',frequency='MONTHLY',scheduleTotals={principal:'0.00',interest})=>requests[index].resolve({ok,redirected:false,json:async()=>ok?{interest,method,product:'Business loan',tenureUnit:'MONTHS',tenureValue:6,frequency,schedule,scheduleTotals}:{error:'Invalid loan terms'}});
   return {w,set,run,respond,requests,dom};
 }
+
+test('repayment terms display and submit only the field for the selected product',()=>{
+  const {w,set,dom}=fixture();
+  try {
+    const d=w.document, form=d.querySelector('form');
+    const style=d.createElement('style');
+    style.textContent=fs.readFileSync('src/main/resources/static/css/loan-recording.css','utf8');
+    d.head.append(style);
+    // jsdom gives [hidden] higher priority than Chrome, so check the layout selectors too.
+    const flexRules=[...style.sheet.cssRules].filter(rule=>rule.style?.display==='flex');
+    const open=new w.Option('Open-ended loan','open');
+    open.dataset.monthlyMinimum='true';
+    form.elements.productId.add(open);
+    function checkTerms(activeField) {
+      const data=new w.FormData(form);
+      for(const name of ['monthlyPrincipalMinimum','tenureValue']){
+        const input=form.elements[name], active=name===activeField;
+        const label=input.closest('label');
+        assert.equal(w.getComputedStyle(label).display!=='none',active,name+' visibility');
+        if(!active) assert.ok(!flexRules.some(rule=>label.matches(rule.selectorText)),name+' must stay hidden');
+        assert.equal(input.willValidate,active,name+' validation');
+        assert.equal(data.has(name),active,name+' submission');
+      }
+    }
+    checkTerms('tenureValue');
+    set('tenureValue','6');
+    set('productId','open');
+    checkTerms('monthlyPrincipalMinimum');
+    set('monthlyPrincipalMinimum','100');
+    set('productId','product');
+    checkTerms('tenureValue');
+    set('productId','');
+    checkTerms(null);
+  } finally {dom.window.close();}
+});
 
 test('open-ended bi-weekly minimum replaces the term and sends the entered principal minimum',async()=>{
   const {w,set,run,requests,dom}=fixture();
