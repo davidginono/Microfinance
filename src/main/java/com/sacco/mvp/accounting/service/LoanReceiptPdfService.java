@@ -54,7 +54,7 @@ public class LoanReceiptPdfService {
             List.of(field("voucher.print.number",v.number(),locale),field("voucher.print.receiptDate",date,locale),field("voucher.print.branch",v.branchName(),locale)),
             label("voucher.print.payerDetails",locale),payerFields,
             label("voucher.print.receiptDetails",locale),details,
-            List.of(label("voucher.print.no",locale),label("voucher.print.particulars",locale),label("voucher.lineReference",locale),label("voucher.amount",locale)+" (TZS)"),new float[]{.06f,.49f,.25f,.20f},rows,
+            new ReceiptTable(List.of(label("voucher.print.no",locale),label("voucher.print.particulars",locale),label("voucher.lineReference",locale),label("voucher.amount",locale)+" (TZS)"),new float[]{.06f,.49f,.25f,.20f},rows),
             label("voucher.print.amountWords",locale),VoucherPdfService.amountInWords(v.total(),locale),List.of(field("recording.principal",money(principal,locale),locale),field("recording.interest",money(interest,locale),locale),field("charges.title",money(v.total().subtract(principal).subtract(interest),locale),locale),field("voucher.print.totalAmount",money(v.total(),locale),locale)),
             label("voucher.print.narration",locale),receipt.displayDescription(v.description(),locale)+"\n"+label("voucher.evidence",locale)+": "+v.evidence(),label("voucher.print.postingRecord",locale),
             List.of(field("voucher.postedBy",v.postedByName(),locale),field("voucher.postedAt",v.postedAt().atZoneSameInstant(java.time.ZoneId.of("Africa/Dar_es_Salaam")).format(DateTimeFormatter.ofPattern("dd/MM/uuuu HH:mm:ss z")),locale),field("voucher.status",label("voucher.status."+v.status(),locale),locale)),

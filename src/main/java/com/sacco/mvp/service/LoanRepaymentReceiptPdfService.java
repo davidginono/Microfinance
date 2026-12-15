@@ -57,8 +57,8 @@ public class LoanRepaymentReceiptPdfService {
             List.of(field("voucher.print.number",r.reference(),locale),field("voucher.print.receiptDate",date,locale),field("voucher.print.branch",branch,locale)),
             label("voucher.print.payerDetails",locale),List.of(field("voucher.print.name",client.getFullName(),locale),field("voucher.print.clientNumber",client.getMemberNo(),locale),field("loan.loanId",r.loanId(),locale),field("voucher.print.phone","",locale),field("voucher.print.email","",locale)),
             label("voucher.print.receiptDetails",locale),List.of(field("voucher.print.reference",r.channelReference(),locale),field("repayment.paymentDate",date,locale)),
-            List.of(label("voucher.print.no",locale),label("voucher.print.particulars",locale),label("voucher.print.reference",locale),label("voucher.amount",locale)+" (TZS)"),
-            new float[]{.06f,.44f,.30f,.20f},rows,label("voucher.print.amountWords",locale),VoucherPdfService.amountInWords(r.amount(),locale),
+            new VoucherPdfDocument.ReceiptTable(List.of(label("voucher.print.no",locale),label("voucher.print.particulars",locale),label("voucher.print.reference",locale),label("voucher.amount",locale)+" (TZS)"),
+            new float[]{.06f,.44f,.30f,.20f},rows),label("voucher.print.amountWords",locale),VoucherPdfService.amountInWords(r.amount(),locale),
             List.of(field("voucher.print.totalAmount",money(r.amount(),locale),locale)),label("voucher.print.narration",locale),label("repayment.receipt",locale)+"\n"+Objects.toString(r.reason(),""),
             label("voucher.print.postingRecord",locale),posting,label("voucher.page",locale),label("voucher.continued",locale),logo,label("voucher.print.method",locale),
             "CASH_EQUIVALENTS".equals(r.channel())

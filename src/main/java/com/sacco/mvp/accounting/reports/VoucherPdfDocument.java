@@ -12,9 +12,11 @@ import java.util.*;
 /** Receipt/payment stationery shared by ordinary vouchers and loan postings. */
 public final class VoucherPdfDocument implements AutoCloseable {
     public record Field(String label,String value) {}
+    public sealed interface Table permits ReceiptTable, PaymentPdfTable {}
+    public record ReceiptTable(List<String> columns, float[] widths, List<List<String>> rows) implements Table {}
     public record Source(String title,String institution,String branch,String number,String status,
         List<Field> header,String partyTitle,List<Field> party,String detailsTitle,List<Field> details,
-        List<String> columns,float[] widths,List<List<String>> rows,String wordsLabel,String words,
+        Table table,String wordsLabel,String words,
         List<Field> totals,String narrationLabel,String narration,String postingLabel,List<Field> posting,
         String pageLabel,String continued,byte[] logo,String methodLabel,List<Field> methods) {}
     private static final float LEFT=22,RIGHT=573,WIDTH=551;
@@ -40,12 +42,28 @@ public final class VoucherPdfDocument implements AutoCloseable {
         float detailsEnd=fields(source.details(),325,hasMethods?top-48:top,248,108);
         y=Math.min(partyEnd,detailsEnd)-18;
         if(hasMethods)y=Math.min(top-130,y);
-        tableHeader();
-        for(var row:source.rows())row(row);
-        // Preserve stationery spacing without numbering empty writing slots.
-        float required=tailHeight();
-        for(int n=source.rows().size();n<10 && y-20>=required;n++){
-            y-=20;
+        if (source.table() instanceof PaymentPdfTable payment) {
+            var layout = payment.layout(font, WIDTH);
+            var lines = layout.lines();
+            for (int i = 0; i < lines.size(); i++) {
+                var line = lines.get(i);
+                float required = line.height();
+                if (line.keepWithNext()) required += lines.get(i + 1).height();
+                if (y - required < 55) {
+                    page(false);
+                    if (i > 0) {
+                        layout.header().draw(stream, LEFT, y);
+                        y -= layout.header().height();
+                    }
+                }
+                line.draw(stream, LEFT, y);
+                y -= line.height();
+            }
+        } else if (source.table() instanceof ReceiptTable receipt) {
+            tableHeader(receipt);
+            for (var row : receipt.rows()) row(receipt, row);
+            float required = tailHeight();
+            for (int n = receipt.rows().size(); n < 10 && y - 20 >= required; n++) y -= 20;
         }
         if(y<210)page(false);
         y-=24;
@@ -128,7 +146,7 @@ public final class VoucherPdfDocument implements AutoCloseable {
             paragraph(source.partyTitle().toUpperCase(Locale.ROOT),LEFT,y,285,11,true);
             paragraph(source.detailsTitle().toUpperCase(Locale.ROOT),325,y,248,11,true);y-=29;
         }else{paragraph(source.continued(),LEFT,y,WIDTH,9);y-=22;}
-        if(table)tableHeader();
+        if(table)tableHeader((ReceiptTable) source.table());
     }
     private String abbreviate(String value,float size,float width)throws IOException {
         var lines=wrap(value,size,width);
@@ -153,10 +171,10 @@ public final class VoucherPdfDocument implements AutoCloseable {
         }
         return top-count*12;
     }
-    private void tableHeader()throws IOException {
+    private void tableHeader(ReceiptTable table)throws IOException {
         var cells=new ArrayList<List<String>>();int count=1;
-        for(int n=0;n<source.columns().size();n++){
-            var lines=wrap(source.columns().get(n).toUpperCase(Locale.ROOT),8,WIDTH*source.widths()[n]-12);
+        for(int n=0;n<table.columns().size();n++){
+            var lines=wrap(table.columns().get(n).toUpperCase(Locale.ROOT),8,WIDTH*table.widths()[n]-12);
             cells.add(lines);count=Math.max(count,lines.size());
         }
         float height=Math.max(35,count*11+12);
@@ -164,13 +182,13 @@ public final class VoucherPdfDocument implements AutoCloseable {
         float x=LEFT;
         for(int n=0;n<cells.size();n++){
             for(int j=0;j<cells.get(n).size();j++)text(cells.get(n).get(j),x+6,y-14-j*11,8,false);
-            x+=WIDTH*source.widths()[n];
+            x+=WIDTH*table.widths()[n];
         }y-=height;
     }
-    private void row(List<String> values)throws IOException {
+    private void row(ReceiptTable table,List<String> values)throws IOException {
         var cells=new ArrayList<List<String>>();var sizes=new ArrayList<Float>();int count=1;
         for(int n=0;n<values.size();n++){
-            float width=WIDTH*source.widths()[n]-12,size=n<2?9:8;
+            float width=WIDTH*table.widths()[n]-12,size=n<2?9:8;
             String value=Objects.toString(values.get(n),"");
             if(n>1 && value.matches("[0-9.,()\\-]+"))size=Math.min(size,width*1000/font.getStringWidth(value));
             var lines=wrap(value,size,width);cells.add(lines);sizes.add(size);count=Math.max(count,lines.size());
@@ -183,9 +201,9 @@ public final class VoucherPdfDocument implements AutoCloseable {
             for(int n=0;n<cells.size();n++){
                 for(int j=0;j<take && offset+j<cells.get(n).size();j++){
                     String value=cells.get(n).get(offset+j);float baseline=y-14-j*12;
-                    if(n>1 && values.get(n).matches("[0-9.,()\\-]+"))right(value,x+WIDTH*source.widths()[n]-6,baseline,sizes.get(n),false);
+                    if(n>1 && values.get(n).matches("[0-9.,()\\-]+"))right(value,x+WIDTH*table.widths()[n]-6,baseline,sizes.get(n),false);
                     else text(value,x+6,baseline,sizes.get(n),false);
-                }x+=WIDTH*source.widths()[n];
+                }x+=WIDTH*table.widths()[n];
             }y-=Math.max(20,take*12+8);offset+=take;
         }
     }

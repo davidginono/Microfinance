@@ -4,6 +4,7 @@ import com.sacco.mvp.accounting.dto.VoucherDtos.Voucher;
 import com.sacco.mvp.accounting.dto.VoucherDtos.LoanReceipt;
 import com.sacco.mvp.accounting.dto.VoucherDtos.PaperSize;
 import com.sacco.mvp.accounting.reports.ThermalVoucherPdf;
+import com.sacco.mvp.accounting.reports.PaymentPdfTable;
 import com.sacco.mvp.service.ReportExportLimiter;
 import com.sacco.mvp.accounting.reports.VoucherPdfDocument;
 import com.sacco.mvp.accounting.reports.VoucherPdfDocument.Field;
@@ -52,32 +53,22 @@ public class VoucherPdfService {
     private Source stationery(Voucher v,Locale locale,byte[] logo){
         boolean receipt=v.type()==com.sacco.mvp.accounting.dto.VoucherDtos.Type.RECEIPT;
         var rows=new ArrayList<List<String>>();
+        var notes=new StringJoiner("\n");
+        if(!v.description().isBlank())notes.add(v.description());
         for(var t:v.transactions()){
-            String description=t.description();
-            if(!t.transactionName().isBlank() && (receipt || !description.strip().equalsIgnoreCase(t.transactionName().strip())))
+            String description=receipt?t.description():"";
+            if(!t.transactionName().isBlank() && (receipt || (!t.description().isBlank() && !t.description().strip().equalsIgnoreCase(t.transactionName().strip()))))
                 description+=(description.isBlank()?"":"\n")+t.transactionName();
             if(!"TOTAL".equals(t.component()))description+="\n"+label("library.component."+t.component(),locale);
-            if(receipt){rows.add(List.of(Integer.toString(t.lineNo()),description,money(t.amount(),locale)));continue;}
-            boolean firstPosting=true;
-            for(var entry:t.postings().stream().sorted(java.util.Comparator.comparingInt(e->e.account().id().equals(v.moneyAccountId())?0:1)).toList()){
-                boolean debit="DEBIT".equals(entry.side());String amount=money(entry.amount(),locale);var account=entry.account();
-                rows.add(List.of(firstPosting?Integer.toString(t.lineNo()):"",firstPosting?description:"",account.code()+" - "+account.name(),debit?amount:"",debit?"":amount));
-                firstPosting=false;
-            }
+            if(receipt)rows.add(List.of(Integer.toString(t.lineNo()),description,money(t.amount(),locale)));
+            else if(!description.isBlank())notes.add(t.lineNo()+". "+description.strip());
         }
+        if(!v.evidence().isBlank())notes.add(label("voucher.evidence",locale)+": "+v.evidence());
         var moneyAccount=v.transactions().stream().flatMap(t->t.postings().stream().map(e->e.account()))
             .filter(a->a.id().equals(v.moneyAccountId())).findFirst();
         String account=v.transactions().stream().flatMap(t->t.postings().stream()).filter(e->v.systemIssued()?e.account().id().equals(v.moneyAccountId()):e.side().equals(v.reversesId()==null?"CREDIT":"DEBIT")).map(e->e.account().code()+" - "+e.account().name()).distinct().collect(java.util.stream.Collectors.joining("; "));
         String channel=moneyAccount.map(a->a.purpose()).orElse("");
-        var totals=new ArrayList<Field>();
-        if(!receipt){
-            for(String side:List.of("DEBIT","CREDIT")){
-                var sum=v.transactions().stream().flatMap(t->t.postings().stream()).filter(entry->side.equals(entry.side()))
-                    .map(entry->entry.amount()).reduce(BigDecimal.ZERO,BigDecimal::add);
-                totals.add(field(side.equals("DEBIT")?"voucher.print.totalDebit":"voucher.print.totalCredit",money(sum,locale),locale));
-            }
-        }
-        totals.add(field("voucher.print.totalAmount",money(v.total(),locale),locale));
+        var totals=List.of(field("voucher.print.totalAmount",money(v.total(),locale),locale));
         var posting=new ArrayList<Field>(List.of(field(v.imported()?"migration.importedBy":"voucher.postedBy",v.postedByName(),locale),
             field(v.imported()?"migration.importedAt":"voucher.postedAt",v.postedAt().atZoneSameInstant(java.time.ZoneId.of("Africa/Dar_es_Salaam")).format(DateTimeFormatter.ofPattern("dd/MM/uuuu HH:mm:ss z")),locale),
             field("voucher.status",label("voucher.status."+v.status(),locale),locale)));
@@ -96,9 +87,9 @@ public class VoucherPdfService {
             List.of(field("voucher.print.name",v.party(),locale),field("voucher.print.company","",locale),field("voucher.print.address","",locale),field("voucher.print.phone","",locale),field("voucher.print.email","",locale)),
             label(receipt?"voucher.print.receiptDetails":"voucher.print.paymentHeading",locale),
             details,
-            receipt?List.of(label("voucher.print.no",locale),label("voucher.print.particulars",locale),label("voucher.amount",locale)+" (TZS)"):List.of(label("voucher.print.no",locale),label("voucher.print.particulars",locale),label("voucher.print.ledger",locale),label("accounting.debit",locale)+" (TZS)",label("accounting.credit",locale)+" (TZS)"),
-            receipt?new float[]{.06f,.74f,.20f}:new float[]{.055f,.26f,.325f,.18f,.18f},rows,
-            label("voucher.print.amountWords",locale),amountInWords(v.total(),locale),totals,label("voucher.print.narration",locale),v.description()+(v.evidence().isBlank()?"":"\n"+label("voucher.evidence",locale)+": "+v.evidence()),
+            receipt ? new VoucherPdfDocument.ReceiptTable(List.of(label("voucher.print.no",locale),label("voucher.print.particulars",locale),label("voucher.amount",locale)+" (TZS)"),new float[]{.06f,.74f,.20f},rows)
+                    : new PaymentPdfTable(v.paymentTable(),messages,locale),
+            label("voucher.print.amountWords",locale),amountInWords(v.total(),locale),totals,label("voucher.print.narration",locale),notes.toString(),
             label("voucher.print.postingRecord",locale),posting,label("voucher.page",locale),label("voucher.continued",locale),logo,
             label("voucher.print.method",locale),List.of(method("CASH",channel,locale),method("BANK",channel,locale),method("CHEQUE",channel,locale),method("MOBILE_MONEY",channel,locale)));
     }

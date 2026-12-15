@@ -43,8 +43,8 @@ class VoucherPdfTest {
    var voucher=new Voucher(UUID.randomUUID(),type+"-ROWS",type,LocalDate.of(2026,10,16),"Synthetic client","REF-ROWS","Synthetic demonstration only.","Reference",cash.id(),transaction.amount(),1,UUID.randomUUID(),UUID.randomUUID(),"Synthetic accountant",OffsetDateTime.parse("2026-10-16T10:30:00+03:00"),reversal?UUID.randomUUID():null,null,"Example Microfinance Limited","Main branch",List.of(transaction));
    try(var doc=Loader.loadPDF(exporter.render(voucher,Locale.ENGLISH).bytes())){
     if(type==Type.RECEIPT){String text=new PDFTextStripper().getText(doc);assertThat(text).contains("Synthetic account allocation","1,000.00").doesNotContain("111001","111002","QA Cash","QA Loan Principal","DEBIT","CREDIT","ACCOUNT / LEDGER");assertThat(text.split("Synthetic account allocation",-1)).hasSize(2);}
-    else {assertRow(doc,"111001",1,cashDebit?"1,000.00":"",cashDebit?"":"1,000.00",type==Type.PAYMENT);
-    assertRow(doc,"111002","",cashDebit?"":"1,000.00",cashDebit?"1,000.00":"",type==Type.PAYMENT);}
+    else {assertRow(doc,"111001","QA Cash","Synthetic account allocation",1,cashDebit?"1,000.00":"0.00",cashDebit?"0.00":"1,000.00");
+    assertRow(doc,"111002","QA Loan Principal","Synthetic account allocation",2,cashDebit?"0.00":"1,000.00",cashDebit?"1,000.00":"0.00");}
    }
   }
  }
@@ -64,9 +64,10 @@ class VoucherPdfTest {
     assertThat(text).contains("AMOUNT IN WORDS","REMARKS / NARRATION","POSTING RECORD","30,000.75","thirty thousand").doesNotContain("APPROVALS","CHECKED BY","APPROVED BY","Details");
     if(type!=Type.JOURNAL){
      var numberColumn=new org.apache.pdfbox.text.PDFTextStripperByArea();
-     numberColumn.addRegion("numbers",new java.awt.geom.Rectangle2D.Float(22,0,30,800));numberColumn.extractRegions(doc.getPage(0));
+     numberColumn.addRegion("numbers",new java.awt.geom.Rectangle2D.Float(22,0,24,800));numberColumn.extractRegions(doc.getPage(0));
      var numbers=numberColumn.getTextForRegion("numbers").lines().map(String::strip).filter(value->value.matches("[0-9]+")).toList();
-     assertThat(numbers).as("Only the first row of each %s transaction is numbered",type).containsExactly("1","2","3");
+     if(type==Type.PAYMENT)assertThat(numbers).containsExactly("1","2","3","4","5","6");
+     else assertThat(numbers).containsExactly("1","2","3");
     }
     Files.write(Path.of("target/"+type.name().toLowerCase()+"-format.pdf"),output.bytes());
     javax.imageio.ImageIO.write(new PDFRenderer(doc).renderImageWithDPI(0,120),"png",Path.of("target/"+type.name().toLowerCase()+"-format.png").toFile());
@@ -114,8 +115,9 @@ class VoucherPdfTest {
    try(var document=Loader.loadPDF(new VoucherPdfService(messages,new ReportExportLimiter(1)).render(v,Locale.ENGLISH).bytes())){
     var text=new PDFTextStripper().getText(document);assertThat(text).contains("100.00");
     if(type==Type.PAYMENT){
-     assertThat(text.split("Split cash and bank",-1)).hasSize(2);
-     assertRow(document,"111010",1,"","60.00",true);assertRow(document,"511010","","100.00","",true);assertRow(document,"111020","","","40.00",true);}
+     assertRow(document,"111010","Cash account","Split cash and bank",1,"0.00","60.00");
+     assertRow(document,"511010","Transport","Split cash and bank",2,"100.00","0.00");
+     assertRow(document,"111020","Bank account","Split cash and bank",3,"0.00","40.00");}
     else {assertThat(text).doesNotContain("111010","111020","511010");assertThat(text.split("Split cash and bank",-1)).hasSize(2);}
    }
   }

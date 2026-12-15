@@ -134,6 +134,7 @@ public final class VoucherDtos {
                        String branchName,List<Transaction> transactions) {
             this(id,number,type,effectiveDate,party,reference,description,evidence,moneyAccountId,total,transactionCount,journalId,postedBy,postedByName,postedAt,reversesId,reversedBy,institutionName,branchName,transactions,null,null);
         }
+        public PaymentTable paymentTable(){return PaymentTable.from(transactions,moneyAccountId);}
         public boolean imported(){return systemIssued && journalId==null;}
         public String status(){return imported()?"IMPORTED":reversesId!=null?"REVERSAL":reversedBy!=null?"REVERSED":"POSTED";}
     }
@@ -151,6 +152,7 @@ public final class VoucherDtos {
                               int transactionCount,BigDecimal total,String status,boolean approvalRecord,boolean postable) {}
     public record Page(List<RegisterRow> rows,int page,boolean hasNext) {}
     public record Preview(List<Transaction> rows,BigDecimal total,Classification equityClassification) {
+        public PaymentTable paymentTable(UUID moneyAccountId){return PaymentTable.from(rows,moneyAccountId);}
         public Preview(List<Transaction> rows,BigDecimal total){this(rows,total,null);}
     }
     public record LoanReceipt(Voucher header,String clientNumber,List<LoanReceiptRow> rows,GroupReceipt group,String payer,String linkedReceiptNumber) {

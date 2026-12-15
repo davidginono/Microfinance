@@ -1,0 +1,37 @@
+<%@ page pageEncoding="UTF-8" %>
+<div class="erp-table-scroll" role="region" tabindex="0" aria-label="<spring:message code='voucher.transactions' htmlEscape='true' />">
+    <div class="voucher-payment-sheet">
+        <table class="voucher-payment-table" data-table-sort-mode="none" data-table-sort-reason="document">
+            <colgroup><col /><col /><col /><col /><col /><col /></colgroup>
+            <thead>
+                <tr>
+                    <th scope="col">#</th>
+                    <th scope="col"><spring:message code="voucher.print.paymentParticulars" /></th>
+                    <th scope="col"><spring:message code="voucher.print.accountNo" /></th>
+                    <th scope="col"><spring:message code="voucher.print.paymentLedger" /></th>
+                    <th scope="col"><spring:message code="accounting.debit" /><br />(TZS)</th>
+                    <th scope="col"><spring:message code="accounting.credit" /><br />(TZS)</th>
+                </tr>
+            </thead>
+            <tbody>
+                <c:forEach items="${paymentTable.rows}" var="posting" varStatus="position">
+                    <tr>
+                        <td>${position.count}</td>
+                        <td><c:out value="${posting.particulars}" /></td>
+                        <td><c:out value="${posting.code}" /></td>
+                        <td><c:out value="${posting.account}" /></td>
+                        <td><fmt:formatNumber value="${posting.debit}" minFractionDigits="2" maxFractionDigits="2" /></td>
+                        <td><fmt:formatNumber value="${posting.credit}" minFractionDigits="2" maxFractionDigits="2" /></td>
+                    </tr>
+                </c:forEach>
+            </tbody>
+            <tfoot>
+                <tr>
+                    <th scope="row" colspan="4"><spring:message code="voucher.total" /></th>
+                    <td><fmt:formatNumber value="${paymentTable.debit}" minFractionDigits="2" maxFractionDigits="2" /></td>
+                    <td><fmt:formatNumber value="${paymentTable.credit}" minFractionDigits="2" maxFractionDigits="2" /></td>
+                </tr>
+            </tfoot>
+        </table>
+    </div>
+</div>

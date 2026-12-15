@@ -38,13 +38,16 @@ class LoanRecordingPdfTest {
             var posting=new Posting(id,loan,"LN-1","Synthetic client","CL-1",kind,LocalDate.of(2026,10,16),"QA-"+kind,principal.add(interest),principal,interest,"111001 - QA Cash","111002 - QA Loan Principal",payment?null:"210001 - QA Interest","Reference","Synthetic demonstration only.",UUID.randomUUID(),"Synthetic accountant",OffsetDateTime.parse("2026-10-16T10:30:00+03:00"),UUID.randomUUID(),UUID.randomUUID(),reversal?UUID.randomUUID():null,null,new BigDecimal("900.00"),"Product");
             when(service.posting(actor,id)).thenReturn(posting);when(service.detail(actor,loan)).thenReturn(detail);
             for(String format:List.of("pdf","print")){
+                if (payment && format.equals("print")) {
+                    when(service.postingLines(actor,id)).thenReturn(List.of(
+                            new JournalLine("111002","QA Loan Principal",principal,BigDecimal.ZERO),
+                            new JournalLine("111001","QA Cash",BigDecimal.ZERO,principal)));
+                }
                 var response=(ResponseEntity<?>)controller.postingExport(actor,id,new MockHttpServletRequest("GET","/finance/loan-postings/"+id+"/"+format),Locale.ENGLISH,null);
                 try(var pdf=Loader.loadPDF((byte[])response.getBody())){
-                    boolean moneyDebit=!payment && !reversal;
                     if(payment){
-                    assertRow(pdf,"111001",1,moneyDebit?"120.01":"",moneyDebit?"":payment?"1,000.00":"120.01",payment);
-                    assertRow(pdf,"111002",2,moneyDebit?"":payment?"1,000.00":"100.00",moneyDebit?"100.00":"",payment);
-
+                        assertRow(pdf,"111001","QA Cash","Synthetic demonstration only.",1,"0.00","1,000.00");
+                        assertRow(pdf,"111002","QA Loan Principal","Synthetic demonstration only.",2,"1,000.00","0.00");
                     }else{String text=new PDFTextStripper().getText(pdf);assertThat(text).contains("LN-1","120.01").doesNotContain("111001","111002","210001","QA Cash","QA Loan Principal","DEBIT","CREDIT","ACCOUNT / LEDGER");}
 
                     assertThat(pdf.getNumberOfPages()).isEqualTo(1);

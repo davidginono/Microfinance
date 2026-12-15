@@ -24,8 +24,12 @@
     <figure class="voucher-paper-preview" data-voucher-preview data-ui-loading-region hidden
             data-error="<spring:message code='voucher.paper.previewError' />" data-page="<spring:message code='voucher.page' />">
         <figcaption id="voucher-paper-caption"></figcaption>
-        <canvas hidden role="img" aria-labelledby="voucher-heading voucher-paper-caption"></canvas>
-        <small data-voucher-preview-pages></small>
+        <div class="voucher-preview-pager" hidden>
+            <button type="button" class="app-btn btn-neutral" data-preview-previous><spring:message code="common.previous" /></button>
+            <small id="voucher-page" data-voucher-preview-pages aria-live="polite"></small>
+            <button type="button" class="app-btn btn-neutral" data-preview-next><spring:message code="common.next" /></button>
+        </div>
+        <canvas hidden role="img" aria-labelledby="voucher-heading voucher-paper-caption voucher-page"></canvas>
     </figure>
     <script src="<c:url value='/js/voucher-paper.js' />" defer></script>
 </c:if>

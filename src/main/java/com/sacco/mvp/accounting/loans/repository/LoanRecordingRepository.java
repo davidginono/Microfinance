@@ -1285,7 +1285,7 @@ public class LoanRecordingRepository {
             """,journal,a.getSaccoId(),a.getStationId(),period,original==null?"MONTHLY_PAYOFF":"MONTHLY_PAYOFF_UNDO",source.toString(),key,
             hash,evidence,reason,date,a.getMemberId(),now,original);
     }
-    public List<JournalLine> journalLines(AppUserPrincipal a,UUID journal){return jdbc.query("select g.code||' - '||g.name account,z.debit,z.credit from gl_journal_line z join gl_account g on g.id=z.account_id where z.journal_id=? and z.sacco_id=? and z.station_id=? order by z.debit desc,z.id limit 10",(r,n)->new JournalLine(r.getString(1),r.getBigDecimal(2),r.getBigDecimal(3)),journal,a.getSaccoId(),a.getStationId());}
+    public List<JournalLine> journalLines(AppUserPrincipal a,UUID journal){return jdbc.query("select g.code,g.name,z.debit,z.credit from gl_journal_line z join gl_account g on g.id=z.account_id where z.journal_id=? and z.sacco_id=? and z.station_id=? order by z.debit desc,z.id limit 10",(r,n)->new JournalLine(r.getString(1),r.getString(2),r.getBigDecimal(3),r.getBigDecimal(4)),journal,a.getSaccoId(),a.getStationId());}
     public List<Object[]> reversedLines(UUID journal){return jdbc.query("select account_id,credit,debit from loan_base_journal_line where journal_id=? order by account_id",(r,n)->new Object[]{r.getObject(1,UUID.class),r.getBigDecimal(2),r.getBigDecimal(3)},journal);}
     public UUID postingInterestAccount(UUID id){return jdbc.queryForObject("select interest_account_id from accountant_loan_post where id=?",UUID.class,id);}
     public UUID principalAccount(UUID loan){return jdbc.queryForObject("""

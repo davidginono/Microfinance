@@ -85,8 +85,15 @@ public final class ThermalVoucherPdf {
 
     private void ordinary(Voucher v) throws IOException {
         field("voucher.description", v.description());
+        if (v.type() == Type.PAYMENT) strip.payment(new PaymentPdfTable(v.paymentTable(), messages, locale));
         BigDecimal debits = BigDecimal.ZERO, credits = BigDecimal.ZERO;
         for (var t : v.transactions()) {
+            if (v.type() == Type.PAYMENT) {
+                if (!t.transactionName().isBlank() && !t.description().isBlank() && !t.transactionName().equalsIgnoreCase(t.description()))
+                    strip.text(t.lineNo() + ". " + t.transactionName());
+                if (!"TOTAL".equals(t.component())) strip.text(label("library.component." + t.component()));
+                continue;
+            }
             if (v.transactions().size() > 1) strip.text("#" + t.lineNo());
             if (!t.description().equals(v.description())) field("voucher.description", t.description());
             if (!t.transactionName().isBlank() && !t.transactionName().equalsIgnoreCase(t.description()))
@@ -103,7 +110,7 @@ public final class ThermalVoucherPdf {
                 }
             }
         }
-        if (v.type() != Type.RECEIPT) {
+        if (v.type() == Type.JOURNAL) {
             strip.rule();
             amount("voucher.print.totalDebit", debits);
             amount("voucher.print.totalCredit", credits);

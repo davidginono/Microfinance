@@ -9,6 +9,8 @@ import com.sacco.mvp.security.AppUserPrincipal;
 import com.sacco.mvp.service.ApplicationClock;
 import com.sacco.mvp.service.SaccoLogoStorageService;
 import com.sacco.mvp.accounting.reports.VoucherPdfDocument;
+import com.sacco.mvp.accounting.reports.PaymentPdfTable;
+import com.sacco.mvp.accounting.dto.PaymentTable;
 import com.sacco.mvp.accounting.reports.LoanAmortizationPdfDocument;
 import com.sacco.mvp.accounting.reports.VoucherPdfDocument.Field;
 import com.sacco.mvp.accounting.service.VoucherPdfService;
@@ -746,26 +748,31 @@ public class LoanRecordingController {
             new LoanAmortizationPdfDocument.Table(label(d.firstPaymentDate()==null?"repayment.estimatedSchedule":"recording.schedule",locale)+" (TZS)",List.of(label("voucher.print.no",locale),label("recording.dueDate",locale),label("repayment.beginningBalance",locale),label("repayment.scheduledPayment",locale),label("recording.principal",locale),label("recording.interest",locale),label("repayment.endingBalance",locale)),new float[]{.055f,.14f,.16f,.17f,.14f,.15f,.185f},new boolean[]{false,false,true,true,true,true,true},schedule,label("recording.scheduleUnavailable",locale)),
             (d.firstPaymentDate()==null?label("recording.beforeDisbursement",locale):"")+(export.charges().terms().isEmpty()?"":" "+label("charges.notPaid",locale)+" "+label("charges.scheduleHelp",locale)),label("voucher.page",locale));
     }
-    private VoucherPdfDocument.Source postDocument(Posting p,Detail d,Locale locale,byte[] logo){return postDocument(p,d,locale,logo,List.of());}
     private VoucherPdfDocument.Source postDocument(Posting p,Detail d,Locale locale,byte[] logo,List<JournalLine> actualLines){
         boolean payment="DISBURSEMENT".equals(p.kind());
         String status=label(p.reversedBy()!=null || (payment && d.loan()!=null && "DISBURSEMENT_REVERSED".equals(d.loan().status()))?"voucher.status.REVERSED":p.reversesId()!=null?"voucher.status.REVERSAL":"voucher.status.POSTED",locale);
         String date=p.date().format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/uuuu"));
-        var rows=new ArrayList<List<String>>();
-        String reference=label("loan.loanId",locale)+": "+p.loanNumber()+"\n"+p.reference();
-        boolean moneyDebit=!payment && p.reversesId()==null;
         String amount=statementMoney(p.amount(),locale);
-        rows.add(List.of("1",reference,Objects.toString(p.moneyAccount(),""),moneyDebit?amount:"",moneyDebit?"":amount,amount));
-        if(p.principal().signum()!=0){String principal=statementMoney(p.principal(),locale);
-            rows.add(List.of(Integer.toString(rows.size()+1),label("recording.principal",locale),Objects.toString(p.principalAccount(),""),moneyDebit?"":principal,moneyDebit?principal:"",principal));}
-        if(p.interest().signum()!=0){String interest=statementMoney(p.interest(),locale);
-            rows.add(List.of(Integer.toString(rows.size()+1),label("recording.interest",locale),Objects.toString(p.interestAccount(),""),moneyDebit?"":interest,moneyDebit?interest:"",interest));}
-        if(!actualLines.isEmpty()){rows.clear();for(var line:actualLines)rows.add(List.of(Integer.toString(rows.size()+1),reference,line.account(),line.debit().signum()==0?"":statementMoney(line.debit(),locale),line.credit().signum()==0?"":statementMoney(line.credit(),locale),statementMoney(line.debit().add(line.credit()),locale)));}
-        if(payment)rows.replaceAll(row->row.subList(0,5));
-        else {rows.clear();rows.add(List.of("1",label("recording.document."+p.kind(),locale)+"\n"+reference,amount));}
-        var totals=new ArrayList<Field>();
-        if(payment){totals.add(printField("voucher.print.totalDebit",statementMoney(actualLines.isEmpty()?p.amount():actualLines.stream().map(JournalLine::debit).reduce(BigDecimal.ZERO,BigDecimal::add),locale),locale));totals.add(printField("voucher.print.totalCredit",statementMoney(actualLines.isEmpty()?p.amount():actualLines.stream().map(JournalLine::credit).reduce(BigDecimal.ZERO,BigDecimal::add),locale),locale));}
-        totals.add(printField("voucher.print.totalAmount",statementMoney(p.amount(),locale),locale));
+        String description=label("recording.document."+p.kind(),locale);
+        String reference=label("loan.loanId",locale)+": "+p.loanNumber()+"\n"+p.reference();
+        VoucherPdfDocument.Table table;
+        if(payment) {
+            String particulars=p.notes()==null || p.notes().isBlank()?description:p.notes();
+            var lines=new ArrayList<JournalLine>(actualLines);
+            if(lines.isEmpty()) {
+                lines.add(new JournalLine(p.moneyAccount(),BigDecimal.ZERO,p.amount()));
+                if(p.principal().signum()!=0)lines.add(new JournalLine(p.principalAccount(),p.principal(),BigDecimal.ZERO));
+                if(p.interest().signum()!=0)lines.add(new JournalLine(p.interestAccount(),p.interest(),BigDecimal.ZERO));
+            }
+            var rows=lines.stream().sorted(Comparator.comparing(line->!Objects.equals(line.account(),p.moneyAccount())))
+                    .map(line->new PaymentTable.Row(particulars,line.code(),line.name(),line.debit(),line.credit())).toList();
+            table=new PaymentPdfTable(PaymentTable.of(rows),messages,locale);
+        } else {
+            table=new VoucherPdfDocument.ReceiptTable(
+                    List.of(label("voucher.print.no",locale),label("voucher.print.particulars",locale),label("voucher.amount",locale)+" (TZS)"),
+                    new float[]{.06f,.74f,.20f},List.of(List.of("1",description+"\n"+reference,amount)));
+        }
+        var totals=List.of(printField("voucher.print.totalAmount",amount,locale));
         var posting=new ArrayList<Field>(List.of(printField("voucher.postedBy",p.actor(),locale),printField("voucher.postedAt",
             p.recordedAt().atZoneSameInstant(java.time.ZoneId.of("Africa/Dar_es_Salaam")).format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/uuuu HH:mm:ss z")),locale),printField("voucher.status",status,locale)));
         if(p.penalties().signum()>0) {
@@ -780,8 +787,7 @@ public class LoanRecordingController {
             label(payment?"voucher.print.payeeDetails":"voucher.print.payerDetails",locale),
             List.of(printField("voucher.print.name",p.client(),locale),printField("voucher.print.clientNumber",p.clientNumber(),locale),printField("loan.loanId",p.loanNumber(),locale),printField("voucher.print.phone","",locale),printField("voucher.print.email","",locale)),
             label(payment?"voucher.print.paymentHeading":"voucher.print.receiptDetails",locale),details,
-            payment?List.of(label("voucher.print.no",locale),label("voucher.print.particulars",locale),label("voucher.print.ledger",locale),label("accounting.debit",locale)+" (TZS)",label("accounting.credit",locale)+" (TZS)"):List.of(label("voucher.print.no",locale),label("voucher.print.particulars",locale),label("voucher.amount",locale)+" (TZS)"),
-            payment?new float[]{.055f,.26f,.325f,.18f,.18f}:new float[]{.06f,.74f,.20f},rows,
+            table,
             label("voucher.print.amountWords",locale),VoucherPdfService.amountInWords(p.amount(),locale),totals,label("voucher.print.narration",locale),label("recording.document."+p.kind(),locale)+"\n"+Objects.toString(p.notes(),"")+"\n"+label("voucher.evidence",locale)+": "+Objects.toString(p.evidence(),"")+"\n"+label("recording.balanceAfter",locale)+": "+statementMoney(p.principalBalance(),locale)+" TZS",
             label("voucher.print.postingRecord",locale),posting,label("voucher.page",locale),label("voucher.continued",locale),logo,
             label("voucher.print.method",locale),List.of(printField("voucher.print.method.CASH","false",locale),printField("voucher.print.method.BANK","false",locale),printField("voucher.print.method.CHEQUE","false",locale),printField("voucher.print.method.MOBILE_MONEY","false",locale)));

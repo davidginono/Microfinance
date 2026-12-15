@@ -7,6 +7,9 @@
     const printLink = toolbar.querySelector('[data-print-action]');
     const region = document.querySelector('[data-voucher-preview]');
     const pages = region.querySelector('[data-voucher-preview-pages]');
+    const pager = pages.parentElement;
+    const previous = pager.querySelector('[data-preview-previous]');
+    const next = pager.querySelector('[data-preview-next]');
     const library = new URL('browser-print.mjs', document.currentScript.src);
     let request;
 
@@ -17,50 +20,52 @@
         return url.href;
     }
 
-    async function preview(url, signal) {
+    async function preview(number) {
+        const current = request;
+        const {signal} = current.controller;
+        previous.disabled = next.disabled = true;
         window.AppLoading?.begin(region);
-        let loading, renderTask;
-        const cancelRender = () => renderTask?.cancel();
-        signal.addEventListener('abort', cancelRender, {once: true});
         try {
-            const response = await fetch(url, {signal, redirect: 'error'});
-            if (signal.aborted || window.WorkspaceNavigation?.showDenial?.(response, region)) return;
-            if (!response.ok || !response.headers.get('Content-Type')?.includes('application/pdf')) throw Error();
-            const data = await response.arrayBuffer();
-            const {loadPdf} = await import(library.href);
+            const {loadPdf, renderPrintPage} = await import(library.href);
+            if (!current.pdf) {
+                const response = await fetch(pdfLink.href, {signal, redirect: 'error'});
+                if (signal.aborted || window.WorkspaceNavigation?.showDenial?.(response, region)) return;
+                if (!response.ok || !response.headers.get('Content-Type')?.includes('application/pdf')) throw Error();
+                const data = await response.arrayBuffer();
+                signal.throwIfAborted();
+                current.loading = await loadPdf(data);
+                if (signal.aborted) return await current.loading.destroy();
+                current.pdf = await current.loading.promise;
+            }
+            const page = await current.pdf.getPage(number);
             signal.throwIfAborted();
-            loading = await loadPdf(data);
-            const pdf = await loading.promise;
-            signal.throwIfAborted();
-            const page = await pdf.getPage(1);
-            signal.throwIfAborted();
-            const viewport = page.getViewport({scale: 2.5});
             const placeholder = region.querySelector('canvas');
             const canvas = placeholder.cloneNode(false);
-            canvas.width = Math.ceil(viewport.width);
-            canvas.height = Math.ceil(viewport.height);
-            renderTask = page.render({canvasContext: canvas.getContext('2d'), viewport});
-            await renderTask.promise;
+            current.renderTask = renderPrintPage(page, canvas);
+            await current.renderTask.promise;
+            current.renderTask = null;
+            page.cleanup();
             signal.throwIfAborted();
             canvas.hidden = false;
             placeholder.replaceWith(canvas);
-            if (pdf.numPages > 1) pages.textContent = region.dataset.page + ' 1 / ' + pdf.numPages;
+            current.number = number;
+            pager.hidden = current.pdf.numPages === 1;
+            previous.disabled = number === 1;
+            next.disabled = number === current.pdf.numPages;
+            pages.textContent = region.dataset.page + ' ' + number + ' / ' + current.pdf.numPages;
         } catch (error) {
             if (!signal.aborted) window.AppLoading?.fail(region, {
                 label: region.dataset.error, retry: update
             });
         } finally {
-            signal.removeEventListener('abort', cancelRender);
-            if (request?.signal === signal) {
-                window.AppLoading?.end(region);
-                request = null;
-            }
-            await loading?.destroy();
+            if (!signal.aborted) window.AppLoading?.end(region);
         }
     }
 
     function cancel() {
-        request?.abort();
+        request?.controller.abort();
+        request?.renderTask?.cancel();
+        void request?.loading?.destroy().catch(() => {});
         request = null;
         window.AppLoading?.end(region);
     }
@@ -73,13 +78,16 @@
         region.hidden = false;
         region.querySelector('canvas').hidden = true;
         pages.textContent = '';
+        pager.hidden = true;
         region.dataset.size = size;
         region.querySelector('figcaption').textContent = paper.selectedOptions[0].textContent;
-        request = new AbortController();
-        void preview(pdfLink.href, request.signal);
+        request = {controller: new AbortController()};
+        void preview(1);
     }
 
     paper.addEventListener('change', update);
+    previous.addEventListener('click', () => preview(request.number - 1));
+    next.addEventListener('click', () => preview(request.number + 1));
     window.addEventListener('pagehide', cancel);
     window.addEventListener('pageshow', event => { if (event.persisted) update(); });
     if (window.WorkspaceNavigation?.onReady) window.WorkspaceNavigation.onReady(update);

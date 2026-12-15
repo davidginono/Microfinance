@@ -25,6 +25,7 @@ class VoucherFormRenderingTest {
         String body=source.substring(source.indexOf("<c:url value=\"${base}\""),source.indexOf("</form:form>")+12);
         Files.copy(directory.resolve("shared-benefits.jspf"),temporary.resolve("shared-benefits.jspf"));
         Files.copy(directory.resolve("equity-fields.jspf"),temporary.resolve("equity-fields.jspf"));
+        Files.copy(directory.resolve("payment-table.jspf"),temporary.resolve("payment-table.jspf"));
         Files.copy(directory.resolve("activity-row.jspf"),temporary.resolve("activity-row.jspf"));
         Files.writeString(temporary.resolve("form.jsp"),"""
             <%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
@@ -105,6 +106,10 @@ class VoucherFormRenderingTest {
                 assertThat(response.body()).contains("data-debit-label=\""+messages.getMessage("accounting.debit",null,locale)+"\"","data-credit-label=\""+messages.getMessage("accounting.credit",null,locale)+"\"","data-remove-entry-label=\""+messages.getMessage("voucher.removeEntry",null,locale)+"\"");
                 if(split.equals("&split=true"))assertThat(response.body()).contains("name=\"rows[0].entries[1].amount\"","data-split-totals","data-resource-status=\"SUCCESS\"",messages.getMessage("voucher.balanced",null,locale));
                 else assertThat(response.body()).doesNotContain("voucher-preview-status");
+                if (type==Type.PAYMENT && split.equals("&split=true")) {
+                    assertThat(response.body()).contains("voucher-payment-table",messages.getMessage("voucher.print.accountNo",null,locale),
+                            "111001","411001","Test bank","Test account","0.00");
+                }
                 assertThat(response.body()).contains("value=\"EQUITY\"", "name=\"equity\"");
                 if(split.equals("&equity=true")){
                     assertThat(response.body()).contains("Owner adds capital","name=\"equityChoice\"");

@@ -14,6 +14,16 @@ export async function loadPdf(data) {
     });
 }
 
+export function renderPrintPage(page, canvas) {
+    const {width, height} = page.getViewport({scale: 1});
+    const target = Math.max(2, Math.min(6, 1100 / width));
+    const scale = Math.min(target, 3000 / Math.max(width, height), Math.sqrt(4000000 / (width * height)));
+    const viewport = page.getViewport({scale});
+    canvas.width = Math.ceil(viewport.width);
+    canvas.height = Math.ceil(viewport.height);
+    return page.render({canvasContext: canvas.getContext('2d'), viewport, intent: 'print'});
+}
+
 // Prepare a regular HTML print document so printing does not depend on the PDF plug-in.
 async function renderPdf(blob, document, signal, objectUrls) {
     const data = await blob.arrayBuffer();
@@ -38,13 +48,8 @@ async function renderPdf(blob, document, signal, objectUrls) {
         for (let number = 1; number <= pdf.numPages; number++) {
             signal.throwIfAborted();
             const page = await pdf.getPage(number);
-            const original = page.getViewport({scale: 1});
-            const {width, height} = original;
-            const scale = Math.min(2, 3000 / Math.max(width, height), Math.sqrt(4000000 / (width * height)));
-            const viewport = page.getViewport({scale});
-            canvas.width = Math.ceil(viewport.width);
-            canvas.height = Math.ceil(viewport.height);
-            renderTask = page.render({canvasContext: canvas.getContext('2d'), viewport, intent: 'print'});
+            const {width, height} = page.getViewport({scale: 1});
+            renderTask = renderPrintPage(page, canvas);
             await renderTask.promise;
             renderTask = null;
             page.cleanup();

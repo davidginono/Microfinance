@@ -269,7 +269,17 @@ public final class LoanRecordingDtos {
             this(id,number,clientId,client,clientNumber,product,applicationDate,requestedPrincipal,principal,status,outstandingPrincipal,dueInterest,arrears,futureInterest,principalPaid,interestPaid,false);
         }
     }
-    public record JournalLine(String account,BigDecimal debit,BigDecimal credit) {}
+    public record JournalLine(String code,String name,BigDecimal debit,BigDecimal credit) {
+        // Older loan postings store the account snapshot as "code - name".
+        public JournalLine(String snapshot,BigDecimal debit,BigDecimal credit) {
+            this(snapshot == null ? "" : snapshot, snapshot == null ? -1 : snapshot.indexOf(" - "), debit, credit);
+        }
+        private JournalLine(String snapshot, int separator, BigDecimal debit, BigDecimal credit) {
+            this(separator < 0 ? "" : snapshot.substring(0, separator),
+                 separator < 0 ? snapshot : snapshot.substring(separator + 3), debit, credit);
+        }
+        public String account(){return code.isEmpty()?name:code+" - "+name;}
+    }
     public record Posting(UUID id, UUID loanId, String loanNumber, String client, String clientNumber,
         String kind, LocalDate date, String reference, BigDecimal amount, BigDecimal principal, BigDecimal interest,
         String moneyAccount, String principalAccount, String interestAccount, String evidence, String notes,

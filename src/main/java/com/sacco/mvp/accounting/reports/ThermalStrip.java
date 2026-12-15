@@ -18,7 +18,10 @@ final class ThermalStrip {
     private final PDFont bold = new PDType1Font(Standard14Fonts.FontName.COURIER_BOLD);
     private final PDFont fallback;
     private record Run(String text, PDFont font, float size, float x) {}
-    private record Line(float height, List<Run> runs) {}
+    private record Line(float height, List<Run> runs, PaymentPdfTable.Line payment) {
+        Line(float height, List<Run> runs) { this(height, runs, null); }
+    }
+    private PaymentPdfTable.Line paymentHeader;
     private final List<Line> lines = new ArrayList<>();
 
     ThermalStrip(PaperSize size, PDFont fallback) {
@@ -79,6 +82,12 @@ final class ThermalStrip {
         }
     }
 
+    void payment(PaymentPdfTable table) throws IOException {
+        var layout = table.layout(fallback, usable);
+        paymentHeader = layout.header();
+        for (var row : layout.lines()) lines.add(new Line(row.height(), List.of(), row));
+    }
+
     void rule() { lines.add(new Line(7, List.of())); }
 
     private Run run(String text, float size, boolean strong, float x) throws IOException {
@@ -124,17 +133,31 @@ final class ThermalStrip {
         int start = 0;
         while (start < lines.size()) {
             int end = start;
-            float height = 0;
-            while (end < lines.size() && height + lines.get(end).height() <= MAX_CONTENT)
-                height += lines.get(end++).height();
+            boolean repeat = lines.get(start).payment() != null && lines.get(start).payment() != paymentHeader;
+            float height = repeat ? paymentHeader.height() : 0;
+            while (end < lines.size()) {
+                var line = lines.get(end);
+                float required = line.height();
+                if (line.payment() != null && line.payment().keepWithNext())
+                    required += lines.get(end + 1).height();
+                if (height + required > MAX_CONTENT && end > start) break;
+                height += line.height();
+                end++;
+            }
             boolean continued = end < lines.size() || start > 0;
             float footer = continued ? BODY + 5 : 0;
             var page = new PDPage(new PDRectangle(width, height + 2 * MARGIN + footer));
             document.addPage(page);
             try (var stream = new PDPageContentStream(document, page)) {
                 float y = page.getMediaBox().getHeight() - MARGIN;
+                if (repeat) {
+                    paymentHeader.draw(stream, MARGIN, y);
+                    y -= paymentHeader.height();
+                }
                 for (var line : lines.subList(start, end)) {
-                    if (line.runs().isEmpty()) {
+                    if (line.payment() != null) {
+                        line.payment().draw(stream, MARGIN, y);
+                    } else if (line.runs().isEmpty()) {
                         stream.setLineDashPattern(new float[]{2, 1.6f}, 0);
                         stream.setLineWidth(.45f);
                         stream.moveTo(MARGIN, y - 3); stream.lineTo(width - MARGIN, y - 3); stream.stroke();

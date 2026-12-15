@@ -27,6 +27,44 @@ class ThermalVoucherPdfTest {
                 OffsetDateTime.parse("2026-12-01T07:42:00Z"),null,null,"Example Microfinance","Main branch",rows);
     }
 
+    @Test void paymentColumnsAndTotalsKeepTheSamePositionsAtEveryWidth() throws Exception {
+        var amount = new BigDecimal("317500.00");
+        var cash = new Account(UUID.randomUUID(), "1000-00", "Cash and bank accounts", "BANK");
+        var petty = new Account(UUID.randomUUID(), "1010-00", "Petty cash", "CASH");
+        var row = new Transaction(UUID.randomUUID(), 1, null, null, "", "TOTAL",
+                "Head Office petty cash", amount, petty, cash);
+        var payment = new Voucher(UUID.randomUUID(), "PV-EXAMPLE", Type.PAYMENT, LocalDate.of(2026,12,1),
+                "Example payee", "PV-EXAMPLE", "", "", cash.id(), amount, 1, UUID.randomUUID(), UUID.randomUUID(),
+                "A. Staff", OffsetDateTime.parse("2026-12-01T07:42:00Z"), null, null, "Example Microfinance", "Main branch", List.of(row));
+        var service = new VoucherPdfService(messages, new com.sacco.mvp.service.ReportExportLimiter(1));
+        for (var size : PaperSize.values()) {
+            byte[] bytes = size == PaperSize.A4 ? service.render(payment, Locale.ENGLISH).bytes()
+                    : service.renderThermal(payment, null, Locale.ENGLISH, size);
+            try (var doc = Loader.loadPDF(bytes)) {
+                float margin = size == PaperSize.A4 ? 22 : 4 * 72f / 25.4f;
+                float scale = (size == PaperSize.A4 ? 551 : doc.getPage(0).getMediaBox().getWidth() - 2 * margin) / 619;
+                var amounts = new ArrayList<Integer>();
+                var codes = new ArrayList<Integer>();
+                String text = new PDFTextStripper() {
+                    @Override protected void writeString(String value, List<TextPosition> glyphs) throws java.io.IOException {
+                        if (value.equals("317,500.00") || value.equals("0.00")) {
+                            var last = glyphs.getLast();
+                            amounts.add(Math.round((last.getXDirAdj() + last.getWidthDirAdj() - margin) / scale));
+                        }
+                        if (value.equals("1000-00") || value.equals("1010-00"))
+                            codes.add(Math.round((glyphs.getFirst().getXDirAdj() - margin) / scale));
+                        super.writeString(value, glyphs);
+                    }
+                }.getText(doc);
+                assertThat(text).contains("PARTICULARS", "ACCOUNT NO", "GENERAL LEDGER", "TOTAL", "Head Office petty cash")
+                        .doesNotContain("MEMBER");
+                assertThat(codes).containsExactly(201, 201);
+                assertThat(amounts).startsWith(523, 612, 523, 612, 523, 612);
+            }
+            Files.write(Path.of("target", "payment-" + size + ".pdf"), bytes);
+        }
+    }
+
     @Test void repaymentMatchesBothPaperWidthsWithExactAllocationAndPostingTime() throws Exception {
         var v = voucher(Type.RECEIPT,"RV-2026-00000032",List.of());
         var row = new LoanReceiptRow(1,UUID.randomUUID(),UUID.randomUUID(),"Loan 000031","Loan repayment",
@@ -64,8 +102,10 @@ class ThermalVoucherPdfTest {
                         super.processTextPosition(glyph);
                     }
                 }.getText(doc);
-                assertThat(text).contains("line-50",bank.code(),other.code(),"180,000.00",
-                        messages.getMessage("voucher.print.totalDebit",null,sw),messages.getMessage("voucher.print.totalCredit",null,sw));
+                assertThat(text).contains("line-50",bank.code(),other.code(),"180,000.00");
+                if (type == Type.PAYMENT) assertThat(text).contains("MAELEZO", "NA. YA AKAUNTI", "DEBITI", "KREDITI", "JUMLA", "0.00");
+                else assertThat(text).contains(messages.getMessage("voucher.print.totalDebit",null,sw),
+                        messages.getMessage("voucher.print.totalCredit",null,sw));
                 for (var page : doc.getPages()) assertThat(page.getMediaBox().getWidth()).isEqualTo(doc.getPage(0).getMediaBox().getWidth());
             }
         }

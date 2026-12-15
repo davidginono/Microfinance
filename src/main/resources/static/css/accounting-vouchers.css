@@ -54,6 +54,14 @@
 .voucher-paper-preview[data-size="A4"] { width: min(100%, 52rem); }
 .voucher-paper-preview[data-size="THERMAL_58"] { width: min(100%, 21.75rem); }
 .voucher-paper-preview figcaption { margin-bottom: 8px; font-weight: 600; }
+.voucher-preview-pager:not([hidden]) {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 8px;
+}
 .voucher-paper-preview canvas {
     display: block;
     width: 100%;
@@ -63,3 +71,48 @@
 }
 .voucher-paper-preview[hidden], .voucher-paper-preview canvas[hidden] { display: none !important; }
 .voucher-record-details > summary { cursor: pointer; padding-block: 12px; font-weight: 700; }
+
+/* Payment stationery follows the same 619-unit grid as PaymentPdfTable. */
+.erp-table-scroll:has(> .voucher-payment-sheet) { scrollbar-gutter: auto; }
+.voucher-payment-sheet { min-width: 619px; container-type: inline-size; }
+.voucher-payment-sheet .voucher-payment-table {
+    min-width: 100%;
+    table-layout: fixed;
+    border-collapse: collapse;
+    width: 100%;
+    background: #fff;
+    color: #000;
+    font: 1.519cqw/2.1cqw Arial, sans-serif;
+    font-variant-numeric: tabular-nums;
+}
+.voucher-payment-table col:nth-child(1) { width: 4.36%; }
+.voucher-payment-table col:nth-child(2) { width: 27.30%; }
+.voucher-payment-table col:nth-child(3) { width: 19.71%; }
+.voucher-payment-table col:nth-child(4) { width: 19.87%; }
+.voucher-payment-table col:nth-child(5) { width: 14.38%; }
+.voucher-payment-table :is(th, td) {
+    box-sizing: border-box;
+    padding: .8cqw;
+    border: 0;
+    overflow-wrap: anywhere;
+    text-align: left;
+    vertical-align: top;
+}
+.voucher-payment-sheet .voucher-payment-table thead th {
+    height: 7.11cqw;
+    background: #e5e5e5;
+    vertical-align: middle;
+    white-space: pre-line;
+    line-height: 2.42cqw;
+}
+.voucher-payment-table th { text-transform: uppercase; font-weight: bold; }
+.voucher-payment-table thead th:nth-child(-n+3) { padding-bottom: 1.45cqw; }
+.voucher-payment-table tr > :first-child:not([colspan]) { padding-left: .65cqw; }
+.voucher-payment-table thead th:not(:first-child),
+.voucher-payment-table tbody td:nth-child(4) { text-align: center; }
+.voucher-payment-table tbody td { height: 5.01cqw; padding-block: .65cqw 2.26cqw; }
+.voucher-payment-table tbody td:nth-last-child(-n+2),
+.voucher-payment-table tfoot td { text-align: right; padding-right: 1.13cqw; }
+.voucher-payment-table tfoot { font-weight: bold; font-size: 1.71cqw; }
+.voucher-payment-table tfoot :is(th, td) { padding-top: 1.86cqw; }
+.voucher-payment-table tfoot th { text-align: right; padding-right: 8.56cqw; }
