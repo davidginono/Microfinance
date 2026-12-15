@@ -30,6 +30,34 @@ async function setup({guard=false,holdNavigation=false,pageScript=init,assets={}
 }
 const until=async predicate=>{for(let i=0;i<100;i++){if(predicate())return;await new Promise(resolve=>setTimeout(resolve,10));}assert.fail('Navigation did not settle');};
 
+test('changing a workflow action or year loads its rule without submitting the editor',async()=>{
+ for(const [area,name,current,next] of [['ADJUSTMENTS','operation','PROVISION','WRITE_OFF'],['YEAR_CLOSE','year','2026','2025']]){
+  const path='/finance/approval-workflows/'+area;
+  const render=title=>html(title).replace('</main>',`
+   <form method="get" action="${path}" data-rule-filter><select name="${name}">
+    <option selected>${current}</option><option>${next}</option>
+   </select></form>
+   <form method="post" action="/finance/approval-workflows/rule" data-workflow-rule>
+    <input type="hidden" name="${name}" value="${current}"><select name="mode"><option>STAFF</option></select>
+   </form></main>`);
+  const {dom,w,d,requests,pages}=await setup({render,pageScript:read('workflow-settings.js')});
+  try{
+   const select=d.querySelector('[data-rule-filter] select');
+   const change=()=>{select.value=next;select.dispatchEvent(new w.Event('change',{bubbles:true}));};
+   const target=path+'?'+name+'='+next;
+   change();
+   await until(()=>d.querySelector('#workspace-navigation-feedback[role="alert"]'));
+   assert.equal(select.value,current);
+   assert.equal(d.querySelector('[data-workflow-rule] input').value,current);
+   pages.set(target,html('New rule'));
+   change();
+   await until(()=>d.querySelector('h1').textContent==='New rule');
+   assert.deepEqual(requests.map(r=>r.url.pathname+r.url.search),[target,target]);
+   assert.ok(requests.every(r=>(r.options.method || 'GET')==='GET'));
+  }finally{dom.window.close();}
+ }
+});
+
 test('pending table rows start while the workspace initializes and have a single owner',async()=>{
  const {dom,w,d,requests}=await setup({holdNavigation:true});
  try{

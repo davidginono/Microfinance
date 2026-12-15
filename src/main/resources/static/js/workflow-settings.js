@@ -1,5 +1,17 @@
 (() => {
     function initialize() {
+        const filter = document.querySelector('form[data-rule-filter]');
+        if (filter && !filter.dataset.filterReady) {
+            filter.dataset.filterReady = 'true';
+            filter.querySelector('select').addEventListener('change', () => {
+                filter.requestSubmit();
+                // The shell has captured the GET. Keep the old editor paired with its rule if navigation fails.
+                if (window.WorkspaceNavigation?.handlesForm?.(filter)) {
+                    filter.reset();
+                    window.refreshEnhancedSelects?.(filter);
+                }
+            });
+        }
         for (const editor of document.querySelectorAll('[data-review-steps]')) {
             const actions = editor.querySelector('[data-step-actions]');
             if (!actions || editor.dataset.stepsReady) continue;

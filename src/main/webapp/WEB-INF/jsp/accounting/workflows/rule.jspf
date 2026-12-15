@@ -15,7 +15,7 @@
         <section class="erp-resource-section">
             <h2><spring:message code="workflows.current"/></h2>
             <c:if test="${fn:length(operations)>1 or fn:length(years)>1}">
-                <form class="workflow-filter" method="get" action="${workflowRoot}/${area}">
+                <form class="workflow-filter" method="get" action="${workflowRoot}/${area}" data-rule-filter>
                     <c:choose>
                         <c:when test="${area=='YEAR_CLOSE'}">
                             <label><spring:message code="workflows.year"/>
@@ -34,7 +34,6 @@
                             </label>
                         </c:otherwise>
                     </c:choose>
-                    <button class="app-btn btn-neutral" type="submit"><spring:message code="workflows.show"/></button>
                 </form>
             </c:if>
             <dl class="erp-detail-facts">
