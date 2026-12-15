@@ -1050,7 +1050,7 @@ public class LoanRecordingRepository {
         select id,coalesce(product_name,loan_type) label,coalesce(tenure_unit,'MONTHS') tenure_unit,minimum_amount,maximum_amount,monthly_minimum,
              case tenure_unit when 'WEEKS' then 'WEEKLY' when 'BIWEEKS' then 'BIWEEKLY' else repayment_frequency end repayment_frequency,
         coalesce(min_tenure,case when min_repayment_months>0 then min_repayment_months else 1 end) minimum_tenure,
-        coalesce(max_tenure,max_repayment_months,600) maximum_tenure from loan_product_settings where sacco_id=? and id=?
+        coalesce(max_tenure,max_repayment_months,600) maximum_tenure from loan_product_settings where sacco_id=? and id=? and not custom_recording_configuration
         """,(r,n)->new Choice(r.getObject("id",UUID.class),r.getString("label"),"",r.getString("tenure_unit"),r.getString("minimum_amount"),r.getString("maximum_amount"),r.getInt("minimum_tenure"),r.getInt("maximum_tenure"),r.getBoolean("monthly_minimum"),r.getString("repayment_frequency")),a.getSaccoId(),id).stream().findFirst();}
     public List<Choice> accounts(AppUserPrincipal a,String purpose,String search,int page){return jdbc.query("""
         select id,code||' - '||name label,purpose from gl_account where sacco_id=? and active and

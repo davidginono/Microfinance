@@ -29,7 +29,7 @@ function fixture(forms = '<form method="post" class="accounting-create-form"><in
   const dom = new JSDOM(`${forms}<a href="#leave">Leave</a>
     <div id="accounting-discard-modal" hidden><div role="dialog"><button data-accounting-keep>Close</button>
     <div class="app-modal-actions"><button data-accounting-keep>Continue editing</button><button data-accounting-discard>Discard</button></div></div></div>`,
-    {runScripts:'outside-only', url:'http://localhost/admin/settings-controls/customised-loan'});
+    {runScripts:'outside-only', url:'http://localhost/admin/settings-controls/loan-products/new'});
   const w = dom.window, d = w.document;
   w.eval(source);
   const navigate = () => d.dispatchEvent(new w.CustomEvent('workspace:before-navigate', {cancelable:true, detail:{resume(){}}}));

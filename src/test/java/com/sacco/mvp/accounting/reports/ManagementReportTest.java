@@ -70,7 +70,7 @@ class ManagementReportTest {
     @Test void collectionsAndCashBookEachRequireTheirOwnGrantForPreviewAndOutput(){
         var guard = org.mockito.Mockito.mock(com.sacco.mvp.accounting.service.GeneralLedgerService.class);
         var actor = org.mockito.Mockito.mock(com.sacco.mvp.security.AppUserPrincipal.class);
-        var service = new ManagementReportService(null,guard,null,null,null);
+        var service = new ManagementReportService(null,guard,null,null);
         for (Kind kind : List.of(Kind.DAILY_COLLECTIONS,Kind.CASHBOOK)) {
             var claim = ManagementReportService.viewClaim(kind);
             var grants = java.util.EnumSet.of(FINANCIAL_REPORTS_VIEW,ACCOUNTING_BUSINESS_VIEW,ACCOUNTING_JOURNALS_VIEW);
@@ -99,7 +99,7 @@ class ManagementReportTest {
         var clock=org.mockito.Mockito.mock(com.sacco.mvp.service.ApplicationClock.class);
         org.mockito.Mockito.when(clock.today()).thenReturn(DAY);
         org.mockito.Mockito.when(clock.now()).thenReturn(NOW);
-        var service=new ManagementReportService(repository,guard,clock,new ReportExportLimiter(1),new ResourceBundleMessageSource());
+        var service=new ManagementReportService(repository,guard,clock,new ReportExportLimiter(1));
         org.mockito.Mockito.when(guard.actorClaims(actor)).thenReturn(java.util.EnumSet.of(com.sacco.mvp.domain.UserClaim.FINANCIAL_REPORTS_VIEW,com.sacco.mvp.domain.UserClaim.CASH_BOOK_VIEW));
         UUID start=UUID.randomUUID(),end=UUID.randomUUID();
         assertThatThrownBy(()->service.selectedRange(actor,Kind.CASHBOOK,start,null)).hasMessage("management.error.cashBankAccount");

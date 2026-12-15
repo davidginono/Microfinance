@@ -32,14 +32,6 @@ class LoanGroupApprovalPostgresTest {
         org.springframework.test.util.ReflectionTestUtils.setField(recordingTarget,"evidence",evidence);
         service=f.context.getBean(LoanGroupApprovalService.class);
     }
-    @Test void firstCustomWorkflowUsesOneInternalReferenceForTheInstitution() {
-        var products=new SaccoConfigurationService(f.context.getBean(com.sacco.mvp.repository.LoanProductSettingRepository.class));
-        var tx=new org.springframework.transaction.support.TransactionTemplate(f.context.getBean(org.springframework.transaction.PlatformTransactionManager.class));
-        UUID reference=tx.execute(status->products.ensureCustomApprovalReference(f.institution));
-        UUID retry=tx.execute(status->products.ensureCustomApprovalReference(f.institution));
-        assertThat(retry).isEqualTo(reference);
-        assertThat(products.customApprovalReference(f.institution)).isEqualTo(reference);
-    }
 
     @Test void verificationReturnReopensTheLoanAndKeepsTheFirstRound() {
         var configured=new GroupRuleForm();

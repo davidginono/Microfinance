@@ -248,14 +248,14 @@ public class ManagementReportRepository {
         String code=row.getString(2),name=row.getString(3);
         return new Choice(row.getObject(1,UUID.class),code,name,code+" — "+name);
     }
-    public List<Choice> products(AppUserPrincipal a,String search,int page,UUID selected,String customisedLabel) {
+    public List<Choice> products(AppUserPrincipal a,String search,int page,UUID selected) {
         var p=parameters(a,null).addValue("search",search.toLowerCase(Locale.ROOT))
-            .addValue("selected",selected,Types.OTHER).addValue("offset",selected==null?page*25:0).addValue("customisedLabel",customisedLabel);
+            .addValue("selected",selected,Types.OTHER).addValue("offset",selected==null?page*25:0);
         return jdbc.query("""
-            select id,nullif(product_code,'') code,case when custom_recording_configuration then :customisedLabel else coalesce(product_name,loan_type) end label from loan_product_settings
-            where sacco_id=:institution and (cast(:selected as uuid) is null or id=:selected)
-              and (cast(:selected as uuid) is not null or strpos(lower(case when custom_recording_configuration then :customisedLabel else coalesce(product_name,loan_type) end),:search)>0)
-            order by custom_recording_configuration desc,coalesce(display_order,2147483647),id limit 26 offset :offset
+            select id,nullif(product_code,'') code,coalesce(product_name,loan_type) label from loan_product_settings
+            where sacco_id=:institution and not custom_recording_configuration and (cast(:selected as uuid) is null or id=:selected)
+              and (cast(:selected as uuid) is not null or strpos(lower(coalesce(product_name,loan_type)),:search)>0)
+            order by coalesce(display_order,2147483647),id limit 26 offset :offset
             """,p,(r,n)->new Choice(r.getObject("id",UUID.class),Objects.toString(r.getString("code"),""),r.getString("label")));
     }
     public String[] identity(AppUserPrincipal a){return identity(a.getSaccoId(),a.getStationId());}

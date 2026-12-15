@@ -2,17 +2,23 @@
 <%@ taglib prefix="sec" uri="http://www.springframework.org/security/tags" %>
 <%@ taglib prefix="spring" uri="http://www.springframework.org/tags" %>
 <c:if test="${not empty successMessageCode}">
-    <spring:message code="${successMessageCode}" var="message" />
+    <spring:message code="${successMessageCode}" arguments="${successMessageArguments}" htmlEscape="false" var="message" />
 </c:if>
 <c:if test="${not empty error and fn:startsWith(error, 'staffClient.')}">
     <spring:message code="${error}" text="${error}" var="error" />
 </c:if>
 <sec:authorize access="@authz.platformAdminIdentity(principal)" var="platformFormFeedback" />
-<div class="workspace-flashbar" data-workspace-flashbar></div>
-<c:if test="${not suppressToastMessages}">
-    <c:if test="${not empty message}">
-        <div hidden data-toast-message="${fn:escapeXml(message)}" data-toast-type="success" data-toast-placement="workspace"></div>
+<div class="workspace-flashbar" data-workspace-flashbar>
+    <c:if test="${not suppressToastMessages and not empty message}">
+        <div class="app-notification-bar console-message app-toast-success" data-message-type="success" data-app-toast role="status" tabindex="-1">
+            <p data-toast-text><c:out value="${message}" /></p>
+            <button type="button" class="app-toast-close" data-feedback-dismiss aria-label="<spring:message code='form.notification.dismiss' />">
+                <svg class="app-toast-close-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" fill="none" stroke="currentColor" stroke-width="2" /></svg>
+            </button>
+        </div>
     </c:if>
+</div>
+<c:if test="${not suppressToastMessages}">
     <c:if test="${not empty infoMessage}"><div hidden data-toast-message="${fn:escapeXml(infoMessage)}" data-toast-type="info" data-toast-placement="workspace"></div></c:if>
     <c:if test="${not empty error}">
         <c:choose>

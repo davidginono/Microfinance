@@ -70,18 +70,14 @@ test('staff posting lookups use the scoped review endpoint and preserve the chos
 });
 
 function fixture(withCharges=false) {
-  const dom = new JSDOM(`<html lang="en"><form data-loan-form>
-    <input name="_csrf" value="token"><select id="loanMode" name="loanMode"><option>CONFIGURED</option><option>CUSTOM</option></select>
+  const dom = new JSDOM(`<html lang="en"><form data-loan-form data-quote-url="/finance/loan-recording/quote">
+    <input name="_csrf" value="token">
     <div data-configured-product><select id="productId" name="productId"><option value="product" data-tenure-unit="MONTHS" data-minimum-amount="1000.00" data-maximum-amount="9007199254740991.01" data-minimum-tenure="3" data-maximum-tenure="24">Business loan</option><option value="daily-product" data-tenure-unit="DAYS" data-minimum-amount="500.00" data-maximum-amount="5000.00" data-minimum-tenure="7" data-maximum-tenure="30">Day loan</option><option value="yearly-product" data-tenure-unit="YEARS">Year loan</option><option value="weekly-product" data-tenure-unit="WEEKS" data-minimum-tenure="2" data-maximum-tenure="8">Week loan</option></select></div>
-    <p data-open-period hidden><span></span></p><label><input id="monthlyPrincipalMinimum" name="monthlyPrincipalMinimum"></label><input id="principal" name="principal"><small data-product-amount-limits data-unavailable="Unavailable" hidden><span data-limit-min></span> to <span data-limit-max></span></small><label data-tenure-type><select id="tenureUnit" name="tenureUnit"><option value=""></option><option>DAYS</option><option>WEEKS</option><option>BIWEEKS</option><option>MONTHS</option><option>YEARS</option></select></label>
+    <p data-open-period hidden><span></span></p><label><input id="monthlyPrincipalMinimum" name="monthlyPrincipalMinimum"></label><input id="principal" name="principal"><small data-product-amount-limits data-unavailable="Unavailable" hidden><span data-limit-min></span> to <span data-limit-max></span></small><input type="hidden" id="tenureUnit" name="tenureUnit">
     <label data-tenure-number><span data-tenure-label data-empty="Number of" data-days="Number of days" data-weeks="Number of weeks" data-months="Number of months" data-years="Number of years"></span><input id="tenureValue" name="tenureValue"><small data-product-tenure-limits hidden><span data-limit-min></span> to <span data-limit-max></span> <span data-limit-unit></span></small></label>
-    <div data-custom-terms><select id="customMethod" name="customMethod"><option value="FLAT_RATE">Flat rate</option><option value="REDUCING_BALANCE">Reducing balance</option></select><select id="interestEntry" name="interestEntry"><option value="PERCENTAGE">PERCENTAGE</option><option value="AMOUNT">AMOUNT</option></select>
-    <label data-custom-percentage><input id="interestPercent" name="interestPercent"></label>
-    <label data-custom-percentage><select id="interestBasis" name="interestBasis"><option value="WHOLE_LOAN">For the whole loan</option><option value="ANNUAL">Annual rate</option></select><small data-reducing-terms-note hidden>Reducing balance uses an annual percentage. For whole-loan interest, select Flat rate.</small></label>
-    <label data-custom-amount><input id="interestAmount" name="interestAmount"></label><select id="customFrequency" name="customFrequency"><option value="MONTHLY">Monthly</option><option value="WEEKLY">Weekly</option><option value="BIWEEKLY">Bi-weekly</option></select></div>
     <div data-interest-preview data-error="Check the loan terms" data-days="Days" data-weeks="Weeks" data-months="Months" data-years="Years"><span data-interest-spinner hidden><span class="app-loading-spinner" data-loading-size="small"></span></span><output data-interest-value></output><p data-interest-description></p></div>
     <section data-schedule-preview hidden><span data-schedule-summary data-biweekly="Bi-weekly" data-biweekly-period="Installment {0}" data-monthly="Monthly" data-weekly="Weekly" data-monthly-period="Month {0}" data-weekly-period="Week {0}"></span><table><tbody data-schedule-rows></tbody><tfoot><tr><td data-schedule-principal-total></td><td data-schedule-interest-total></td></tr></tfoot></table></section>
-    ${withCharges ? '<section data-charge-preview data-custom-allowed="true"><h2>Charges<span data-charge-loading data-ui-loading-region hidden></span></h2><div data-charge-kind="APPLICATION"><input name="customApplicationCharge" data-charge-amount></div></section><p data-charge-error hidden></p>' : ''}
+    ${withCharges ? '<section data-charge-preview><h2>Charges<span data-charge-loading data-ui-loading-region hidden></span></h2><div data-charge-kind="APPLICATION"><output data-charge-display></output></div><div data-top-up-no-fees hidden></div></section><p data-charge-error hidden></p>' : ''}
     <fieldset data-penalty-agreement disabled hidden><input name="penaltyPolicy"><p data-penalty-summary></p>
       <select name="penaltyAgreed"><option></option><option>true</option><option>false</option></select>
       <div id="penaltyEvidence"><input name="penaltyReference"><input name="penaltyClause">
@@ -122,18 +118,6 @@ test('open-ended bi-weekly minimum replaces the term and sends the entered princ
   dom.window.close();
 });
 
-test('progressive tenure, custom modes and percentage basis send only active fields',async()=>{
-  const {w,set,run,respond,requests,dom}=fixture();const d=w.document;
-  assert.equal(d.querySelector('[data-tenure-type]').hidden,true);
-  set('loanMode','CUSTOM');set('tenureUnit','DAYS');set('tenureValue','14');assert.equal(d.getElementById('tenureValue').disabled,false);assert.equal(d.getElementById('tenureValue').max,'18250');
-  set('loanMode','CUSTOM');set('interestBasis','ANNUAL');set('interestPercent','12');set('principal','1000');
-  const spinner=d.querySelector('[data-interest-spinner]');assert.equal(spinner.hidden,true);
-  const calculation=run();assert.equal(spinner.hidden,false);assert.equal(d.querySelector('[data-interest-preview]').getAttribute('aria-busy'),'true');
-  assert.equal(requests[0].options.body.get('productId'),null);assert.equal(requests[0].options.body.get('_csrf'),'token');assert.equal(requests[0].options.body.get('interestBasis'),'ANNUAL');
-  respond(0,'60.00');await calculation;assert.equal(d.querySelector('[data-interest-value]').textContent,'60.00');assert.equal(spinner.hidden,true);
-  set('interestEntry','AMOUNT');set('interestAmount','17.03');const amount=run();assert.equal(requests[1].options.body.get('interestPercent'),null);assert.equal(requests[1].options.body.get('interestAmount'),'17.03');respond(1,'17.03');await amount;
-  assert.equal(d.querySelector('[data-interest-value]').textContent,'17.03');dom.window.close();
-});
 
 test('stale quotes cannot overwrite the latest amount and failures end the spinner',async()=>{
   const {w,set,run,respond,requests,dom}=fixture();set('tenureUnit','MONTHS');set('tenureValue','6');set('principal','1000');const first=run();set('principal','2000');const second=run();
@@ -167,7 +151,7 @@ test('schedule and interest stay visible during refresh and clear on error',asyn
 });
 
 test('incomplete configuration does not request a misleading default schedule',()=>{
-  const {set,requests,dom}=fixture();set('principal','1000');set('loanMode','CUSTOM');
+  const {set,requests,dom}=fixture();set('principal','1000');set('productId','');
   assert.equal(requests.length,0);assert.equal(dom.window.document.querySelector('[data-schedule-preview]').hidden,true);
   dom.window.close();
 });
@@ -186,82 +170,46 @@ test('weekly estimates use localized repayment periods and principal-plus-intere
   dom.window.close();
 });
 
-test('reducing balance accepts either percentage basis and configured loans hide custom terms',async()=>{
-  const {w,set,run,respond,requests,dom}=fixture();const d=w.document;
-  set('loanMode','CUSTOM');set('tenureUnit','MONTHS');set('tenureValue','6');set('interestPercent','12');set('principal','1000');set('customMethod','REDUCING_BALANCE');
-  assert.equal(d.getElementById('interestBasis').value,'WHOLE_LOAN');assert.equal(d.getElementById('interestEntry').value,'PERCENTAGE');
-  assert.equal(d.querySelector('#interestEntry option[value="AMOUNT"]').disabled,true);
-  assert.equal(d.querySelector('#interestBasis option[value="WHOLE_LOAN"]').disabled,false);
-  assert.equal(d.querySelector('[data-reducing-terms-note]').hidden,false);
-  const reducing=run();assert.equal(requests[0].options.body.get('customMethod'),'REDUCING_BALANCE');assert.equal(requests[0].options.body.get('interestBasis'),'WHOLE_LOAN');respond(0,'71.16',true,[],'REDUCING_BALANCE');await reducing;
-  set('interestBasis','ANNUAL');assert.equal(d.getElementById('interestBasis').value,'ANNUAL');assert.equal(d.querySelector('[data-reducing-terms-note]').hidden,true);
-  set('interestBasis','WHOLE_LOAN');assert.equal(d.getElementById('interestBasis').value,'WHOLE_LOAN');
-  set('customMethod','FLAT_RATE');assert.equal(d.querySelector('#interestEntry option[value="AMOUNT"]').disabled,false);
-  assert.equal(d.querySelector('#interestBasis option[value="WHOLE_LOAN"]').disabled,false);
-  assert.equal(d.querySelector('[data-reducing-terms-note]').hidden,true);
-  set('interestBasis','WHOLE_LOAN');const whole=run();assert.equal(requests[1].options.body.get('interestBasis'),'WHOLE_LOAN');respond(1,'120.00');await whole;
-  set('loanMode','CONFIGURED');const configured=run();assert.equal(requests[2].options.body.get('customMethod'),null);respond(2,'50.00');await configured;
-  assert.equal(d.querySelector('[data-custom-terms]').hidden,true);
-  assert.equal(d.querySelector('[data-interest-value]').textContent,'50.00');dom.window.close();
-});
-
-test('tenure labels follow the selected unit in both loan modes and use localized text',()=>{
+test('tenure labels follow the selected unit and use localized text',()=>{
   const {w,set,dom}=fixture();const d=w.document,label=d.querySelector('[data-tenure-label]');
-  for(const mode of ['CONFIGURED','CUSTOM']) {
-    set('loanMode',mode);
     for(const [unit,text] of [['DAYS','Number of days'],['MONTHS','Number of months'],['YEARS','Number of years']]) {
-      if(mode==='CONFIGURED')set('productId',unit==='DAYS'?'daily-product':unit==='YEARS'?'yearly-product':'product');
-      else set('tenureUnit',unit);
+      set('productId',unit==='DAYS'?'daily-product':unit==='YEARS'?'yearly-product':'product');
       assert.equal(label.textContent,text);
       assert.equal(d.querySelector('[data-tenure-number]').hidden,false);
     }
-  }
-  label.dataset.days='Idadi ya siku';set('tenureUnit','DAYS');assert.equal(label.textContent,'Idadi ya siku');
-  set('tenureUnit','');assert.equal(d.querySelector('[data-tenure-number]').hidden,true);
+  label.dataset.days='Idadi ya siku';set('productId','daily-product');assert.equal(label.textContent,'Idadi ya siku');
+  set('productId','');assert.equal(d.querySelector('[data-tenure-number]').hidden,true);
   dom.window.close();
 });
 
 
-test('configured products supply hidden tenure units while customised loans keep the selector',async()=>{
-  const {w,set,run,respond,requests,dom}=fixture();const d=w.document,unit=d.getElementById('tenureUnit'),box=d.querySelector('[data-tenure-type]');
-  assert.equal(box.hidden,true);assert.equal(unit.disabled,false);assert.equal(unit.required,false);
+test('configured products supply hidden tenure units',async()=>{
+  const {w,set,run,respond,requests,dom}=fixture();const d=w.document,unit=d.getElementById('tenureUnit');
+  assert.equal(unit.disabled,false);assert.equal(unit.required,false);
   set('tenureValue','6');set('principal','1000');const monthly=run();
   assert.equal(requests[0].options.body.get('tenureUnit'),'MONTHS');respond(0,'60.00');await monthly;
-  set('productId','daily-product');assert.equal(unit.value,'DAYS');assert.equal(box.hidden,true);
+  set('productId','daily-product');assert.equal(unit.value,'DAYS');
   assert.equal(d.getElementById('tenureValue').value,'');assert.equal(d.querySelector('[data-tenure-label]').textContent,'Number of days');
   set('tenureValue','14');const daily=run();assert.equal(requests[1].options.body.get('tenureUnit'),'DAYS');respond(1,'12.00');await daily;
-  set('loanMode','CUSTOM');assert.equal(box.hidden,false);assert.equal(unit.required,true);
-  set('tenureUnit','YEARS');assert.equal(d.querySelector('[data-tenure-label]').textContent,'Number of years');
-  set('loanMode','CONFIGURED');assert.equal(box.hidden,true);assert.equal(unit.value,'DAYS');
   set('productId','');assert.equal(unit.value,'');assert.equal(d.querySelector('[data-tenure-number]').hidden,true);
   dom.window.close();
 });
 
 
-test('weekly products use their unit and range and customised weeks require weekly payments',()=>{
+test('weekly products use their unit and range',()=>{
   const {w,set,dom}=fixture();
   const document=w.document, duration=document.querySelector('#tenureValue');
   set('tenureValue','6');
   set('productId','weekly-product');
-  assert.equal(document.querySelector('[data-tenure-type]').hidden,true);
   assert.equal(document.querySelector('#tenureUnit').value,'WEEKS');
   assert.equal(document.querySelector('[data-tenure-label]').textContent,'Number of weeks');
   assert.equal(duration.value,'');
   assert.equal(duration.min,'2');
   assert.equal(duration.max,'8');
-  set('loanMode','CUSTOM');
-  const frequency=document.querySelector('#customFrequency');
-  assert.equal(frequency.value,'WEEKLY');
-  assert.equal(frequency.options[0].disabled,true);
-  set('tenureUnit','BIWEEKS');
-  assert.equal(frequency.value,'BIWEEKLY');
-  assert.equal(frequency.options[1].disabled,true);
-  set('tenureUnit','MONTHS');
-  assert.equal(frequency.options[0].disabled,false);
   dom.window.close();
 });
 
-test('configured amount and tenure limits follow product selection and hide for customised or empty selections',()=>{
+test('configured amount and tenure limits follow product selection and hide for empty selections',()=>{
   const {w,set,dom}=fixture(),d=w.document;
   const amount=d.querySelector('[data-product-amount-limits]'),tenure=d.querySelector('[data-product-tenure-limits]');
   assert.equal(amount.hidden,false);assert.equal(amount.textContent,'1,000.00 to 9,007,199,254,740,991.01');
@@ -270,8 +218,6 @@ test('configured amount and tenure limits follow product selection and hide for 
   assert.equal(amount.textContent,'500.00 to 5,000.00');assert.equal(tenure.textContent,'7 to 30 Days');
   d.querySelector('[data-interest-preview]').dataset.days='Siku';set('tenureValue','10');
   assert.equal(tenure.textContent,'7 to 30 Siku');
-  set('loanMode','CUSTOM');assert.equal(amount.hidden,true);assert.equal(tenure.hidden,true);
-  set('loanMode','CONFIGURED');assert.equal(amount.hidden,false);assert.equal(tenure.hidden,false);
   set('productId','');assert.equal(amount.hidden,true);assert.equal(tenure.hidden,true);
   dom.window.close();
 });
@@ -310,7 +256,7 @@ test('Charges finishes loading on success, failure and cached-page restoration',
     const flush=()=>new Promise(resolve=>setImmediate(resolve));
     set('tenureValue','6');set('principal','1000');let calculation=run();await flush();assert.equal(region.getAttribute('aria-busy'),'true');
     requests[0].resolve({ok:true,redirected:false,json:async()=>({interest:'100.00',product:'Business loan',tenureValue:6,tenureUnit:'MONTHS',charges:{terms:[{code:'APPLICATION',amount:'10.50',percentage:''}]}})});
-    await calculation;await flush();assert.equal(region.querySelector('[data-charge-amount]').value,'10.50');assert.equal(region.querySelector('.app-loading-spinner'),null);
+    await calculation;await flush();assert.equal(region.querySelector('[data-charge-display]').textContent,'10.50');assert.equal(region.querySelector('.app-loading-spinner'),null);
     set('principal','2000');calculation=run();respond(1,'0',false);await calculation;await flush();assert.equal(d.querySelector('[data-interest-description]').textContent,'Invalid loan terms');assert.equal(d.querySelector('[data-charge-error]').hidden,true);assert.equal(region.querySelector('[data-ui-loading-error]'),null);assert.equal(region.querySelector('.app-loading-spinner'),null);
     d.querySelector('form').dispatchEvent(new w.Event('loan:quote-retry'));calculation=run();assert.equal(requests[2].options.body.get('principal'),'2000');respond(2,'200.00');await calculation;await flush();assert.equal(region.querySelector('[data-ui-loading-error]'),null);
     set('principal','3000');calculation=run();await flush();w.dispatchEvent(new w.Event('pagehide'));await flush();
@@ -324,7 +270,7 @@ const recordingStepError = '<p data-recording-step-error role="alert" tabindex="
 
 test('the recording wizard validates each step and preserves fields and uploads', async () => {
   const source = require('node:fs').readFileSync('src/main/resources/static/js/loan-recording-evidence.js','utf8');
-  const dom = new JSDOM(`<form><input type="hidden" name="_csrf" value="test-token"><select name="clientId"></select><input name="loanMode" value="CUSTOM"><input name="productId">
+  const dom = new JSDOM(`<form><input type="hidden" name="_csrf" value="test-token"><select name="clientId"></select><input name="productId">
     <div data-recording-evidence data-validate-url="/finance/loan-recording/validate-step">
       <nav data-recording-steps hidden><ol>
         <li><button type="button" data-recording-step-button aria-controls="recording-panel-loan">Loan details</button></li>
@@ -470,7 +416,7 @@ test('the recording wizard validates each step and preserves fields and uploads'
 test('typed guarantor names label photos and survive item reindexing', () => {
   const source = require('node:fs').readFileSync('src/main/resources/static/js/loan-recording-evidence.js','utf8');
   const row = '<div data-repeat-row><div><label>Name</label><input data-field="fullName" required></div><div class="recording-row-photos"><label class="attachment-dropzone"><input type="file" data-row-photos><span class="attachment-dropzone-help">Photo required</span></label></div><div class="recording-item-actions"><button type="button" data-remove-row>Remove</button></div><div data-row-photo-list></div></div>';
-  const dom = new JSDOM(`<form><select name="clientId"></select><input name="loanMode" value="CUSTOM"><input name="productId">
+  const dom = new JSDOM(`<form><select name="clientId"></select><input name="productId">
     <div data-recording-evidence><nav data-recording-steps><ol><li><button type="button" data-recording-step-button aria-controls="recording-panel-guarantors">Guarantors</button></li></ol></nav>
       <section id="recording-panel-guarantors" data-validation-step><h2 data-recording-step-heading>Guarantors</h2><div data-repeat-list="guarantors"></div><button type="button" data-add-row="guarantors">Add</button>${recordingStepError}</section>
       <template data-row-template="guarantors">${row}</template><input type="file" name="attachments"><div data-evidence-documents></div>

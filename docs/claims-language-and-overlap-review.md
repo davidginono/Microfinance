@@ -293,7 +293,6 @@ The following snapshot is generated from `UserClaim.values()` / `isAvailable()` 
 | `LOAN_PRODUCTS_DELETE` | Loan Products | DELETE | **English fallback** |
 | `LOAN_PRODUCTS_UPDATE` | Loan Products | UPDATE | **English fallback** |
 | `LOAN_PRODUCTS_VIEW` | Loan Products | VIEW | **English fallback** |
-| `LOAN_CHARGES_CUSTOM` | Accountant loan recording | CONFIGURE | **English fallback** |
 | `LOAN_RECORDING_CREATE` | Accountant loan recording | CREATE | **English fallback** |
 | `LOAN_RECORDING_DISBURSE` | Accountant loan recording | DISBURSE | **English fallback** |
 | `LOAN_RECORDING_EXPORT` | Accountant loan recording | EXPORT | **English fallback** |

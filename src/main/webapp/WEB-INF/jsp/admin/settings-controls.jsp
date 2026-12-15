@@ -5,20 +5,19 @@
 <%@ taglib prefix="spring" uri="http://www.springframework.org/tags" %>
 <%@ include file="../fragments/header.jspf" %>
 <%@ include file="../fragments/sidebar.jspf" %>
-<%@ include file="../fragments/alerts.jspf" %>
-<c:if test="${not empty createdLoanProductId}"><%@ include file="../fragments/loan-review-staffing.jspf" %></c:if>
 <%@ include file="../fragments/admin-workspace-support.jspf" %>
 
 
-<c:set var="customLoanConfiguration" value="${settingsSection eq 'loan' and param.custom eq 'true'}" />
-<c:set var="creatingLoanProduct" value="${settingsSection eq 'loan' and not customLoanConfiguration and (param.task eq 'create' or openProductModalKey eq 'create-product')}" />
-<c:set var="listingLoanProducts" value="${settingsSection eq 'loan' and not creatingLoanProduct and not customLoanConfiguration}" />
+<c:set var="listingLoanProducts" value="${settingsSection eq 'loan' and not creatingLoanProduct}" />
 <div class="erp-page-header" data-aws-page-header>
-    <p class="erp-breadcrumb"><spring:message code="admin.settings.breadcrumb" text="Admin Tools / Settings & Controls" /><c:if test="${creatingLoanProduct}"> / <spring:message code="admin.settings.createLoanProduct" /></c:if><c:if test="${listingLoanProducts}"> / <spring:message code="admin.workspace.loanProducts" /></c:if></p>
+    <p class="erp-breadcrumb"><spring:message code="admin.settings.breadcrumb" /><c:choose><c:when test="${creatingLoanProduct}"> / <a href="<c:url value='/admin/settings-controls?section=loan' />"><spring:message code="admin.workspace.loanProducts" /></a> / <span aria-current="page"><spring:message code="admin.settings.createLoanProduct" /></span></c:when><c:when test="${listingLoanProducts}"> / <spring:message code="admin.workspace.loanProducts" /></c:when></c:choose></p>
     <c:if test="${not listingLoanProducts}">
-    <h1 class="erp-page-title"><c:choose><c:when test="${creatingLoanProduct}"><spring:message code="admin.settings.createLoanProduct" /></c:when><c:when test="${customLoanConfiguration}"><spring:message code="menu.admin.settings.customisedLoan" /></c:when><c:otherwise><spring:message code="admin.settings.title" /></c:otherwise></c:choose></h1>
+    <h1 class="erp-page-title"><c:choose><c:when test="${creatingLoanProduct}"><spring:message code="admin.settings.createLoanProduct" /></c:when><c:otherwise><spring:message code="admin.settings.title" /></c:otherwise></c:choose></h1>
     </c:if>
 </div>
+
+<%@ include file="../fragments/alerts.jspf" %>
+<c:if test="${not empty createdLoanProductId}"><%@ include file="../fragments/loan-review-staffing.jspf" %></c:if>
 
 <c:if test="${not empty openProductModalKey and not creatingLoanProduct}">
     <div hidden data-open-product-modal="${fn:escapeXml(openProductModalKey)}"></div>
@@ -186,23 +185,10 @@
 
 <c:if test="${settingsSection eq 'loan'}">
     <sec:authorize access="@access.hasAny(principal,'LOAN_PRODUCTS_VIEW','APPROVAL_FLOW_VIEW')">
-    <c:if test="${customLoanConfiguration}">
-    <sec:authorize access="@access.has(principal,'APPROVAL_FLOW_VIEW')">
-      <section class="erp-panel">
-        <div class="erp-panel-header"><h2><spring:message code="admin.settings.workflow.title" /></h2></div>
-        <form method="post" action="<c:url value='/admin/settings-controls/custom-loan/approval' />" class="erp-panel-body" data-workspace-submit="recover">
-          <input type="hidden" name="${_csrf.parameterName}" value="${_csrf.token}" />
-          <c:set var="customWorkflow" value="true" /><%@ include file="../fragments/loan-product-approval-fields.jspf" %><c:remove var="customWorkflow" />
-          <sec:authorize access="@access.has(principal,'APPROVAL_FLOW_CONFIGURE')"><div class="aws-settings-footer"><button class="app-btn btn-launch"><spring:message code="common.save" /></button></div></sec:authorize>
-        </form>
-      </section>
-    </sec:authorize>
-    </c:if>
-
-    <c:if test="${not creatingLoanProduct and not customLoanConfiguration}">
+    <c:if test="${not creatingLoanProduct}">
     <section class="erp-table-wrap" data-resource-table="admin-loan-products" data-table-workspace data-resource-split>
       <div class="app-table-titlebar"><h2 data-workspace-title><spring:message code="admin.workspace.loanProducts" /> <span class="app-table-count">(${fn:length(products)})</span></h2><div class="app-table-toolbar">
-      <sec:authorize access="@access.has(principal,'LOAN_PRODUCTS_CREATE')"><a class="app-btn btn-launch" href="<c:url value='/admin/settings-controls?section=loan&amp;task=create' />"><spring:message code="admin.settings.loanProducts.add" /></a></sec:authorize>
+      <sec:authorize access="@access.has(principal,'LOAN_PRODUCTS_CREATE')"><a class="app-btn btn-launch" href="<c:url value='/admin/settings-controls/loan-products/new' />"><spring:message code="admin.settings.loanProducts.add" /></a></sec:authorize>
       </div></div>
       <div class="erp-table-scroll"><table class="erp-table" data-table-sort-mode="local"><thead><tr>
       <th><spring:message code="admin.settings.loanProducts.name" /></th><th><spring:message code="common.status" /></th><th data-split-group="<spring:message code='applications.productTerms' htmlEscape='true' />"><spring:message code="admin.settings.loanProducts.minimumAmount" /> (TZS)</th><th data-split-group="<spring:message code='applications.productTerms' htmlEscape='true' />"><spring:message code="admin.settings.loanProducts.maximumAmount" /> (TZS)</th><th data-split-group="<spring:message code='applications.productTerms' htmlEscape='true' />"><spring:message code="admin.settings.loanProducts.annualInterestPercent" /></th><th data-split-group="<spring:message code='applications.productTerms' htmlEscape='true' />"><spring:message code="admin.settings.loanProducts.amountReturnMethod" /></th><th data-table-actions-header><spring:message code="common.actions" /></th></tr></thead><tbody>
@@ -219,7 +205,7 @@
     </sec:authorize>
 </c:if>
 
-<c:if test="${settingsSection eq 'loan' and not customLoanConfiguration}">
+<c:if test="${listingLoanProducts}">
     <div class="app-modal-overlay hidden"
          data-product-modal="application-fee">
         <div class="app-modal-panel max-w-2xl">
@@ -289,16 +275,15 @@
     <div class="product-config-workspace-main">
                 <form id="loanProductCreateForm" action="/admin/settings-controls/loan-products"
                       method="post"
-                      class="product-builder-form accounting-create-form admin-product-create"
+                      class="product-builder-form accounting-create-form admin-product-create" data-workspace-submit="recover"
                       data-inline-validation-form="loan-settings"
                       data-product-config-form
                       data-tenant-loan-officer-enabled="${settings.loanOfficerReviewRequired}"
                       data-tenant-board-enabled="${settings.boardReviewRequired}">
                     <input type="hidden" name="${_csrf.parameterName}" value="${_csrf.token}" />
-                    <input type="hidden" name="modalKey" value="create-product" />
                     <input type="hidden" name="productCode" value="" data-product-code-field data-product-code-generated="true" />
 
-                    <c:if test="${openProductModalKey eq 'create-product' and not empty loanProductFormDraft}">
+                    <c:if test="${not empty loanProductFormDraft}">
                         <div hidden data-loan-product-form-draft>
                             <c:forEach items="${loanProductFormDraft}" var="draftField">
                                 <c:forEach items="${draftField.value}" var="draftValue">
@@ -308,13 +293,10 @@
                         </div>
                     </c:if>
 
-                    <c:if test="${openProductModalKey eq 'create-product' and not empty message}">
-                        <div class="border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-700">${message}</div>
+                    <c:if test="${not empty error}">
+                        <div class="console-message" data-message-type="error" data-workspace-response-error role="alert"><c:out value="${error}" /></div>
                     </c:if>
-                    <c:if test="${openProductModalKey eq 'create-product' and not empty error}">
-                        <div class="border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700">${error}</div>
-                    </c:if>
-                    <c:if test="${openProductModalKey eq 'create-product' and not empty loanSettingsFieldErrors}">
+                    <c:if test="${not empty loanSettingsFieldErrors}">
                         <div hidden data-modal-server-errors>
                             <c:forEach items="${loanSettingsFieldErrors}" var="fieldError">
                                 <div data-modal-field-error="${fieldError.key}"><c:out value="${fieldError.value}" /></div>
@@ -334,7 +316,7 @@
                     <%@ include file="../fragments/loan-product-config-accounts-documents.jspf" %>
                     <div class="product-config-actionbar"><div class="product-config-save-actions">
                         <a class="app-btn btn-neutral" href="<c:url value='/admin/settings-controls?section=loan' />"><spring:message code="common.cancel" /></a>
-                        <button type="submit" class="app-btn btn-launch"><spring:message code="admin.settings.loanProducts.add" text="Add loan product" /></button>
+                        <button type="submit" class="app-btn btn-launch"><spring:message code="admin.settings.createLoanProduct" /></button>
                     </div></div>
                 </form>
     </div>
@@ -383,5 +365,5 @@
 
 
 <link rel="stylesheet" href="<c:url value='/css/loan-tenure-config.css' />" /><script src="<c:url value='/js/loan-tenure-config.js' />" defer></script><script src="<c:url value='/js/loan-recording.js' />" defer></script><%@ include file="../fragments/loan-product-editor-script.jspf" %>
-<c:if test="${creatingLoanProduct or customLoanConfiguration}"><script src="<c:url value='/js/workflow-settings.js' />" defer></script></c:if>
+<c:if test="${creatingLoanProduct}"><script src="<c:url value='/js/workflow-settings.js' />" defer></script></c:if>
 <%@ include file="../fragments/footer.jspf" %>

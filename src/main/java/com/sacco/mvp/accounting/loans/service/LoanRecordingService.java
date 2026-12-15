@@ -35,7 +35,9 @@ public class LoanRecordingService {
         var loan=loans.findById(id).orElseThrow();
         if(loan.getApplicantMemberId()!=null)check(records.client(actor,loan.getApplicantMemberId()).isPresent(),"client");
         check(loan.getFinancialSnapshot()!=null&&!loan.getFinancialSnapshot().isBlank(),"terms");
-        LoanAmortizationCalculator.estimate(loan.getAmount(),loan.getTenorMonths(),schedules.parseSummary(loan.getFinancialSnapshot()));
+        var terms=schedules.parseSummary(loan.getFinancialSnapshot());
+        check(!"CUSTOM".equals(terms.get("loanMode")),"product");
+        LoanAmortizationCalculator.estimate(loan.getAmount(),loan.getTenorMonths(),terms);
         String kyc=loans.kycError(id,actor.getSaccoId(),actor.getStationId(),clock.today());
         if(kyc!=null)throw new IllegalArgumentException(kyc);
         var documents=reviewDocuments(actor,loan);
@@ -57,7 +59,7 @@ public class LoanRecordingService {
             if(!schedules.parseSummary(frozen.get()).containsKey("required"))return new ReviewDocuments(false,loan.getRequiredGuarantors()!=null&&loan.getRequiredGuarantors()>0,List.of());
             var policy=read(frozen.get(),ReviewDocuments.class);check(policy.documents()!=null&&policy.documents().size()<=10,"attachments");return policy;
         }
-        if(loan.getLoanType()==LoanType.CUSTOMIZED_LOAN)return new ReviewDocuments(false,false,List.of());
+        if ("CUSTOM".equals(schedules.parseSummary(loan.getFinancialSnapshot()).get("loanMode"))) return new ReviewDocuments(false,false,List.of());
         var product=products.documentReviewProduct(loan.getLoanProductSettingId(),actor.getSaccoId()).orElseThrow(()->new AccessDeniedException("Product unavailable"));
         boolean required=product.isApplicantAttachmentRequired();
         var definitions=required?records.reviewDocumentDefinitions(actor,product.getId()):List.<com.sacco.mvp.clients.applications.dto.ClientApplicationDtos.Requirement>of();
@@ -137,7 +139,6 @@ public class LoanRecordingService {
         var product=products.findByIdAndSaccoId(productId,actor.getSaccoId())
             .orElseThrow(()->new IllegalArgumentException("recording.error.directProduct"));
         check(product.isAvailableForApplications() && !product.isCustomRecordingConfiguration()
-            && product.getLoanType()!=LoanType.CUSTOMIZED_LOAN
             && Objects.requireNonNullElse(product.getGuarantorsRequired(),0)==0
             && !product.isCollateralRequired() && !product.isApplicantAttachmentRequired()
             && !product.isDisbursementProofRequired(),"directProduct");
@@ -528,10 +529,9 @@ public class LoanRecordingService {
         check("GROUP".equals(form.getLoanFor()) && form.getRequestKey()!=null,"request");
         records.lockRequest(actor, form.getRequestKey());
         check(records.completedGroupLoanType(actor, form.getRequestKey()).isEmpty(), "state");
-        if(resolveGroupLoanModel(actor, form, true, false)==GroupLoanModel.MEMBER) {
-            check("CONFIGURED".equals(form.getLoanMode()),"memberGroupProduct");
-        }
-        if ("CONFIGURED".equals(form.getLoanMode()) && form.getProductId()!=null) {
+        resolveGroupLoanModel(actor, form, true, false);
+        check("CONFIGURED".equals(form.getLoanMode()),"product");
+        if (form.getProductId()!=null) {
             var product=products.findByIdAndSaccoId(form.getProductId(),actor.getSaccoId())
                 .filter(LoanProductSetting::isAvailableForApplications)
                 .orElseThrow(()->new IllegalArgumentException("recording.error.product"));
@@ -542,11 +542,6 @@ public class LoanRecordingService {
             } catch (IllegalArgumentException e) {
                 throw new FieldValidation("tenureValue",e.getMessage());
             }
-        } else {
-            var required = RepaymentFrequency.forTenureUnit(form.getTenureUnit());
-            if (required != null && form.getCustomFrequency() != required)
-                throw new FieldValidation("tenureValue", required == RepaymentFrequency.WEEKLY
-                    ? "recording.error.weeklyFrequency" : "recording.error.biweeklyFrequency");
         }
         return simpleGroups.saveDraft(actor,form,files,agreement);
     }
@@ -607,13 +602,13 @@ public class LoanRecordingService {
         return new TopUpPricing(interestQuote(f,product),charges.quoteView(a,f,product),product.getTopUpPercentageBasis());
     }
     private LoanProductSetting quoteProduct(AppUserPrincipal a,RecordForm f){
-        money(f.getPrincipal());check(Set.of("CONFIGURED","CUSTOM").contains(f.getLoanMode()),"terms");
-        if("CONFIGURED".equals(f.getLoanMode()) && f.getTenureValue()==null){
+        money(f.getPrincipal());
+        check("CONFIGURED".equals(f.getLoanMode()) && f.getProductId()!=null,"product");
+        if(f.getTenureValue()==null){
             check(f.getProductId()!=null,"product");var p=products.findByIdAndSaccoId(f.getProductId(),a.getSaccoId()).orElseThrow(()->new IllegalArgumentException("recording.error.product"));
             if(p.isMonthlyMinimum())return product(a,f);
             f.setTenureUnit(p.getResolvedTenureUnit());f.setTenureValue(p.getResolvedMinimumTenure());
         }
-        if(f.getTenureValue()==null){check(f.getCustomMethod()!=InterestMethod.REDUCING_BALANCE && (!"ANNUAL".equals(f.getInterestBasis()) || "AMOUNT".equals(f.getInterestEntry())),"terms");f.setTenureUnit("MONTHS");f.setTenureValue(1);}
         return product(a,f);
     }
     private Quote interestQuote(RecordForm f,LoanProductSetting p){
@@ -980,6 +975,13 @@ public class LoanRecordingService {
     public RecordForm editForm(AppUserPrincipal a,UUID id){
         authorize(a,"CREATE");authorize(a,"VIEW");requireEditable(a,id);
         var loan=loans.findById(id).orElseThrow();var form=read(records.record(a,id,false).get("metadata").toString(),RecordForm.class);
+        if ("CUSTOM".equals(form.getLoanMode())) {
+            form.setLoanMode("CONFIGURED");
+            form.setProductId(null);
+            form.setTenureUnit(null);
+            form.setTenureValue(null);
+            form.setMonths(null);
+        }
         form.setOfficerChange(null);
         form.setApplicationId(null);form.setExpectedVersion(loan.getVersion());form.setRequestKey(UUID.randomUUID());
         if("GROUP".equals(form.getLoanFor())){
@@ -1145,13 +1147,6 @@ public class LoanRecordingService {
         var insuranceTerm=chargePlan.terms().stream().filter(t->t.kind().equals("INSURANCE")).findFirst();
         storedForm.setInsurancePremium(insuranceTerm.map(t->t.amount()).orElse(ZERO));
         storedForm.setInsuranceEvidence(insuranceTerm.map(t->t.evidence()).orElse(null));
-        if("CUSTOM".equals(f.getLoanMode())){
-            storedForm.setCustomApplicationCharge(chargePlan.terms().stream().filter(t->t.kind().equals("APPLICATION")).map(t->t.amount()).findFirst().orElse(ZERO));
-            storedForm.setCustomProcessingCharge(chargePlan.terms().stream().filter(t->t.kind().equals("PROCESSING")).map(t->t.amount()).findFirst().orElse(ZERO));
-        }else{
-            storedForm.setCustomApplicationCharge(null);storedForm.setCustomProcessingCharge(null);
-            storedForm.setCustomProcessingPercent(null);storedForm.setCustomInsurancePercent(null);storedForm.setCustomProcessingBasis(null);storedForm.setCustomInsuranceBasis(null);
-        }
         if(settlement!=null)
             check(f.getPrincipal().subtract(chargePlan.deductions()).compareTo(settlement.total())>0,"topUpCash");
         var snapshot=new LinkedHashMap<String,Object>();snapshot.put("calculationVersion",LoanAmortizationCalculator.VERSION);snapshot.put("principalAmount",f.getPrincipal());
@@ -1395,7 +1390,7 @@ public class LoanRecordingService {
         var form=new RecordForm();
         form.setCorrectionOf(loanId);
         form.setClientId(previous.getApplicantMemberId());
-        form.setProductId(previous.getLoanProductSettingId());
+        if ("CONFIGURED".equals(previousForm.getLoanMode())) form.setProductId(previous.getLoanProductSettingId());
         form.setPrincipal(previous.getAmount());
         form.setApplicationDate(previousForm.getApplicationDate());
         form.setTenureValue(previousForm.getTenureValue());
@@ -1403,13 +1398,6 @@ public class LoanRecordingService {
         form.setMonths(previousForm.getMonths());
         form.setMonthlyPrincipalMinimum(previousForm.getMonthlyPrincipalMinimum());
         form.setPurpose(previousForm.getPurpose());
-        form.setLoanMode(previousForm.getLoanMode());
-        form.setInterestEntry(previousForm.getInterestEntry());
-        form.setInterestBasis(previousForm.getInterestBasis());
-        form.setInterestPercent(previousForm.getInterestPercent());
-        form.setInterestAmount(previousForm.getInterestAmount());
-        form.setCustomFrequency(previousForm.getCustomFrequency());
-        form.setCustomMethod(previousForm.getCustomMethod());
         form.setChargeMethods(previousForm.getChargeMethods());
         form.setApplicationDetails(new ApplicationDetails());
         return form;
@@ -1936,32 +1924,7 @@ public class LoanRecordingService {
     private LoanProductSetting product(AppUserPrincipal a,RecordForm f){
         if(f.getTopUpSourceLoanId()!=null)
             check("CONFIGURED".equals(f.getLoanMode()) && f.getProductId()!=null,"topUpReplacementProduct");
-        if ("CUSTOM".equals(f.getLoanMode())) {
-            var configured=products.findBySaccoIdAndCustomRecordingConfigurationTrue(a.getSaccoId()).orElseThrow(()->new IllegalArgumentException("recording.error.customConfiguration"));
-            check(configured.getStatus()==LoanProductStatus.ACTIVE,"customConfiguration");
-            check(Set.of("PERCENTAGE","AMOUNT").contains(f.getInterestEntry()) && Set.of("WHOLE_LOAN","ANNUAL").contains(f.getInterestBasis()) && f.getCustomFrequency()!=null && f.getCustomMethod()!=null,"terms");
-            if(f.getCustomMethod()==InterestMethod.REDUCING_BALANCE && !"PERCENTAGE".equals(f.getInterestEntry()))
-                throw new FieldValidation("interestEntry","recording.error.terms");
-            BigDecimal rate=BigDecimal.ZERO;
-            if("AMOUNT".equals(f.getInterestEntry())){
-                try{nonnegativeMoney(f.getInterestAmount());}catch(IllegalArgumentException e){throw new FieldValidation("interestAmount",e.getMessage());}
-            }else{
-                var percent=f.getInterestPercent();
-                if(percent==null || percent.signum()<0 || percent.compareTo(new BigDecimal("10000"))>0 || percent.scale()>4)
-                    throw new FieldValidation("interestPercent","recording.error.terms");
-                rate=percent.movePointLeft(2);
-            }
-            try {
-                var term=tenure(f);
-                term.payments(f.getCustomFrequency());
-                f.setTenureUnit(term.unit());
-                f.setMonths(term.compatibilityMonths());
-            } catch (IllegalArgumentException e) {
-                throw new FieldValidation("tenureValue",e.getMessage());
-            }
-            // Keep the insurance ceiling while staff enter the custom loan's fee amounts.
-            return LoanProductSetting.builder().id(configured.getId()).saccoId(a.getSaccoId()).loanType(LoanType.CUSTOMIZED_LOAN).productName(configured.getDisplayName()).interestRate(rate).interestMethod(f.getCustomMethod()).repaymentFrequency(f.getCustomFrequency()).guarantorsRequired(0).applicationFee(BigDecimal.ZERO).processingFeeRate(BigDecimal.ZERO).insuranceRate(configured.getInsuranceRate()).build();
-        }
+        check("CONFIGURED".equals(f.getLoanMode()) && f.getProductId()!=null,"product");
         var p=products.findByIdAndSaccoId(f.getProductId(),a.getSaccoId()).orElseThrow(()->new IllegalArgumentException("recording.error.product"));check(p.isAvailableForApplications() && p.getInterestRate()!=null && p.getInterestMethod()!=null,"product");
         if(f.getTopUpSourceLoanId()!=null)check(p.isTopUpAllowed() && !p.isCustomRecordingConfiguration(),"topUpReplacementProduct");
         check((p.getMinimumAmount()==null || f.getPrincipal().compareTo(p.getMinimumAmount())>=0) && (p.getMaximumAmount()==null || f.getPrincipal().compareTo(p.getMaximumAmount())<=0),"productLimits");
@@ -1993,9 +1956,7 @@ public class LoanRecordingService {
         if (p.isMonthlyMinimum()) return LoanAmortizationCalculator.openEndedQuote(
             f.getPrincipal(), f.getMonthlyPrincipalMinimum(), p.getInterestRate(), p.getInterestAccrualMode(), p.getResolvedRepaymentFrequency());
         var term=tenure(f);BigDecimal flat=term.flatInterest(f.getPrincipal(),p.getInterestRate());
-        if("CUSTOM".equals(f.getLoanMode()))flat="AMOUNT".equals(f.getInterestEntry())?f.getInterestAmount():"WHOLE_LOAN".equals(f.getInterestBasis())?f.getPrincipal().multiply(p.getInterestRate()).setScale(2,RoundingMode.HALF_UP):flat;
-        return term.calculate(f.getPrincipal(),p.getInterestRate(),p.getInterestMethod(),p.getResolvedRepaymentFrequency(),null,flat,
-            "CUSTOM".equals(f.getLoanMode()) && p.getInterestMethod()==InterestMethod.REDUCING_BALANCE && "WHOLE_LOAN".equals(f.getInterestBasis()));
+        return term.calculate(f.getPrincipal(),p.getInterestRate(),p.getInterestMethod(),p.getResolvedRepaymentFrequency(),null,flat,false);
     }
     private List<ScheduleRow> scheduleRows(LoanAmortizationCalculator.Result calculation,LoanApplication loan){
         var result=new ArrayList<ScheduleRow>(calculation.rows().size());
@@ -2054,12 +2015,12 @@ public class LoanRecordingService {
     }
 
     private void validateRecord(RecordForm f){validateRecord(f,false);}
-    private void validateRecord(RecordForm f,boolean organization){if(f!=null&&organization)f.setFirstPaymentDate(null);check(f!=null && f.getRequestKey()!=null && (organization?f.getClientId()==null:f.getClientId()!=null) && ("CUSTOM".equals(f.getLoanMode()) || f.getProductId()!=null) && Set.of("CONFIGURED","CUSTOM").contains(f.getLoanMode()),"request");
+    private void validateRecord(RecordForm f,boolean organization){if(f!=null&&organization)f.setFirstPaymentDate(null);check(f!=null && f.getRequestKey()!=null && (organization?f.getClientId()==null:f.getClientId()!=null) && f.getProductId()!=null && "CONFIGURED".equals(f.getLoanMode()),"request");
         money(f.getTopUpSourceLoanId()!=null && f.getTopUpAdditionalAmount()!=null?f.getTopUpAdditionalAmount():f.getPrincipal());
         f.setRequestedPrincipal(f.getPrincipal());
         check(f.getMonthlyPrincipalMinimum()!=null || f.getTenureValue()!=null || f.getMonths()!=null,"terms");
-        // Preserve the default for legacy month-only and customised submissions.
-        if(f.getTenureUnit()==null && (f.getTenureValue()==null || "CUSTOM".equals(f.getLoanMode())))f.setTenureUnit("MONTHS");
+        // Preserve the default for legacy month-only submissions.
+        if(f.getTenureUnit()==null && f.getTenureValue()==null)f.setTenureUnit("MONTHS");
         if(f.getTenureUnit()!=null && !f.getTenureUnit().isBlank() && (f.getTenureValue()!=null || f.getMonths()!=null)){
             try{f.setMonths(tenure(f).compatibilityMonths());}
             catch(IllegalArgumentException e){throw new FieldValidation("tenureValue",e.getMessage());}

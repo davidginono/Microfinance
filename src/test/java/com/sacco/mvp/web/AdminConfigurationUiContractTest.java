@@ -37,7 +37,7 @@ class AdminConfigurationUiContractTest {
             .contains("data-loan-product-form-draft")
             .contains("data-loan-product-form-value=\"${fn:escapeXml(draftField.key)}\"");
         assertThat(settings)
-            .contains("openProductModalKey eq 'create-product' and not empty loanProductFormDraft")
+            .contains("not empty loanProductFormDraft")
             .contains("data-loan-product-form-draft")
             .contains("data-loan-product-form-value=\"${fn:escapeXml(draftField.key)}\"");
         assertThat(workflowScript)

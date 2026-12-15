@@ -43,7 +43,7 @@ public enum LoanType {
             case EDUCATION_LOAN -> "Supports school fees and related education expenses.";
             case EMERGENCY_LOAN -> "Supports time-sensitive personal and family emergencies.";
             case DEVELOPMENT_LOAN -> "Supports business growth and long-term development plans.";
-            case CUSTOMIZED_LOAN -> "A SACCO-defined loan product with custom rules.";
+            case CUSTOMIZED_LOAN -> "A loan product defined by the institution.";
         };
     }
 }

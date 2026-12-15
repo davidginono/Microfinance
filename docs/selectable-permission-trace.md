@@ -57,7 +57,6 @@ Source audit of all 128 selectable claims after retirement. Each row identifies 
 | `LOAN_RECORDING_POST` | [LoanChargeService](../src/main/java/com/sacco/mvp/accounting/charges/service/LoanChargeService.java#L77) |
 | `LOAN_RECORDING_REVERSE` | [LoanChargeService](../src/main/java/com/sacco/mvp/accounting/charges/service/LoanChargeService.java#L100) |
 | `LOAN_RECORDING_EXPORT` | [export authorization](../src/main/java/com/sacco/mvp/accounting/loans/service/LoanRecordingService.java#L44) |
-| `LOAN_CHARGES_CUSTOM` | [LoanChargeService](../src/main/java/com/sacco/mvp/accounting/charges/service/LoanChargeService.java#L50) |
 | `LOAN_ADJUSTMENTS_VIEW` | [loan adjustment authorization](../src/main/java/com/sacco/mvp/accounting/adjustments/service/LoanAdjustmentService.java#L27) |
 | `LOAN_ADJUSTMENTS_CREATE` | [loan adjustment authorization](../src/main/java/com/sacco/mvp/accounting/adjustments/service/LoanAdjustmentService.java#L27) |
 | `LOAN_ADJUSTMENTS_APPROVE` | [loan adjustment authorization](../src/main/java/com/sacco/mvp/accounting/adjustments/service/LoanAdjustmentService.java#L27) |

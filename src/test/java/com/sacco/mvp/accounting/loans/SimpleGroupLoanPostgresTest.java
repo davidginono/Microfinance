@@ -607,10 +607,6 @@ class SimpleGroupLoanPostgresTest {
         }
     }
     @Test void aRecordedJointLoanIsNotCountedFiveTimesInTheNextGroupBudget(){fund();f.jdbc.update("update loan_product_settings set allow_application_with_active_loan=true,maximum_active_loans=3 where id=?",f.product);UUID next=record();assertThat(f.jdbc.queryForObject("select (form_data->>'otherDebt')::numeric from loan_applications where id=?",BigDecimal.class,next)).isEqualByComparingTo("500000.00");}
-    @Test void customisedWeeklyGroupTermsUseTheExistingCalculator(){
-        var form=application();form.setLoanMode("CUSTOM");form.setProductId(null);form.setInterestPercent(new BigDecimal("12"));form.setInterestBasis("ANNUAL");form.setCustomApplicationCharge(BigDecimal.ZERO);form.setCustomProcessingCharge(BigDecimal.ZERO);form.setInsurancePremium(BigDecimal.ZERO);form.setCustomFrequency(com.sacco.mvp.domain.RepaymentFrequency.WEEKLY);form.setCustomMethod(com.sacco.mvp.domain.InterestMethod.FLAT_RATE);form.setTenureUnit("MONTHS");form.setTenureValue(3);
-        UUID loan=f.service.saveGroup(f.actor,form,List.of(),paper());assertThat(f.jdbc.queryForObject("select repayment_frequency from loan_applications where id=?",String.class,loan)).isEqualTo("WEEKLY");assertThat(service.contract(f.actor,loan).orElseThrow().borrowers()).hasSize(5);
-    }
     @Test void paymentCorrectionDoesNotReassessAnAlreadyFundedContractAfterAClientMoves(){UUID loan=fund();nextDay();var paid=pay(loan,"5000000.00","Group treasurer");f.jdbc.update("update members set station_id='B2' where id=?",clients.getFirst());f.service.reverse(f.operator("B1"),paid.id(),UUID.randomUUID(),DAY.plusDays(2),"Independent correction of funded history");assertThat(f.service.detail(f.actor,loan).loan().outstandingPrincipal()).isEqualByComparingTo("5000000.00");}
     @Test void theOrdinaryReceiptUsesOneJointBorrowerAndTheActualPayer(){
         UUID loan=fund();nextDay();UUID party=f.service.detail(f.actor,loan).loan().clientId();var form=f.receiptForm(loan);form.setClientId(party);form.setEffectiveDate(DAY.plusDays(2));form.setLoanPayer("Rehema / group payment");form.getRows().getFirst().setAmount(new BigDecimal("400000.00"));

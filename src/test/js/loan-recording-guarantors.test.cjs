@@ -7,7 +7,6 @@ function setup(language = 'en') {
   const groupLabel = language === 'sw' ? 'Wadhamini wa ziada' : 'Extra guarantors';
   const dom = new JSDOM(`<html lang="${language}"><form>
     <select name="loanFor"><option>GROUP</option><option>INDIVIDUAL</option></select>
-    <select name="loanMode"><option>CONFIGURED</option><option>CUSTOM</option></select>
     <select name="productId"><option value="one">One</option><option value="two">Two</option></select><select name="clientId"></select>
     <div data-recording-evidence data-validate-url="/validate" data-root="/evidence" data-error="Could not load product" data-upload-limit="Choose up to 10 files">
       <nav data-recording-steps hidden><ol>${['loan','guarantors','collateral','attachments'].map((id,index) => `<li><button type="button" data-recording-step-button aria-controls="recording-panel-${id}"><span class="recording-step-number">${index+1}</span><span ${id === 'guarantors' ? `data-guarantor-label data-individual-label="Guarantors" data-group-label="${groupLabel}"` : ''}>${id}</span></button></li>`).join('')}</ol></nav>

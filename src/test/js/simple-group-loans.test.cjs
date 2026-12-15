@@ -11,7 +11,6 @@ function setup({editing=false,member=false}={}) {
     <p data-group-load-error hidden><button type="button" data-group-retry>Retry</button></p>
     </div>
     ${member?`
-    <select name="loanMode"><option value="CONFIGURED">Configured</option><option value="CUSTOM">Custom</option></select>
     <label data-single-principal><input id="principal" name="principal"></label>
     <section data-member-amounts data-amount-label="Loan amount (TZS)" data-evidence-label="Evidence" data-declaration-label="Consent">
       <div data-member-roster></div><select data-member-schedule></select><output data-member-total></output>
@@ -113,10 +112,8 @@ test('separate member amounts add exactly and select one schedule',async()=>{
   kind.dispatchEvent(new s.w.Event('change',{bubbles:true}));
   assert.equal(s.form.querySelector('[data-member-amounts]').hidden,true);
   assert.ok(amounts.every(field=>field.disabled));
-  s.form.elements.loanMode.value='CUSTOM';
   kind.value='GROUP';
   kind.dispatchEvent(new s.w.Event('change',{bubbles:true}));
-  assert.equal(s.form.elements.loanMode.value,'CONFIGURED');
   assert.equal(s.form.elements.groupAgreement.disabled,true);
   assert.deepEqual(amounts.map(field=>field.value),['500000.01','300000.99']);
   s.dom.window.close();

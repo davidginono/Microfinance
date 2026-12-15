@@ -16,8 +16,7 @@ public final class LoanChargeDtos {
         private LocalDate effectiveFrom;
         private Timing managementTiming=Timing.SEPARATE,insuranceTiming=Timing.SEPARATE;
         private String policyReference="",agreementReference="",insurer="",insurerVerification="";
-        private boolean enabled,allowCustom;
-        private BigDecimal customManagementLimit;
+        private boolean enabled;
     }
     public record Policy(UUID id,UUID productId,LocalDate effectiveFrom,boolean enabled,Timing managementTiming,Timing insuranceTiming,
         UUID receivableAccountId,UUID managementAccountId,UUID insuranceAccountId,String policyReference,String agreementReference,

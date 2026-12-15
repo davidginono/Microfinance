@@ -26,10 +26,6 @@
       async function refresh() {
         current?.abort();
         if (form.elements.loanFor?.value === 'GROUP' || form.elements.topUpSourceLoanId?.value) { render({}); return; }
-        if (form.elements.loanMode?.value === 'CUSTOM') {
-          render({ APPLICATION: 'CHOICE', PROCESSING: 'CHOICE', INSURANCE: 'CHOICE' });
-          return;
-        }
         if (!product?.value) { render({}); return; }
         const request = new AbortController();
         current = request;
@@ -45,7 +41,7 @@
         }
       }
       form.addEventListener('change', event => {
-        if (['productId','loanFor','loanMode','applicationDate'].includes(event.target.name)) refresh();
+        if (['productId','loanFor','applicationDate'].includes(event.target.name)) refresh();
       });
       refresh();
     });

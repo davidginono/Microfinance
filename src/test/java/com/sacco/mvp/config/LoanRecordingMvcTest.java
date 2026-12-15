@@ -107,11 +107,11 @@ class LoanRecordingMvcTest {
     }
 
     @Test void quoteRequiresCsrfAndDoesNotAcceptAFirstDueDateOrRequestedPrincipal() throws Exception {
-        when(service.interestQuote(any(),any())).thenReturn(new LoanRecordingService.Quote("Customised loan",new BigDecimal("0.12"),"FLAT_RATE","MONTHLY",new BigDecimal("176.67"),new BigDecimal("60.00"),List.of(),"MONTHS",6));
+        when(service.interestQuote(any(),any())).thenReturn(new LoanRecordingService.Quote("Business loan",new BigDecimal("0.12"),"FLAT_RATE","MONTHLY",new BigDecimal("176.67"),new BigDecimal("60.00"),List.of(),"MONTHS",6));
         mvc.perform(post("/finance/loan-recording/quote").with(user(actor))).andExpect(status().isForbidden());
-        mvc.perform(post("/finance/loan-recording/quote").with(user(actor)).with(csrf()).param("loanMode","CUSTOM").param("principal","1000.00").param("tenureUnit","MONTHS").param("tenureValue","6").param("interestBasis","ANNUAL").param("interestPercent","12").param("customMethod","REDUCING_BALANCE").param("requestedPrincipal","9999").param("firstPaymentDate","2026-12-01"))
+        mvc.perform(post("/finance/loan-recording/quote").with(user(actor)).with(csrf()).param("productId",UUID.randomUUID().toString()).param("principal","1000.00").param("tenureUnit","MONTHS").param("tenureValue","6").param("interestBasis","ANNUAL").param("interestPercent","12").param("customMethod","REDUCING_BALANCE").param("requestedPrincipal","9999").param("firstPaymentDate","2026-12-01"))
             .andExpect(status().isOk()).andExpect(jsonPath("$.interest").value("60.00"));
-        verify(service).interestQuote(eq(actor),argThat(f->f.getRequestedPrincipal()==null && f.getFirstPaymentDate()==null && Integer.valueOf(6).equals(f.getTenureValue()) && "ANNUAL".equals(f.getInterestBasis()) && f.getCustomMethod()==InterestMethod.REDUCING_BALANCE));
+        verify(service).interestQuote(eq(actor),argThat(f->f.getRequestedPrincipal()==null && f.getFirstPaymentDate()==null && Integer.valueOf(6).equals(f.getTenureValue()) && f.getInterestPercent()==null));
     }
 
     @Test void stepValidationReturnsOnlyErrorsForTheCurrentStep() throws Exception {
@@ -177,20 +177,20 @@ class LoanRecordingMvcTest {
         verify(service).editGroup(eq(actor),eq(loan),argThat(form->new BigDecimal("4500000.00").equals(form.getPrincipal())),eq(List.of()),isNull());
         verify(service,never()).saveGroup(any(),any(),any(),any());
     }
-    @Test void chargeQuoteBindsTheEditedRateAndReturnsOnlyChargeValues() throws Exception {
-        when(service.interestQuote(any(),any())).thenReturn(new LoanRecordingService.Quote("Customised loan",new BigDecimal("0.12"),"FLAT_RATE","MONTHLY",new BigDecimal("176.67"),new BigDecimal("60.00"),List.of(new com.sacco.mvp.accounting.loans.dto.LoanRecordingDtos.ScheduleRow(1,null,new BigDecimal("1000.00"),new BigDecimal("60.00"),new BigDecimal("1060.00"),new BigDecimal("1060.00"),new BigDecimal("0.00"))),"MONTHS",6));
+    @Test void chargeQuoteIgnoresFeeOverridesAndReturnsOnlyProductCharges() throws Exception {
+        when(service.interestQuote(any(),any())).thenReturn(new LoanRecordingService.Quote("Business loan",new BigDecimal("0.12"),"FLAT_RATE","MONTHLY",new BigDecimal("176.67"),new BigDecimal("60.00"),List.of(new com.sacco.mvp.accounting.loans.dto.LoanRecordingDtos.ScheduleRow(1,null,new BigDecimal("1000.00"),new BigDecimal("60.00"),new BigDecimal("1060.00"),new BigDecimal("1060.00"),new BigDecimal("0.00"))),"MONTHS",6));
         var term=new com.sacco.mvp.accounting.charges.dto.LoanChargeDtos.Term(UUID.randomUUID(),"PROCESSING","PRINCIPAL_RATE",new BigDecimal("0.0075"),new BigDecimal("7.50"),com.sacco.mvp.accounting.charges.dto.LoanChargeDtos.Timing.SEPARATE,UUID.randomUUID(),UUID.randomUUID(),"Recorded charge entry","","");
         when(service.chargeQuote(any(),any())).thenReturn(new com.sacco.mvp.accounting.loans.dto.LoanRecordingDtos.ChargeQuote(new com.sacco.mvp.accounting.charges.dto.LoanChargeDtos.Plan(UUID.randomUUID(),"Policy","Agreement",List.of(term),true,""),List.of(new com.sacco.mvp.accounting.loans.dto.LoanRecordingDtos.ChargeField("APPLICATION","","0.00"),new com.sacco.mvp.accounting.loans.dto.LoanRecordingDtos.ChargeField("PROCESSING","0.75","7.50"),new com.sacco.mvp.accounting.loans.dto.LoanRecordingDtos.ChargeField("INSURANCE","0","0.00"))));
-        mvc.perform(post("/finance/loan-recording/quote").with(user(actor)).with(csrf()).param("loanMode","CUSTOM").param("principal","1000").param("customProcessingBasis","PERCENTAGE").param("customProcessingPercent","0.75").param("customProcessingCharge","999").param("customInsuranceBasis","AMOUNT").param("insurancePremium","5").param("insuranceEvidence","Removed field"))
+        mvc.perform(post("/finance/loan-recording/quote").with(user(actor)).with(csrf()).param("productId",UUID.randomUUID().toString()).param("principal","1000").param("customProcessingBasis","PERCENTAGE").param("customProcessingPercent","0.75").param("customProcessingCharge","999").param("customInsuranceBasis","AMOUNT").param("insurancePremium","5").param("insuranceEvidence","Removed field"))
             .andExpect(status().isOk()).andExpect(jsonPath("$.schedule.length()").value(1)).andExpect(jsonPath("$.schedule[0].endingBalance").value("0.00")).andExpect(jsonPath("$.charges.terms.length()").value(3)).andExpect(jsonPath("$.charges.terms[1].code").value("PROCESSING"))
             .andExpect(jsonPath("$.charges.terms[1].percentage").value("0.75")).andExpect(jsonPath("$.charges.terms[1].amount").value("7.50"))
             .andExpect(jsonPath("$.charges.total").doesNotExist()).andExpect(jsonPath("$.charges.deductions").doesNotExist()).andExpect(jsonPath("$.charges.policyReference").doesNotExist());
-        verify(service).chargeQuote(eq(actor),argThat(f->"PERCENTAGE".equals(f.getCustomProcessingBasis()) && new BigDecimal("0.75").equals(f.getCustomProcessingPercent()) && f.getInsuranceEvidence()==null));
+        verify(service).chargeQuote(eq(actor),argThat(f->f.getInsurancePremium()==null && f.getInsuranceEvidence()==null));
         verify(service,never()).topUpQuote(any(),any(),any(),any());
     }
     @Test void interestResponsePreservesCentsBeyondTheJavascriptIntegerRange() throws Exception {
         var payment=new com.sacco.mvp.accounting.loans.dto.LoanRecordingDtos.ScheduleRow(1,null,new BigDecimal("1.00"),new BigDecimal("9007199254740991.01"),new BigDecimal("9007199254740992.01"),new BigDecimal("9007199254740992.01"),new BigDecimal("0.00"));
-        when(service.interestQuote(any(),any())).thenReturn(new LoanRecordingService.Quote("Customised loan",BigDecimal.ZERO,"FLAT_RATE","MONTHLY",payment.amount(),payment.interest(),List.of(payment),"MONTHS",1));
+        when(service.interestQuote(any(),any())).thenReturn(new LoanRecordingService.Quote("Business loan",BigDecimal.ZERO,"FLAT_RATE","MONTHLY",payment.amount(),payment.interest(),List.of(payment),"MONTHS",1));
         mvc.perform(post("/finance/loan-recording/quote").with(user(actor)).with(csrf()).param("principal","1000.00"))
             .andExpect(status().isOk()).andExpect(jsonPath("$.interest").value("9007199254740991.01"))
             .andExpect(jsonPath("$.schedule[0].number").value(1)).andExpect(jsonPath("$.schedule[0].interest").value("9007199254740991.01"))
@@ -211,7 +211,7 @@ class LoanRecordingMvcTest {
     }
     @Test void multipartRecordingPassesDocumentsAndRetainsValuesOnInvalidInput() throws Exception {
         var id=UUID.randomUUID();when(service.save(any(),any(),any())).thenReturn(id);var file=new MockMultipartFile("attachments","proof.pdf","application/pdf","%PDF synthetic".getBytes());
-        mvc.perform(multipart("/finance/loan-records").file(file).with(user(actor)).with(csrf()).param("principal","1000.00").param("loanMode","CUSTOM").param("tenureValue","10").param("tenureUnit","DAYS").param("monthlyOutsideDebt","75.25"))
+        mvc.perform(multipart("/finance/loan-records").file(file).with(user(actor)).with(csrf()).param("principal","1000.00").param("productId",UUID.randomUUID().toString()).param("tenureValue","10").param("tenureUnit","DAYS").param("monthlyOutsideDebt","75.25"))
             .andExpect(redirectedUrl("/finance/loan-records/"+id));verify(service).save(eq(actor),argThat(f->Integer.valueOf(10).equals(f.getTenureValue()) && f.getOtherDebt()==null),argThat(files->files.size()==1 && "proof.pdf".equals(files.getFirst().getOriginalFilename())));
         mvc.perform(multipart("/finance/loan-records").with(user(actor)).with(csrf()).param("principal","invalid").param("purpose","Business stock"))
             .andExpect(view().name("accounting/loans/record-form")).andExpect(model().attributeHasFieldErrors("recordForm","principal"));

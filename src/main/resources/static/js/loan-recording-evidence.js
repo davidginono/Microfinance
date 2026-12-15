@@ -151,7 +151,7 @@
         form.addEventListener('change', event => {
             pending?.abort();
             sectionError(active, '');
-            if (['loanFor','loanMode','productId'].includes(event.target.name)) {
+            if (['loanFor','productId'].includes(event.target.name)) {
                 if (active > lastStep()) active = 0;
                 updateSteps();
             }
@@ -396,15 +396,15 @@
             form.addEventListener('submit', bindUploads);
             form.addEventListener('recording:product', bindUploads);
             form.addEventListener('change', event => {
-                if (['loanFor','loanMode'].includes(event.target.name)) bindUploads();
+                if (event.target.name === 'loanFor') bindUploads();
             });
             async function product(changed) {
                 var id = form.elements.productId.value, sequence = ++productVersion;
                 form.dispatchEvent(new CustomEvent('recording:product',{detail:null}));
-                var draft = form.querySelector('[data-recording-draft]'); if (draft) draft.disabled = form.elements.loanFor?.value!=='GROUP'&&(form.elements.loanMode.value !== 'CONFIGURED' || clientSelect?.selectedOptions[0]?.dataset.clientKind !== 'PROVISIONAL');
+                var draft = form.querySelector('[data-recording-draft]'); if (draft) draft.disabled = form.elements.loanFor?.value!=='GROUP'&&clientSelect?.selectedOptions[0]?.dataset.clientKind !== 'PROVISIONAL';
                 error.hidden = true;
                 const rule=root.querySelector('[data-evidence-attachment-rule]');if(rule)rule.hidden=true;
-                if (form.elements.loanMode.value !== 'CONFIGURED' || !id) {
+                if (!id) {
                     requirements = []; documentRequirements(); root.querySelector('[data-evidence-fields]').replaceChildren();
                     root.querySelector('[data-evidence-requirements]').textContent = ''; return;
                 }
@@ -444,9 +444,8 @@
                     });
                 } catch (_) { if (sequence === productVersion) fail(); }
             }
-            clientSelect?.addEventListener('change',function () { var draft=form.querySelector('[data-recording-draft]');if(draft)draft.disabled=form.elements.loanFor?.value!=='GROUP'&&(form.elements.loanMode.value!=='CONFIGURED'||clientSelect?.selectedOptions[0]?.dataset.clientKind!=='PROVISIONAL'); });
+            clientSelect?.addEventListener('change',function () { var draft=form.querySelector('[data-recording-draft]');if(draft)draft.disabled=form.elements.loanFor?.value!=='GROUP'&&clientSelect?.selectedOptions[0]?.dataset.clientKind!=='PROVISIONAL'; });
             form.elements.productId.addEventListener('change',function () { product(true); });
-            form.elements.loanMode.addEventListener('change',function () { product(true); });
             form.addEventListener('loan:quote',function (event) {
                 var fees = form.querySelector('[data-intake-fees]'); if (!fees) return;
                 var amounts = event.detail.applicationFees; fees.hidden = !amounts;

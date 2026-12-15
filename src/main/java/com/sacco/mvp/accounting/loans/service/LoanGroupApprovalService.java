@@ -25,7 +25,6 @@ public class LoanGroupApprovalService {
     private final ApplicationClock clock;
     private final ObjectMapper json;
     private final LoanRecordingService recording;
-    private final SaccoConfigurationService products;
     private final OutboxService outbox;
 
     @Transactional(readOnly=true)
@@ -69,21 +68,6 @@ public class LoanGroupApprovalService {
     }
 
     @Transactional(readOnly=true)
-    public boolean isCustomRuleReference(AppUserPrincipal actor, UUID product) {
-        access.requireActor(actor, "APPROVAL_FLOW_VIEW");
-        return product != null && product.equals(products.customApprovalReference(actor.getSaccoId()));
-    }
-
-    @Transactional(readOnly=true)
-    public GroupRuleForm customRule(AppUserPrincipal a) {
-        access.requireActor(a,"APPROVAL_FLOW_VIEW");
-        return rule(a,products.customApprovalReference(a.getSaccoId()));
-    }
-    @Transactional
-    public void saveCustomRule(AppUserPrincipal a,GroupRuleForm form) {
-        saveRule(a, form, true);
-    }
-    @Transactional(readOnly=true)
     public GroupLoan loan(AppUserPrincipal a,UUID id){access.requireActor(a,"LOAN_RECORDING_VIEW");return records.groupLoan(a,id,false);}
     @Transactional(readOnly=true)
     public GroupRuleForm rule(AppUserPrincipal a,UUID product) {
@@ -109,7 +93,7 @@ public class LoanGroupApprovalService {
     @Transactional(readOnly=true)
     public WorkflowPreview workflow(AppUserPrincipal actor,UUID product) {
         access.requireActor(actor,"LOAN_RECORDING_CREATE");
-        if(product==null)return null;
+        if(product==null || records.filterProduct(actor,product).isEmpty())return null;
         return records.groupRule(actor,product).filter(r->r.route()!=null).map(r->{
             var first=steps(r.steps()).stream().findFirst().orElse(null);
             return new WorkflowPreview(r.id(),r.route(),first==null?null:first.action(),first==null?r.payoutGroup():first.group());
@@ -158,18 +142,8 @@ public class LoanGroupApprovalService {
 
     @Transactional
     public void saveRule(AppUserPrincipal a,GroupRuleForm f) {
-        saveRule(a, f, false);
-    }
-
-    private void saveRule(AppUserPrincipal a, GroupRuleForm f, boolean customised) {
         access.requireActor(a,"APPROVAL_FLOW_VIEW");
         access.requireActor(a,"APPROVAL_FLOW_CONFIGURE");
-        if (customised) {
-            f.setProductId(products.ensureCustomApprovalReference(a.getSaccoId()));
-            f.setRoute(WorkflowRoute.REVIEW);
-        } else {
-            require(f.getProductId() != null && !f.getProductId().equals(products.customApprovalReference(a.getSaccoId())), "product");
-        }
         require(f.getRoute()!=null&&staffGroup(f.getPayoutGroup()),"configuration");
         if(f.getRoute()==WorkflowRoute.DIRECT) {
             require(staffGroup(f.getSenderGroup()),"configuration");
@@ -216,7 +190,8 @@ public class LoanGroupApprovalService {
         access.requireActor(a,"LOAN_RECORDING_VIEW");var l=records.groupLoan(a,loan,false);
         var r=records.groupRequest(a,loan).orElse(null);
         boolean canSubmit=a.getClaims().contains("LOAN_RECORDING_CREATE")&&Objects.equals(a.getMemberId(),l.recorder())
-            &&Set.of("RECORDED","REJECTED").contains(l.status())&&!records.retiredGroup(a,loan);
+            &&Set.of("RECORDED","REJECTED").contains(l.status())&&!records.retiredGroup(a,loan)
+            && records.filterProduct(a,l.product()).isPresent();
         if(r==null)return new GroupReview(null,List.of(),List.of(),0,false,false,canSubmit);
         var plan=steps(records.groupSteps(a,r.rule()));var decisions=records.groupDecisions(r);int step=next(plan,decisions);
         boolean eligible=!records.retiredGroup(a,loan)&&"SUBMITTED".equals(l.status())&&r.termsHash().equals(l.termsHash())&&step<plan.size()
@@ -256,7 +231,7 @@ public class LoanGroupApprovalService {
         require(form!=null && form.getRequestKey()!=null,"request");
         boolean groupLoan = "GROUP".equals(form.getLoanFor());
         boolean memberGroup = groupLoan && recording.groupModelForRecording(actor, form)==com.sacco.mvp.domain.GroupLoanModel.MEMBER;
-        var product=workflowProduct(actor,form.getProductId(),"CUSTOM".equals(form.getLoanMode()));
+        var product=form.getProductId();
         require(product!=null,"rule");
         var rule=currentRule(actor,product);
         require(rule.id().equals(form.getWorkflowRevision()),"changed");
@@ -271,21 +246,6 @@ public class LoanGroupApprovalService {
         var id=groupLoan?recording.saveGroup(actor,form,files,agreement):recording.save(actor,form,files);
         submit(actor,id,LoanRecordingService.memberCommandKey(form.getRequestKey(),id,"SEND"),null,rule.id());
         return new SentLoan(id,false);
-    }
-
-    @Transactional(readOnly=true)
-    public WorkflowPreview workflow(AppUserPrincipal actor,UUID product,boolean custom) {
-        access.requireActor(actor,"LOAN_RECORDING_CREATE");
-        return workflow(actor,workflowProduct(actor,product,custom));
-    }
-
-    @Transactional
-    public void waitForSetup(AppUserPrincipal actor,UUID product,boolean custom) {
-        waitForSetup(actor,workflowProduct(actor,product,custom));
-    }
-
-    private UUID workflowProduct(AppUserPrincipal actor,UUID product,boolean custom) {
-        return custom?products.customApprovalReference(actor.getSaccoId()):product;
     }
 
     @Transactional
@@ -318,6 +278,7 @@ public class LoanGroupApprovalService {
             require(previous.get().maker().equals(a.getMemberId())&&previous.get().termsHash().equals(l.termsHash()),"retry");return;
         }
         require(Set.of("RECORDED","REJECTED").contains(l.status()),"state");
+        require(records.filterProduct(a,l.product()).isPresent(),"product");
         records.lockGroupRule(a,l.product());
         var rule=groupRule==null?currentRule(a,l.product()):groupRule;
         require(expectedRevision==null || expectedRevision.equals(rule.id()),"changed");

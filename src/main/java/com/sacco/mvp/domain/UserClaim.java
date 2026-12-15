@@ -330,6 +330,7 @@ public enum UserClaim {
 
     /** Retain stored identifiers without offering permissions for removed workflows. */
     public boolean isAvailable() {
+        if (this == LOAN_CHARGES_CUSTOM) return false;
         if (name().startsWith("GROUP_AUTHORITY_") || this == GROUP_LENDING_CONFIGURE
             || name().startsWith("GROUP_COVERAGE_") && this != GROUP_COVERAGE_VIEW && this != GROUP_COVERAGE_EXPORT) return false;
         if (this == CLIENT_ONBOARDING_REVIEW || this == LOAN_REPAYMENTS_CREATE) return false;

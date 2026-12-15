@@ -143,22 +143,6 @@ public class AdminController {
         model.addAttribute("userGroups", Position.staffAssignableRoles().stream().filter(g -> g != Position.ADMIN).toList());
     }
 
-    @PostMapping("/settings-controls/custom-loan/approval")
-    @PreAuthorize("@authz.workspaceAdminOnly(principal) and @access.requirePermissions(principal, 'APPROVAL_FLOW_VIEW', 'APPROVAL_FLOW_CONFIGURE')")
-    public String saveCustomApproval(@AuthenticationPrincipal AppUserPrincipal actor,
-            @ModelAttribute("groupRuleForm") GroupRuleForm form, org.springframework.validation.BindingResult errors,
-            RedirectAttributes flash) {
-        try {
-            if (errors.hasErrors()) throw new IllegalArgumentException("loanGroups.error.steps");
-            groupApprovals.saveCustomRule(actor,form);
-            flash.addFlashAttribute("message", messages.getMessage("recording.saved", null, org.springframework.context.i18n.LocaleContextHolder.getLocale()));
-        } catch (IllegalArgumentException ex) {
-            flash.addFlashAttribute("groupRuleForm",form);
-            flash.addFlashAttribute("groupError",ex.getMessage().startsWith("loanGroups.error.") ? ex.getMessage() : "loanGroups.error.steps");
-        }
-        return "redirect:/admin/settings-controls?section=loan&custom=true";
-    }
-
     @PostMapping("/settings-controls/loan-products/{id}/approval")
     @PreAuthorize("@authz.workspaceAdminOnly(principal) and @access.requirePermissions(principal, 'APPROVAL_FLOW_VIEW', 'APPROVAL_FLOW_CONFIGURE')")
     public String saveProductApproval(@AuthenticationPrincipal AppUserPrincipal actor, @PathVariable UUID id,
@@ -1154,24 +1138,28 @@ public class AdminController {
         return "redirect:/admin/users";
     }
 
+    @GetMapping("/settings-controls/loan-products/new")
+    @PreAuthorize("@authz.workspaceAdminOnly(principal) and @access.requirePermissions(principal, 'LOAN_PRODUCTS_CREATE')")
+    public String newLoanProduct(@AuthenticationPrincipal AppUserPrincipal principal, Model model) {
+        model.addAttribute("creatingLoanProduct", true);
+        model.addAttribute("suppressToastMessages", model.containsAttribute("error"));
+        model.addAttribute("settingsSection", "loan");
+        model.addAttribute("settings", adminService.settings(adminScopeService.currentSaccoId(principal)));
+        productApproval(principal, null, model);
+        return "admin/settings-controls";
+    }
+
     @GetMapping({"/loan-products", "/settings-controls"})
-    @PreAuthorize("@authz.workspaceAdminOnly(principal) and (#custom "
-        + "? @access.requirePermissions(principal, 'APPROVAL_FLOW_VIEW') "
-        + ": (#section == 'loan' ? @access.requireAnyPermission(principal, 'WORKSPACE_SETTINGS_VIEW', 'LOAN_PRODUCTS_VIEW', 'APPROVAL_FLOW_VIEW') "
-        + ": @access.requireAnyPermission(principal, 'WORKSPACE_SETTINGS_VIEW', 'LOAN_PRODUCTS_VIEW')))")
+    @PreAuthorize("@authz.workspaceAdminOnly(principal) and (#section == 'loan' "
+        + "? @access.requireAnyPermission(principal, 'WORKSPACE_SETTINGS_VIEW', 'LOAN_PRODUCTS_VIEW', 'APPROVAL_FLOW_VIEW') "
+        + ": @access.requireAnyPermission(principal, 'WORKSPACE_SETTINGS_VIEW', 'LOAN_PRODUCTS_VIEW'))")
     public String loanProducts(@AuthenticationPrincipal AppUserPrincipal principal,
                                @RequestParam(required = false, defaultValue = "loan") String section,
                                @RequestParam(required = false) String modal,
-                               @RequestParam(defaultValue = "false") boolean custom,
                                @RequestParam(defaultValue = "") String task,
                                Model model) {
-        if (custom) {
-            model.addAttribute("settingsSection","loan");
-            var saved=groupApprovals.customRule(principal);
-            if (!model.containsAttribute("groupRuleForm")) model.addAttribute("groupRuleForm",saved);
-            if(saved!=null)model.addAttribute("reviewStaffing",groupApprovals.staffing(principal,saved));
-            model.addAttribute("userGroups",Position.staffAssignableRoles().stream().filter(g -> g != Position.ADMIN).toList());
-            return "admin/settings-controls";
+        if ("loan".equals(section) && ("create".equals(task) || "create-product".equals(modal))) {
+            return "redirect:/admin/settings-controls/loan-products/new";
         }
         String saccoId = adminScopeService.currentSaccoId(principal);
         List<LoanProductSetting> products = adminService.loanProducts(saccoId);
@@ -1204,8 +1192,10 @@ public class AdminController {
         model.addAttribute("settingsSection", normalizeSettingsSection(section));
         model.addAttribute("openProductModalKey", normalizeLoanSettingsModalKey(modal));
         model.addAttribute("suppressToastMessages", normalizeLoanSettingsModalKey(modal) != null);
-        if ("loan".equals(model.getAttribute("settingsSection"))) {
-            productApproval(principal, null, model);
+        if (model.getAttribute("createdLoanProductId") instanceof UUID created
+                && principal.getClaims().contains(UserClaim.APPROVAL_FLOW_VIEW.name())) {
+            var rule = groupApprovals.rule(principal, created);
+            if (rule != null) model.addAttribute("reviewStaffing", groupApprovals.staffing(principal, rule));
         }
         return "admin/settings-controls";
     }
@@ -1290,10 +1280,6 @@ public class AdminController {
                                   @AuthenticationPrincipal AppUserPrincipal principal,
                                   Model model) {
         String saccoId = adminScopeService.currentSaccoId(principal);
-        if ("workflow".equals(tab) && principal.getClaims().contains(UserClaim.APPROVAL_FLOW_VIEW.name())
-            && groupApprovals.isCustomRuleReference(principal, id)) {
-            return "redirect:/admin/settings-controls?section=loan&custom=true";
-        }
         LoanProductSetting product = adminService.loanProduct(saccoId, id);
         var settings = adminService.settings(saccoId);
         model.addAttribute("product", product);
@@ -1354,12 +1340,10 @@ public class AdminController {
                                               @RequestParam(defaultValue = "ACTIVE") LoanProductStatus productStatus,
                                     @RequestParam(required = false) UUID principalGlAccountId,
                                     @RequestParam(required = false) UUID interestGlAccountId,
-                                              @RequestParam(required = false) String modalKey,
                                               HttpServletRequest request,
                                               RedirectAttributes ra,
                                               @ModelAttribute("loanProductRepaymentForm") com.sacco.mvp.service.dto.LoanProductRepaymentForm loanProductRepaymentForm,
                                               org.springframework.validation.BindingResult repaymentErrors) {
-        String resolvedModalKey = normalizeLoanSettingsModalKey(modalKey) == null ? "create-product" : normalizeLoanSettingsModalKey(modalKey);
         try {
                 if (documentErrors.hasErrors()) throw new IllegalArgumentException("productDocuments.invalid");
                 if (groupErrors.hasErrors()) throw new IllegalArgumentException("loanGroups.error.steps");
@@ -1394,12 +1378,9 @@ public class AdminController {
                 productStatus,
                 maximumActiveLoans, tenureUnit, principalGlAccountId, interestGlAccountId, principal, groupRuleForm,collateralRequired,collateralCoveragePercent,productDocuments,loanProductRepaymentForm
             );
-            ra.addFlashAttribute("message", "Loan product created successfully.");
+            ra.addFlashAttribute("successMessageCode", "admin.settings.loanProductCreated");
+            ra.addFlashAttribute("successMessageArguments", new Object[] { product.getDisplayName() });
             ra.addFlashAttribute("createdLoanProductId", product.getId());
-            if(principal.getClaims().contains(UserClaim.APPROVAL_FLOW_VIEW.name())){
-                var saved=groupApprovals.rule(principal,product.getId());
-                if(saved!=null)ra.addFlashAttribute("reviewStaffing",groupApprovals.staffing(principal,saved));
-            }
             return "redirect:/admin/settings-controls?section=loan";
         } catch (IllegalArgumentException | IllegalStateException ex) {
             ra.addFlashAttribute("penaltySetup", loanProductRepaymentForm.getPenalty());
@@ -1408,7 +1389,7 @@ public class AdminController {
             ra.addFlashAttribute("groupRuleForm", groupRuleForm);
             if (ex.getMessage().startsWith("loanGroups.error.")) ra.addFlashAttribute("groupError", ex.getMessage());
         }
-        return loanSettingsRedirect(resolvedModalKey);
+        return "redirect:/admin/settings-controls/loan-products/new";
     }
 
     @PostMapping("/settings-controls/loan-rules")

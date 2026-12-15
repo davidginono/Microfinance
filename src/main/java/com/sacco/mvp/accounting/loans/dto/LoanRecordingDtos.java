@@ -92,7 +92,7 @@ public final class LoanRecordingDtos {
     public record ReviewCharge(String kind,BigDecimal amount,String collection) {}
     public record ChargeField(String code,String percentage,String amount) {}
     public record ChargeQuote(com.sacco.mvp.accounting.charges.dto.LoanChargeDtos.Plan plan,List<ChargeField> fields) {}
-    @com.fasterxml.jackson.annotation.JsonIgnoreProperties({"monthlyOutsideDebt"})
+    @com.fasterxml.jackson.annotation.JsonIgnoreProperties(value={"monthlyOutsideDebt"}, ignoreUnknown=true)
     @Data public static class RecordForm {
         private String loanFor="INDIVIDUAL";
         @com.fasterxml.jackson.annotation.JsonIgnore
@@ -145,6 +145,7 @@ public final class LoanRecordingDtos {
         private String interestBasis = "WHOLE_LOAN";
         private BigDecimal interestPercent;
         private BigDecimal interestAmount;
+        // Serialized defaults are part of existing recording request fingerprints.
         private RepaymentFrequency customFrequency = RepaymentFrequency.MONTHLY;
         private InterestMethod customMethod = InterestMethod.FLAT_RATE;
         @DateTimeFormat(iso=DateTimeFormat.ISO.DATE) private LocalDate firstPaymentDate;
@@ -159,12 +160,6 @@ public final class LoanRecordingDtos {
         private String collateral = "";
         private String evidence = "";
         private String notes = "";
-        @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) private BigDecimal customApplicationCharge;
-        @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) private BigDecimal customProcessingCharge;
-        @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) private BigDecimal customProcessingPercent;
-        @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) private BigDecimal customInsurancePercent;
-        @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) private String customProcessingBasis;
-        @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) private String customInsuranceBasis;
         @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) private BigDecimal insurancePremium;
         @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) private String insuranceEvidence;
     }

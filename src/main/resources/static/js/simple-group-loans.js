@@ -169,13 +169,6 @@
                     memberPanel.querySelectorAll('input,select,textarea').forEach(field=>field.disabled=!separate);
                     const principal=form.querySelector('[data-single-principal]');
                     principal.hidden=separate;principal.querySelector('input').required=!separate;
-                    const loanMode=form.elements.loanMode;
-                    const mode=loanMode?.querySelector('option[value="CUSTOM"]');
-                    if(mode)mode.disabled=separate;
-                    if(separate && loanMode?.value==='CUSTOM'){
-                        loanMode.value='CONFIGURED';
-                        loanMode.dispatchEvent(new Event('change',{bubbles:true}));
-                    }
                     form.querySelectorAll('[data-evidence-fields]').forEach(box=>{
                         box.hidden=separate;box.querySelectorAll('input,select,textarea').forEach(field=>field.disabled=separate);
                     });

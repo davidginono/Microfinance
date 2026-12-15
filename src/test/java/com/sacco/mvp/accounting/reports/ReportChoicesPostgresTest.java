@@ -28,11 +28,11 @@ class ReportChoicesPostgresTest {
         UUID selected=UUID.randomUUID(),foreign=UUID.randomUUID();
         jdbc.update("insert into loan_product_settings(id,sacco_id,product_name,loan_type,display_order) values(?,'I1','Education Loan','EDUCATION',1),(?,'I2','Education Loan','EDUCATION',1)",selected,foreign);
         for(int n=0;n<29;n++)jdbc.update("insert into loan_product_settings(id,sacco_id,product_name,loan_type,display_order) values(?,'I1',?,'OTHER',?)",UUID.randomUUID(),"Product "+n,n+2);
-        assertThat(reports.products(actor,"",0,null,"Customised loans")).hasSize(26);
-        assertThat(reports.products(actor,"",1,null,"Customised loans")).hasSize(5);
-        assertThat(reports.products(actor,"education",0,null,"Customised loans")).singleElement().satisfies(c->assertThat(c.id()).isEqualTo(selected));
-        assertThat(reports.products(actor,"unrelated search",0,selected,"Customised loans")).singleElement().satisfies(c->assertThat(c.id()).isEqualTo(selected));
-        assertThat(reports.products(actor,"",0,foreign,"Customised loans")).isEmpty();
+        assertThat(reports.products(actor,"",0,null)).hasSize(26);
+        assertThat(reports.products(actor,"",1,null)).hasSize(5);
+        assertThat(reports.products(actor,"education",0,null)).singleElement().satisfies(c->assertThat(c.id()).isEqualTo(selected));
+        assertThat(reports.products(actor,"unrelated search",0,selected)).singleElement().satisfies(c->assertThat(c.id()).isEqualTo(selected));
+        assertThat(reports.products(actor,"",0,foreign)).isEmpty();
     }
     @Test void voucherLookupOmitsOnlyTheSystemRepaymentActivity(){
         var vouchers=new VoucherRepository(jdbc);UUID ordinary=UUID.randomUUID();
@@ -53,14 +53,14 @@ class ReportChoicesPostgresTest {
             .extracting(com.sacco.mvp.accounting.dto.VoucherDtos.Activity::id).containsExactlyElementsOf(ids.subList(25,30));
         assertThat(vouchers.activities("I1","activity",25,ids.subList(0,25))).isEmpty();
     }
-    @Test void customisedLoansComeFirstAndSearchByTheirLocalizedLabel(){
+    @Test void retiredInternalProductsAreExcludedFromReportChoices(){
         var reports=new ManagementReportRepository(new NamedParameterJdbcTemplate(jdbc));
         UUID custom=UUID.randomUUID(),named=UUID.randomUUID(),foreign=UUID.randomUUID();
         jdbc.update("insert into loan_product_settings values(?,'I1','Custom loan','CUSTOMIZED_LOAN',999,true,'CUSTOM'),(?,'I1','Education Loan','EDUCATION',1,false,'EDU'),(?,'I2','Custom loan','CUSTOMIZED_LOAN',1,true,'CUSTOM')",custom,named,foreign);
-        assertThat(reports.products(actor,"",0,null,"Customised loans")).extracting(c->c.getLabel()).containsExactly("Customised loans","Education Loan");
-        assertThat(reports.products(actor,"customised",0,null,"Customised loans")).singleElement().satisfies(c->assertThat(c.id()).isEqualTo(custom));
-        assertThat(reports.products(actor,"maalumu",0,null,"Mikopo maalumu")).singleElement().satisfies(c->{assertThat(c.id()).isEqualTo(custom);assertThat(c.getLabel()).isEqualTo("Mikopo maalumu");});
-        assertThat(reports.products(actor,"",0,custom,"Customised loans")).singleElement().satisfies(c->assertThat(c.id()).isEqualTo(custom));
-        assertThat(reports.products(actor,"",0,foreign,"Customised loans")).isEmpty();
+        assertThat(reports.products(actor,"",0,null)).extracting(c->c.getLabel()).containsExactly("Education Loan");
+        assertThat(reports.products(actor,"customised",0,null)).isEmpty();
+        assertThat(reports.products(actor,"maalumu",0,null)).isEmpty();
+        assertThat(reports.products(actor,"",0,custom)).isEmpty();
+        assertThat(reports.products(actor,"",0,foreign)).isEmpty();
     }
 }

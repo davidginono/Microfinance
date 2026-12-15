@@ -24,13 +24,13 @@ class LoanGroupApprovalTest {
     final AuditService audit=mock(AuditService.class);
     final ApplicationClock clock=mock(ApplicationClock.class);
     final LoanRecordingService recording=mock(LoanRecordingService.class);
-    final SaccoConfigurationService products=mock(SaccoConfigurationService.class);
-    final LoanGroupApprovalService service=new LoanGroupApprovalService(records,access,members,audit,clock,JsonMapper.builder().build(),recording,products,null);
+    final LoanGroupApprovalService service=new LoanGroupApprovalService(records,access,members,audit,clock,JsonMapper.builder().build(),recording,null);
     final UUID loan=UUID.randomUUID(),product=UUID.randomUUID(),client=UUID.randomUUID(),recorder=UUID.randomUUID(),maker=UUID.randomUUID(),rule=UUID.randomUUID();
     final GroupRequest request=new GroupRequest(UUID.randomUUID(),loan,rule,maker,1,"hash","RECORDED");
     final List<GroupDecision> decisions=new ArrayList<>();
     String status="SUBMITTED",hash="hash";
     @BeforeEach void setup(){
+        when(records.filterProduct(any(),eq(product))).thenReturn(Optional.of(mock(Choice.class)));
         when(clock.now()).thenReturn(OffsetDateTime.parse("2026-11-11T12:00:00+03:00"));
         when(records.groupLoan(any(),eq(loan),anyBoolean())).thenAnswer(i->new GroupLoan(loan,product,client,recorder,status,hash,"LN-1","Client",new BigDecimal("1000.00"),false));
         when(records.groupRequest(any(),eq(loan))).thenReturn(Optional.of(request));
@@ -60,27 +60,6 @@ class LoanGroupApprovalTest {
         var p=person(UUID.randomUUID(),Position.ACCOUNTS_CLERK);
         assertThatThrownBy(()->service.progress(p,UserClaim.LOAN_RECORDING_POST,loan)).isInstanceOf(AccessDeniedException.class);
         verify(records,never()).groupRequest(any(),any());
-    }
-    @Test void ordinaryProductEditorCannotChangeTheCustomLoanRule() {
-        var actor = person(UUID.randomUUID(), Position.ICT_MANAGER);
-        var form = new GroupRuleForm();
-        form.setProductId(product);
-        when(products.customApprovalReference(actor.getSaccoId())).thenReturn(product);
-        assertThatThrownBy(() -> service.saveRule(actor, form)).hasMessage("loanGroups.error.product");
-        verify(records, never()).lockGroupRule(any(), any());
-    }
-    @Test void customWorkflowUsesInstitutionReferenceAndExistingVersionChecks(){
-        var p=person(UUID.randomUUID(),Position.ICT_MANAGER);
-        when(products.ensureCustomApprovalReference("I1")).thenReturn(product);
-        when(records.filterProduct(p,product)).thenReturn(Optional.of(mock(Choice.class)));
-        var form=new GroupRuleForm();form.setProductId(UUID.randomUUID());form.getGroups().add(Position.CREDIT_OFFICER);form.getApprovals().add(2);form.setPayoutGroup(Position.ACCOUNTANT);form.getActions().add(StageAction.APPROVAL);
-        service.saveCustomRule(p,form);
-        assertThat(form.getProductId()).isEqualTo(product);
-        verify(records).groupRule(eq(p),argThat(r->r.product().equals(product)&&r.revision()==1),any());
-        verify(access).requireActor(p,"APPROVAL_FLOW_VIEW");
-        verify(access,never()).requireActor(p,"LOAN_PRODUCTS_CREATE");
-        when(records.groupRule(p,product)).thenReturn(Optional.of(new GroupRule(rule,product,1,"[]",WorkflowRoute.DIRECT,Position.ACCOUNTANT,Position.ACCOUNTANT)));
-        assertThatThrownBy(()->service.saveCustomRule(p,form)).hasMessage("loanGroups.error.changed");
     }
     @Test void approvalRequiresEveryDistinctPersonInOrderAndNeverPostsMoney(){
         var first=person(UUID.randomUUID(),Position.CREDIT_OFFICER);var second=person(UUID.randomUUID(),Position.CREDIT_OFFICER);var manager=person(UUID.randomUUID(),Position.MANAGER);

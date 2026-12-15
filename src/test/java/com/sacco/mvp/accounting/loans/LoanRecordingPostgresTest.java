@@ -58,13 +58,12 @@ class LoanRecordingPostgresTest {
     PostForm topUpPost(UUID loan){var f=post(loan,"1500.00","TOPUP-"+UUID.randomUUID());f.setFirstPaymentDate(TODAY.plusMonths(1));f.setInterestAccountId(interest);f.setEvidence("Synthetic signed top-up and verified bank transfer");var q=service.disbursementTopUp(actor,loan,TODAY).orElseThrow();f.setSettlementSequence(q.sequence());f.setSettlementPrincipal(q.principal());f.setSettlementInterest(q.interest());return f;}
     com.sacco.mvp.accounting.charges.service.LoanChargeService chargeService(){return context.getBean(com.sacco.mvp.accounting.charges.service.LoanChargeService.class);}
     UUID chargeAccount; UUID managementAccount; UUID processingAccount; UUID insuranceAccount;
-    void chargePolicy(String timing){chargePolicy(timing,false,null);}
-    void chargePolicy(String timing,boolean allowCustom,BigDecimal limit){
+    void chargePolicy(String timing){
         chargeAccount=account("CHARGES","ASSET","DEBIT","POSTING","FEE_RECEIVABLE");
         managementAccount=account("APPLICATION-INCOME","INCOME","CREDIT","POSTING","INCOME");
         processingAccount=account("PROCESSING-INCOME","INCOME","CREDIT","POSTING","INCOME");
         insuranceAccount=account("INSURER","LIABILITY","CREDIT","POSTING","PAYABLE");
-        var f=new com.sacco.mvp.accounting.charges.dto.LoanChargeDtos.PolicyForm();f.setProductId(product);f.setEffectiveFrom(LocalDate.of(2026,1,1));f.setPolicyReference("Synthetic approved policy reference");f.setAgreementReference("Synthetic approved bilingual agreement");f.setInsurer("Synthetic licensed insurer");f.setInsurerVerification("Synthetic licence and premium evidence");f.setEnabled(true);f.setAllowCustom(allowCustom);f.setCustomManagementLimit(limit);
+        var f=new com.sacco.mvp.accounting.charges.dto.LoanChargeDtos.PolicyForm();f.setProductId(product);f.setEffectiveFrom(LocalDate.of(2026,1,1));f.setPolicyReference("Synthetic approved policy reference");f.setAgreementReference("Synthetic approved bilingual agreement");f.setInsurer("Synthetic licensed insurer");f.setInsurerVerification("Synthetic licence and premium evidence");f.setEnabled(true);
         f.setReceivableAccountId(chargeAccount);f.setApplicationAccountId(managementAccount);f.setProcessingAccountId(processingAccount);f.setInsuranceAccountId(insuranceAccount);f.setManagementTiming(com.sacco.mvp.accounting.charges.dto.LoanChargeDtos.Timing.valueOf(timing));f.setInsuranceTiming(com.sacco.mvp.accounting.charges.dto.LoanChargeDtos.Timing.valueOf(timing));chargeService().savePolicy(actor,f);
         jdbc.update("update loan_product_settings set application_fee=10,processing_fee_rate=0.01,insurance_rate=0.01 where id=?",product);
     }
@@ -388,32 +387,6 @@ class LoanRecordingPostgresTest {
         var rows=statementActivity(principal).stream().filter(r->r.journalId().equals(posting.journalId())).toList();
         assertThat(rows).hasSize(1);assertThat(rows.getFirst().sourceUrl()).isEqualTo("/finance/vouchers/payments/"+posting.journalId());
         assertThat(rows.getFirst().debit()).isEqualByComparingTo("1500.00");assertThat(rows.getFirst().credit()).isEqualByComparingTo("1000.00");
-    }
-    @Test void customisedFeesAreRecordedWithoutMoneyAndCollectedOnlyAtDisbursement(){
-        product=jdbc.queryForObject("select id from loan_product_settings where sacco_id=? and custom_recording_configuration",UUID.class,institution);
-        chargePolicy("DEDUCT",true,new BigDecimal("20.00"));
-        var f=form();f.setLoanMode("CUSTOM");f.setProductId(null);f.setInterestPercent(new BigDecimal("12"));
-        f.setCustomApplicationCharge(new BigDecimal("3.21"));f.setCustomProcessingCharge(new BigDecimal("6.78"));f.setInsurancePremium(new BigDecimal("7.65"));
-        f.setInsuranceEvidence("Synthetic actual insurer premium / "+UUID.randomUUID());f.setEvidence("Synthetic signed customised agreement");
-        var permissions=EnumSet.allOf(UserClaim.class);permissions.remove(UserClaim.LOAN_CHARGES_CUSTOM);
-        var restricted=new AppUserPrincipal(context.getBean(MemberDirectoryService.class).find(actor.getMemberId()).orElseThrow(),permissions);
-        assertThatThrownBy(()->service.save(restricted,f)).isInstanceOf(AccessDeniedException.class);
-        f.setInsurancePremium(new BigDecimal("10.01"));
-        assertThatThrownBy(()->service.save(actor,f)).hasMessage("charges.error.insuranceLimit");
-        f.setInsurancePremium(new BigDecimal("7.65"));
-        var id=service.save(actor,f);assertThat(service.save(actor,f)).isEqualTo(id);
-        var saved=service.chargeSummary(actor,id);
-        assertThat(saved.plan().terms()).extracting(com.sacco.mvp.accounting.charges.dto.LoanChargeDtos.Term::amount)
-            .containsExactly(new BigDecimal("3.21"),new BigDecimal("6.78"),new BigDecimal("7.65"));
-        assertThat(saved.balance().assessed()).isZero();assertThat(saved.balance().collected()).isZero();
-        assertThat(jdbc.queryForObject("select count(*) from accountant_loan_post where loan_id=?",Integer.class,id)).isZero();
-        assertThat(jdbc.queryForObject("select count(*) from loan_ledgers where loan_application_id=?",Integer.class,id)).isZero();
-        jdbc.update("update loan_product_settings set application_fee=999,processing_fee_rate=0.5,insurance_rate=0.5 where id=?",product);
-        assertThat(service.chargeSummary(actor,id).plan().total()).isEqualByComparingTo("17.64");
-        var funding=chargedFunding(id);var posting=service.disburse(actor,funding);assertThat(service.disburse(actor,funding).id()).isEqualTo(posting.id());
-        var funded=service.chargeSummary(actor,id);assertThat(funded.balance().collected()).isEqualByComparingTo("17.64");
-        assertThat(funded.balance().outstanding()).isZero();
-        assertThat(jdbc.queryForObject("select sum(credit-debit) from gl_journal_line where account_id=?",BigDecimal.class,cash)).isEqualByComparingTo("982.36");
     }
     @Test void penaltyWorkflow() throws Exception {
         var config=context.getBean(PenaltyPolicyService.class);
@@ -763,31 +736,6 @@ class LoanRecordingPostgresTest {
         assertThatThrownBy(()->service.disburse(actor,chargedFunding(id))).hasMessage("Synthetic charge audit failure");assertThat(status(id)).isEqualTo("READY_FOR_DISBURSEMENT");assertThat(service.chargeSummary(actor,id).balance().assessed()).isZero();assertThat(jdbc.queryForObject("select count(*) from gl_journal where sacco_id=?",Integer.class,institution)).isZero();reset(context.getBean(AuditService.class));
         service.disburse(actor,chargedFunding(id));var second=chargedLoan();service.disburse(actor,chargedFunding(second));var f=receiptForm(id,second);f.getRows().getLast().setAmount(new BigDecimal("99999.00"));assertThatThrownBy(()->receiptService().post(actor,f)).hasMessage("repayment.error.advance");assertThat(jdbc.queryForObject("select count(*) from accountant_loan_post where sacco_id=? and kind='PAYMENT'",Integer.class,institution)).isZero();
     }
-    @Test void chargeOverridesRequirePermissionApprovedLimitAndDistinctInsuranceEvidence(){
-        product=jdbc.queryForObject("select id from loan_product_settings where sacco_id=? and custom_recording_configuration",UUID.class,institution);
-        chargePolicy("SEPARATE");var latest=chargeService().policy(actor,product).orElseThrow();var p=new com.sacco.mvp.accounting.charges.dto.LoanChargeDtos.PolicyForm();p.setProductId(product);p.setExpectedVersion(latest.id());p.setEffectiveFrom(LocalDate.of(2026,8,1));p.setEnabled(true);p.setPolicyReference("Synthetic approved custom charge limit");p.setAgreementReference("Synthetic approved agreement");p.setReceivableAccountId(chargeAccount);p.setApplicationAccountId(managementAccount);p.setProcessingAccountId(processingAccount);p.setInsuranceAccountId(insuranceAccount);p.setInsurer(latest.insurer());p.setInsurerVerification(latest.insurerVerification());p.setAllowCustom(true);p.setCustomManagementLimit(new BigDecimal("10.00"));chargeService().savePolicy(actor,p);assertThat(chargeService().savePolicy(actor,p)).isNotNull();
-        var f=form();f.setLoanMode("CUSTOM");f.setProductId(null);f.setInterestPercent(new BigDecimal("12"));f.setEvidence("Synthetic approved custom terms");f.setInsurancePremium(new BigDecimal("10.00"));f.setInsuranceEvidence("Synthetic unique premium "+UUID.randomUUID());f.setCustomApplicationCharge(new BigDecimal("5.00"));f.setCustomProcessingCharge(new BigDecimal("6.00"));assertThatThrownBy(()->service.save(actor,f)).hasMessage("charges.error.custom");f.setCustomProcessingCharge(new BigDecimal("5.00"));
-        var permissions=EnumSet.allOf(UserClaim.class);permissions.remove(UserClaim.LOAN_CHARGES_CUSTOM);var member=context.getBean(MemberDirectoryService.class).find(actor.getMemberId()).orElseThrow();var restricted=new AppUserPrincipal(member,permissions);assertThatThrownBy(()->service.save(restricted,f)).isInstanceOf(AccessDeniedException.class);
-        var id=service.save(actor,f);assertThat(service.chargeSummary(actor,id).plan().total()).isEqualByComparingTo("20.00");var duplicate=form();duplicate.setLoanMode("CUSTOM");duplicate.setProductId(null);duplicate.setInterestPercent(new BigDecimal("12"));duplicate.setCustomApplicationCharge(new BigDecimal("5.00"));duplicate.setCustomProcessingCharge(new BigDecimal("5.00"));duplicate.setInsurancePremium(f.getInsurancePremium());duplicate.setInsuranceEvidence(f.getInsuranceEvidence());assertThatThrownBy(()->service.save(actor,duplicate)).hasMessage("charges.error.insuranceDuplicate");
-        p.setRequestKey(UUID.randomUUID());p.setExpectedVersion(chargeService().policy(actor,product).orElseThrow().id());p.setEffectiveFrom(LocalDate.of(2026,10,1));p.setManagementTiming(com.sacco.mvp.accounting.charges.dto.LoanChargeDtos.Timing.FINANCED);assertThatThrownBy(()->chargeService().savePolicy(actor,p)).hasMessage("charges.error.financed");
-    }
-    @Test void percentageAndAmountChargeEntriesFreezeServerAmountsAndPostExactlyOnce(){
-        product=jdbc.queryForObject("select id from loan_product_settings where sacco_id=? and custom_recording_configuration",UUID.class,institution);
-        chargePolicy("DEDUCT",true,new BigDecimal("20.00"));
-        var f=form();f.setLoanMode("CUSTOM");f.setProductId(null);f.setInterestPercent(new BigDecimal("12"));
-        f.setCustomApplicationCharge(new BigDecimal("3.21"));f.setCustomProcessingBasis("PERCENTAGE");f.setCustomProcessingPercent(new BigDecimal("0.75"));f.setCustomProcessingCharge(new BigDecimal("999"));
-        f.setCustomInsuranceBasis("PERCENTAGE");f.setInsurancePremium(new BigDecimal("999"));f.setCustomInsurancePercent(new BigDecimal("0.50"));
-        var id=service.save(actor,f);assertThat(service.save(actor,f)).isEqualTo(id);
-        var plan=service.chargeSummary(actor,id).plan();
-        assertThat(plan.terms()).extracting(com.sacco.mvp.accounting.charges.dto.LoanChargeDtos.Term::amount).containsExactly(new BigDecimal("3.21"),new BigDecimal("7.50"),new BigDecimal("5.00"));
-        assertThat(jdbc.queryForObject("select (form_data->>'insurancePremium')::numeric from loan_applications where id=?",BigDecimal.class,id)).isEqualByComparingTo("5.00");
-        assertThat(f.getInsurancePremium()).isEqualByComparingTo("999");
-        assertThat(plan.terms()).allSatisfy(t->assertThat(t.evidence()).startsWith("Loan charge entry / "));
-        var funding=chargedFunding(id);var posted=service.disburse(actor,funding);assertThat(service.disburse(actor,funding).id()).isEqualTo(posted.id());
-        assertThat(service.chargeSummary(actor,id).balance().collected()).isEqualByComparingTo("15.71");
-        assertThat(service.chargeSummary(actor,id).balance().outstanding()).isZero();
-        assertThat(jdbc.queryForObject("select sum(debit-credit) from gl_journal_line where journal_id=?",BigDecimal.class,posted.journalId())).isZero();
-    }
     @Test void configuredChargesSaveWithoutRemovedInputsAndKeepDistinctRecordedProvenance(){
         chargePolicy("SEPARATE");var first=service.save(actor,form());var second=service.save(actor,form());
         var one=service.chargeSummary(actor,first).plan();var two=service.chargeSummary(actor,second).plan();
@@ -1052,9 +1000,19 @@ class LoanRecordingPostgresTest {
         assertThat(defaults.minimumTenure()).isEqualTo(1);assertThat(defaults.maximumTenure()).isEqualTo(600);
         assertThat(defaults.minimumAmount()).isNull();assertThat(defaults.maximumAmount()).isNull();
     }
+    @Test void retiredLoanModeCannotCreateARecordOrOverrideANamedProduct(){
+        var request=form();
+        request.setLoanMode("CUSTOM");
+        assertThatThrownBy(()->service.save(actor,request)).hasMessage("recording.error.request");
+        assertThat(jdbc.queryForObject("select count(*) from accountant_loan_record where sacco_id=?",Integer.class,institution)).isZero();
+        jdbc.update("update loan_product_settings set loan_type='CUSTOMIZED_LOAN' where id=?",product);
+        request.setLoanMode("CONFIGURED");
+        var id=service.save(actor,request);
+        assertThat(service.detail(actor,id).loan().principal()).isEqualByComparingTo(request.getPrincipal());
+    }
     @Test void pagedScheduleBalancesCarryForwardPrincipalAndInterestAcrossPages(){
-        var f=form();f.setLoanMode("CUSTOM");f.setCustomApplicationCharge(BigDecimal.ZERO);f.setCustomProcessingCharge(BigDecimal.ZERO);f.setInsurancePremium(BigDecimal.ZERO);f.setProductId(null);f.setTenureUnit("MONTHS");f.setTenureValue(12);
-        f.setCustomFrequency(RepaymentFrequency.WEEKLY);f.setInterestPercent(new BigDecimal("12"));
+        jdbc.update("update loan_product_settings set repayment_frequency='WEEKLY', interest_rate=0.12 where id=?",product);
+        var f=form();f.setTenureUnit("MONTHS");f.setTenureValue(12);
         var id=service.save(actor,f);service.disburse(actor,post(id,"1000.00","D-SCHEDULE-BALANCES"));
         var complete=service.detail(actor,id).schedule();
         var expectedTotal=complete.stream().map(row->row.principal().add(row.interest())).reduce(BigDecimal.ZERO,BigDecimal::add);
@@ -1283,7 +1241,7 @@ class LoanRecordingPostgresTest {
         var guard=context.getBean(GeneralLedgerService.class);
         var repository=new ManagementReportRepository(new org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate(jdbc));
         var reports=new com.sacco.mvp.accounting.management.service.ManagementReportService(repository,guard,clock,
-            new ReportExportLimiter(1),new org.springframework.context.support.StaticMessageSource());
+            new ReportExportLimiter(1));
         var filter=new Filter("",null,null,"","newest",0,null);
         var loanForm=form();
         loanForm.setOfficerChange(officerChange(client,officer.getMemberId(),0));
@@ -2091,8 +2049,6 @@ class LoanRecordingPostgresTest {
         actor=operator("B1");client=UUID.randomUUID();jdbc.update("insert into members(id,sacco_id,station_id,member_no,full_name,status,position,is_member,password_hash,created_at) values(?,?, 'B1',?,'Synthetic client','ACTIVE','MEMBER',true,'test-only',now())",client,institution,client.toString());
         product=UUID.randomUUID();jdbc.update("insert into loan_product_settings(id,sacco_id,loan_type,active,product_status,product_code,product_name,form_schema,guarantors_required,interest_rate,interest_method,repayment_frequency,min_repayment_months,max_repayment_months,created_at,updated_at) values(?,?,'DEVELOPMENT_LOAN',true,'ACTIVE','BUSINESS','Synthetic business loan','{}',0,0.2400,'FLAT_RATE','MONTHLY',1,24,now(),now())",product,institution);
         jdbc.update("update loan_product_settings set manager_review_required=false,loan_officer_review_required=false,chairperson_review_required=false,board_review_required=false,committee_review_required=false,accountant_review_required=false,disbursement_officer_required=true,disbursement_proof_required=false where id=?",product);
-        UUID customConfiguration=UUID.randomUUID();jdbc.update("insert into loan_product_settings(id,sacco_id,loan_type,active,product_status,product_code,product_name,form_schema,guarantors_required,interest_rate,interest_method,repayment_frequency,min_repayment_months,max_repayment_months,manager_review_required,loan_officer_review_required,chairperson_review_required,board_review_required,committee_review_required,accountant_review_required,disbursement_officer_required,disbursement_proof_required,custom_recording_configuration,created_at,updated_at) values(?,?,'CUSTOMIZED_LOAN',true,'ACTIVE','CUSTOM','Customised loan','{}',0,0,'FLAT_RATE','MONTHLY',1,600,false,false,false,false,false,false,true,false,true,now(),now())",customConfiguration,institution);
-        jdbc.update("insert into loan_product_board_reviewers(id,loan_product_setting_id,sacco_id,review_stage,board_member_id,created_at) values(?,?,?,'DISBURSEMENT_OFFICER',?,now())",UUID.randomUUID(),customConfiguration,institution,actor.getMemberId());
 
         cash=account("CASH","ASSET","DEBIT","POSTING","CASH");principal=account("LOANS","ASSET","DEBIT","POSTING","LOAN_PRINCIPAL");interest=account("INTEREST","LIABILITY","CREDIT","POSTING","CLEARING");
         jdbc.update("update loan_product_settings set principal_gl_account_id=?,interest_gl_account_id=? where sacco_id=?",principal,interest,institution);
@@ -2529,16 +2485,6 @@ class LoanRecordingPostgresTest {
         assertThatThrownBy(()->jdbc.update("update loan_applications set loan_id='99' where id=?",id)).isInstanceOf(org.springframework.dao.DataAccessException.class);
         assertThatThrownBy(()->jdbc.update("update loan_applications set first_repayment_date=first_repayment_date+1 where id=?",id)).isInstanceOf(org.springframework.dao.DataAccessException.class);
     }
-    @Test void customInterestModesAndExactDayMaturitySurvivePosting(){
-        var f=form();f.setLoanMode("CUSTOM");f.setCustomApplicationCharge(BigDecimal.ZERO);f.setCustomProcessingCharge(BigDecimal.ZERO);f.setInsurancePremium(BigDecimal.ZERO);f.setProductId(null);f.setFirstPaymentDate(null);f.setTenureUnit("DAYS");f.setTenureValue(10);f.setInterestPercent(new BigDecimal("12"));f.setInterestBasis("WHOLE_LOAN");
-        var id=service.save(actor,f);assertThat(service.detail(actor,id).contractualInterest()).isEqualByComparingTo("120.00");
-        var p=post(id,"1000.00","D-CUSTOM");p.setFirstPaymentDate(p.getEffectiveDate().plusDays(10));service.disburse(actor,p);
-        assertThat(service.detail(actor,id).schedule().getLast().date()).isEqualTo(p.getEffectiveDate().plusDays(10));
-        var annual=form();annual.setLoanMode("CUSTOM");annual.setCustomApplicationCharge(BigDecimal.ZERO);annual.setCustomProcessingCharge(BigDecimal.ZERO);annual.setInsurancePremium(BigDecimal.ZERO);annual.setInterestBasis("ANNUAL");annual.setInterestPercent(new BigDecimal("12"));annual.setMonths(6);annual.setFirstPaymentDate(null);var annualId=service.save(actor,annual);assertThat(service.detail(actor,annualId).contractualInterest()).isEqualByComparingTo("60.00");
-        var amount=form();amount.setLoanMode("CUSTOM");amount.setCustomApplicationCharge(BigDecimal.ZERO);amount.setCustomProcessingCharge(BigDecimal.ZERO);amount.setInsurancePremium(BigDecimal.ZERO);amount.setInterestEntry("AMOUNT");amount.setInterestAmount(new BigDecimal("17.03"));var amountId=service.save(actor,amount);assertThat(service.detail(actor,amountId).contractualInterest()).isEqualByComparingTo("17.03");
-        assertThat(service.loanStatement(actor,client,amountId,0,false).source().terms()).singleElement()
-            .satisfies(t->assertThat(t.fixedInterest()).isEqualByComparingTo("17.03"));
-    }
     @Test void uploadedEvidenceIsScopedFingerprintProtectedAndRollsBackWithTheLoan() throws Exception {
         var f=form();var file=new org.springframework.mock.web.MockMultipartFile("attachments","evidence.pdf","application/pdf","%PDF-1.4 synthetic evidence".getBytes(java.nio.charset.StandardCharsets.UTF_8));
         var id=service.save(actor,f,List.of(file));var files=service.attachments(actor,id);assertThat(files).hasSize(1);String attachment=files.getFirst().get("id").toString();assertThat(service.attachment(actor,id,attachment).getContent()).containsExactly(file.getBytes());
@@ -2641,7 +2587,7 @@ class LoanRecordingPostgresTest {
         }
         @Bean LoanRecordingService recording(JdbcTemplate j,LoanApplicationRepository loans,LoanProductSettingRepository products,LoanRepaymentLedgerService repayments,GeneralLedgerService accounting,ObjectMapper mapper,ApplicationClock clock,AuditService audit,com.sacco.mvp.repository.StoredUploadRepository uploadRepository,WorkflowRoutingService routing,com.sacco.mvp.repository.LoanProductBoardReviewerRepository contextReviewers,com.sacco.mvp.repository.ManagerReviewRepository contextReviews,MemberDirectoryService contextDirectory,com.sacco.mvp.grouplending.service.GroupSharedLoanService sharedLoans,com.sacco.mvp.grouplending.service.SharedCreditExposureService sharedCredit,com.sacco.mvp.grouplending.service.SimpleGroupLoanService simpleGroups,com.sacco.mvp.accounting.loans.service.LoanRecordingEvidenceService evidence,PlatformTransactionManager tx,com.sacco.mvp.repository.SaccoStationPolicyRepository stationPolicies,com.sacco.mvp.accounting.penalties.service.PenaltyPolicyService penalties){var storage=new StoredUploadStorageService(uploadRepository);org.springframework.test.util.ReflectionTestUtils.setField(storage,"uploadsRoot","target/request-upload-fixture");var numbers=mock(ApplicationNumberService.class);var next=new AtomicLong(1000000000);when(numbers.nextFor(anyString())).thenAnswer(i->next.incrementAndGet());return new LoanRecordingService(new LoanRecordingRepository(j),loans,products,numbers,new RepaymentScheduleService(mapper,products),repayments,accounting,new VoucherRepository(j),mapper,clock,audit,new LoanAttachmentService(mapper,mock(AdminAlertService.class),storage),new com.sacco.mvp.accounting.loans.service.LoanDisbursementNumberService(new com.sacco.mvp.accounting.loans.repository.LoanNumberRepository(j),new VoucherRepository(j),clock),routing,contextReviews,repaymentPolicy(j,accounting,clock,audit),chargeService(j,accounting,clock,audit,mapper),new com.sacco.mvp.accounting.loans.service.LoanProductAccountService(new com.sacco.mvp.accounting.loans.repository.LoanProductAccountRepository(j),clock,audit,accounting),sharedLoans,sharedCredit,simpleGroups,evidence,new LoanQualificationPolicyService(null,stationPolicies),tx,null,penalties);}
         @Bean com.sacco.mvp.accounting.service.VoucherService vouchers(JdbcTemplate j,GeneralLedgerService accounting,ApplicationClock clock,AuditService audit,ObjectMapper json){return new com.sacco.mvp.accounting.service.VoucherService(new VoucherRepository(j),accounting,clock,audit,(JsonMapper)json,new com.sacco.mvp.accounting.approval.service.VoucherApprovalGate(new com.sacco.mvp.accounting.approval.repository.VoucherWorkflowRepository(j,json),accounting),new com.sacco.mvp.accounting.statements.service.EquityMovementService(new com.sacco.mvp.accounting.statements.repository.StatementSetupRepository(j),accounting,audit,json));}
-        @Bean com.sacco.mvp.accounting.loans.service.LoanGroupApprovalService groupApproval(JdbcTemplate jdbc,GeneralLedgerService accounting,MemberDirectoryService members,AuditService audit,ApplicationClock clock,ObjectMapper mapper,LoanRecordingService loans){return new com.sacco.mvp.accounting.loans.service.LoanGroupApprovalService(new LoanRecordingRepository(jdbc),accounting,members,audit,clock,mapper,loans,mock(SaccoConfigurationService.class),mock(OutboxService.class));}
+        @Bean com.sacco.mvp.accounting.loans.service.LoanGroupApprovalService groupApproval(JdbcTemplate jdbc,GeneralLedgerService accounting,MemberDirectoryService members,AuditService audit,ApplicationClock clock,ObjectMapper mapper,LoanRecordingService loans){return new com.sacco.mvp.accounting.loans.service.LoanGroupApprovalService(new LoanRecordingRepository(jdbc),accounting,members,audit,clock,mapper,loans,mock(OutboxService.class));}
         @Bean com.sacco.mvp.grouplending.repository.GroupCollectionRepository groupCollections(JdbcTemplate jdbc){return new com.sacco.mvp.grouplending.repository.GroupCollectionRepository(jdbc);}
         @Bean com.sacco.mvp.grouplending.service.GroupCollectionService groupCollectionService(com.sacco.mvp.grouplending.repository.GroupCollectionRepository r,GeneralLedgerService access,LoanRecordingService loans,com.sacco.mvp.grouplending.service.GroupSharedLoanService shared,com.sacco.mvp.accounting.service.VoucherService vouchers,ApplicationClock clock,AuditService audit,ObjectMapper json){return new com.sacco.mvp.grouplending.service.GroupCollectionService(r,access,loans,shared,vouchers,clock,audit,json);}
         @Bean com.sacco.mvp.accounting.service.LoanReceiptService receipts(JdbcTemplate j,com.sacco.mvp.accounting.service.VoucherService ordinary,LoanRecordingService loans,ApplicationClock clock,AuditService audit,ObjectMapper json,com.sacco.mvp.grouplending.service.GroupCollectionService groups){return new com.sacco.mvp.accounting.service.LoanReceiptService(new LoanReceiptRepository(j),new VoucherRepository(j),ordinary,loans,clock,audit,json,groups);}

@@ -186,10 +186,6 @@ class AdminControllerUserAccessSecurityTest {
             .andExpect(status().isForbidden()).andExpect(forwardedUrl("/error/403"))
             .andExpect(request().attribute(WorkspaceDenial.RESPONSE_ATTRIBUTE,
                 new WorkspaceDenial("MISSING_PERMISSION", "You need permissions", "You need the Admin Dashboard – View permission to continue.")));
-        mockMvc.perform(get("/admin/loan-products").param("custom", "true").with(restricted)
-                .header(WorkspaceDenial.REQUEST_HEADER, "1").locale(Locale.ENGLISH))
-            .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("MISSING_PERMISSION"))
-            .andExpect(jsonPath("$.message").value("You need the Loan approval workflow setup – View permission to continue."));
         mockMvc.perform(get("/admin/users").with(restricted).header(WorkspaceDenial.REQUEST_HEADER, "1")
                 .locale(Locale.forLanguageTag("sw")))
             .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("MISSING_PERMISSION"))
@@ -267,28 +263,7 @@ class AdminControllerUserAccessSecurityTest {
             .andExpect(flash().attribute("groupError","loanGroups.error.changed")).andExpect(flash().attributeExists("groupRuleForm"));
     }
 
-    @Test void customWorkflowSavesWithoutProductCreationPermissionsAndRequiresCsrf() throws Exception {
-        var actor=principal(Set.of(UserClaim.APPROVAL_FLOW_VIEW,UserClaim.APPROVAL_FLOW_CONFIGURE));
-        when(saccoStationRepository.findBySaccoIdAndStationId("SACCO-01","ST-1")).thenReturn(Optional.of(station()));
-        var url="/admin/settings-controls/custom-loan/approval";
-        mockMvc.perform(post(url).with(authentication(authenticationFor(actor)))).andExpect(status().isForbidden());
-        mockMvc.perform(post(url).with(authentication(authenticationFor(principal(Set.of(UserClaim.APPROVAL_FLOW_VIEW))))).with(csrf())).andExpect(status().isForbidden());
-        verify(groupApprovals,never()).saveCustomRule(any(),any());
-        mockMvc.perform(post(url).with(authentication(authenticationFor(actor))).with(csrf())
-            .param("productId",UUID.randomUUID().toString()).param("groups[0]","CREDIT_OFFICER").param("approvals[0]","2"))
-            .andExpect(redirectedUrl("/admin/settings-controls?section=loan&custom=true"));
-        verify(groupApprovals).saveCustomRule(eq(actor),org.mockito.ArgumentMatchers.argThat(f -> f.getProductId()==null && f.getGroups().equals(List.of(Position.CREDIT_OFFICER))));
-        Mockito.verifyNoInteractions(adminService);
-    }
 
-    @Test void customWorkflowOpensWithoutLoadingOrCreatingProducts() throws Exception {
-        var actor=principal(Set.of(UserClaim.APPROVAL_FLOW_VIEW));
-        when(saccoStationRepository.findBySaccoIdAndStationId("SACCO-01","ST-1")).thenReturn(Optional.of(station()));
-        when(groupApprovals.customRule(actor)).thenReturn(new com.sacco.mvp.accounting.loans.dto.LoanRecordingDtos.GroupRuleForm());
-        mockMvc.perform(get("/admin/settings-controls").param("section","loan").param("custom","true").with(authentication(authenticationFor(actor))))
-            .andExpect(status().isOk()).andExpect(model().attributeExists("groupRuleForm","userGroups"));
-        Mockito.verifyNoInteractions(adminService);
-    }
 
     @Test
     void resendStaffInviteRequiresUpdateAndCsrfAndUsesAuthenticatedScope() throws Exception {
@@ -695,10 +670,24 @@ class AdminControllerUserAccessSecurityTest {
     }
 
     @Test
+    void loanProductCreatePageRequiresCreateAndDoesNotLoadTheRegister() throws Exception {
+        var path = "/admin/settings-controls/loan-products/new";
+        when(saccoStationRepository.findBySaccoIdAndStationId("SACCO-01","ST-1")).thenReturn(Optional.of(station()));
+        var creator = principal(Set.of(UserClaim.LOAN_PRODUCTS_CREATE));
+        mockMvc.perform(get(path).with(authentication(authenticationFor(creator))))
+            .andExpect(status().isOk()).andExpect(view().name("admin/settings-controls"))
+            .andExpect(model().attribute("creatingLoanProduct", true));
+        verify(adminService, never()).loanProducts(any());
+        var reader = principal(Set.of(UserClaim.LOAN_PRODUCTS_VIEW));
+        mockMvc.perform(get(path).with(authentication(authenticationFor(reader))))
+            .andExpect(status().isForbidden());
+    }
+
+    @Test
     void createLoanProductWithoutDisplayOrderUsesDefaultAndTargetsCreatedProductCard() throws Exception {
         UUID productId = UUID.randomUUID();
         AppUserPrincipal principal = principal(Set.of(UserClaim.LOAN_PRODUCTS_CREATE));
-        LoanProductSetting createdProduct = LoanProductSetting.builder().id(productId).build();
+        LoanProductSetting createdProduct = LoanProductSetting.builder().id(productId).productName("School Fees Booster").build();
         when(saccoStationRepository.findBySaccoIdAndStationId("SACCO-01", "ST-1")).thenReturn(Optional.of(station()));
         when(adminScopeService.currentSaccoId(any(AppUserPrincipal.class))).thenReturn("SACCO-01");
         when(adminService.createLoanProductTenure(eq("SACCO-01"),eq(principal.getMemberId()),eq(null),eq("School Fees Booster"),eq("Created product"),eq(5),eq(new BigDecimal("0")),eq(new BigDecimal("500000")),eq(2),eq(new BigDecimal("15000")),eq(new BigDecimal("0.015000")),eq(new BigDecimal("0.000000")),eq(new BigDecimal("0.100000")),eq(InterestMethod.FLAT_RATE),eq(1),eq(12),eq(true),eq(false),eq(false),eq(false),eq(LoanProductStatus.ACTIVE),eq(2),eq("MONTHS"),eq(null),eq(null),eq(principal),any(com.sacco.mvp.accounting.loans.dto.LoanRecordingDtos.GroupRuleForm.class),eq(false),isNull(),any(com.sacco.mvp.service.dto.LoanProductDocumentsForm.class),any(com.sacco.mvp.service.dto.LoanProductRepaymentForm.class))).thenReturn(createdProduct);
@@ -724,7 +713,8 @@ class AdminControllerUserAccessSecurityTest {
                 .with(authentication(authenticationFor(principal))))
             .andExpect(status().is3xxRedirection())
             .andExpect(redirectedUrl("/admin/settings-controls?section=loan"))
-            .andExpect(flash().attribute("message", "Loan product created successfully."))
+            .andExpect(flash().attribute("successMessageCode", "admin.settings.loanProductCreated"))
+            .andExpect(flash().attribute("successMessageArguments", org.hamcrest.Matchers.arrayContaining("School Fees Booster")))
             .andExpect(flash().attribute("createdLoanProductId", productId));
     }
 
@@ -752,7 +742,7 @@ class AdminControllerUserAccessSecurityTest {
                 .with(csrf())
                 .with(authentication(authenticationFor(principal))))
             .andExpect(status().is3xxRedirection())
-            .andExpect(redirectedUrl("/admin/settings-controls?section=loan&modal=create-product"))
+            .andExpect(redirectedUrl("/admin/settings-controls/loan-products/new"))
             .andExpect(flash().attribute("loanProductFormDraft", org.hamcrest.Matchers.hasEntry("productName", List.of("School Fees Booster"))))
             .andExpect(flash().attribute("loanProductFormDraft", org.hamcrest.Matchers.hasEntry("productDescription", List.of("Submitted text should remain visible"))))
             .andExpect(flash().attribute("loanProductFormDraft", org.hamcrest.Matchers.hasEntry("applicantAttachmentRequired", List.of("false"))))

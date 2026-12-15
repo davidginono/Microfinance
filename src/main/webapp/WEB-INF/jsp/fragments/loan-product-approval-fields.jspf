@@ -3,9 +3,6 @@
 <%@ include file="loan-review-staffing.jspf" %>
 <input type="hidden" name="expectedRevision" value="${empty groupRuleForm ? 0 : groupRuleForm.expectedRevision}" />
 <div class="loan-form-grid" data-loan-workflow-config>
-    <c:choose>
-        <c:when test="${customWorkflow}"><input type="hidden" name="route" value="REVIEW" /></c:when>
-        <c:otherwise>
             <label><spring:message code="loanGroups.route" />
                 <select class="aws-control" name="route" ${creatingLoanProduct ? '' : 'required'} ${canConfigureLoanApproval ? '' : 'disabled'}>
                     <option value="">—</option>
@@ -19,8 +16,6 @@
                     <c:forEach items="${userGroups}" var="group"><option value="${group}" ${groupRuleForm.senderGroup eq group ? 'selected' : ''}><spring:message code="userGroup.${group}" /></option></c:forEach>
                 </select>
             </label>
-        </c:otherwise>
-    </c:choose>
     <label><spring:message code="funding.direct.funder" />
         <select class="aws-control" name="payoutGroup" ${creatingLoanProduct ? '' : 'required'} ${canConfigureLoanApproval ? '' : 'disabled'}>
             <option value="">—</option>

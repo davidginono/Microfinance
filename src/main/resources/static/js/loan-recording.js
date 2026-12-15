@@ -119,11 +119,11 @@
       if(!response.ok || response.redirected)return;const data=await response.json();if(version!==sequence)return;form.elements.amount.value=data.amount;form.elements.firstPaymentDate.value=data.firstPaymentDate;
     }catch(error){if(error.name!=='AbortError')form.querySelector('[data-choice-error]').textContent=form.querySelector('[data-choice-error]').dataset.error;}
   });}
-  const recordForm = document.querySelector('form:has(#loanMode)');
+  const recordForm = document.querySelector('form[data-loan-form][data-quote-url]');
   if (recordForm) {
-    const mode = recordForm.querySelector('#loanMode'), entry = recordForm.querySelector('#interestEntry'), unit = recordForm.querySelector('#tenureUnit'), method = recordForm.querySelector('#customMethod'), basis = recordForm.querySelector('#interestBasis');
+    const unit = recordForm.querySelector('#tenureUnit');
     const tenureValue = recordForm.querySelector('#tenureValue');
-    const product = recordForm.querySelector('#productId'), tenureType = recordForm.querySelector('[data-tenure-type]');
+    const product = recordForm.querySelector('#productId');
     const initialProduct = product.value, initialUnit = unit.value;
     const region = recordForm.querySelector('[data-interest-preview]'), spinner = region.querySelector('[data-interest-spinner]'), output = region.querySelector('[data-interest-value]'), description = region.querySelector('[data-interest-description]');
     const schedule = recordForm.querySelector('[data-schedule-preview]'), rows = schedule?.querySelector('[data-schedule-rows]'), summary = schedule?.querySelector('[data-schedule-summary]');
@@ -134,31 +134,10 @@
     const quoteLoading = waiting => {spinner.hidden = !waiting;region.setAttribute('aria-busy',String(waiting));};
     const show = (box, visible) => {box.hidden = !visible;box.querySelectorAll('input,select').forEach(input => input.disabled = !visible);};
     function refresh() {
-      const custom = mode.value === 'CUSTOM', reducing = custom && method.value === 'REDUCING_BALANCE';
-      const approvedRate=recordForm.querySelector('[data-approved-rate]');
-      if(approvedRate && custom)approvedRate.hidden=true;
-      tenureType.hidden = !custom;
-      unit.required = custom;
-      if(!custom){
-        const selectedUnit = product.selectedOptions[0]?.dataset.tenureUnit || (product.value === initialProduct ? initialUnit : '');
-        const productUnit = ['DAYS','WEEKS','BIWEEKS','MONTHS','YEARS'].includes(selectedUnit) ? selectedUnit : '';
-        if(unit.value !== productUnit){unit.value = productUnit;tenureValue.value = '';}
-      }
-      window.refreshEnhancedSelects?.(tenureType);
-      if(reducing)entry.value = 'PERCENTAGE';
-      entry.querySelector('option[value="AMOUNT"]').disabled = reducing;
-      recordForm.querySelector('[data-reducing-terms-note]').hidden = !reducing || basis.value !== 'WHOLE_LOAN';
-      const amount = entry.value === 'AMOUNT';
-      show(recordForm.querySelector('[data-configured-product]'), !custom);
-      show(recordForm.querySelector('[data-custom-terms]'), custom);
-      recordForm.querySelectorAll('[data-custom-percentage]').forEach(box => show(box, custom && !amount));
-      show(recordForm.querySelector('[data-custom-amount]'), custom && amount);
-      const frequency = recordForm.querySelector('#customFrequency');
-      const requiredFrequency = custom && {WEEKS: 'WEEKLY', BIWEEKS: 'BIWEEKLY'}[unit.value];
-      for (const option of frequency.options) option.disabled = !!requiredFrequency && option.value !== requiredFrequency;
-      if (requiredFrequency) frequency.value = requiredFrequency;
-      window.refreshEnhancedSelects?.(recordForm.querySelector('[data-custom-terms]'));
-      const recurring=!custom && product.selectedOptions[0]?.dataset.monthlyMinimum==='true';
+      const selectedUnit = product.selectedOptions[0]?.dataset.tenureUnit || (product.value === initialProduct ? initialUnit : '');
+      const productUnit = ['DAYS','WEEKS','BIWEEKS','MONTHS','YEARS'].includes(selectedUnit) ? selectedUnit : '';
+      if(unit.value !== productUnit){unit.value = productUnit;tenureValue.value = '';}
+      const recurring=product.selectedOptions[0]?.dataset.monthlyMinimum==='true';
       const openPeriod = recordForm.querySelector('[data-open-period]');
       if (openPeriod) {
         openPeriod.hidden = !recurring;
@@ -178,7 +157,7 @@
       show(recordForm.querySelector('[data-tenure-number]'), !!unit.value && !recurring);
       const tenureLabel = recordForm.querySelector('[data-tenure-label]');
       tenureLabel.textContent = tenureLabel.dataset[unit.value.toLowerCase()] || tenureLabel.dataset.empty;
-      const selected = !custom && product.value ? product.selectedOptions[0]?.dataset : null;
+      const selected = product.value ? product.selectedOptions[0]?.dataset : null;
       tenureValue.min = selected?.minimumTenure || '1';
       tenureValue.max = selected?.maximumTenure || (unit.value === 'DAYS' ? '18250' : unit.value === 'YEARS' ? '50' : '600');
       const amountLimits = recordForm.querySelector('[data-product-amount-limits]'), tenureLimits = recordForm.querySelector('[data-product-tenure-limits]');
@@ -198,8 +177,10 @@
       if(!spinner.hidden)recordForm.dispatchEvent(new CustomEvent('loan:quote-settled'));
       quoteLoading(false);
       const ready=recordForm.querySelector('#principal').value && (recurring ? minimum?.value : unit.value && tenureValue.value)
-        && (custom ? recordForm.querySelector(amount ? '#interestAmount' : '#interestPercent').value : recordForm.querySelector('#productId').value);
+        && product.value;
       if (!ready) {
+        const approvedRate = recordForm.querySelector('[data-approved-rate]');
+        if (approvedRate) approvedRate.hidden = true;
         recordForm.dispatchEvent(new CustomEvent('loan:quote-reset'));
         output.textContent='—';description.hidden=true;
         if(schedule){schedule.hidden=true;rows.replaceChildren();summary.textContent='';}
@@ -222,7 +203,7 @@
           description.hidden=true;
           recordForm.dispatchEvent(new CustomEvent('loan:quote',{detail:quote}));output.textContent = money(recurring ? quote.installment : quote.interest);
           if(recurring && schedule){schedule.hidden=true;rows.replaceChildren();summary.textContent='';}
-          const approvedRate=recordForm.querySelector('[data-approved-rate]');if(approvedRate){approvedRate.hidden=custom;if(!custom)approvedRate.textContent=approvedRate.dataset.label+': '+quote.ratePercent+'% · '+approvedRate.dataset.basis;}
+          const approvedRate=recordForm.querySelector('[data-approved-rate]');if(approvedRate){approvedRate.hidden=false;approvedRate.textContent=approvedRate.dataset.label+': '+quote.ratePercent+'% · '+approvedRate.dataset.basis;}
           if(schedule && quote.schedule?.length){
             principalTotal.textContent=money(quote.scheduleTotals.principal);
             interestTotal.textContent=money(quote.scheduleTotals.interest);
@@ -274,7 +255,7 @@
         showEvidence();
       });
     }
-    const pricing = new Set(['loanMode','productId','principal','monthlyPrincipalMinimum','topUpAdditionalAmount','tenureUnit','tenureValue','interestEntry','interestBasis','interestPercent','interestAmount','customFrequency','customMethod','applicationDate','customApplicationCharge','customProcessingCharge','insurancePremium','customProcessingPercent','customInsurancePercent','evidence']);
+    const pricing = new Set(['productId','principal','monthlyPrincipalMinimum','topUpAdditionalAmount','tenureValue','applicationDate']);
     const changed = event => {if(pricing.has(event.target.name))refresh();};
     recordForm.addEventListener('input', changed); recordForm.addEventListener('change', changed);
     recordForm.addEventListener('loan:quote-retry',refresh);
@@ -322,8 +303,7 @@ window.WorkspaceNavigation?.onReady(function () {
     const revision = form.elements.workflowRevision;
     const product = form.elements.productId;
     const refresh = async () => {
-        const custom = form.elements.loanMode?.value === 'CUSTOM';
-        const key = custom ? 'custom' : (product?.value || '');
+        const key = product?.value || '';
         if (key === refresh.key) return;
         refresh.key = key;
         refresh.active?.abort();
@@ -333,8 +313,7 @@ window.WorkspaceNavigation?.onReady(function () {
         const abort = new AbortController();
         refresh.active = abort;
         const url = new URL(next.dataset.recordingWorkflow, location.href);
-        if (custom) url.searchParams.set('custom', 'true');
-        else url.searchParams.set('productId', key);
+        url.searchParams.set('productId', key);
         try {
             const response = await fetch(url, {workspaceRead:true,signal: abort.signal, headers: {Accept: 'application/json'}});
             if(abort.signal.aborted)return;

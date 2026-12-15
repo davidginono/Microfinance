@@ -8,8 +8,6 @@ import com.sacco.mvp.security.MissingPermissionException;
 import com.sacco.mvp.domain.UserClaim;
 import com.sacco.mvp.service.*;
 import lombok.RequiredArgsConstructor;
-import org.springframework.context.MessageSource;
-import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.*;
 import java.util.*;
@@ -20,7 +18,6 @@ public class ManagementReportService {
     private final GeneralLedgerService guard;
     private final ApplicationClock clock;
     private final ReportExportLimiter limiter;
-    private final MessageSource messages;
     public Set<UserClaim> authorize(AppUserPrincipal a,Kind kind,boolean export){
         var grants = guard.actorClaims(a);
         if (export) MissingPermissionException.requireAll(grants::contains, UserClaim.FINANCIAL_REPORTS_VIEW, viewClaim(kind), UserClaim.FINANCIAL_REPORTS_EXPORT);
@@ -37,7 +34,7 @@ public class ManagementReportService {
             }
             case "products" -> {
                 loanReport(kind);
-                yield reports.products(a,search,page,null,customisedLabel());
+                yield reports.products(a,search,page,null);
             }
             case "staff" -> {
                 check(kind.supportsStaffFilter(),"staff");
@@ -69,7 +66,7 @@ public class ManagementReportService {
     }
     @Transactional(readOnly=true) public Choice selectedProduct(AppUserPrincipal a,Kind kind,UUID id) {
         authorize(a,kind,false);loanReport(kind);
-        return reports.products(a,"",0,id,customisedLabel()).stream().findFirst().orElseThrow(()->error("product"));
+        return reports.products(a,"",0,id).stream().findFirst().orElseThrow(()->error("product"));
     }
     @Transactional(readOnly=true) public Choice selectedStaff(AppUserPrincipal a,Kind kind,UUID id) {
         var grants=authorize(a,kind,false);
@@ -93,7 +90,6 @@ public class ManagementReportService {
         if(id==null)return null;
         return reports.staff(a,"",0,id).stream().findFirst().orElseThrow(()->error("staff"));
     }
-    private String customisedLabel(){return messages.getMessage("management.customisedLoans",null,LocaleContextHolder.getLocale());}
     private static void accountReport(Kind kind){check(kind==Kind.CASHBOOK || kind==Kind.DAILY_COLLECTIONS,"parameters");}
     private static void loanReport(Kind kind){check(kind!=Kind.CASHBOOK && kind!=Kind.DAILY_COLLECTIONS,"parameters");}
     @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ,timeout=30)

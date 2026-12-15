@@ -91,7 +91,6 @@ public class LoanChargeService {
         if(f.isEnabled() || f.getApplicationAccountId()!=null)repository.account(a.getSaccoId(),f.getApplicationAccountId(),"APPLICATION");
         if(f.isEnabled() || f.getProcessingAccountId()!=null)repository.account(a.getSaccoId(),f.getProcessingAccountId(),"PROCESSING");
         if(f.getInsuranceAccountId()!=null){repository.account(a.getSaccoId(),f.getInsuranceAccountId(),"INSURANCE");if(f.isEnabled())text(f.getInsurer(),true);}
-        if(f.isAllowCustom())require(f.getCustomManagementLimit()!=null && amount(f.getCustomManagementLimit()).signum()>0,"custom");
         var id=repository.insertPolicy(a,f,hash,clock.now());event(a,id,"LOAN_CHARGE_POLICY_RECORDED");return id;
     }
     @Transactional(readOnly=true) public Plan quote(AppUserPrincipal a,RecordForm f,LoanProductSetting product,boolean strict){
@@ -106,26 +105,20 @@ public class LoanChargeService {
         return quote(a,f,product,true,individual,false);
     }
     private Plan quote(AppUserPrincipal a,RecordForm f,LoanProductSetting product,boolean strict,boolean allowPending,boolean lockAccounts){
-        boolean manual="CUSTOM".equals(f.getLoanMode());
+        if (!"CONFIGURED".equals(f.getLoanMode()) || product.isCustomRecordingConfiguration())
+            throw new IllegalArgumentException("recording.error.product");
         boolean topUp=f.getTopUpSourceLoanId()!=null;
         if(topUp && !product.isTopUpFeesEnabled())return new Plan(null,"","",List.of(),true,"");
-        if(manual)accounting.requireActor(a,"LOAN_CHARGES_CUSTOM");
         var percentageBasis=product.getTopUpPercentageBasis();
         var ratePrincipal=topUp && percentageBasis==LoanProductSetting.TopUpPercentageBasis.ADDITIONAL_AMOUNT
             ? (f.getTopUpAdditionalAmount()!=null?f.getTopUpAdditionalAmount():f.getDerivedTopUpAdditionalAmount()):f.getPrincipal();
         String rateBasis=!topUp?"PRINCIPAL_RATE":
             percentageBasis==LoanProductSetting.TopUpPercentageBasis.ADDITIONAL_AMOUNT?"TOPUP_ADDITIONAL_RATE":"TOPUP_COMBINED_RATE";
-        var application=topUp && !product.isTopUpApplicationFee()?ZERO:amount(manual?f.getCustomApplicationCharge():product.getApplicationFee());
-        var processingInput=manual?enteredAmount(f.getPrincipal(),f.getCustomProcessingBasis(),f.getCustomProcessingPercent(),f.getCustomProcessingCharge()):null;
-        var insuranceInput=manual?enteredAmount(f.getPrincipal(),f.getCustomInsuranceBasis(),f.getCustomInsurancePercent(),f.getInsurancePremium()):null;
-        var processing=topUp && !product.isTopUpProcessingFee()?ZERO:manual?amount(processingInput):percent(ratePrincipal,product.getProcessingFeeRate());
-        var insuranceLimit=topUp && !product.isTopUpInsuranceFee()?ZERO:percent(ratePrincipal,product.getInsuranceRate());
-        var insurance=topUp && !product.isTopUpInsuranceFee()?ZERO:manual?amount(insuranceInput):insuranceLimit;
+        var application=topUp && !product.isTopUpApplicationFee()?ZERO:amount(product.getApplicationFee());
+        var processing=topUp && !product.isTopUpProcessingFee()?ZERO:percent(ratePrincipal,product.getProcessingFeeRate());
+        var insurance=topUp && !product.isTopUpInsuranceFee()?ZERO:percent(ratePrincipal,product.getInsuranceRate());
         var policy=repository.policy(a.getSaccoId(),product.getId(),f.getApplicationDate()==null?clock.today():f.getApplicationDate()).filter(Policy::enabled).orElse(null);
-        boolean custom=manual && application.add(processing).signum()>0;
-        String failure=manual && (insuranceInput==null || f.getCustomApplicationCharge()==null || processingInput==null)?"charges.error.enterFees":"";
-        if(manual && insurance.compareTo(insuranceLimit)>0)failure="charges.error.insuranceLimit";
-        if(custom){require(policy!=null && policy.enabled() && policy.allowCustom(),"custom");require(application.add(processing).compareTo(policy.customManagementLimit())<=0,"custom");}
+        String failure="";
         if(application.add(processing).add(insurance).signum()>0 && (policy==null || !policy.enabled()))failure="charges.error.policy";
         var terms=new ArrayList<Term>();
         if(policy!=null && policy.enabled()){
@@ -133,12 +126,10 @@ public class LoanChargeService {
             if(insurance.signum()>0 && (policy.insuranceAccountId()==null || policy.insurer().isBlank()))failure="charges.error.insurance";
         }
         String entryEvidence="Loan charge entry / "+f.getRequestKey();
-        String managementEvidence=f.getEvidence()==null || f.getEvidence().isBlank()?entryEvidence:f.getEvidence();
         String insuranceEvidence=f.getInsuranceEvidence()==null || f.getInsuranceEvidence().isBlank()?entryEvidence:f.getInsuranceEvidence();
-        boolean processingRate=!manual || "PERCENTAGE".equals(f.getCustomProcessingBasis()),insuranceRate=!manual || "PERCENTAGE".equals(f.getCustomInsuranceBasis());
-        if(application.signum()>0)terms.add(term("APPLICATION",manual?"CUSTOM_AMOUNT":"FIXED",application,application,policy,false,custom?managementEvidence:""));
-        if(processing.signum()>0)terms.add(term("PROCESSING",processingRate?rateBasis:"CUSTOM_AMOUNT",processingRate?(manual?f.getCustomProcessingPercent().movePointLeft(2):product.getProcessingFeeRate()):processing,processing,policy,false,custom?managementEvidence:""));
-        if(insurance.signum()>0)terms.add(term("INSURANCE",insuranceRate?rateBasis:"CUSTOM_AMOUNT",insuranceRate?(manual?f.getCustomInsurancePercent().movePointLeft(2):product.getInsuranceRate()):insurance,insurance,policy,true,insuranceEvidence));
+        if(application.signum()>0)terms.add(term("APPLICATION","FIXED",application,application,policy,false,""));
+        if(processing.signum()>0)terms.add(term("PROCESSING",rateBasis,product.getProcessingFeeRate(),processing,policy,false,""));
+        if(insurance.signum()>0)terms.add(term("INSURANCE",rateBasis,product.getInsuranceRate(),insurance,policy,true,insuranceEvidence));
         if(terms.stream().filter(t->t.timing()==Timing.DEDUCT).map(Term::amount).reduce(ZERO,BigDecimal::add).compareTo(f.getPrincipal())>=0)failure="charges.error.amount";
         var plan=new Plan(policy==null?null:policy.id(),policy==null?"":policy.policyReference(),policy==null?"":policy.agreementReference(),List.copyOf(terms),failure.isEmpty(),failure);
         if(allowPending && canRecordWithPendingCharges(f,plan))return plan;
@@ -146,7 +137,7 @@ public class LoanChargeService {
         if(strict){
             require(failure.isEmpty(),failure.isEmpty()?"policy":failure.substring("charges.error.".length()));
             for(var t:terms){
-                text(t.evidence(),custom || t.kind().equals("INSURANCE"));
+                text(t.evidence(),t.kind().equals("INSURANCE"));
                 try{
                     repository.account(a.getSaccoId(),t.receivableAccountId(),"RECEIVABLE",lockAccounts);
                     repository.account(a.getSaccoId(),t.liabilityAccountId(),policy.accountKind(t.kind()),lockAccounts);
@@ -159,13 +150,8 @@ public class LoanChargeService {
         }
         return plan;
     }
-    private BigDecimal enteredAmount(BigDecimal principal,String basis,BigDecimal percentage,BigDecimal entered) {
-        require(basis==null || Set.of("AMOUNT","PERCENTAGE").contains(basis),"input");
-        if("PERCENTAGE".equals(basis))return percentage==null?null:percent(principal,percentage.movePointLeft(2).stripTrailingZeros());
-        return entered==null?null:amount(entered);
-    }
     @Transactional(readOnly=true) public ChargeQuote quoteView(AppUserPrincipal a,RecordForm f,LoanProductSetting product){
-        var plan=quote(a,f,product,false);boolean manual="CUSTOM".equals(f.getLoanMode());
+        var plan=quote(a,f,product,false);
         var fields=new ArrayList<ChargeField>();
         var kinds=new ArrayList<String>();
         if(f.getTopUpSourceLoanId()==null)kinds.addAll(List.of("APPLICATION","PROCESSING","INSURANCE"));
@@ -179,9 +165,7 @@ public class LoanChargeService {
             BigDecimal rate=null;
             if(!kind.equals("APPLICATION")){
                 boolean processing=kind.equals("PROCESSING");
-                if(!manual)rate=Objects.requireNonNullElse(processing?product.getProcessingFeeRate():product.getInsuranceRate(),BigDecimal.ZERO).movePointRight(2);
-                else if("PERCENTAGE".equals(processing?f.getCustomProcessingBasis():f.getCustomInsuranceBasis()))rate=processing?f.getCustomProcessingPercent():f.getCustomInsurancePercent();
-                else rate=percentage(f.getPrincipal(),total);
+                rate=Objects.requireNonNullElse(processing?product.getProcessingFeeRate():product.getInsuranceRate(),BigDecimal.ZERO).movePointRight(2);
             }
             fields.add(new ChargeField(kind,rate==null?"":rate.stripTrailingZeros().toPlainString(),total.toPlainString()));
         }
