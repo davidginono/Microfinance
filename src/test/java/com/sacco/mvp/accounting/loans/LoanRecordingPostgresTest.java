@@ -76,10 +76,13 @@ class LoanRecordingPostgresTest {
     }
     PostForm chargedFunding(UUID id){var f=post(id,"1000.00","D-CHARGED-"+UUID.randomUUID());f.setEvidence("Synthetic signed agreement and bank transfer");return f;}
     List<com.sacco.mvp.accounting.statements.dto.StatementModels.Activity> statementActivity(UUID account){
+        return statementActivity(account,EnumSet.allOf(UserClaim.class));
+    }
+    List<com.sacco.mvp.accounting.statements.dto.StatementModels.Activity> statementActivity(UUID account,Set<UserClaim> grants){
         var repository=new com.sacco.mvp.accounting.statements.repository.StatementRepository(jdbc);
         var period=new com.sacco.mvp.accounting.statements.dto.StatementModels.Parameters(LocalDate.of(2026,9,1),TODAY,false);
         var run=UUID.randomUUID();var cutoff=OffsetDateTime.now();repository.create(run,actor,period,cutoff,UUID.randomUUID());repository.capture(run,actor,period,cutoff);
-        return repository.activity(run,account,period,0,5001);
+        return repository.activity(run,account,period,0,5001,grants);
     }
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.CsvSource({"WEEKS,WEEKLY,7,weeklyDate","BIWEEKS,BIWEEKLY,14,biweeklyDate"})
@@ -282,13 +285,13 @@ class LoanRecordingPostgresTest {
         assertThat(jdbc.queryForList("select id,account_id,account_version_id,debit,credit from gl_journal_line where account_id in (?,?) order by id",managementAccount,processingAccount)).isEqualTo(originalLines);
         assertThat(jdbc.queryForObject("select count(*) from gl_journal_line where journal_id in (select journal_id from loan_charge_command where loan_id=?)",Integer.class,loan)).isEqualTo(6);
     }
-    @Test void statementAccountNumbersFollowLoansAcrossFundingFeesRepaymentsReversalsAndAdjustments(){
+    @Test void ledgerLinksToFundingReceiptReversalAndAdjustmentVouchers(){
         chargePolicy("SEPARATE");var loan=chargedLoan();var funding=chargedFunding(loan);
         funding.setNotes(UUID.randomUUID().toString());
         var disbursement=service.disburse(actor,funding);
         var payment=post(loan,"120.00","STATEMENT-PAYMENT");payment.setInterestAccountId(interest);
         var paid=service.repay(actor,payment);var reversal=service.reverse(operator("B1"),paid.id(),UUID.randomUUID(),TODAY,"Synthetic receipt correction");
-        var adjustment=provide(loan,"100.00");String number=service.detail(actor,loan).loan().number();
+        var adjustment=provide(loan,"100.00");
         var cashActivity=statementActivity(cash);
         String paymentNumber=jdbc.queryForObject("select number from accounting_system_voucher where journal_id=?",String.class,disbursement.journalId());
         var reports=new com.sacco.mvp.accounting.reports.ManagementReportRepository(new org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate(jdbc));
@@ -296,9 +299,13 @@ class LoanRecordingPostgresTest {
         var daily=reports.read(actor,com.sacco.mvp.accounting.management.dto.ManagementReports.Kind.DAILY_COLLECTIONS,filters,true);
         var cashbook=reports.read(actor,com.sacco.mvp.accounting.management.dto.ManagementReports.Kind.CASHBOOK,filters,true);
         assertThat(cashActivity).filteredOn(a->a.journalId().equals(disbursement.journalId())).singleElement().satisfies(a->{
+            assertThat(a.sourceUrl()).isEqualTo("/finance/vouchers/payments/"+disbursement.journalId());
             assertThat(a.voucherNumber()).isEqualTo(paymentNumber).matches("PV-2026-[0-9]{8,}");
             assertThat(a.description()).isEqualTo("Loan disbursement");
         });
+        assertThat(statementActivity(cash,EnumSet.of(UserClaim.ACCOUNTING_BUSINESS_VIEW)))
+            .filteredOn(a->paymentNumber.equals(a.voucherNumber())).singleElement()
+            .satisfies(a->assertThat(a.sourceUrl()).isNull());
         assertThat(daily.rows()).filteredOn(row->paymentNumber.equals(row.get("documentNumber"))).isNotEmpty()
             .allSatisfy(row->assertThat(row).containsEntry("transaction","Loan disbursement").doesNotContainKeys("moneyIn","moneyOut"));
         assertThat(cashbook.rows()).anySatisfy(row->assertThat(row).containsEntry("reference",paymentNumber).containsEntry("particulars","Loan disbursement"));
@@ -310,7 +317,10 @@ class LoanRecordingPostgresTest {
             String receipt=jdbc.queryForObject("select number from accounting_system_voucher where journal_id=?",String.class,posting.journalId());
             assertThat(receipt).matches("RV-2026-[0-9]{8,}");
             assertThat(cashActivity).filteredOn(a->a.journalId().equals(posting.journalId())).singleElement()
-                .satisfies(a->assertThat(a.voucherNumber()).isEqualTo(receipt));
+                .satisfies(a->{
+                    assertThat(a.voucherNumber()).isEqualTo(receipt);
+                    assertThat(a.sourceUrl()).isEqualTo("/finance/vouchers/receipts/"+posting.id());
+                });
         }
         var repayments=reports.read(actor,com.sacco.mvp.accounting.management.dto.ManagementReports.Kind.LOAN_REPAYMENT_TRANSACTIONS,filters,true);
         String original=jdbc.queryForObject("select number from accounting_system_voucher where journal_id=?",String.class,paid.journalId());
@@ -318,16 +328,15 @@ class LoanRecordingPostgresTest {
         assertThat(repayments.rows()).anySatisfy(row->assertThat(row).containsEntry("reference",correction).containsEntry("reversesReference",original));
         for(var account:List.of(cash,principal,chargeAccount)){
             var activity=statementActivity(account);assertThat(activity).isNotEmpty();
-            assertThat(activity).extracting(com.sacco.mvp.accounting.statements.dto.StatementModels.Activity::accountNumber).containsOnly(number);
             assertThat(activity).extracting(com.sacco.mvp.accounting.statements.dto.StatementModels.Activity::journalId).doesNotHaveDuplicates();
             assertThat(activity.stream().map(r->r.debit().subtract(r.credit())).reduce(BigDecimal.ZERO,BigDecimal::add))
                 .isEqualByComparingTo(jdbc.queryForObject("select sum(debit-credit) from gl_journal_line where sacco_id=? and station_id='B1' and account_id=?",BigDecimal.class,institution,account));
         }
         var provisionJournal=jdbc.queryForObject("select journal_id from loan_adjustment_decision where request_id=?",UUID.class,adjustment);
         var provisionAccount=jdbc.queryForObject("select debit_account_id from loan_adjustment_request where id=?",UUID.class,adjustment);
-        assertThat(statementActivity(provisionAccount)).anySatisfy(r->{assertThat(r.journalId()).isEqualTo(provisionJournal);assertThat(r.accountNumber()).isEqualTo(number);assertThat(r.voucherNumber()).matches("JV-2026-[0-9]{8,}");});
+        assertThat(statementActivity(provisionAccount)).anySatisfy(r->{assertThat(r.journalId()).isEqualTo(provisionJournal);assertThat(r.sourceUrl()).isEqualTo("/finance/vouchers/journals/"+provisionJournal);assertThat(r.voucherNumber()).matches("JV-2026-[0-9]{8,}");});
     }
-    @Test void outstandingLoansDrillDownIncludesProductAccountsAndProvisionsAndReconcilesLoanIds(){
+    @Test void outstandingLoansDrillDownShowsProductAndProvisionAccountCodes(){
         UUID root=account("100000","ASSET","DEBIT","HEADING","OTHER");
         UUID subgroup=statementGroup(root,"110000","Current assets");statementLoanFamily=statementGroup(subgroup,"112000","Outstanding clients' loans");
         jdbc.update("insert into gl_account_reporting_section values(?,?,'CURRENT_ASSETS')",subgroup,institution);
@@ -365,19 +374,19 @@ class LoanRecordingPostgresTest {
         var trial=presentation.document(snapshot,com.sacco.mvp.accounting.statements.dto.StatementModels.Kind.TRIAL,selected,Locale.ENGLISH);
         assertThat(trial.rows()).filteredOn(r->r.details()!=null).hasSize(3);
         for(var balance:selected){
-            var activity=repository.activity(run,balance.id(),period,0,5001);
-            String expected=service.detail(actor,balance.id().equals(secondPrincipal)?second:first).loan().number();
-            assertThat(activity).isNotEmpty().allSatisfy(row->assertThat(row.accountNumber()).isEqualTo(expected));
+            var activity=repository.activity(run,balance.id(),period,0,5001,EnumSet.allOf(UserClaim.class));
+            var ledgerRows=presentation.ledger(snapshot,balance,activity,Locale.ENGLISH).rows();
+            assertThat(ledgerRows).filteredOn(row->!row.total()).isNotEmpty()
+                .allSatisfy(row->assertThat(row.cells().get(1).text()).isEqualTo(balance.code()));
             assertThat(activity.stream().map(com.sacco.mvp.accounting.statements.dto.StatementModels.Activity::debit).reduce(BigDecimal.ZERO,BigDecimal::add)).isEqualByComparingTo(balance.debit());
             assertThat(activity.stream().map(com.sacco.mvp.accounting.statements.dto.StatementModels.Activity::credit).reduce(BigDecimal.ZERO,BigDecimal::add)).isEqualByComparingTo(balance.credit());
             assertThat(trial.rows()).anySatisfy(row->assertThat(row.details()).isEqualTo("/reports/financial/statements/"+run+"/ledger/"+balance.id()));
         }
     }
-    @Test void statementTopUpListsBothLoanIdsWithoutDuplicatingJournalAmounts(){
+    @Test void statementTopUpHasOneLedgerRowForTheAccount(){
         var source=topUpSource();var loan=recordTopUp(source);var posting=service.disburse(actor,topUpPost(loan));
-        var numbers=java.util.stream.Stream.of(service.detail(actor,source).loan().number(),service.detail(actor,loan).loan().number()).sorted().toList();
         var rows=statementActivity(principal).stream().filter(r->r.journalId().equals(posting.journalId())).toList();
-        assertThat(rows).hasSize(1);assertThat(rows.getFirst().accountNumber()).isEqualTo(String.join(", ",numbers));
+        assertThat(rows).hasSize(1);assertThat(rows.getFirst().sourceUrl()).isEqualTo("/finance/vouchers/payments/"+posting.journalId());
         assertThat(rows.getFirst().debit()).isEqualByComparingTo("1500.00");assertThat(rows.getFirst().credit()).isEqualByComparingTo("1000.00");
     }
     @Test void customisedFeesAreRecordedWithoutMoneyAndCollectedOnlyAtDisbursement(){
@@ -1510,8 +1519,8 @@ class LoanRecordingPostgresTest {
         var activity=statementActivity(cash);
         for(var receipt:List.of(saved,reversed)){
             assertThat(activity).filteredOn(a->receipt.header().number().equals(a.voucherNumber())).hasSize(2)
-                .extracting(com.sacco.mvp.accounting.statements.dto.StatementModels.Activity::accountNumber)
-                .containsExactlyInAnyOrderElementsOf(receipt.rows().stream().map(row->service.detail(actor,row.loanId()).loan().number()).toList());
+                .extracting(com.sacco.mvp.accounting.statements.dto.StatementModels.Activity::sourceUrl)
+                .containsOnly("/finance/vouchers/receipts/"+receipt.header().id());
         }
         assertThat(receiptService().reverse(corrector,saved.header().id(),key,TODAY,"Correction").header().id()).isEqualTo(reversed.header().id());
         assertThat(service.detail(actor,first).loan().outstandingPrincipal()).isEqualByComparingTo("1000.00");assertThat(service.detail(actor,second).loan().outstandingPrincipal()).isEqualByComparingTo("1000.00");
@@ -1767,8 +1776,11 @@ class LoanRecordingPostgresTest {
         assertThat(daily.rows()).anySatisfy(row->assertThat(row).containsEntry("transaction","Loan collection"));
         assertThat(cashbook.rows()).filteredOn(row->number.equals(row.get("reference"))).isNotEmpty()
             .allSatisfy(row->assertThat(row).containsEntry("particulars","Loan repayment"));
-        assertThat(statementActivity(cash)).filteredOn(row->number.equals(row.voucherNumber())).isNotEmpty()
-            .allSatisfy(row->assertThat(row.description()).isEqualTo("Loan repayment"));
+        assertThat(statementActivity(cash)).filteredOn(row->number.equals(row.voucherNumber())).hasSize(2)
+            .allSatisfy(row->{
+                assertThat(row.description()).isEqualTo("Loan repayment");
+                assertThat(row.sourceUrl()).isEqualTo("/finance/vouchers/receipts/"+receipt.header().id());
+            });
         assertThat(service.posting(actor,receipt.rows().getFirst().postingId()).notes()).isEqualTo("Loan repayment");
         assertThat(jdbc.queryForObject("select description from accountant_loan_receipt_row where receipt_id=? and line_no=1",String.class,receipt.header().id()))
             .isEqualTo(oldPickerLabel);

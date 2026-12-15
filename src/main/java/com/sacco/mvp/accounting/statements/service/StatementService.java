@@ -188,14 +188,15 @@ public class StatementService {
         var row=rows.stream().filter(r->r.key().equals(line)&&!r.accounts().isEmpty()).findFirst().orElseThrow(()->new IllegalArgumentException("fs.error.selection"));
         var ids=new HashSet<>(row.accounts());return s.balances().stream().filter(b->ids.contains(b.id())).toList();
     }
-    @Transactional(readOnly=true) public List<Activity> activity(AppUserPrincipal a,UUID id,UUID account,int page){var run=get(a,id,Kind.LEDGER,null,false);branchActivity(run);page(page);require(run.snapshot().balances().stream().anyMatch(b->b.id().equals(account)),"selection");return repository.activity(id,account,run.snapshot().parameters(),page,31);}
-    @Transactional(readOnly=true) public List<Activity> activityExport(AppUserPrincipal a,UUID id,UUID account){var run=get(a,id,Kind.LEDGER,null,true);branchActivity(run);require(run.snapshot().balances().stream().anyMatch(b->b.id().equals(account)),"selection");var rows=repository.activity(id,account,run.snapshot().parameters(),0,5001);require(rows.size()<=5000,"limit");return rows;}
+    @Transactional(readOnly=true) public List<Activity> activity(AppUserPrincipal a,UUID id,UUID account,int page){var run=get(a,id,Kind.LEDGER,null,false);branchActivity(run);page(page);require(run.snapshot().balances().stream().anyMatch(b->b.id().equals(account)),"selection");return repository.activity(id,account,run.snapshot().parameters(),page,31,access.actorClaims(a));}
+    @Transactional(readOnly=true) public List<Activity> activityExport(AppUserPrincipal a,UUID id,UUID account){var run=get(a,id,Kind.LEDGER,null,true);branchActivity(run);require(run.snapshot().balances().stream().anyMatch(b->b.id().equals(account)),"selection");var rows=repository.activity(id,account,run.snapshot().parameters(),0,5001,Set.of());require(rows.size()<=5000,"limit");return rows;}
     @Transactional(readOnly=true)
     public List<LedgerRow> ledgerRows(AppUserPrincipal actor,Run run,UUID account,int page,String search) {
-        requireReport(access.actorClaims(actor), Kind.LEDGER, null, false, false);
+        var grants=access.actorClaims(actor);
+        requireReport(grants, Kind.LEDGER, null, false, false);
         requireBranchRun(actor,run);
         page(page);
-        return ledgerRows(run,account,page,31,search);
+        return ledgerRows(run,account,page,31,search,grants);
     }
 
     @Transactional(readOnly=true)
@@ -203,7 +204,7 @@ public class StatementService {
         requireReport(access.actorClaims(actor), Kind.LEDGER, null, true, false);
         requireBranchRun(actor,run);
         int emptyAccountAllowance=account==null?run.snapshot().balances().size():1;
-        var rows=ledgerRows(run,account,0,5001+emptyAccountAllowance,"");
+        var rows=ledgerRows(run,account,0,5001+emptyAccountAllowance,"",Set.of());
         require(rows.stream().filter(row->row.activity()!=null).count()<=5000,"limit");
         return rows;
     }
@@ -229,7 +230,7 @@ public class StatementService {
         return balance.code().toLowerCase(Locale.ROOT).contains(term) || balance.name().toLowerCase(Locale.ROOT).contains(term);
     }
 
-    private List<LedgerRow> ledgerRows(Run run,UUID account,int page,int limit,String search) {
+    private List<LedgerRow> ledgerRows(Run run,UUID account,int page,int limit,String search,Set<UserClaim> grants) {
         branchActivity(run);
         String term=normalizeSearch(search);
         var balances=run.snapshot().balances().stream().filter(row->account==null || row.id().equals(account)).toList();
@@ -239,7 +240,7 @@ public class StatementService {
             if(matchesAccount(balance,term))
                 matches.add(balance.id());
         return repository.ledgerRows(run.id(),balances.stream().map(Balance::id).toList(),
-            run.snapshot().parameters(),term,matches,page,limit);
+            run.snapshot().parameters(),term,matches,page,limit,grants);
     }
 
     private static void requireBranchRun(AppUserPrincipal actor,Run run) {

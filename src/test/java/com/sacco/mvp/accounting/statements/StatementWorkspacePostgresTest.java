@@ -830,11 +830,18 @@ class StatementWorkspacePostgresTest {
         assertThat(captured.cashFlow().getFirst().current()).isEqualByComparingTo("356.96");
         assertThat(run(beforeTaxPosting).snapshot().income().getLast().current()).isNull();
     }
-    @Test void unlinkedVoucherReferencesAreNotUsedAsSubledgerNumbers(){
-        var rows=statements.activity(actor,preview(),bank,0);assertThat(rows).hasSize(3);
-        assertThat(rows).allSatisfy(row->assertThat(row.accountNumber()).isNull());
+    @Test void ledgerReferenceUsesLiveVoucherViewPermission(){
+        var voucher=post(bank,capital,"1.50","Voucher permission fixture");
+        var run=run(statements.generateLedger(actor,from,through,bank,UUID.randomUUID()));
+        assertThat(statements.ledgerRows(actor,run,bank,0,voucher.number())).singleElement()
+            .satisfies(row->assertThat(row.activity().sourceUrl()).isEqualTo("/finance/vouchers/journals/"+voucher.id()));
+        when(guard.actorClaims(actor)).thenReturn(EnumSet.complementOf(EnumSet.of(UserClaim.ACCOUNTING_JOURNALS_VIEW)));
+        assertThat(statements.ledgerRows(actor,run,bank,0,voucher.number())).singleElement().satisfies(row->{
+            assertThat(row.activity().sourceUrl()).isNull();
+            assertThat(row.activity().voucherNumber()).isEqualTo(voucher.number());
+        });
     }
-    @Test void clientNumberSnapshotAppearsOnEveryOrdinaryVoucherLedgerAndSurvivesClientChanges(){
+    @Test void clientLinkedVoucherKeepsItsOwnNumberOnBothLedgerAccounts(){
         UUID client=UUID.randomUUID();String clientNumber="CL-"+client; jdbc.update("insert into members(id,sacco_id,station_id,member_no,full_name,status,position,created_at,is_member,password_hash) values(?,?,'B1',?,'Synthetic client','ACTIVE','MEMBER',now(),true,'test-only')",client,institution,clientNumber);
         var f=new VoucherDtos.Form();f.setEffectiveDate(from);f.setParty("Synthetic counterparty");f.setReference("CLIENT-REF");f.setClientId(client);
         var line=new VoucherDtos.RowForm();line.setDescription("Synthetic client transaction");line.setAmount(new BigDecimal("3.00"));line.setDebitAccountId(bank);line.setCreditAccountId(capital);f.setRows(List.of(line));
@@ -846,7 +853,7 @@ class StatementWorkspacePostgresTest {
             .singleElement().satisfies(row->assertThat(row.get("clientNumber")).isEqualTo(clientNumber));
         jdbc.update("update members set member_no=?,station_id='B2' where id=?","CHANGED-"+client,client);
         for(UUID account:List.of(bank,capital))assertThat(statements.activity(actor,run,account,0)).filteredOn(a->a.journalId().equals(posted.journalId())).singleElement().satisfies(a->{
-            assertThat(a.accountNumber()).isEqualTo(clientNumber);
+            assertThat(a.sourceUrl()).isEqualTo("/finance/vouchers/journals/"+posted.id());
             assertThat(a.voucherNumber()).isEqualTo(posted.number());
         });
     }
@@ -890,12 +897,12 @@ class StatementWorkspacePostgresTest {
     @Test void branchTenantAndRevokedExportChecksApplyToSavedRuns(){UUID id=preview();var foreign=new AppUserPrincipal(Member.builder().id(actor.getMemberId()).saccoId(institution).stationId("B2").position(Position.ACCOUNTANT).status(com.sacco.mvp.domain.MemberStatus.ACTIVE).staffAccessStatus(com.sacco.mvp.domain.StaffAccessStatus.ACTIVE).build(),EnumSet.allOf(UserClaim.class));assertThatThrownBy(()->statements.get(foreign,id,Kind.POSITION,null,false)).isInstanceOf(AccessDeniedException.class);when(guard.actorClaims(actor)).thenReturn(EnumSet.complementOf(EnumSet.of(UserClaim.FINANCIAL_REPORTS_EXPORT)));assertThatThrownBy(()->statements.artifact(actor,id,Kind.POSITION,"PDF","en")).isInstanceOf(AccessDeniedException.class);}
     @Test void institutionAggregationDoesNotGrantCrossBranchLedgerAccess(){UUID id=statements.generate(actor,new Parameters(from,through,true),UUID.randomUUID(),Kind.POSITION);assertThatThrownBy(()->statements.activity(actor,id,bank,0)).isInstanceOf(AccessDeniedException.class);when(guard.actorClaims(actor)).thenReturn(EnumSet.complementOf(EnumSet.of(UserClaim.FINANCIAL_REPORTS_INSTITUTION)));assertThat(statements.history(actor,0,"newest")).extracting(com.sacco.mvp.accounting.statements.repository.StatementRepository.Stored::id).doesNotContain(id);}
     @Test void concurrentIdenticalRequestsReturnOneFrozenSnapshot()throws Exception{UUID key=UUID.randomUUID();try(var pool=java.util.concurrent.Executors.newFixedThreadPool(2)){var tasks=List.<java.util.concurrent.Callable<UUID>>of(()->statements.generate(actor,new Parameters(from,through,false),key,Kind.POSITION),()->statements.generate(actor,new Parameters(from,through,false),key,Kind.POSITION));var results=pool.invokeAll(tasks);assertThat(results.getFirst().get()).isEqualTo(results.getLast().get());}}
-    @Test void ledgerArtifactsRetainThePreviousLayoutWhenAddingVoucherNumbers(){
-        UUID id=preview();var repository=new StatementRepository(jdbc);byte[] old="Account number column".getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        jdbc.update("insert into statement_run_artifact(run_id,kind,format,language,bytes,checksum) values(?,'LEDGER_V5','PDF','en',?,?)",id,old,StatementService.sha(old));
-        assertThat(repository.artifact(id,Kind.LEDGER,"PDF","en")).isEmpty();byte[] current="Voucher / receipt number column".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+    @Test void ledgerArtifactsPreservePreviouslyIssuedAccountNumbers(){
+        UUID id=preview();var repository=new StatementRepository(jdbc);byte[] old="Previous ledger with loan numbers".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        jdbc.update("insert into statement_run_artifact(run_id,kind,format,language,bytes,checksum) values(?,'LEDGER_V7','PDF','en',?,?)",id,old,StatementService.sha(old));
+        assertThat(repository.artifact(id,Kind.LEDGER,"PDF","en")).isEmpty();byte[] current="Ledger with COA codes".getBytes(java.nio.charset.StandardCharsets.UTF_8);
         repository.artifact(id,Kind.LEDGER,"PDF","en",current,StatementService.sha(current));assertThat(repository.artifact(id,Kind.LEDGER,"PDF","en").orElseThrow().bytes()).isEqualTo(current);
-        assertThat(jdbc.queryForObject("select bytes from statement_run_artifact where run_id=? and kind='LEDGER_V5'",byte[].class,id)).isEqualTo(old);
+        assertThat(jdbc.queryForObject("select bytes from statement_run_artifact where run_id=? and kind='LEDGER_V7'",byte[].class,id)).isEqualTo(old);
     }
     @Test void simplifiedLayoutKeepsEarlierArtifactsAndServesNewDocuments(){
         UUID id=preview();byte[] previous="previous layout".getBytes(java.nio.charset.StandardCharsets.UTF_8);

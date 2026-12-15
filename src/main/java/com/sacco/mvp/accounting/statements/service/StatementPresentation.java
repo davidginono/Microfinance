@@ -13,7 +13,9 @@ import java.util.*;
 public class StatementPresentation {
     private final MessageSource messages;
     public record Column(String label,boolean numeric,float weight) {}
-    public record Cell(String text,BigDecimal amount) {}
+    public record Cell(String text,BigDecimal amount,String href) {
+        public Cell(String text,BigDecimal amount){this(text,amount,null);}
+    }
     public record DisplayRow(List<Cell> cells,boolean total,boolean heading,String details) {}
     public record Document(String title,String style,List<Column> columns,List<DisplayRow> rows,int detailsBefore,boolean asAt) {}
     private String title(Snapshot snapshot,Kind kind,Locale locale){
@@ -175,8 +177,10 @@ public class StatementPresentation {
     public Document ledger(Snapshot s,Balance b,List<Activity> activity,Locale locale){
         var columns=ledgerColumns(locale);
         var rows=new ArrayList<DisplayRow>();rows.add(row(true,false,null,"","","",label("fs.opening",locale),"","",b.opening()));
-        for(var a:activity)rows.add(row(false,false,a.sourceUrl(),a.date(),a.accountNumber()==null||a.accountNumber().isBlank()?b.code():a.accountNumber(),
-            a.voucherNumber(),a.description(),a.debit(),a.credit(),b.opening().add(a.running())));
+        for(var a:activity){
+            var voucher=new Cell(Objects.toString(a.voucherNumber(),""),null,a.sourceUrl());
+            rows.add(row(false,false,null,a.date(),b.code(),voucher,a.description(),a.debit(),a.credit(),b.opening().add(a.running())));
+        }
         rows.add(row(true,false,null,"","","",label("fs.periodTotal",locale),b.debit(),b.credit(),b.closing()));
         return new Document(label("fs.title.LEDGER",locale)+" — "+b.code()+" "+b.name(),"trial",columns,rows,-1,false);
     }
@@ -198,5 +202,7 @@ public class StatementPresentation {
         return new Document(label("fs.title.LEDGER",locale),"trial",columns,rows,-1,false);
     }
 
-    private Cell cell(Object value){if(value instanceof BigDecimal amount){var f=new DecimalFormat("#,##0.00;(#,##0.00)",DecimalFormatSymbols.getInstance(Locale.UK));return new Cell(f.format(amount),amount);}return new Cell(value==null?"":com.sacco.mvp.service.ApplicationTimestamps.display(value),null);}
+    private Cell cell(Object value){
+        if(value instanceof Cell cell)return cell;
+        if(value instanceof BigDecimal amount){var f=new DecimalFormat("#,##0.00;(#,##0.00)",DecimalFormatSymbols.getInstance(Locale.UK));return new Cell(f.format(amount),amount);}return new Cell(value==null?"":com.sacco.mvp.service.ApplicationTimestamps.display(value),null);}
 }

@@ -1,6 +1,7 @@
 package com.sacco.mvp.accounting.statements.repository;
 
 import com.sacco.mvp.support.ResourceTableSort;
+import com.sacco.mvp.domain.UserClaim;
 
 import com.sacco.mvp.accounting.statements.dto.StatementModels.*;
 import com.sacco.mvp.accounting.reports.PostingDescription;
@@ -149,13 +150,13 @@ public class StatementRepository {
             """,(row,index)->row.getObject("account_id",UUID.class),run,search,search));
     }
 
-    public List<Activity> activity(UUID run,UUID account,Parameters p,int page,int limit){
-        return ledgerRows(run,List.of(account),p,"",Set.of(),page,limit).stream().map(LedgerRow::activity)
+    public List<Activity> activity(UUID run,UUID account,Parameters p,int page,int limit,Set<UserClaim> grants){
+        return ledgerRows(run,List.of(account),p,"",Set.of(),page,limit,grants).stream().map(LedgerRow::activity)
             .filter(Objects::nonNull).toList();
     }
 
     public List<LedgerRow> ledgerRows(UUID run,List<UUID> accounts,Parameters p,String search,
-                                     Set<UUID> accountMatches,int page,int limit){
+                                     Set<UUID> accountMatches,int page,int limit,Set<UserClaim> grants){
         String accountIds="{"+String.join(",",accounts.stream().map(UUID::toString).toList())+"}";
         String matches="{"+String.join(",",accountMatches.stream().map(UUID::toString).toList())+"}";
         return jdbc.query("""
@@ -181,7 +182,22 @@ public class StatementRepository {
                 and strpos(lower(d.number),q.search)>0)
          order by a.ordinality,m.effective_date,m.id limit ? offset ?
         )
-        select activity.*,v.id voucher_id,v.type voucher_type,coalesce(subledger.account_number,v.client_number) account_number,
+        select activity.*,coalesce(d.type,case when t.id is not null then 'RECEIPT' end) voucher_type,
+         -- Envelopes own their receipt. Standalone repayments use the posting ID, other system vouchers the journal ID.
+         coalesce(v.id,r.id,case when d.type='RECEIPT' then gr.receipt_id end,
+          case when p.kind in ('PAYMENT','REVERSAL') and x.posting_id is null and gr.posting_id is null
+                    and (d.type='RECEIPT' or (d.number is null and t.receipt_reference is not null)) then p.id
+               when d.type in ('JOURNAL','PAYMENT') or (d.type='RECEIPT' and payoff.id is not null) then activity.id end) voucher_id,
+         v.id is null loan_voucher,
+         gr.receipt_id is not null or (v.id is null and p.kind in ('PAYMENT','REVERSAL') and (
+          exists(select 1 from lending_group_shared_facility f
+           where (f.loan_id,f.sacco_id,f.station_id)=(p.loan_id,p.sacco_id,p.station_id))
+          or exists(select 1 from accountant_loan_receipt_row other
+           join accountant_loan_post op on (op.id,op.sacco_id,op.station_id)=(other.posting_id,other.sacco_id,other.station_id)
+           join lending_group_shared_facility f on (f.loan_id,f.sacco_id,f.station_id)=(op.loan_id,op.sacco_id,op.station_id)
+           where (other.receipt_id,other.sacco_id,other.station_id)=(r.id,r.sacco_id,r.station_id))
+         )) group_receipt,
+         t.loan_application_id repayment_loan_id,case when d.number is null then t.id end repayment_id,
          coalesce(d.number,t.receipt_reference) voucher_number, v.description voucher_description,entries.narration,
          coalesce(repayment_activity.name,entries.name) activity_name,
          coalesce(repayment_activity.name_sw,entries.name_sw) activity_name_sw,
@@ -208,21 +224,8 @@ public class StatementRepository {
          and t.kind in ('PAYMENT','REVERSAL') and t.posted_at<=s.generated_at
          and (t.loan_application_id=p.loan_id or (bridge.voucher_id=t.id and exists(
           select 1 from loan_journal_entries e where e.voucher_id=bridge.voucher_id and e.transaction_id=t.id and e.loan_application_id=t.loan_application_id)))
-        left join lateral (
-         select string_agg(distinct nullif(a.loan_id,''),', ' order by nullif(a.loan_id,'')) account_number
-         from (
-          select p.loan_id where p.id is not null
-          union
-          select loan_id from loan_charge_command where journal_id=activity.id and sacco_id=activity.sacco_id and station_id=activity.station_id
-          union
-          select q.loan_id from loan_adjustment_decision d join loan_adjustment_request q on q.id=d.request_id and q.sacco_id=d.sacco_id and q.station_id=d.station_id
-           where d.journal_id=activity.id and d.sacco_id=activity.sacco_id and d.station_id=activity.station_id and d.decision='APPROVED'
-          union
-          select loans.loan_id from accountant_loan_topup t cross join lateral (values(t.loan_id),(t.source_id)) loans(loan_id)
-           where t.journal_id=activity.id and t.sacco_id=activity.sacco_id and t.station_id=activity.station_id
-         ) linked
-         join loan_applications a on a.id=linked.loan_id and a.sacco_id=activity.sacco_id and a.station_id=activity.station_id
-        ) subledger on true
+        left join lending_group_receipt_loan gr on (gr.posting_id,gr.sacco_id,gr.station_id)=(p.id,p.sacco_id,p.station_id)
+        left join loan_payoff_post payoff on (payoff.journal_id,payoff.sacco_id,payoff.station_id)=(activity.id,activity.sacco_id,activity.station_id)
         order by activity.ordinality,activity.effective_date,activity.id
         """.formatted(
             PostingDescriptionSql.withoutLoanPickerLabel("x.description","posted_loan.loan_id","lr.product_name"),
@@ -233,16 +236,32 @@ public class StatementRepository {
             PostingDescriptionSql.singleValue(PostingDescriptionSql.transactionName("t","def")),
             PostingDescriptionSql.singleValue(PostingDescriptionSql.transactionNameSw("t","def")),
             PostingDescriptionSql.repaymentActivity("activity")),
-            (r,n)->new LedgerRow(r.getObject("selected_account",UUID.class),r.getObject("id")==null?null:new Activity(r.getObject("id",UUID.class),r.getObject("effective_date",LocalDate.class),r.getString("account_number"),r.getString("voucher_number"),
+            (r,n)->new LedgerRow(r.getObject("selected_account",UUID.class),r.getObject("id")==null?null:new Activity(r.getObject("id",UUID.class),r.getObject("effective_date",LocalDate.class),r.getString("voucher_number"),
             PostingDescription.resolveWithActivity(r.getString("source_type"),r.getString("source_reference"),r.getString("voucher_number"),
                 r.getString("activity_name"),r.getString("activity_name_sw"),r.getString("narration"),r.getString("voucher_description"),
                 r.getString("correction_reason"),r.getString("receipt_line"),r.getString("receipt_description"),r.getString("posting_notes"),r.getString("journal_reason")),
-            r.getBigDecimal("debit"),r.getBigDecimal("credit"),r.getBigDecimal("running"),source(r))),run,accountIds,p.from(),p.through(),search,matches,limit,page*30);}
+            r.getBigDecimal("debit"),r.getBigDecimal("credit"),r.getBigDecimal("running"),source(r,grants))),run,accountIds,p.from(),p.through(),search,matches,limit,page*30);}
     // Keep earlier immutable documents while serving the current, simplified layout.
     public Optional<Artifact> artifact(UUID id,Kind kind,String format,String language){return jdbc.query("select bytes,checksum from statement_run_artifact where run_id=? and kind=? and format=? and language=?",(r,n)->new Artifact(r.getBytes(1),r.getString(2)),id,artifactKind(kind),format,language).stream().findFirst();}
     public void artifact(UUID id,Kind kind,String format,String language,byte[] bytes,String checksum){jdbc.update("insert into statement_run_artifact(run_id,kind,format,language,bytes,checksum) values(?,?,?,?,?,?) on conflict do nothing",id,artifactKind(kind),format,language,bytes,checksum);}
-    private static String artifactKind(Kind kind){return kind.name()+switch(kind){case EQUITY->"_V8";case LEDGER->"_V7";default->"_V4";};}
+    private static String artifactKind(Kind kind){return kind.name()+switch(kind){case EQUITY,LEDGER->"_V8";default->"_V4";};}
     private Stored stored(ResultSet r,int n)throws SQLException{return new Stored(r.getObject("id",UUID.class),r.getObject("date_from",LocalDate.class),r.getObject("date_through",LocalDate.class),r.getObject("generated_at",OffsetDateTime.class),r.getBoolean("institution_wide"),r.getObject("saved_at")!=null,r.getString("payload"),r.getString("checksum"));}
     private Mapping mapping(ResultSet r)throws SQLException{return new Mapping(r.getObject("id",UUID.class),r.getString("line_name"),r.getString("section"),r.getString("cash_section"),r.getString("equity_component"),r.getInt("note_no"),r.getString("note_text"),r.getObject("group_id",UUID.class),r.getString("group_code"),r.getObject("income_tax_expense",Boolean.class));}
-    private String source(ResultSet r)throws SQLException{if(r.getObject("voucher_id")!=null)return "/finance/vouchers/"+switch(r.getString("voucher_type")){case "RECEIPT"->"receipts";case "PAYMENT"->"payments";default->"journals";}+"/"+r.getObject("voucher_id");return null;}
+    private static String source(ResultSet row,Set<UserClaim> grants) throws SQLException {
+        String number=row.getString("voucher_number");
+        if(number==null || number.isBlank())return null;
+        String type=row.getString("voucher_type");
+        UUID id=row.getObject("voucher_id",UUID.class);
+        if(id!=null && (!row.getBoolean("loan_voucher") || grants.contains(UserClaim.LOAN_RECORDING_VIEW))
+            && (!row.getBoolean("group_receipt") || grants.contains(UserClaim.GROUP_LENDING_VIEW))) {
+            if("JOURNAL".equals(type) && grants.contains(UserClaim.ACCOUNTING_JOURNALS_VIEW))return "/finance/vouchers/journals/"+id;
+            if(grants.contains(UserClaim.ACCOUNTING_BUSINESS_VIEW)){
+                if("PAYMENT".equals(type))return "/finance/vouchers/payments/"+id;
+                if("RECEIPT".equals(type))return "/finance/vouchers/receipts/"+id;
+            }
+        }
+        UUID receipt=row.getObject("repayment_id",UUID.class);
+        return receipt!=null && grants.contains(UserClaim.LOAN_REPAYMENTS_VIEW)
+            ? "/repayments/loans/"+row.getObject("repayment_loan_id",UUID.class)+"/receipts/"+receipt : null;
+    }
 }

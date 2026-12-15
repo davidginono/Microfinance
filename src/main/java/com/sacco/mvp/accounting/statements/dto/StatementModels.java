@@ -78,5 +78,5 @@ public final class StatementModels {
         }
     }
     public record Run(UUID id,LocalDate from,LocalDate through,OffsetDateTime createdAt,boolean institutionWide,boolean saved,Snapshot snapshot) {}
-    public record Activity(UUID journalId,LocalDate date,String accountNumber,String voucherNumber,String description,BigDecimal debit,BigDecimal credit,BigDecimal running,String sourceUrl) {}
+    public record Activity(UUID journalId,LocalDate date,String voucherNumber,String description,BigDecimal debit,BigDecimal credit,BigDecimal running,String sourceUrl) {}
 }
