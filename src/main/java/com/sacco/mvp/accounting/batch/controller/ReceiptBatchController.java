@@ -23,6 +23,7 @@ import java.util.*;
 
 @Controller @RequiredArgsConstructor @RequestMapping("/finance/batches/receipts")
 @PreAuthorize("@access.requirePermissions(principal, 'ACCOUNTING_BUSINESS_VIEW', 'LOAN_RECORDING_VIEW')")
+@com.sacco.mvp.submissions.controller.SubmissionTracking.AcceptedJson
 public class ReceiptBatchController {
     private final ReceiptBatchService batches;
     private final LoanReceiptService receipts;

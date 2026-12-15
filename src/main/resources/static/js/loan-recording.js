@@ -21,7 +21,7 @@
       const version = ++request, query = search.value, normalized = query.trim().toLocaleLowerCase();
       loading = true; picker.setLoading(true); showError(false); more.disabled = true;
       try {
-        const response = await fetch((box.dataset.choiceUrl || root + '/finance/loan-recording/choices/' + box.dataset.category) + ((box.dataset.choiceUrl || '').includes('?') ? '&' : '?') + new URLSearchParams({search: query, page: targetPage}), {headers: {Accept: 'application/json'}, signal:controller.signal, cache:'no-store', credentials:'same-origin'});
+        const response = await fetch((box.dataset.choiceUrl || root + '/finance/loan-recording/choices/' + box.dataset.category) + ((box.dataset.choiceUrl || '').includes('?') ? '&' : '?') + new URLSearchParams({search: query, page: targetPage}), {workspaceRead:true,headers: {Accept: 'application/json'}, signal:controller.signal, cache:'no-store', credentials:'same-origin'});
         if(version !== request || controller.signal.aborted || !select.isConnected)return;
         const denial=window.WorkspaceNavigation?.denial?.(response);
         if(denial){
@@ -58,7 +58,7 @@
     select.addEventListener('neo-select:open', () => {if (!loading && (loadedSearch !== search.value || failed || error.textContent)) {binding.cancel(); load();}});
     if(box.hasAttribute('data-hydrate-selection') && select.value){
       const value=select.value;
-      fetch(box.dataset.choiceUrl+'?'+new URLSearchParams({selected:value}),{headers:{Accept:'application/json'},credentials:'same-origin',cache:'no-store'})
+      fetch(box.dataset.choiceUrl+'?'+new URLSearchParams({selected:value}),{workspaceRead:true,headers:{Accept:'application/json'},credentials:'same-origin',cache:'no-store'})
         .then(response=>{const denial=window.WorkspaceNavigation?.denial?.(response);if(denial)throw Object.assign(new Error(denial.message),{workspaceDenied:denial});if(!response.ok || response.redirected)throw new Error('Lookup failed');return response.json();})
         .then(choices=>{if(select.value===value && select.isConnected){const choice=choices.find(c=>c.id===value);if(choice){select.selectedOptions[0].textContent=choice.label;window.refreshEnhancedSelects?.(box);}else error.textContent=error.dataset.error;}})
         .catch(failure=>{if(!select.isConnected || select.value!==value || failure.name==='AbortError')return;
@@ -112,7 +112,7 @@
   if(disbursementSelect){let sequence=0, controller;disbursementSelect.addEventListener('change',async()=>{
     controller?.abort();controller=new AbortController();const version=++sequence,form=disbursementSelect.form;
     form.elements.amount.value='';form.elements.firstPaymentDate.value='';if(!disbursementSelect.value)return;
-    try{const response=await fetch(root+'/finance/loan-recording/loans/'+encodeURIComponent(disbursementSelect.value),{headers:{Accept:'application/json'},credentials:'same-origin',cache:'no-store',signal:controller.signal});
+    try{const response=await fetch(root+'/finance/loan-recording/loans/'+encodeURIComponent(disbursementSelect.value),{workspaceRead:true,headers:{Accept:'application/json'},credentials:'same-origin',cache:'no-store',signal:controller.signal});
       if(version!==sequence)return;
       const denial=window.WorkspaceNavigation?.denial?.(response);
       if(denial){window.WorkspaceNavigation.inlineDenial(form.querySelector('[data-choice-error]'),denial);return;}
@@ -290,7 +290,7 @@
     // Lock only the accepted submission, not the first confirmation request.
     document.addEventListener('submit', event => {
       if (event.target !== form || event.defaultPrevented) return;
-      if (form.dataset.workspaceSubmit === 'recover' && window.WorkspaceNavigation?.handlesForm(form,event.submitter)) return;
+      if (form.dataset.workspaceSubmit && window.WorkspaceNavigation?.handlesForm(form,event.submitter)) return;
       if (submitting) {event.preventDefault(); return;}
       if (event.submitter?.name === 'action') {
         let action = form.querySelector('input[name="action"]');
@@ -336,7 +336,7 @@ window.WorkspaceNavigation?.onReady(function () {
         if (custom) url.searchParams.set('custom', 'true');
         else url.searchParams.set('productId', key);
         try {
-            const response = await fetch(url, {signal: abort.signal, headers: {Accept: 'application/json'}});
+            const response = await fetch(url, {workspaceRead:true,signal: abort.signal, headers: {Accept: 'application/json'}});
             if(abort.signal.aborted)return;
             const denial=window.WorkspaceNavigation?.denial?.(response);
             if(denial){window.WorkspaceNavigation.inlineDenial(next,denial);return;}

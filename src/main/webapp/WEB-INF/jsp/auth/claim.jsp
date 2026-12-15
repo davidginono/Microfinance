@@ -19,6 +19,7 @@
     <script defer src="<c:url value='/js/password-visibility.js?v=20261022' />"></script>
     <link rel="stylesheet" href="<c:url value='/css/console-resource-details.css' />" />
     <script defer src="<c:url value='/js/console-resource-details.js' />"></script>
+    <%@ include file="../fragments/auth-network.jspf" %>
 </head>
 <body class="aws-auth-shell text-slate-800">
 <main class="auth-form-page">

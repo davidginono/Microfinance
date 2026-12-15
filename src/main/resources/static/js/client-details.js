@@ -17,7 +17,7 @@
             region.replaceChildren();
             window.AppLoading.begin(region, {table: false, label: region.dataset.loading});
             try {
-                const response = await fetch(url, {
+                const response = await fetch(url, {workspaceRead:true,
                     headers: {'X-Requested-With': 'XMLHttpRequest', Accept: 'text/html'},
                     credentials: 'same-origin', cache: 'no-store',
                     signal: AbortSignal.any([request.signal, AbortSignal.timeout(20000)])

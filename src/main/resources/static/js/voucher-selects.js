@@ -22,7 +22,7 @@
    endpoint.searchParams.set('search',query);endpoint.searchParams.set('page',next);
    ui.setError('');ui.setLoading(true);ui.more.disabled=true;
    try{
-    const response=await fetch(endpoint,{headers:{Accept:'application/json'},credentials:'same-origin',cache:'no-store',signal:controller.signal});
+    const response=await fetch(endpoint,{workspaceRead:true,headers:{Accept:'application/json'},credentials:'same-origin',cache:'no-store',signal:controller.signal});
     if(token!==version || !select.isConnected)return;
     const denial=window.WorkspaceNavigation?.denial?.(response);
     if(denial){ui.setError(denial);ui.more.hidden=true;binding.cancel();return;}

@@ -28,6 +28,28 @@ html[data-workspace-booting] .shell-main > :not([data-workspace-boot-status]):no
     animation: aws-console-spin .7s linear infinite, app-spinner-sweep 1.5s ease-in-out infinite;
 }
 .app-loading-spinner[hidden] {display:none;}
+.workspace-network-status {
+    position:fixed;
+    z-index:2147483646;
+    inset-inline:12px;
+    bottom:calc(16px + env(safe-area-inset-bottom,0px));
+    margin-inline:auto;
+    width:fit-content;
+    max-width:min(440px,calc(100vw - 24px));
+    padding:8px 14px;
+    border-radius:6px;
+    color:white;
+    background:#232f3e;
+    box-shadow:0 2px 6px rgb(0 0 0 / 18%);
+    font-size:14px;
+    line-height:20px;
+    pointer-events:none;
+    overflow-wrap:anywhere;
+}
+.workspace-network-status:empty {display:none;}
+.submission-outcome {display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-block:10px;padding:10px 12px;background:#fff8e1;border:1px solid #b7791f;color:#16191f;overflow-wrap:anywhere;}
+.submission-outcome[data-state="CONFIRMED"] {background:#f2f8fd;border-color:#0972d3;}
+.submission-outcome small {min-width:0;overflow-wrap:anywhere;}
 .app-loading-spinner[data-loading-size=workspace] {width:40px;height:40px;color:#16191f;--app-spinner-stroke:3px;}
 .app-loading-status[data-loading-size=small] {display:inline-flex;min-height:20px;vertical-align:middle;}
 .app-loading-spinner[data-loading-size=small] {width:16px;height:16px;}

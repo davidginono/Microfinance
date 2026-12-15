@@ -18,7 +18,7 @@
                 if(!loaded){status.textContent='';status.setAttribute('role','status');targets.forEach(t=>window.AppLoading?.begin(t,{table:false,replace:true,label:labels.loading,size:'small'}));}
                 try{
                     const url=new URL(root.dataset.activityUrl,location.href);if(url.origin!==location.origin)throw new Error('scope');
-                    const response=await fetch(url,{credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'},signal:controller.signal});
+                    const response=await fetch(url,{workspaceRead:true,credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'},signal:controller.signal});
                     if((response.status===403||response.status===401||response.redirected)&&current===version){blocked=true;end();targets.forEach(t=>t.textContent='—');}
                     if(current!==version||!visible())return;
                     const denial=window.WorkspaceNavigation?.denial?.(response);

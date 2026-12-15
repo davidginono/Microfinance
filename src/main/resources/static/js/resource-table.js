@@ -1281,7 +1281,7 @@
             try {
                 const requestHeaders = {Accept:'text/html'};
                 if (fragment) requestHeaders['X-Requested-With']='XMLHttpRequest';
-                const response = await (initialRequest?.response || fetch(url.href,{credentials:'same-origin',cache:'no-store',headers:requestHeaders,signal:currentRequest.signal}));
+                const response = await (initialRequest?.response || fetch(url.href,{workspaceRead:true,credentials:'same-origin',cache:'no-store',headers:requestHeaders,signal:currentRequest.signal}));
                 if(current !== version || !region.isConnected) return;
                 if (!response) throw new Error('table');
                 if(window.WorkspaceNavigation?.showDenial?.(response,region)){

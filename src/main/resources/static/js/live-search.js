@@ -64,7 +64,7 @@
                 controller = new AbortController(); finder.setAttribute('aria-busy', 'true');
                 window.AppLoading?.begin(finder.querySelector('.erp-table-wrap'));
                 try {
-                    const response = await fetch(url, {signal:controller.signal, credentials:'same-origin', cache:'no-store'});
+                    const response = await fetch(url, {workspaceRead:true,signal:controller.signal, credentials:'same-origin', cache:'no-store'});
                     if (current !== version) return;
                     if (window.WorkspaceNavigation?.showDenial?.(response,finder.querySelector('.erp-table-wrap'))) return;
                     if (!response.ok || response.redirected) throw new Error('Search unavailable');

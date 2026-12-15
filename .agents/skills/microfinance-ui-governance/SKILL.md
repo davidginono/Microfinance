@@ -7,6 +7,12 @@ description: Design, edit, or review Microfinance JSP navigation, resource table
 
 For every authenticated JSP change, apply the [Image 1 baseline](../microfinance-ui-style/SKILL.md#image-1-baseline). Identify the authorized route, role, record state and page type before choosing a layout. Check included fragments, alternate error views and JavaScript replacements as well as the initial JSP. Reuse the active view when two entry points present the same resource.
 
+## Poor connections and submissions
+
+Follow [the shared recovery contract](../../../docs/workspace-network-resilience.md). Preserve the live form, files and command identity. Keep the existing submitter, CSRF, authorization, business key and service validation. Use tracked shell forms or `workspaceCommand:true` for supported JSON commands. Prevent double activation. Never replay a mutation on an error or reconnect. Check the original request reference after a lost response. Only a server-confirmed refusal before dispatch allows a new attempt. Show an unresolved outcome with Check again. Keep permission, session and validation failures separate.
+
+Require server idempotency for financial writes. Verify concurrent requests, interrupted uploads, lost responses after commit, late arrivals and inaccessible status checks. Confirm the business effect count. Never save sensitive form values or files to browser storage.
+
 ## Workspace performance
 
 Apply the [workspace performance checks](../../../docs/workspace-navigation-loading.md#performance-checks) to changed flows. Aim for visible feedback under 100 ms and usable controls under 500 ms on first entry and 300 ms on return. Measure the complete path from activation on a cold packaged app and in an existing session. Separate server work, asset downloads, browser setup and data loading. Report missed targets and unsuccessful attempts.

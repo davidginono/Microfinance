@@ -55,7 +55,7 @@
                 const url=new URL(target.path+'/preview',location.href);
                 url.searchParams.set('decision',target.decision);
                 const signal=AbortSignal.any([pending.signal,AbortSignal.timeout(20000)]);
-                const response=await fetch(url,{signal,headers:{Accept:'text/html'}});
+                const response=await fetch(url,{workspaceRead:true,signal,headers:{Accept:'text/html'}});
                 if(preview!==pending)return;
                 const denial=window.WorkspaceNavigation?.denial?.(response);
                 if(denial){feedback(denial);return;}
@@ -148,7 +148,7 @@
             const finish=window.AppLoading?.action(submit);
             try {
                 const response=await fetch(target.path+'/decide',{
-                    method:'POST',headers:{Accept:'application/json'},body:data,signal:AbortSignal.timeout(65000)
+                    method:'POST',workspaceCommand:true,headers:{Accept:'application/json'},body:data,signal:AbortSignal.timeout(65000)
                 });
                 if(!region.isConnected)return;
                 const denial=window.WorkspaceNavigation?.denial?.(response);
@@ -166,8 +166,8 @@
                 }else{
                     feedback(result?.message || region.dataset.saveError);
                 }
-            } catch {
-                if(region.isConnected)feedback(region.dataset.saveError);
+            } catch (error) {
+                if(region.isConnected && !error.submissionReported)feedback(region.dataset.saveError);
             } finally {
                 finish?.();
                 saving=false;

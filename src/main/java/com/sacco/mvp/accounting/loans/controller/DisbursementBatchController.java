@@ -39,6 +39,7 @@ public class DisbursementBatchController {
         return Map.of("quote",preview,"issues",issues);
     }
 
+    @com.sacco.mvp.submissions.controller.SubmissionTracking.AcceptedJson
     @PostMapping
     public Map<String,Object> confirm(@AuthenticationPrincipal AppUserPrincipal actor, @RequestParam UUID key,
             @RequestParam List<UUID> selected,@RequestParam UUID account,@RequestParam(defaultValue="") String reference,
@@ -54,6 +55,7 @@ public class DisbursementBatchController {
         return Map.of("reference",FundingBatch.reference(batch,firstVoucher),"vouchers",vouchers);
     }
 
+    @com.sacco.mvp.submissions.controller.SubmissionTracking.AcceptedJson
     @PostMapping("/fees")
     @PreAuthorize("@access.requireDisbursementArea(principal)")
     public Map<String,Object> fee(@AuthenticationPrincipal AppUserPrincipal actor,@RequestParam UUID loan,
@@ -63,6 +65,7 @@ public class DisbursementBatchController {
         return Map.of("posting",posting.id(),"reference",posting.reference());
     }
 
+    @com.sacco.mvp.submissions.controller.SubmissionTracking.AcceptedJson
     @PostMapping("/returns")
     public Map<String,Object> returnLoan(@AuthenticationPrincipal AppUserPrincipal actor,@RequestParam UUID loan,
             @RequestParam String returnReason) {

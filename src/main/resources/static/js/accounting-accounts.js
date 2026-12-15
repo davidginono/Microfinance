@@ -90,7 +90,7 @@
             const then='tableThen['+register.dataset.resourceTable+']';
             const extra=new URL(location.href).searchParams.get(then);
             if (extra) url.searchParams.set(then,extra);
-            const response=await fetch(url,{headers:{'X-Requested-With':'XMLHttpRequest'},signal});
+            const response=await fetch(url,{workspaceRead:true,headers:{'X-Requested-With':'XMLHttpRequest'},signal});
             const denial=window.WorkspaceNavigation?.denial?.(response);
             if (denial) return {denial};
             if (!response.ok || response.redirected || response.headers.get('X-COA-Children') !== 'true') throw new Error('children');

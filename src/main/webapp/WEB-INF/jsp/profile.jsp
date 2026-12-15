@@ -304,20 +304,15 @@
             }
             event.preventDefault();
             prepareCroppedUpload(function (file) {
-                if (!file) {
-                    form.submit();
-                    return;
+                if (file && typeof DataTransfer === 'function') {
+                    var transfer = new DataTransfer();
+                    transfer.items.add(file);
+                    input.files = transfer.files;
                 }
-                if (typeof DataTransfer !== 'function') {
-                    form.submit();
-                    return;
-                }
-                var transfer = new DataTransfer();
-                transfer.items.add(file);
-                input.files = transfer.files;
                 submittingCroppedPhoto = true;
                 if (typeof form.requestSubmit === 'function') {
-                    form.requestSubmit();
+                    try { form.requestSubmit(event.submitter || undefined); }
+                    finally { submittingCroppedPhoto = false; }
                 } else {
                     form.submit();
                 }

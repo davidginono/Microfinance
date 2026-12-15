@@ -28,7 +28,7 @@
             lock(true);
             window.AppLoading.begin(current, {table: false, size: 'large', label: workspace.dataset.loading});
             try {
-                const response = await fetch(url, {
+                const response = await fetch(url, {workspaceRead:true,
                     credentials: 'same-origin', cache: 'no-store',
                     headers: {'X-Statement-Fragment': 'report'},
                     signal: AbortSignal.any([request.signal, AbortSignal.timeout(20000)])

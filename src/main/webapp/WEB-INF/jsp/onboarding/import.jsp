@@ -50,7 +50,7 @@
         </section>
         <c:if test="${not empty batch.id}">
             <form class="accounting-actions accounting-form-actions" action="${importUrl}/${batch.id}" method="post"
-                  id="client-import-confirm" data-native-navigation>
+                  id="client-import-confirm" data-workspace-submit="tracked">
                 <input type="hidden" name="${_csrf.parameterName}" value="${_csrf.token}"/>
                 <a class="app-btn btn-neutral" href="${importUrl}"><spring:message code="clientImport.another"/></a>
                 <c:if test="${batch.getReady() gt 0}"><button class="app-btn btn-launch" type="submit"><spring:message code="clientImport.confirm" arguments="${batch.getReady()}"/></button></c:if>

@@ -96,6 +96,7 @@ public class StaffOfficeController {
 
     public record DecisionResult(String message) {}
 
+    @com.sacco.mvp.submissions.controller.SubmissionTracking.AcceptedJson
     @PostMapping("/{office}/queue/{loan}/decide")
     @ResponseBody
     public ResponseEntity<DecisionResult> decide(@AuthenticationPrincipal AppUserPrincipal actor,@PathVariable String office,

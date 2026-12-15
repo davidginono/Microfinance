@@ -7,7 +7,7 @@
         button.setAttribute('aria-busy', 'true');
         const pending = window.showToast('info', 'Checking local archive…');
         try {
-            const response = await fetch(form.dataset.checkUrl, {
+            const response = await fetch(form.dataset.checkUrl, {workspaceRead:true,
                 headers: {Accept: 'application/json'},
                 credentials: 'same-origin',
                 cache: 'no-store',

@@ -56,7 +56,7 @@
         }
         async function fetchWork(controller,days=0,amount=0){
             const url=new URL(root.dataset.workUrl,location.href);if(url.origin!==location.origin)throw new Error('scope');url.searchParams.set('days',days);url.searchParams.set('amount',amount);
-            const response=await fetch(url,{credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'},signal:controller.signal});
+            const response=await fetch(url,{workspaceRead:true,credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'},signal:controller.signal});
             const denial=window.WorkspaceNavigation?.denial?.(response);
             if(denial)throw Object.assign(new Error(denial.message),{workspaceDenied:denial});
             if(!response.ok||response.redirected)throw new Error('request');const result=await response.json();if(!Array.isArray(result.infolets))throw new Error('data');return result;

@@ -1,4 +1,5 @@
 <%@ taglib prefix="c" uri="jakarta.tags.core" %>
+<%@ taglib prefix="spring" uri="http://www.springframework.org/tags" %>
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -15,6 +16,7 @@
     <link rel="stylesheet" href="<c:url value='/css/aws-auth.css?v=20261029-form-spacing' />" />
     <link rel="stylesheet" href="<c:url value='/css/console-resource-details.css' />" />
     <script defer src="<c:url value='/js/console-resource-details.js' />"></script>
+    <%@ include file="../fragments/auth-network.jspf" %>
 </head>
 <body class="aws-auth-shell text-slate-800">
 <main class="auth-form-page">
@@ -180,7 +182,7 @@
             Object.entries(params || {}).forEach(([key, value]) => {
                 body.set(key, value == null ? '' : String(value));
             });
-            const response = await fetch(url, {
+            const response = await (window.authFetch || fetch)(url, {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',

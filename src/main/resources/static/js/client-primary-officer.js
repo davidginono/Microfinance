@@ -50,7 +50,7 @@
     }
 
     async function read(url, signal) {
-        const response = await fetch(url, {signal, credentials:'same-origin', cache:'no-store', headers:{Accept:'application/json'}});
+        const response = await fetch(url, {workspaceRead:true,signal, credentials:'same-origin', cache:'no-store', headers:{Accept:'application/json'}});
         const denial = window.WorkspaceNavigation?.denial?.(response);
         if (denial) throw Object.assign(new Error(denial.message), {denial});
         if (!response.ok || response.redirected) throw new Error('Lookup failed');

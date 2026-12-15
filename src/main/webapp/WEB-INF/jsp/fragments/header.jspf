@@ -29,6 +29,7 @@
     <script src="<c:url value='/js/date-controls.js' />" defer></script>
     <script src="<c:url value='/js/amount-inputs.js' />" defer></script>
     <script src="<c:url value='/js/ui-loading.js' />" defer></script>
+    <script src="<c:url value='/js/workspace-network.js' />" defer></script>
 <%@ include file="select-enhancer.jspf" %>
     <link rel="stylesheet" href="<c:url value='/css/form-validation.css' />" />
     <script src="<c:url value='/js/form-validation.js' />" defer></script>
@@ -53,6 +54,20 @@
     document.body.dataset.submissionError='<spring:message code="form.submission.uncertain" javaScriptEscape="true" />';
     document.body.dataset.dismissNotification='<spring:message code="form.notification.dismiss" javaScriptEscape="true" />';
 </script>
+<span id="workspace-network-labels" hidden
+      data-check-url="<c:url value='/workspace/submissions/check' />"
+      data-slow="<spring:message code='network.slow' htmlEscape='true' />"
+      data-wait="<spring:message code='network.wait' htmlEscape='true' />"
+      data-offline="<spring:message code='network.offline' htmlEscape='true' />"
+      data-unsent="<spring:message code='network.unsent' htmlEscape='true' />"
+      data-checking="<spring:message code='network.checking' htmlEscape='true' />"
+      data-confirmed="<spring:message code='network.confirmed' htmlEscape='true' />"
+      data-safe="<spring:message code='network.safe' htmlEscape='true' />"
+      data-uncertain="<spring:message code='network.uncertain' htmlEscape='true' />"
+      data-check="<spring:message code='network.check' htmlEscape='true' />"
+      data-leave="<spring:message code='network.leave' htmlEscape='true' />"
+      data-pending="<spring:message code='network.pending' htmlEscape='true' />"
+      data-reference="<spring:message code='network.reference' htmlEscape='true' />"></span>
 <span id="amount-input-labels" hidden data-invalid="<spring:message code='amount.invalid' htmlEscape='true' />"></span>
 <span id="form-validation-labels" hidden
       data-field="<spring:message code='validation.field' htmlEscape='true' />"

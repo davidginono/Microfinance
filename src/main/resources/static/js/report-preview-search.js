@@ -19,7 +19,7 @@
             const current = section();
             window.AppLoading.begin(current, {table:false});
             try {
-                const response = await fetch(url, {
+                const response = await fetch(url, {workspaceRead:true,
                     credentials:'same-origin', cache:'no-store',
                     signal:AbortSignal.any([request.signal, AbortSignal.timeout(20000)])
                 });

@@ -18,6 +18,7 @@
     <link rel="stylesheet" href="<c:url value='/css/public-access.css' />" />
     <script defer src="<c:url value='/js/password-visibility.js?v=20261022' />"></script>
     <script defer src="<c:url value='/js/console-resource-details.js' />"></script>
+    <%@ include file="fragments/auth-network.jspf" %>
 </head>
 <body class="auth-shell aws-auth-shell auth-login-page public-access min-h-screen font-sans text-slate-900 antialiased">
 <nav class="auth-language" aria-label="<spring:message code='portal.language' />">
@@ -189,7 +190,7 @@
             if (csrfName && csrfToken) {
                 body.set(csrfName, csrfToken);
             }
-            const response = await fetch('/login/mfa/send-email', {
+            const response = await (window.authFetch || fetch)('/login/mfa/send-email', {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
@@ -527,7 +528,7 @@
                 body.set('accountType', accountTypeInput.value);
                 body.set(csrfName, csrfToken);
                 Object.entries(extra || {}).forEach(([key, value]) => body.set(key, value));
-                const response = await fetch(url, {
+                const response = await (window.authFetch || fetch)(url, {
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/x-www-form-urlencoded',

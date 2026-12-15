@@ -31,6 +31,7 @@ public class LoanRepaymentController {
         return "repayments/loan";
     }
 
+    @com.sacco.mvp.submissions.controller.SubmissionTracking.SuccessfulRedirect
     @PostMapping("/loans/{id}/payments/{paymentId}/reverse")
     @PreAuthorize("@access.requirePermissions(principal, 'LOAN_REPAYMENTS_REVERSE')")
     public String reverse(@PathVariable UUID id, @PathVariable UUID paymentId,

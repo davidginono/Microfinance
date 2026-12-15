@@ -15,6 +15,7 @@
     <script defer src="<c:url value='/js/form-validation.js'/>"></script>
     <link rel="stylesheet" href="<c:url value='/css/console-resource-details.css' />" />
     <script defer src="<c:url value='/js/console-resource-details.js' />"></script>
+    <%@ include file="../fragments/auth-network.jspf" %>
 </head>
 <body class="aws-auth-shell text-slate-800">
 <span id="form-validation-labels" hidden

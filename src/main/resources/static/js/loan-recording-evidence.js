@@ -409,7 +409,7 @@
                     root.querySelector('[data-evidence-requirements]').textContent = ''; return;
                 }
                 try {
-                    var response = await fetch(endpoint + '/product/' + encodeURIComponent(id),{credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'}});
+                    var response = await fetch(endpoint + '/product/' + encodeURIComponent(id),{workspaceRead:true,credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'}});
                     if(sequence !== productVersion)return;
                     if(window.WorkspaceNavigation?.showDenial?.(response,root))return;
                     if (!response.ok || response.redirected) throw new Error();

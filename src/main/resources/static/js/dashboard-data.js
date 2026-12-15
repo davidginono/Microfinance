@@ -42,7 +42,7 @@
             if(!loaded||force)targets.forEach(target=>window.AppLoading?.begin(target,{table:false,replace:true,label:l.loading,size:target.matches('[data-live-chart]')?'large':'small'}));
             try{
                 const url=new URL(root.dataset.dashboardUrl,location.href);if(url.origin!==location.origin)throw new Error('scope');if(range)url.searchParams.set('range',range.value);
-                const response=await fetch(url,{credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'},signal:controller.signal});
+                const response=await fetch(url,{workspaceRead:true,credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'},signal:controller.signal});
                 if((response.status===401||response.status===403||response.redirected)&&current===version){blocked=true;end();targets.forEach(target=>{target.textContent=target.matches('[data-live-chart]')?'':'—';});}
                 if(current!==version || !visible())return;
                 const denial=window.WorkspaceNavigation?.denial?.(response);

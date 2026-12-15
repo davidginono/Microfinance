@@ -158,7 +158,7 @@
     function startTableRows(main,url){
         for(const region of main.querySelectorAll('[data-table-fragment][data-table-await-load]')){
             const controller=new AbortController();
-            const response=window.fetch(url,{credentials:'same-origin',cache:'no-store',
+            const response=window.fetch(url,{workspaceRead:true,credentials:'same-origin',cache:'no-store',
                 headers:{Accept:'text/html','X-Requested-With':'XMLHttpRequest'},signal:controller.signal})
                 .catch(()=>null);
             initialTableRequests.set(region,{controller,response});
@@ -175,7 +175,10 @@
         if(sameOrigin && document.body?.matches('.aws-console')){
             options={...options,headers:workspaceHeaders(options.headers ?? url?.headers)};
         }
-        const response=await native.fetch(url,{...options,signal});
+        const network=sameOrigin && window.WorkspaceNetwork;
+        const send=options.workspaceCommand && network ? network.command :
+            options.workspaceRead && network ? network.read : null;
+        const response=await (send?send(native.fetch,url,{...options,signal}):native.fetch(url,{...options,signal}));
         if(sameOrigin)await readDenial(response);
         if(!owner.alive)throw new DOMException('Workspace changed','AbortError');return response;
     };
@@ -421,32 +424,48 @@
     }
     async function visit(destination,options={}){
         const url=new URL(destination,location.href);if(!eligible(url))return false;
+        const network=window.WorkspaceNetwork;
+        if(network?.busy(!options.submission)){
+            if(options.pop)undoPop(options.previous,options.pop);
+            return true;
+        }
         if(committing){queued=[url.href,options];highlightSidebarLink(options.sidebarLink);return true;}
         if(!options.force && !options.pop && url.href===location.href){++generation;request?.abort();highlightSidebarLink();clearFeedback();return true;}
         if(!allowed(url.href,()=>options.pop?history.go(options.pop.index-options.previous.index):visit(url.href,options))){
             if(options.pop)undoPop(options.previous,options.pop);return false;
         }
+        const attempt=options.submission && network?.start(options.submission.form);
+        if(options.submission && network && !attempt)return true;
         request?.abort();const controller=new AbortController();request=controller;const version=++generation;
         highlightSidebarLink(options.sidebarLink);
         let didCommit=false,initialized=false,staged;
         const preloads=[];
         const recover=options.submission?.form?.dataset.workspaceSubmit==='recover';
         // A first GET can still be rendering its JSP. A newer visit can always cancel it.
-        const submissionTimeout=options.submission ? timers.setTimeout(()=>controller.abort(),20000) : null;
+        const submissionTimeout=options.submission ? timers.setTimeout(()=>controller.abort(),attempt?90000:20000) : null;
         const sourceMain=document.querySelector('.shell-main');
         if(sourceMain && !sourceMain.hasAttribute('aria-busy')){
             scrollPositions.delete(viewKey);scrollPositions.set(viewKey,{top:sourceMain.scrollTop,left:sourceMain.scrollLeft});
             if(scrollPositions.size>32)scrollPositions.delete(scrollPositions.keys().next().value);
         }
-        if(!recover)feedback(false,url.href);
+        if(!recover && !attempt)feedback(false,url.href);
         try{
             const requestStartedAt=Date.now();
-            const response=await native.fetch(url.href,{...options.submission?.request,credentials:'same-origin',cache:'no-store',headers:workspaceHeaders({Accept:'text/html'}),signal:controller.signal});
+            const headers=workspaceHeaders({Accept:'text/html'});
+            if(attempt)headers['X-Submission-Id']=attempt.id;
+            const init={...options.submission?.request,credentials:'same-origin',cache:'no-store',headers,signal:controller.signal};
+            const response=await (network && !options.submission ? network.read(native.fetch,url.href,init) : native.fetch(url.href,init));
             if(version!==generation)return true;
             const finalUrl=new URL(response.url || url.href,location.href);
             if(!finalUrl.hash && url.hash && finalUrl.pathname===url.pathname && finalUrl.search===url.search)finalUrl.hash=url.hash;
             if(finalUrl.origin!==location.origin)throw new Error('Workspace origin');
-            if(/\/(?:login|auth)(?:\/|$)/i.test(finalUrl.pathname)){location.assign(finalUrl.href);return true;}
+            if(/\/(?:login|auth)(?:\/|$)/i.test(finalUrl.pathname)){
+                if(attempt){
+                    const expired=denial({status:401});
+                    formError(options.submission.form,expired.message,null,expired);
+                }else location.assign(finalUrl.href);
+                return true;
+            }
             let accessFailure=await readDenial(response);
             let page;
             if(!accessFailure && response.ok && response.headers.get('Content-Type')?.includes('text/html')){
@@ -499,13 +518,16 @@
             preloadScripts(scripts,finalUrl,preloads);
             staged=await prepareStyles(page,controller.signal);
             if(version!==generation)return true;
-            if(!allowed(url.href,()=>options.pop?history.go(options.pop.index-options.previous.index):visit(url.href,options))){if(options.pop)undoPop(options.previous,options.pop);return false;}
+            // A discard confirmation may resume a read. A sent command must never
+            // be used as a resume callback a second time.
+            if(!attempt && !allowed(url.href,()=>options.pop?history.go(options.pop.index-options.previous.index):visit(url.href,options))){if(options.pop)undoPop(options.previous,options.pop);return false;}
             // Replacing main removes its pending status. Restoring its old scroll position
             // here would force a layout of the entire outgoing workspace.
             highlightSidebarLink();committing=true;didCommit=true;
             collapsed=window.matchMedia('(min-width: 1024px)').matches?document.documentElement.classList.contains('shell-sidebar-collapsed'):(collapsed ?? true);
             if(page.querySelector('[data-resource-form-page]'))collapsed=true;
             scripts.forEach(script=>script.remove());
+            attempt?.acknowledge();
             dispose();scope=createScope();booting=true;
             for(const element of [document.documentElement,document.body]){
                 const fresh=element===document.body?page.body:page.documentElement;
@@ -542,11 +564,18 @@
         }catch(error){
             if(version===generation){
                 if(options.pop && !didCommit)undoPop(options.previous,options.pop);
-                if(recover && !didCommit)formError(options.submission.form,document.body.dataset.submissionError || document.body.dataset.navigationError);
+                if(attempt && !didCommit){
+                    clearFeedback();
+                    await attempt.lost();
+                }else if(attempt){
+                    // A destination asset failed after the server answered. Never replay the form.
+                    feedback(true,location.href);
+                }else if(recover && !didCommit)formError(options.submission.form,document.body.dataset.submissionError || document.body.dataset.navigationError);
                 else feedback(true,url.href,options);
             }
         }finally{
             preloads.forEach(link=>link.remove());
+            attempt?.end();
             if(submissionTimeout!==null)clearTimeout(submissionTimeout);
             if(!didCommit)staged?.forEach(link=>link.remove());
             if(didCommit){
@@ -576,7 +605,7 @@
         if(submissions.has(form)){event.preventDefault();return;}
         const url=new URL(submitter?.getAttribute('formaction') || form.getAttribute('action') || location.href,location.href);
         const method=(submitter?.getAttribute('formmethod') || form.method || 'get').toLowerCase();
-        const data=new FormData(form);
+        const data=new FormData(form,submitter || undefined);
         if(submitter?.name && !data.has(submitter.name))data.append(submitter.name,submitter.value);
         event.preventDefault();
         if(method==='get'){
@@ -588,8 +617,8 @@
             if(body!==data)for(const [name,value] of data)if(typeof value==='string')body.append(name,value);
             submissions.add(form);
             document.dispatchEvent(new CustomEvent('workspace:form-pending',{detail:{form}}));
-            const recover=form.dataset.workspaceSubmit==='recover';
-            const controls=recover?[...form.querySelectorAll('button[type="submit"],input[type="submit"]')].filter(control=>!control.disabled):[];
+            const recover=form.dataset.workspaceSubmit==='recover' || !!window.WorkspaceNetwork;
+            const controls=recover?[...form.querySelectorAll('button[type="submit"],button:not([type]),input[type="submit"]')].filter(control=>!control.disabled):[];
             const finish=recover?window.AppLoading?.action(submitter):null;
             if(recover){form.setAttribute('aria-busy','true');form.inert=true;controls.forEach(control=>control.disabled=true);}
             void visit(url.href,{force:true,submission:{form,submitter,request:{method:'POST',body}}}).finally(()=>{
@@ -603,6 +632,14 @@
         const form=event.target,submitter=event.submitter;
         if(document.body.matches('.aws-console') && settingsForm(form,submitter) && !form.hasAttribute('data-workspace-submit')
             && (submitter?.getAttribute('formmethod') || form.method).toLowerCase()==='post')form.dataset.workspaceSubmit='recover';
+        // Keep the original controller, encoding, submit button and CSRF values. Explicit
+        // native forms and custom submit handlers retain ownership of their requests.
+        if(window.WorkspaceNetwork && form instanceof HTMLFormElement && !form.hasAttribute('data-workspace-submit')
+            && !form.hasAttribute('data-native-navigation') && form.closest('.shell-main,[role="dialog"],.app-modal-overlay')
+            && (submitter?.getAttribute('formmethod') || form.method).toLowerCase()==='post'
+            && eligible(new URL(submitter?.getAttribute('formaction') || form.action,location.href))){
+            form.dataset.workspaceSubmit='tracked';
+        }
     },true);
     native.add.call(window,'popstate',event=>{
         const marker=event.state?.workspaceNavigation,previous={...entry};

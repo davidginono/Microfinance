@@ -42,7 +42,7 @@
             current.prepend(status);
             current.setAttribute('aria-busy', 'true');
             try {
-                const response = await fetch(tab.href, {
+                const response = await fetch(tab.href, {workspaceRead:true,
                     credentials: 'same-origin', cache: 'no-store',
                     signal: AbortSignal.any([request.signal, AbortSignal.timeout(20000)])
                 });

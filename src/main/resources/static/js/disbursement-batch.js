@@ -180,7 +180,7 @@
         trigger.setAttribute('aria-busy', 'true');
         showError('');
         try {
-          const response = await fetch(url, { method: 'POST', body: data, credentials: 'same-origin',
+          const response = await fetch(url, { method: 'POST', workspaceCommand:!url.endsWith('/preview'), body: data, credentials: 'same-origin',
             headers: { Accept: 'application/json' }, signal: controller.signal });
           if (controller.signal.aborted) return;
           const denial = window.WorkspaceNavigation?.denial?.(response);
@@ -196,7 +196,7 @@
           } else if (value.quote) showPreview(value);
           else showPosted(value, chosen);
         } catch (failure) {
-          if (failure.name !== 'AbortError') showError(queue.dataset.retry);
+          if (failure.name !== 'AbortError' && !failure.submissionReported) showError(queue.dataset.retry);
         } finally {
           controller = null;
           trigger.disabled = false;

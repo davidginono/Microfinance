@@ -77,6 +77,7 @@ public class VoucherController {
         if (type(kind) == Type.RECEIPT) return ResponseEntity.notFound().build();
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(vouchers.reserveNumber(actor,type(kind),effectiveDate,requestKey));
     }
+    @com.sacco.mvp.submissions.controller.SubmissionTracking.SuccessfulRedirect
     @PostMapping
     public String post(@PathVariable String kind,@AuthenticationPrincipal AppUserPrincipal actor,@ModelAttribute("voucherForm") Form form,
                        BindingResult errors,@RequestParam(defaultValue="post") String action,Model model,RedirectAttributes flash,HttpServletResponse response){
@@ -115,6 +116,7 @@ public class VoucherController {
         model.addAttribute("moneyAccounts",vouchers.accounts(actor,Type.PAYMENT,"",0,"MONEY"));
         return "accounting/vouchers/payoff-refund";
     }
+    @com.sacco.mvp.submissions.controller.SubmissionTracking.SuccessfulRedirect
     @PostMapping("/batches") public String batch(@PathVariable String kind,@AuthenticationPrincipal AppUserPrincipal actor,@RequestParam UUID requestKey){
         var id=approvalWorkflows.batch(actor,type(kind),requestKey);var details=approvalWorkflows.details(actor,id);
         return "redirect:/finance/approval/"+id+"/vouchers/"+details.items().getFirst().id();
@@ -124,6 +126,7 @@ public class VoucherController {
         context(kind,model);if(type(kind)==Type.RECEIPT){var loan=loanReceipts.find(actor,id);if(loan.isPresent()){loanDetails(actor,loan.get(),model);return "accounting/vouchers/loan-details";}}
         model.addAttribute("voucher",vouchers.view(actor,type(kind),id));model.addAttribute("reverseKey",UUID.randomUUID());model.addAttribute("today",clock.today());return "accounting/vouchers/details";
     }
+    @com.sacco.mvp.submissions.controller.SubmissionTracking.SuccessfulRedirect
     @PostMapping("/{id}/reverse")
     public String reverse(@PathVariable String kind,@PathVariable UUID id,@AuthenticationPrincipal AppUserPrincipal actor,@RequestParam UUID requestKey,
                           @RequestParam @DateTimeFormat(iso=DateTimeFormat.ISO.DATE) LocalDate effectiveDate,@RequestParam String reason,Model model){

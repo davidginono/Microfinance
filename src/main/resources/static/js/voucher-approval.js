@@ -13,7 +13,7 @@ if(typePicker){
   const url=new URL(typePicker.action,location.href);url.searchParams.set('type',selected);
   window.AppLoading?.end(rules);window.AppLoading?.begin(rules,{table:false,replace:true});rules.inert=true;
   try{
-   const response=await fetch(url.href,{credentials:'same-origin',cache:'no-store',headers:{Accept:'text/html'},signal:controller.signal});
+   const response=await fetch(url.href,{workspaceRead:true,credentials:'same-origin',cache:'no-store',headers:{Accept:'text/html'},signal:controller.signal});
    if(current!==version)return;
    if(window.WorkspaceNavigation?.showDenial?.(response,rules))return;
    if(!response.ok||response.redirected||!response.headers.get('Content-Type')?.includes('text/html'))throw new Error('Rules unavailable');

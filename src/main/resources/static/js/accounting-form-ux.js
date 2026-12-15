@@ -102,7 +102,7 @@
             }
             submitted = {state, event, values:values(form)};
             submitting = true; form.setAttribute('aria-busy', 'true');
-            if(form.dataset.workspaceSubmit === 'recover') return;
+            if(form.dataset.workspaceSubmit === 'recover' || form.dataset.workspaceSubmit === 'tracked') return;
             if ((form.hasAttribute('data-account-version-form') || form.hasAttribute('data-preserve-submit-command')) && event.submitter?.name) {
                 const command = document.createElement('input');
                 command.type = 'hidden'; command.name = event.submitter.name; command.value = event.submitter.value;

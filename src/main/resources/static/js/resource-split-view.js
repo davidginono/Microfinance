@@ -117,7 +117,7 @@
             content.setAttribute('aria-busy','true');
             try {
                 const signal=AbortSignal.any([pending.signal,AbortSignal.timeout(20000)]);
-                const response=await fetch(row.dataset.splitUrl,{signal,headers:{Accept:'text/html'}});
+                const response=await fetch(row.dataset.splitUrl,{workspaceRead:true,signal,headers:{Accept:'text/html'}});
                 if(request!==pending || !region.isConnected)return;
                 const denial=window.WorkspaceNavigation?.denial?.(response);
                 if(denial){

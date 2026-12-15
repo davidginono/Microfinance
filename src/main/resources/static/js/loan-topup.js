@@ -47,7 +47,7 @@
           const url=new URL(root+'/finance/loan-recording/top-up-quote',location.origin);
           url.searchParams.set('date',date.value);
           url.searchParams.set('source',region.dataset.source);if(principal?.value)url.searchParams.set('additionalAmount',principal.value);
-          const response=await fetch(url,{credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'},signal:controller.signal});
+          const response=await fetch(url,{workspaceRead:true,credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'},signal:controller.signal});
           if(request!==version)return;
           const denial=window.WorkspaceNavigation?.denial?.(response);
           if(denial){clearSettlement();window.WorkspaceNavigation.inlineDenial(error,denial);return;}

@@ -5,6 +5,12 @@ description: Build or review Microfinance JSPs and shared UI against AWS Billing
 
 # Microfinance UI Style
 
+## Slow and offline feedback
+
+Use the [shared network status](../../../docs/workspace-network-resilience.md) alongside request-bound spinners. Keep fast operations quiet. After 3 seconds show one short localized update, after 8 seconds ask staff to keep the page open. Announce offline and checking states promptly. Use one polite live region, keep controls visible and clear the message as soon as work ends. Never add a second spinner or a fabricated percentage.
+
+Keep recovery near the active form or inside the open dialog. Preserve values and selected files. Allow reference text to wrap. Provide keyboard access to Check again without resubmitting. Verify English and Kiswahili on narrow screens and after cancellation, reconnect and navigation.
+
 ## Image 1 baseline
 
 For standalone table pages use the newer [EC2 single-table layout](../microfinance-table-standard/SKILL.md#single-table-workspaces). Its transparent canvas, compact search, dark primary action and draggable details pane take precedence over the embedded card and button guidance below.

@@ -130,7 +130,8 @@ function initializeReceiptBatches() {
     const money = value => {const [whole, fraction = ''] = String(value ?? '0').split('.');return whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',') + '.' + fraction.padEnd(2, '0').slice(0, 2);};
     async function api(url, method = 'GET', body, signal) {
         const headers = {Accept:'application/json'};if(csrf)headers[csrfHeader] = csrf;if(body !== undefined)headers['Content-Type'] = 'application/json';
-        const response = await fetch(url, {method, headers, body:body === undefined ? undefined : JSON.stringify(body), cache:'no-store', credentials:'same-origin', signal});
+        const response = await fetch(url, {method, headers, workspaceRead:method==='GET',workspaceCommand:method!=='GET',
+            body:body === undefined ? undefined : JSON.stringify(body), cache:'no-store', credentials:'same-origin', signal});
         const denial=window.WorkspaceNavigation?.denial?.(response);
         if(denial)throw Object.assign(new Error(denial.message),{workspaceDenied:denial,code:denial.code});
         if(response.redirected || !response.headers.get('Content-Type')?.includes('application/json'))throw new Error(t('error.failed'));
@@ -147,7 +148,7 @@ function initializeReceiptBatches() {
             try {
                 const params = new URLSearchParams({search:query,page:next});if(category === 'loans')params.set('clientId',client());
                 const choiceUrl = base + '/choices/' + category;
-                const response = await fetch(choiceUrl + '?' + params,{headers:{Accept:'application/json'},credentials:'same-origin',cache:'no-store',signal:controller.signal});
+                const response = await fetch(choiceUrl + '?' + params,{workspaceRead:true,headers:{Accept:'application/json'},credentials:'same-origin',cache:'no-store',signal:controller.signal});
                 if(current !== sequence || !select.isConnected)return;
                 const denial=window.WorkspaceNavigation?.denial?.(response);
                 if(denial){globalError({workspaceDenied:denial});ui.more.hidden=true;return;}
@@ -174,6 +175,7 @@ function initializeReceiptBatches() {
     }
     const editor = document.querySelector('[data-receipt-batch]');
     function globalError(error) {
+        if(error?.submissionReported)return;
         const target = document.querySelector('[data-batch-error]');
         if (!target) return;
         target.hidden = !error;
@@ -328,7 +330,13 @@ function initializeReceiptBatches() {
                     catch(error){if(generation === item.generation)showIssue(item,error,false,error.code);}
                 }
                 paintStatus(item);
-            }catch(error){dirty.add(item.id);if(generation === item.generation)showIssue(item,error,false,error.code);if(error.workspaceDenied)return error;globalError(t('saveFailed'));}
+            }catch(error){
+                dirty.add(item.id);
+                if(error.submissionReported)return error;
+                if(generation === item.generation)showIssue(item,error,false,error.code);
+                if(error.workspaceDenied)return error;
+                globalError(t('saveFailed'));
+            }
             finally {pending.delete(item.id);item.saving = null;if(!pending.size && !dirty.size && editor.querySelector('[data-batch-error]')?.textContent === t('saveFailed'))globalError('');saveStatus();controls();}
         })();
         const denied = await item.saving;

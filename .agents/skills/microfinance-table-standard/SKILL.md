@@ -5,6 +5,12 @@ description: Build or review standalone and embedded Microfinance JSP tables, in
 
 # Microfinance Table Standard
 
+## Slow connections and recovery
+
+Follow [workspace network resilience](../../../docs/workspace-network-resilience.md). Use the shared pending status and `workspaceRead:true` for safe table, report and lookup reads. Keep filters, sort, page and edited rows during interruptions. Abort stale requests. Restore only the latest authorized result. A failed load must never appear as an empty result. Keep exports and commands out of automatic retries.
+
+Use the shared submission reference for supported row and batch writes. Preserve unsaved changes until confirmed. Recheck uncertain commands without replaying them. Distinguish accepted work from completed posting. Test reconnect, denied reads, switching filters while waiting and lost save responses in both languages.
+
 ## Single-table workspaces
 
 Follow the EC2 Security Groups and Instance Types references when a list is the page's main task. Add `data-table-workspace` alongside `data-resource-table` on that single register. Apply this to standalone queues and read-only lists too. Leave tables embedded in forms, details, dashboards, multi-table pages and print layouts on their existing surfaces.
