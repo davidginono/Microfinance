@@ -2,7 +2,7 @@
 
 ## Staff experience
 
-Keep a single request-bound spinner in the affected region. The shared live region in `workspace-network.js` shows a short localized update at three seconds and asks staff to keep the page open at eight seconds. A browser offline event takes priority. This works after the shell has arrived. A browser cannot display application feedback before it receives the first document and scripts.
+Keep a single request-bound spinner in the affected region. After three seconds the shared live region in `workspace-network.js` asks staff to keep the page open. The words appear beside the spinner, or just outside a busy button to preserve its label. A short fade and slide respects reduced motion. A browser offline event takes priority. This works after the shell has arrived. A browser cannot display application feedback before it receives the first document and scripts.
 
 Safe workspace reads wait for connectivity and stop when superseded. The initial request and at most two further attempts use increasing delays with jitter on transport failure or HTTP 502, 503 or 504. Respect server retry instructions, explicit cancellations and the caller's deadline. Never opt an operation with side effects into `workspaceRead:true`. Exports, session actions, opening notifications, creating resources and reserving numbers are examples. A failed body read or an exhausted retry budget uses the owning component's recovery UI.
 

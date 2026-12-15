@@ -5,7 +5,7 @@ const {JSDOM}=require('jsdom');
 const source=name=>fs.readFileSync('src/main/resources/static/js/'+name+'.js','utf8');
 const tick=()=>new Promise(resolve=>setTimeout(resolve,0));
 const page=`<html><body class="aws-console" data-navigation-loading="Loading" data-navigation-error="Failed">
-<span id="workspace-network-labels" data-check-url="/workspace/submissions/check" data-slow="Slow"
+<span id="workspace-network-labels" data-check-url="/workspace/submissions/check"
  data-wait="Wait" data-offline="Offline" data-unsent="Unsent" data-safe="Safe" data-uncertain="Unknown"
  data-checking="Checking" data-confirmed="Confirmed" data-reference="Reference" data-check="Check" data-pending="Pending"></span>
 <aside id="appSidebar"></aside><main class="shell-main"><form action="/finance/loan-records/submit" method="post">
@@ -31,8 +31,10 @@ test('delayed messages follow actual pending time and clear on completion and re
  const text=()=>s.d.querySelector('.workspace-network-status')?.textContent || '';
  const finish=s.w.AppLoading.action(s.button);await tick();
  assert.equal(text(),'');
- now=3000;s.w.dispatchEvent(new s.w.Event('online'));await tick();assert.equal(text(),'Slow');
+ now=3000;s.w.dispatchEvent(new s.w.Event('online'));await tick();assert.equal(text(),'Wait');
  const live=s.d.querySelector('.workspace-network-status');
+ assert.equal(s.button.nextElementSibling,live);
+ assert.equal(s.button.textContent,'Send');
  assert.equal(live.getAttribute('role'),'status');
  assert.equal(live.classList.contains('console-message'),false);
  assert.equal(live.childElementCount,0);
@@ -40,6 +42,41 @@ test('delayed messages follow actual pending time and clear on completion and re
  s.online(false);assert.equal(text(),'Offline');
  s.online(true);assert.equal(text(),'Wait');
  finish();await tick();assert.equal(text(),'');
+});
+
+test('one plain message follows the current spinner and resets when work changes',async t=>{
+ const s=setup();t.after(s.close);
+ s.w.eval(source('console-resource-details'));
+ const main=s.d.querySelector('main');
+ let now=0;
+ Object.defineProperty(s.w.performance,'now',{value:()=>now});
+ const advance=async time=>{now=time;s.w.dispatchEvent(new s.w.Event('online'));await tick();};
+ const live=()=>s.d.querySelector('.workspace-network-status');
+ main.insertAdjacentHTML('beforeend','<table><tbody></tbody></table>');
+ const table=main.querySelector('table');
+ s.w.AppLoading.begin(table);await tick();
+ await advance(2999);assert.equal(live(),null);
+ await advance(3000);
+ assert.ok(table.querySelector('.app-loading-spinner + .workspace-network-status'));
+ assert.equal(table.querySelector('.console-message'),null);
+ main.insertAdjacentHTML('afterbegin','<div class="workspace-loading-status" role="status"><span class="app-loading-spinner"></span></div>');
+ await tick();assert.equal(live(),null);
+ await advance(6000);
+ const status=main.firstElementChild;
+ assert.equal(status.querySelector('.app-loading-spinner').nextElementSibling,live());
+ assert.equal(status.classList.contains('console-message'),false);
+ assert.equal(live().textContent,'Wait');
+ assert.equal(s.d.querySelectorAll('.workspace-network-status').length,1);
+ s.online(false);await tick();assert.equal(status.lastElementChild.textContent,'Offline');
+ s.online(true);status.remove();await tick();
+ assert.ok(table.contains(live()));
+ main.insertAdjacentHTML('afterend','<dialog open><div class="app-loading-status" role="status"><span class="app-loading-spinner"></span></div></dialog>');
+ await tick();await advance(9000);
+ const dialog=s.d.querySelector('dialog');
+ assert.equal(dialog.querySelector('.app-loading-spinner').nextElementSibling,live());
+ assert.equal(live().textContent,'Wait');
+ dialog.remove();await tick();assert.ok(table.contains(live()));
+ s.w.AppLoading.end(table);await tick();assert.equal(live(),null);
 });
 
 test('offline submissions stay local and are never automatically sent after reconnect',async t=>{
@@ -166,7 +203,7 @@ test('public sign-in shows waiting feedback but never attempts a staff receipt o
  now=8500;w.dispatchEvent(new w.Event('online'));
  assert.equal(w.document.querySelector('.workspace-network-status').textContent,'Wait');
  done(new Response('',{status:503}));await request;
- assert.equal(w.document.querySelector('.workspace-network-status').textContent,'');
+ assert.equal(w.document.querySelector('.workspace-network-status'),null);
  assert.equal(calls,1);
 });
 

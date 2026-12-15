@@ -49,7 +49,7 @@
     function messages(scope) {
         const candidates=[...(scope.matches?.(messageSelector)?[scope]:[]),...scope.querySelectorAll(messageSelector)];
         candidates.forEach(message=>{
-            if(message.querySelector(':scope > .workspace-permission-notice'))return;
+            if(message.querySelector(':scope > .workspace-permission-notice, :scope > .workspace-network-status'))return;
             if((!message.matches('.workspace-permission-notice') && message.matches('.sr-only,.erp-field-error,.field-error,.app-loading-spinner,.workspace-network-status,.kyc-contact-result,.voucher-number-output,[data-resource-status],[data-choice-error],[data-save-status],[data-batch-progress],[data-code-status],[data-work-status]'))
                 || message.closest('.sr-only,[role="progressbar"]') || message.querySelector('[data-resource-status]'))return;
             if(message.matches('.dashboard-data-status') && message.getAttribute('role')!=='alert')return;

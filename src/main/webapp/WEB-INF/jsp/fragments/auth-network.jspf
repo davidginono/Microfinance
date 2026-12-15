@@ -1,6 +1,5 @@
 <link rel="stylesheet" href="<c:url value='/css/ui-loading.css' />" />
 <meta id="workspace-network-labels" name="network-status" content="auth"
-      data-slow="<spring:message code='network.slow' htmlEscape='true' />"
       data-wait="<spring:message code='network.wait' htmlEscape='true' />"
       data-offline="<spring:message code='network.offline' htmlEscape='true' />" />
 <script src="<c:url value='/js/workspace-network.js' />" defer></script>

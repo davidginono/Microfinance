@@ -3,7 +3,7 @@ html[data-workspace-booting] .shell-main > :not([data-workspace-boot-status]):no
 .shell-main[data-workspace-initializing] > :not([data-workspace-boot-status]):not(#workspace-navigation-feedback) {visibility:hidden!important;opacity:0!important;}
 .shell-main:is([data-workspace-initializing],.is-workspace-pending) {position:relative;min-height:55vh;}
 .shell-main.is-workspace-pending > :not(#workspace-navigation-feedback) {display:none!important;}
-.workspace-loading-status {position:absolute;inset-block-start:var(--shell-workspace-inset,12px);inset-inline-start:var(--shell-workspace-inset,12px);display:flex;}
+.workspace-loading-status {position:absolute;inset-block-start:var(--shell-workspace-inset,12px);inset-inline:var(--shell-workspace-inset,12px);display:flex;align-items:center;gap:12px;}
 .app-loading-status {display:flex;align-items:center;justify-content:center;min-height:64px;gap:8px;color:#545b64;}
 .app-loading-error {display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:12px 0;padding:8px 12px;border:1px solid #d13212;background:#fff3f1;color:#16191f;font-size:14px;line-height:20px;}
 @property --app-spinner-sweep {
@@ -29,23 +29,19 @@ html[data-workspace-booting] .shell-main > :not([data-workspace-boot-status]):no
 }
 .app-loading-spinner[hidden] {display:none;}
 .workspace-network-status {
-    position:fixed;
-    z-index:2147483646;
-    inset-inline:12px;
-    bottom:calc(16px + env(safe-area-inset-bottom,0px));
-    margin-inline:auto;
-    width:fit-content;
-    max-width:min(440px,calc(100vw - 24px));
-    padding:8px 14px;
-    border-radius:6px;
-    color:white;
-    background:#232f3e;
-    box-shadow:0 2px 6px rgb(0 0 0 / 18%);
+    display:inline-block;
+    vertical-align:middle;
+    min-width:0;
+    max-width:100%;
+    color:#545b64;
     font-size:14px;
+    font-weight:400;
     line-height:20px;
-    pointer-events:none;
+    text-align:start;
+    white-space:normal;
     overflow-wrap:anywhere;
 }
+.workspace-network-status:not(.workspace-loading-status > *, .app-loading-status > *) {margin-inline-start:8px;}
 .workspace-network-status:empty {display:none;}
 .submission-outcome {display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-block:10px;padding:10px 12px;background:#fff8e1;border:1px solid #b7791f;color:#16191f;overflow-wrap:anywhere;}
 .submission-outcome[data-state="CONFIRMED"] {background:#f2f8fd;border-color:#0972d3;}
@@ -83,4 +79,4 @@ html[data-workspace-booting] .shell-main > :not([data-workspace-boot-status]):no
     }
 }
 @media(prefers-reduced-motion:reduce){.app-loading-spinner{animation:none;}}
-@media print{.workspace-loading-status,.app-loading-status,.app-loading-row,.neo-select-loading{display:none!important;}}
+@media print{.workspace-loading-status,.workspace-network-status,.app-loading-status,.app-loading-row,.neo-select-loading{display:none!important;}}

@@ -56,7 +56,6 @@
 </script>
 <span id="workspace-network-labels" hidden
       data-check-url="<c:url value='/workspace/submissions/check' />"
-      data-slow="<spring:message code='network.slow' htmlEscape='true' />"
       data-wait="<spring:message code='network.wait' htmlEscape='true' />"
       data-offline="<spring:message code='network.offline' htmlEscape='true' />"
       data-unsent="<spring:message code='network.unsent' htmlEscape='true' />"

@@ -8,7 +8,7 @@
     const lifetime=new AbortController();
     const pending=new Map(), unresolved=new Map(), commands=new Set();
     const unsent=new Set();
-    const live=document.createElement('div');
+    const live=document.createElement('span');
     live.className='workspace-network-status';
     live.setAttribute('role','status');
     live.setAttribute('aria-live','polite');
@@ -28,29 +28,62 @@
         }catch(error){ /* Keep protecting the live form if browser history is unavailable. */ }
     }
 
+    const waitDelay=3000;
+    function activeSpinner(dialog){
+        // A workspace transition hides the old content, including any pending tables.
+        let first;
+        for(const owner of pending.keys()){
+            if(!owner.isConnected || !owner.matches('.app-loading-spinner') || (dialog && !dialog.contains(owner)))continue;
+            if(owner.closest('.workspace-loading-status'))return owner;
+            if(!first || owner.closest('.app-action-loading'))first=owner;
+        }
+        return first;
+    }
+    function display(message,spinner,dialog){
+        if(!message){
+            live.remove();
+            live.textContent='';
+            return;
+        }
+        // Keep the label out of the button's accessible name and fixed-size icon area.
+        const anchor=spinner?.closest('button,a,[role="button"]') || spinner;
+        if(anchor){
+            if(anchor.nextSibling!==live)anchor.after(live);
+        }else{
+            const host=dialog || document.querySelector('.shell-main,form[aria-busy="true"]') || document.body;
+            if(live.parentNode!==host)host.prepend(live);
+        }
+        if(live.textContent!==message){
+            live.textContent=message;
+            if(!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches){
+                live.animate?.([{opacity:0,transform:'translateX(-4px)'},{opacity:1,transform:'translateX(0)'}],
+                    {duration:240,easing:'ease-out'});
+            }
+        }
+    }
     function announce(){
         clearTimeout(timer);
         if(lifetime.signal.aborted)return;
         const now=performance.now();
-        const elapsed=now-Math.min(...pending.values());
+        if(!pending.size && !checking && now>=warningUntil && navigator.onLine){
+            if(live.parentNode)display('');
+            return;
+        }
+        const dialog=document.querySelector('dialog[open]');
+        const spinner=labels.checkUrl ? activeSpinner(dialog) : document.querySelector('[data-login-submit-loading]:not(.hidden) .auth-submit-spinner');
         let message='';
         if(!navigator.onLine)message=labels.offline;
         else if(checking)message=labels.checking;
         else if(now<warningUntil){
             message=labels.pending;
             timer=setTimeout(announce,warningUntil-now);
-        }else if(pending.size){
-            if(elapsed>=8000)message=labels.wait;
-            else {
-                if(elapsed>=3000)message=labels.slow;
-                timer=setTimeout(announce,Math.ceil((elapsed<3000?3000:8000)-elapsed));
-            }
+        }else if(pending.size && (!dialog || spinner || writes)){
+            const started=pending.get(spinner) ?? Math.min(...pending.values());
+            const remaining=waitDelay-(now-started);
+            if(remaining<=0)message=labels.wait;
+            else timer=setTimeout(announce,Math.ceil(remaining));
         }
-        if(message){
-            const host=document.querySelector('dialog[open]') || document.body;
-            if(live.parentNode!==host)host.append(live);
-        }
-        if(live.textContent!==message)live.textContent=message;
+        display(message,spinner,dialog);
     }
     function track(owner){
         if(!pending.has(owner))pending.set(owner,performance.now());
