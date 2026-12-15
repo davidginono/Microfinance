@@ -2,6 +2,7 @@ package com.sacco.mvp.accounting.batch.service;
 
 import com.sacco.mvp.accounting.batch.dto.ReceiptBatchDtos.*;
 import com.sacco.mvp.accounting.batch.dto.ReceiptBatchDtos.Page;
+import com.sacco.mvp.accounting.batch.dto.ReceiptBatchDtos.RegisterRow;
 import com.sacco.mvp.accounting.batch.repository.ReceiptBatchRepository;
 import com.sacco.mvp.accounting.dto.VoucherDtos.*;
 import com.sacco.mvp.accounting.loans.dto.LoanRecordingDtos.ReceiptEntryLoan;
@@ -34,7 +35,17 @@ public class ReceiptBatchService {
     private final ApplicationClock clock;
     public void authorize(AppUserPrincipal a,boolean post){vouchers.authorize(a,Type.RECEIPT,post?"CREATE":"VIEW");loans.authorize(a,"VIEW");if(post)loans.authorize(a,"POST");}
     @Transactional(readOnly=true)
-    public Page<Batch> list(AppUserPrincipal a,String search,int page){authorize(a,false);query(search,page);var rows=repository.list(a,search,page);return new Page<>(rows.stream().limit(25).toList(),page,rows.size()>25);}
+    public Page<RegisterRow> list(AppUserPrincipal a,String search,int page){authorize(a,false);query(search,page);var rows=repository.list(a,search,page);return new Page<>(rows.stream().limit(25).toList(),page,rows.size()>25);}
+    @Transactional
+    public void deleteDraft(AppUserPrincipal actor, UUID id, int version) {
+        authorize(actor, true);
+        var batch = find(actor, id, true);
+        owner(actor, batch);
+        require(batch.version() == version, "stale");
+        require("DRAFT".equals(batch.state()), "deleteDraft");
+        require(repository.deleteDraft(batch), "deleteDraft");
+        event(actor, id, "RECEIPT_BATCH_DRAFT_DELETED", Map.of("title", batch.title(), "version", version));
+    }
     @Transactional
     public UUID create(AppUserPrincipal actor, UUID requestKey) {
         authorize(actor, true);

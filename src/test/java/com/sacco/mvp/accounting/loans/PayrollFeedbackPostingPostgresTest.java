@@ -84,6 +84,16 @@ class PayrollFeedbackPostingPostgresTest {
         UUID id=upload();UUID receipts=feedback.prepare(f.actor,batch,id,remittance());f.processBatch(receipts,false);f.service.repay(f.actor,f.post(loan,"30.00","INTERVENING-REPAYMENT"));f.processBatch(receipts,true);
         assertThat(f.batches().get(f.actor,receipts).posted()).isZero();assertThat(f.batches().get(f.actor,receipts).failed()).isEqualTo(1);assertThat(feedback.rows(f.actor,batch,id,0).rows().getFirst().postingState()).isEqualTo("FAILED");assertThat(f.service.detail(f.actor,loan).loan().outstandingPrincipal()).isEqualByComparingTo("990.00");
     }
+    @Test void payrollReceiptDraftCannotBeDeletedFromTheRepaymentRegister() {
+        UUID receipts = feedback.prepare(f.actor,batch,upload(),remittance());
+        var draft = f.batches().get(f.actor,receipts);
+        assertThat(draft.batch().state()).isEqualTo("DRAFT");
+        assertThat(f.batches().list(f.actor,"",0).rows()).singleElement()
+                .satisfies(row -> assertThat(row.deletable()).isFalse());
+        assertThatThrownBy(() -> f.batches().deleteDraft(f.actor,receipts,draft.batch().version()))
+                .hasMessage("batch.error.deleteDraft");
+        assertThat(f.batches().get(f.actor,receipts).receipts()).isEqualTo(draft.receipts());
+    }
     @Test void concurrentFreshUploadAndPreparationKeepOneFinancialSource()throws Exception {
         try(var pool=Executors.newFixedThreadPool(2)){
             var go=new CountDownLatch(1);Callable<UUID> task=()->{go.await();return upload();};var first=pool.submit(task);var second=pool.submit(task);go.countDown();UUID id=first.get(30,TimeUnit.SECONDS);assertThat(second.get(30,TimeUnit.SECONDS)).isEqualTo(id);

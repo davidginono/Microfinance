@@ -73,6 +73,29 @@ class ReceiptBatchMvcTest {
         verify(batches).create(actor, requestKey);
         verifyNoMoreInteractions(batches);
     }
+    @Test void deleteDraftRequiresTheEditingClaimsCsrfAndSelectedVersion() throws Exception {
+        String register = "/finance/batches/receipts";
+        String path = register + "/" + batch + "/delete";
+        var staff = Member.builder().id(actor.getMemberId()).saccoId("I1").stationId("B1").memberNo("TEST")
+                .position(Position.ACCOUNTANT).staffAccessStatus(StaffAccessStatus.ACTIVE).status(MemberStatus.ACTIVE).build();
+        var partial = new AppUserPrincipal(staff, EnumSet.of(UserClaim.ACCOUNTING_BUSINESS_VIEW,
+                UserClaim.LOAN_RECORDING_VIEW, UserClaim.ACCOUNTING_BUSINESS_CREATE));
+        mvc.perform(post(path).with(user(actor)).param("version","3")).andExpect(status().isForbidden());
+        mvc.perform(post(path).with(user(partial)).with(csrf()).param("version","3")
+                .header("X-Workspace-Request","1")).andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("MISSING_PERMISSION"))
+                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("Loan recording – Add")));
+        verifyNoInteractions(batches);
+        mvc.perform(post(path).with(user(actor)).with(csrf()).param("version","3").param("search","BP"))
+                .andExpect(redirectedUrl(register+"?search=BP"))
+                .andExpect(flash().attribute("successMessageCode","batch.deleteSuccess"));
+        verify(batches).deleteDraft(actor,batch,3);
+        doThrow(new IllegalArgumentException("batch.error.stale")).when(batches).deleteDraft(actor,batch,2);
+        mvc.perform(post(path).with(user(actor)).with(csrf()).param("version","2").locale(Locale.forLanguageTag("sw")))
+                .andExpect(redirectedUrl(register))
+                .andExpect(flash().attribute("error",org.hamcrest.Matchers.containsString("Rasimu")))
+                .andExpect(flash().attributeCount(1));
+    }
     @Test void jsonMoneyKeepsExactDecimalInputAndScopeComesFromPrincipal()throws Exception{
         mvc.perform(put("/finance/batches/receipts/"+batch+"/items/"+item).with(user(actor)).with(csrf()).contentType("application/json").content("{\"expectedVersion\":2,\"form\":{\"rows\":[{\"amount\":\"9999999999999999.99\"}]}}" )).andExpect(status().isOk());
         verify(batches).save(eq(actor),eq(batch),eq(item),argThat(f->f.expectedVersion()==2 && f.form().getRows().getFirst().getAmount().toPlainString().equals("9999999999999999.99")));

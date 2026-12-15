@@ -15,6 +15,7 @@ import java.util.*;
 
 public final class ReceiptBatchDtos {
     private ReceiptBatchDtos() {}
+    public record RegisterRow(UUID id, String title, OffsetDateTime createdAt, String state, int version, boolean deletable) {}
     public record Batch(UUID id,String institution,String branch,UUID owner,String title,int version,String state,
                         boolean cancelRequested,UUID workerToken,OffsetDateTime createdAt) {}
     public record Item(UUID id,int lineNo,int version,String state,Form form,String clientLabel,Map<UUID,String> labels,

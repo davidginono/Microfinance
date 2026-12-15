@@ -39,7 +39,37 @@ public class ReceiptBatchRepository {
             """, id, actor.getSaccoId(), actor.getStationId(), actor.getMemberId(), title, now, now,
             actor.getSaccoId(), actor.getStationId(), title) == 1;
     }
-    public List<Batch> list(AppUserPrincipal a,String search,int page){return jdbc.query("select * from receipt_batch where sacco_id=? and station_id=? and strpos(lower(title),?)>0 order by "+com.sacco.mvp.support.ResourceTableSort.order("receipt-batches",Map.of("title","title","created","created_at","status","state"),"id","created_at desc,id")+" limit 26 offset ?",this::batch,a.getSaccoId(),a.getStationId(),search.toLowerCase(Locale.ROOT),page*25);}
+    // Editing the unposted remainder of a partially posted batch can return it to DRAFT.
+    private static final String DELETABLE = """
+        b.created_by=? and b.state='DRAFT' and b.worker_token is null
+        and not exists (select 1 from payroll_remittance p where p.receipt_batch_id=b.id)
+        and not exists (select 1 from receipt_batch_item i where i.batch_id=b.id
+                        and (i.state='POSTED' or i.receipt_id is not null))
+        """;
+
+    public List<RegisterRow> list(AppUserPrincipal a, String search, int page) {
+        String order = com.sacco.mvp.support.ResourceTableSort.order("receipt-batches",
+                Map.of("title","title","created","created_at","status","state"), "id", "created_at desc,id");
+        return jdbc.query("select b.id,b.title,b.created_at,b.state,b.version,(" + DELETABLE + """
+                ) as deletable from receipt_batch b
+                where b.sacco_id=? and b.station_id=? and strpos(lower(b.title),?)>0 order by
+                """ + order + " limit 26 offset ?",
+                (r,n) -> new RegisterRow(r.getObject("id",UUID.class),r.getString("title"),
+                        r.getObject("created_at",OffsetDateTime.class),r.getString("state"),
+                        r.getInt("version"),r.getBoolean("deletable")),
+                a.getMemberId(),a.getSaccoId(),a.getStationId(),search.toLowerCase(Locale.ROOT),page*25);
+    }
+
+    public boolean deleteDraft(Batch batch) {
+        // The caller holds the batch lock used by edits, validation and posting.
+        jdbc.update("""
+                delete from receipt_batch_item i using receipt_batch b
+                where i.batch_id=b.id and b.id=? and b.sacco_id=? and b.station_id=? and b.version=? and
+                """ + DELETABLE, batch.id(), batch.institution(), batch.branch(), batch.version(), batch.owner());
+        return jdbc.update("""
+                delete from receipt_batch b where b.id=? and b.sacco_id=? and b.station_id=? and b.version=? and
+                """ + DELETABLE, batch.id(), batch.institution(), batch.branch(), batch.version(), batch.owner()) == 1;
+    }
     public Optional<Batch> find(AppUserPrincipal a,UUID id,boolean lock){return jdbc.query("select * from receipt_batch where id=? and sacco_id=? and station_id=?"+(lock?" for update":""),this::batch,id,a.getSaccoId(),a.getStationId()).stream().findFirst();}
     public Summary summary(Batch b){return jdbc.query("select count(*) receipts,count(*) filter(where state='POSTED') posted,count(*) filter(where state='READY') ready,count(*) filter(where state='FAILED') failed,coalesce(sum(total),0) total,coalesce(sum(total) filter(where state='POSTED'),0) posted_total from receipt_batch_item where batch_id=?",(r,n)->new Summary(b,r.getInt("receipts"),r.getInt("posted"),r.getInt("ready"),r.getInt("failed"),r.getBigDecimal("total"),r.getBigDecimal("posted_total")),b.id()).getFirst();}
     private static final String ITEM_SELECT = """

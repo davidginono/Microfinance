@@ -346,6 +346,44 @@ test('legacy commands retain original form, CSRF and exact selected-record targe
     assert.ok([...d.querySelectorAll('.resource-table-record-actions button')].every(x=>x.disabled));
     dom.window.close();
 });
+test('repayment batches confirm the selected deletable draft and its version only', async () => {
+    const rows = '<tr data-voucher-id="blocked" data-draft-deletable="false"><td><input type="checkbox"></td><td><a>Completed</a></td><td>100</td></tr>'
+        + '<tr data-voucher-id="draft" data-draft-deletable="true" data-version="7"><td><input type="checkbox"></td><td><a>BP-123456</a></td><td>100</td></tr>';
+    const command = '<form method="post" data-table-command data-confirm-message="Delete this batch?" data-workspace-submit="recover">'
+        + '<input type="hidden" name="version"><button type="submit" data-selection-action="deleteDraft" disabled>Delete draft</button></form>';
+    const modal = readFileSync('src/main/webapp/WEB-INF/jsp/fragments/confirm-modal.jspf','utf8')
+        .replace(/<%@[^%]*%>/g,'').replace(/<spring:message[^>]*\/>/g,'');
+    const markup = '<div data-voucher-register data-base="/finance/batches/receipts">'
+        + table('receipt-batches',rows,'data-table-selection="single"').replace('<a class="app-btn btn-primary"',command+'<a class="app-btn btn-primary"')
+        + '<span data-selection-status data-empty="" data-selected="Selected"></span></div>' + modal.split('<script>')[0];
+    const {dom,window:w,document:d}=await setup(markup,voucherSource);
+    try {
+        w.eval(modal.split('<script>')[1].split('</script>')[0]);
+        const remove=d.querySelector('[data-selection-action=deleteDraft]');
+        const [blocked,draft]=d.querySelectorAll('tbody input');
+        const sent=[];
+        w.addEventListener('submit',event=>{
+            if(!event.defaultPrevented)sent.push([event.target.getAttribute('action'),event.target.elements.version.value]);
+            event.preventDefault();
+        });
+        assert.ok(remove.closest('[role=menu]'));
+        assert.equal(remove.disabled,true);
+        blocked.click();
+        assert.equal(remove.disabled,true);
+        draft.click();
+        assert.equal(remove.disabled,false);
+        remove.click();
+        assert.equal(d.querySelector('#appConfirmTitle').textContent,'BP-123456');
+        d.querySelector('#appConfirmCancel').click();
+        assert.deepEqual(sent,[]);
+        remove.click();
+        d.querySelector('#appConfirmProceed').click();
+        assert.deepEqual(sent,[['/finance/batches/receipts/draft/delete','7']]);
+        d.querySelector('[data-resource-table]').dispatchEvent(new w.CustomEvent('resource-table:reset',{bubbles:true}));
+        assert.equal(remove.disabled,true);
+    } finally {dom.window.close();}
+});
+
 test('header selection cooperates with existing voucher command rules', async () => {
     const markup = `<div data-voucher-register data-base="/vouchers">${table('vouchers','<tr data-voucher-id="1"><td><input type="checkbox"></td><td><a>V001</a></td><td>100</td></tr>', 'data-table-selection="single"')}<button data-selection-action="details" disabled>View</button><span data-selection-status data-empty="" data-selected="Selected"></span></div>`;
     const {dom, window:w, document:d} = await setup(markup,voucherSource);

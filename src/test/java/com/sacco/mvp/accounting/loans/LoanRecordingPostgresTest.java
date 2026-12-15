@@ -1699,6 +1699,59 @@ class LoanRecordingPostgresTest {
         assertThat(batches().list(operator("B2"), "", 0).rows()).isEmpty();
     }
 
+    @Test void receiptBatchDeleteIsOwnerScopedVersionedAndAuditedOnce() throws Exception {
+        var id = batches().create(actor, UUID.randomUUID());
+        int version = batches().get(actor,id).batch().version();
+        assertThat(batches().list(actor,"",0).rows().getFirst().deletable()).isTrue();
+        var colleague = operator("B1");
+        var otherBranch = operator("B2");
+        assertThat(batches().list(colleague,"",0).rows().getFirst().deletable()).isFalse();
+        for (var other : List.of(colleague,otherBranch))
+            assertThatThrownBy(() -> batches().deleteDraft(other,id,version)).isInstanceOf(AccessDeniedException.class);
+        var loan = disbursed("DELETE-DRAFT");
+        batchItem(id,receiptForm(loan));
+        assertThatThrownBy(() -> batches().deleteDraft(actor,id,version)).hasMessage("batch.error.stale");
+        var draft = batches().get(actor,id);
+        assertThat(draft.receipts()).isEqualTo(1);
+        int current = draft.batch().version();
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var start = new CountDownLatch(1);
+            Callable<Boolean> delete = () -> {
+                start.await();
+                try { batches().deleteDraft(actor,id,current); return true; }
+                catch (AccessDeniedException unavailable) { return false; }
+            };
+            var first = pool.submit(delete);
+            var second = pool.submit(delete);
+            start.countDown();
+            assertThat(List.of(first.get(15,TimeUnit.SECONDS),second.get(15,TimeUnit.SECONDS)))
+                    .containsExactlyInAnyOrder(true,false);
+        }
+        assertThat(batches().list(actor,"",0).rows()).isEmpty();
+        assertThat(jdbc.queryForObject("select count(*) from receipt_batch_item where batch_id=?",Integer.class,id)).isZero();
+        verify(context.getBean(AuditService.class)).logEvent("ACCOUNTING",id,"RECEIPT_BATCH_DRAFT_DELETED",
+                actor.getMemberId(),AuditEventStatus.SUCCESS,"Receipt batch","RECEIPT_BATCH",id.toString(),
+                institution,"B1",Map.of("title",draft.batch().title(),"version",current));
+    }
+
+    @Test void receiptBatchDeletionRejectsNonDraftStatesAndPostedHistory() {
+        seedHistoricalPolicy();
+        var id = batches().create(actor,"Protected");
+        batchItem(id,receiptForm(disbursed("DELETE-PROTECTED")));
+        processBatch(id,false);
+        var ready = batches().get(actor,id).batch();
+        assertThat(ready.state()).isEqualTo("READY");
+        assertThatThrownBy(() -> batches().deleteDraft(actor,id,ready.version())).hasMessage("batch.error.deleteDraft");
+        processBatch(id,true);
+        var completed = batches().get(actor,id).batch();
+        assertThatThrownBy(() -> batches().deleteDraft(actor,id,completed.version())).hasMessage("batch.error.deleteDraft");
+        // Editing after a partial posting can leave a DRAFT with an immutable posted item.
+        jdbc.update("update receipt_batch set state='DRAFT' where id=?",id);
+        assertThat(batches().list(actor,"",0).rows().getFirst().deletable()).isFalse();
+        assertThatThrownBy(() -> batches().deleteDraft(actor,id,completed.version())).hasMessage("batch.error.deleteDraft");
+        assertThat(batches().get(actor,id).posted()).isEqualTo(1);
+    }
+
     @Test void receiptBatchStagesRepeatedLoansAndPostsEachReceiptExactlyOnce(){
         seedHistoricalPolicy();var first=disbursed("D-BATCH-1");var second=disbursed("D-BATCH-2");var batch=batches().create(actor,"Daily collections");
         var form=receiptForm(first,second);

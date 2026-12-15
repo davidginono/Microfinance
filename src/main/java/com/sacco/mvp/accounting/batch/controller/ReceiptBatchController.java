@@ -49,6 +49,22 @@ public class ReceiptBatchController {
         flash.addFlashAttribute("successMessageCode", "batch.createSuccess");
         return "redirect:/finance/batches/receipts/" + id;
     }
+    @PostMapping("/{id}/delete")
+    @PreAuthorize("@access.requirePermissions(principal, 'ACCOUNTING_BUSINESS_VIEW', 'LOAN_RECORDING_VIEW', "
+    + "'ACCOUNTING_BUSINESS_CREATE', 'LOAN_RECORDING_POST')")
+    public String deleteDraft(@AuthenticationPrincipal AppUserPrincipal actor, @PathVariable UUID id,
+                              @RequestParam int version, @RequestParam(defaultValue="") String search,
+                              RedirectAttributes flash, Locale locale) {
+        try {
+            batches.deleteDraft(actor, id, version);
+            flash.addFlashAttribute("successMessageCode", "batch.deleteSuccess");
+        } catch (IllegalArgumentException failure) {
+            String key = "batch.error.stale".equals(failure.getMessage()) ? "batch.error.stale" : "batch.error.deleteDraft";
+            flash.addFlashAttribute("error", messages.getMessage(key, null, locale));
+        }
+        if (!search.isBlank() && search.length() <= 100) flash.addAttribute("search", search);
+        return "redirect:/finance/batches/receipts";
+    }
     @GetMapping("/{id}") public String editor(@AuthenticationPrincipal AppUserPrincipal a,@PathVariable UUID id,Model m){m.addAttribute("summary",batches.get(a,id));m.addAttribute("payrollLinked",batches.payrollLinked(a,id));m.addAttribute("today",clock.today());return "accounting/batches/editor";}
     @GetMapping("/{id}/posted")
     public String posted(@AuthenticationPrincipal AppUserPrincipal actor,@PathVariable UUID id,RedirectAttributes flash){

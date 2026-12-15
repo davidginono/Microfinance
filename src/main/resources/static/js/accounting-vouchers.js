@@ -17,18 +17,25 @@ if(register){
   buttons.forEach(button=>{
    const action=button.dataset.selectionAction;
    button.disabled=(action==='post' && next.dataset.recordPostable!=='true')
+    || (action==='deleteDraft' && next.dataset.draftDeletable!=='true')
     || (action==='topup' && next.dataset.topupEligible!=='true')
     || (action==='cancel' && (next.dataset.cancelEligible!=='true' || (next.dataset.cancelFunded==='true' && register.dataset.canCancelFunded!=='true')))
     || (['pdf','print'].includes(action) && next.dataset.recordExportable==='false');
   });
   status.textContent=status.dataset.selected+' '+next.querySelector('a').textContent;
  });
- buttons.forEach(button=>button.addEventListener('click',()=>{
-  if(!selected || button.disabled)return;
+ buttons.forEach(button=>button.addEventListener('click',event=>{
+  if(!selected || button.disabled){event.preventDefault();return;}
   const row=[...register.querySelectorAll('[data-voucher-id]')].find(row=>row.dataset.voucherId===selected);
   const url=row?.dataset.recordUrl || register.dataset.base+'/'+encodeURIComponent(selected);
   const action=button.dataset.selectionAction;
-  if(action==='post')window.WorkspaceNavigation.navigate(url+'#post-voucher');
+  if(action==='deleteDraft'){
+   if(row?.dataset.draftDeletable!=='true' || !row.querySelector('input:checked')){event.preventDefault();return;}
+   button.form.action=url+'/delete';
+   button.form.elements.namedItem('version').value=row.dataset.version;
+   button.form.dataset.confirmTitle=row.querySelector('a').textContent;
+  }
+  else if(action==='post')window.WorkspaceNavigation.navigate(url+'#post-voucher');
   else if(action==='topup')window.WorkspaceNavigation.navigate(register.dataset.base+'/new?topUpLoanId='+encodeURIComponent(selected));
   else if(action==='cancel')window.WorkspaceNavigation.navigate(url+'/cancel');
   else if(action==='print')window.printExport(url+'/print',button);

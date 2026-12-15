@@ -11,6 +11,8 @@ The staff sidebar provides **Batch Processing → Repayment Batch Processing** a
 
 Choose **Create batch** in the register to open a new draft. The system assigns its name in `BP-XXXXXX` format.
 
+To remove a draft you created, select its checkbox and choose **Actions → Delete draft**. Check the batch name before confirming. This removes the batch and all its unposted receipts and records an audit event. The same permissions as creating a batch are required. Payroll batches and batches with any posted receipt cannot be deleted, even if the remaining items are in draft. If the batch has changed since you selected it, review the updated batch first.
+
 ## Excel entry
 
 Open a batch you own and choose **Import repayments**. **Download template** lists eligible individual and joint group loans in your branch. Search by Loan ID or client to narrow the list. The Loan ID dropdown updates the client and first unpaid scheduled instalment shown for reference. Fill in the actual amount received, payment date and collection reference. Enter dates as YYYY-MM-DD and keep references as text to preserve leading zeros. Leave payment cells blank on rows you are skipping.
