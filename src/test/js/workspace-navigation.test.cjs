@@ -16,11 +16,11 @@ document.querySelector('#command').onclick=()=>window.commands.push(label);
 `;
 const discard=`<div id="accounting-discard-modal" hidden><div role="dialog" tabindex="-1"><button data-accounting-keep>Keep editing</button><div class="app-modal-actions"><button data-accounting-keep>Keep</button><button data-accounting-discard>Discard</button></div></div></div>`;
 function html(title,guard=false){return `<!doctype html><html lang="en"><head><title>${title}</title><meta name="_csrf" content="${title}-csrf"><script src="/js/workspace-navigation.js" data-workspace-navigation></script><script src="/js/shell.js" defer></script><script src="/js/page.js" defer></script>${guard?'<script src="/js/accounting-form-ux.js" defer></script>':''}</head><body class="aws-console" data-navigation-loading="Loading workspace" data-navigation-error="Could not load" data-navigation-retry="Try again"><nav id="shellTopNav">Header</nav><aside id="appSidebar"><a href="/admin/dashboard">Dashboard</a><a href="/admin/users">Users</a><a href="/admin/settings-controls?section=loan">Products</a></aside><main class="shell-main"><h1 class="erp-page-title">${title}</h1><form class="accounting-create-form"><input name="name" value="Original"><button type="submit">Save</button></form><button id="command">Command</button></main>${guard?discard:''}</body></html>`;}
-async function setup({guard=false,holdNavigation=false,pageScript=init,assets={}}={}){
- const requests=[],failures=[],pages=new Map([['/admin/dashboard',html('Dashboard',guard)],['/admin/users',html('Users')],['/admin/settings-controls?section=loan',html('Products')]]);
+async function setup({guard=false,holdNavigation=false,pageScript=init,assets={},render=html}={}){
+ const requests=[],failures=[],pages=new Map([['/admin/dashboard',render('Dashboard',guard)],['/admin/users',render('Users')],['/admin/settings-controls?section=loan',render('Products')]]);
  const resources={interceptors:[requestInterceptor(request=>{const name=new URL(request.url).pathname.split('/').pop();if(assets[name])return assets[name](request);return new Response(name==='page.js'?pageScript:read(name),{headers:{'Content-Type':'application/javascript'}});})]};
  const console=new VirtualConsole();console.on('jsdomError',error=>failures.push(error));
- const dom=new JSDOM(html('Dashboard',guard),{url:'http://localhost/admin/dashboard',runScripts:'dangerously',resources,pretendToBeVisual:true,virtualConsole:console,beforeParse(w){
+ const dom=new JSDOM(pages.get('/admin/dashboard'),{url:'http://localhost/admin/dashboard',runScripts:'dangerously',resources,pretendToBeVisual:true,virtualConsole:console,beforeParse(w){
    for(const key of ['initialized','commands','ready','loaded','hidden','late'])w[key]=[];
    w.matchMedia=()=>({matches:false,addEventListener(){}});w.scrollTo=()=>{};w.HTMLElement.prototype.scrollTo=()=>{};
    w.fetch=(url,options={})=>{const target=new URL(url,w.location.href),item={url:target,options};requests.push(item);if(target.pathname.startsWith('/card/') || (holdNavigation && (target.pathname==='/admin/users' || options.method==='POST')))return new Promise(resolve=>item.resolve=resolve);if(target.pathname==='/pending')return new Promise(()=>{});return Promise.resolve({ok:pages.has(target.pathname+target.search),url:target.href,headers:{get:()=> 'text/html'},text:async()=>pages.get(target.pathname+target.search) || '<h1>Denied</h1>'});};
@@ -411,6 +411,35 @@ test('sidebar switches JSP documents in place, initializes destination controls 
   d.dispatchEvent(new w.Event('workspace:test'));d.querySelector('#command').click();assert.deepEqual([...w.commands],['Users','Users']);
   await w.WorkspaceNavigation.visit('/admin/dashboard');d.dispatchEvent(new w.Event('workspace:test'));
   assert.deepEqual([...w.commands],['Users','Users','Dashboard']);assert.deepEqual([...w.hidden],['Dashboard','Users']);assert.equal(failures.length,0);
+ }finally{dom.window.close();}
+});
+
+test('a slow first sidebar visit opens on the original click', async t=>{
+ const header=fs.readFileSync('src/main/webapp/WEB-INF/jsp/fragments/header.jspf','utf8');
+ const [root,layout]=header.match(/<div [^>]*class="(?:aws-console-root|aws-app-shell) [^"]*"[^>]*>/g);
+ // Native loads have body scripts. The navigation runtime removes them from incoming markup.
+ const render=title=>html(title)
+  .replace('<nav id="shellTopNav">','<script></script>\n'+root+'<nav id="shellTopNav">')
+  .replace('<aside id="appSidebar">','<script></script>\n'+layout+'<aside id="appSidebar">')
+  .replace('</main>','</main></div></div>');
+ const {dom,w,d,requests,pages}=await setup({holdNavigation:true,render});
+ try{
+  const topbar=d.querySelector('#shellTopNav'),sidebar=d.querySelector('#appSidebar');
+  t.mock.timers.enable({apis:['setTimeout']});
+  d.querySelector('#appSidebar a[href="/admin/users"]').click();
+  const [request]=requests.filter(item=>item.url.pathname==='/admin/users');
+  t.mock.timers.tick(21000);
+  assert.equal(request.options.signal.aborted,false);
+  assert.ok(d.querySelector('#workspace-navigation-feedback[role="status"]'));
+  t.mock.timers.reset();
+
+  request.resolve(new Response(pages.get('/admin/users'),{headers:{'Content-Type':'text/html'}}));
+  await until(()=>w.loaded.includes('Users') && !w.WorkspaceNavigation.restoring);
+  assert.equal(w.location.pathname,'/admin/users');
+  assert.equal(d.querySelector('#shellTopNav'),topbar);
+  assert.equal(d.querySelector('#appSidebar'),sidebar);
+  assert.equal(d.querySelector('#workspace-navigation-feedback'),null);
+  assert.equal(requests.filter(item=>item.url.pathname==='/admin/users').length,1);
  }finally{dom.window.close();}
 });
 

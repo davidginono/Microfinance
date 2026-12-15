@@ -396,7 +396,8 @@
         highlightSidebarLink(options.sidebarLink);
         let didCommit=false,initialized=false,staged;
         const recover=options.submission?.form?.dataset.workspaceSubmit==='recover';
-        const timeout=timers.setTimeout(()=>controller.abort(),20000);
+        // A first GET can still be rendering its JSP. A newer visit can always cancel it.
+        const submissionTimeout=options.submission ? timers.setTimeout(()=>controller.abort(),20000) : null;
         const sourceMain=document.querySelector('.shell-main');
         if(sourceMain && !sourceMain.hasAttribute('aria-busy')){
             scrollPositions.delete(viewKey);scrollPositions.set(viewKey,{top:sourceMain.scrollTop,left:sourceMain.scrollLeft});
@@ -507,7 +508,7 @@
                 else feedback(true,url.href,options);
             }
         }finally{
-            clearTimeout(timeout);
+            if(submissionTimeout!==null)clearTimeout(submissionTimeout);
             if(!didCommit)staged?.forEach(link=>link.remove());
             if(didCommit){
                 booting=false;committing=false;

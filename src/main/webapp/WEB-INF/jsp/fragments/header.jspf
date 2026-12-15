@@ -68,7 +68,7 @@
         document.documentElement.classList.add("shell-sidebar-collapsed");
     }
 </script>
-<div class="aws-console-root min-h-screen w-full max-w-full">
+<div id="shellConsoleRoot" class="aws-console-root min-h-screen w-full max-w-full">
 <nav id="shellTopNav" class="app-topbar fixed inset-x-0 top-0 z-50">
     <div class="app-topbar-inner flex items-center justify-between gap-2 px-2.5 py-0 sm:gap-3 sm:px-3 lg:px-4">
         <div class="app-topbar-left flex min-w-0 items-center gap-2 sm:gap-2.5">
@@ -315,7 +315,7 @@
 <div id="appToastContainer" class="pointer-events-none fixed right-4 top-[calc(var(--shell-nav-height)+0.75rem)] z-[140] flex w-[min(100vw-1rem,24rem)] max-w-full flex-col gap-3 sm:right-5 sm:top-[calc(var(--shell-nav-height)+1rem)]" aria-live="polite" aria-atomic="false"></div>
 <div id="workspace-flashbar-live" class="sr-only" aria-live="polite" aria-atomic="true"></div>
 <div id="sidebarOverlay" class="fixed inset-0 z-40 hidden bg-slate-900/45 lg:hidden"></div>
-<div class="aws-app-shell relative min-h-screen">
+<div id="shellWorkspaceLayout" class="aws-app-shell relative min-h-screen">
 <script>window.currentAdminScopeStation = '${not empty adminScope ? adminScope.stationId : ""}';</script>
 <script src="<c:url value='/js/live-search.js' />"></script>
 <script src="<c:url value='/js/shell.js' />" defer></script>
