@@ -105,7 +105,7 @@
                             <a href="/admin/settings-controls?section=loan" class="shell-sidebar-subitem ${((requestUri eq '/admin/settings-controls' and (empty param.section or param.section eq 'loan') and param.custom ne 'true') or requestUri eq '/admin/loan-products' or (fn:startsWith(requestUri, '/admin/settings-controls/loan-products/'))) ? 'shell-nav-active' : ''}"><spring:message code="menu.admin.settings.loanProducts" /></a>
                             </sec:authorize>
                             <sec:authorize access="@access.has(principal,'APPROVAL_FLOW_VIEW')">
-                                <a href="/admin/settings-controls?section=loan&amp;custom=true" class="shell-sidebar-subitem ${requestUri eq '/admin/settings-controls' and param.custom eq 'true' ? 'shell-nav-active' : ''}"><spring:message code="menu.admin.settings.customisedLoan" /></a>
+                                <a href="/admin/settings-controls?section=loan&amp;custom=true" class="shell-sidebar-subitem ${requestUri eq '/admin/settings-controls' and param.custom eq 'true' ? 'shell-nav-active' : ''}"><spring:message code="workflows.custom" /></a>
                             </sec:authorize>
                             <c:if test="${institutionAdmin and canViewApprovalWorkflows}">
                                 <%@ include file="approval-workflows-link.jspf" %>

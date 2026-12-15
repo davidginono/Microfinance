@@ -29,6 +29,6 @@ WITH admins AS (
 INSERT INTO audit_log(id, entity_type, entity_id, action, actor_member_id, event_status, sacco_id, station_id,
                       action_description, reference_type, reference_value, before_state, after_state, created_at)
 SELECT gen_random_uuid(), 'MEMBER', a.id, 'SYSTEM_ADMIN_WORKFLOW_VIEW', NULL, 'SUCCESS', a.sacco_id, a.station_id,
-       'Granted default access to view approval workflows', 'MIGRATION', 'V226',
+       'Granted default access to view approval workflows', 'MIGRATION', 'V227',
        jsonb_build_object('APPROVAL_WORKFLOWS_VIEW', false), jsonb_build_object('APPROVAL_WORKFLOWS_VIEW', true), now()
 FROM admins a JOIN (SELECT member_id FROM matrix_grants UNION ALL SELECT member_id FROM legacy_grants) g ON g.member_id = a.id;

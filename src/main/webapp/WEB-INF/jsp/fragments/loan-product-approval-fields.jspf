@@ -29,7 +29,7 @@
     </label>
 </div>
 <div data-review-steps><div class="erp-table-scroll">
-    <table class="erp-table" data-table-sort-mode="none" data-table-sort-reason="editor">
+    <table class="erp-table" aria-label="<spring:message code='workflows.area.LOANS' /> · <spring:message code='admin.settings.workflow.title' />" data-table-sort-mode="none" data-table-sort-reason="editor">
         <thead><tr><th>#</th><th><spring:message code="loanGroups.group" /></th><th><spring:message code="loanGroups.action" /></th><th><spring:message code="loanGroups.count" /></th></tr></thead>
         <tbody><c:forEach begin="0" end="${canConfigureLoanApproval?9:(empty groupRuleForm.groups?0:fn:length(groupRuleForm.groups)-1)}" var="approvalStep">
             <tr data-review-step><td>${approvalStep + 1}</td><td>

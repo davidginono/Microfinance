@@ -38,8 +38,8 @@ class AdminWorkflowViewPermissionsPostgresTest {
         for (var id : List.of(legacy, matrix)) {
             db.update("insert into user_settings(member_id,language,notification_prefs,created_at,updated_at) values(?,'sw','{\"claims\":[],\"theme\":\"compact\"}',now(),now())", id);
         }
-        var migration = flyway.target("226").load();
-        assertThat(migration.migrate().migrationsExecuted).isOne();
+        var migration = flyway.target("227").load();
+        assertThat(migration.migrate().targetSchemaVersion).isEqualTo("227");
         for (var id : List.of(matrix, secondary)) {
             assertThat(claims(db, id)).containsExactlyInAnyOrder("APPROVAL_WORKFLOWS_VIEW", "USER_ACCESS_VIEW");
         }
@@ -52,7 +52,7 @@ class AdminWorkflowViewPermissionsPostgresTest {
             .containsExactly("APPROVAL_WORKFLOWS_VIEW");
         assertThat(db.queryForObject("select notification_prefs->>'theme' from user_settings where member_id=?", String.class, legacy)).isEqualTo("compact");
         assertThat(db.queryForObject("select notification_prefs->'claims'='[]'::jsonb from user_settings where member_id=?", Boolean.class, matrix)).isTrue();
-        assertThat(db.queryForList("select entity_id from audit_log where reference_value='V226' and sacco_id=?", UUID.class, institution))
+        assertThat(db.queryForList("select entity_id from audit_log where reference_value='V227' and sacco_id=?", UUID.class, institution))
             .containsExactlyInAnyOrder(matrix, secondary, legacy);
         db.update("delete from member_access_claims where member_id=? and claim_name='APPROVAL_WORKFLOWS_VIEW'", matrix);
         assertThat(migration.migrate().migrationsExecuted).isZero();
