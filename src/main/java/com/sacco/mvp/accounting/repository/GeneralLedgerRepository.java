@@ -44,6 +44,11 @@ public class GeneralLedgerRepository {
     }
 
     public List<Choice> eligibleReviewers(AppUserPrincipal actor,Operation op,String query,UUID selected,String group,UUID exclude) {
+        return eligibleReviewers(actor,op,query,selected,group,exclude,50,0);
+    }
+
+    public List<Choice> eligibleReviewers(AppUserPrincipal actor,Operation op,String query,UUID selected,String group,UUID exclude,
+                                          int limit,int offset) {
         return jdbc.query("""
             select m.id,m.full_name from members m where m.sacco_id=? and (? or m.station_id=?)
               and m.id is distinct from ?::uuid and m.status='ACTIVE' and m.position not in ('MEMBER','ADMIN') and not coalesce(m.is_member,false)
@@ -54,9 +59,9 @@ public class GeneralLedgerRepository {
                   where not exists(select 1 from member_access_claims c where c.member_id=m.id and c.claim_name=permission))
               and (?::text is null or m.position=? or exists(select 1 from member_staff_roles g where g.member_id=m.id and g.role_name=?))
               and ((?::uuid is not null and m.id=?) or (?::uuid is null and strpos(lower(m.full_name||' '||coalesce(m.staff_no,'')),lower(?))>0))
-              order by m.full_name,m.id limit 50
+              order by m.full_name,m.id limit ? offset ?
             """,(r,n)->new Choice(r.getObject(1,UUID.class),r.getString(2)),actor.getSaccoId(),op.institutionWide(),actor.getStationId(),
-            exclude,op.decisionClaim+","+op.viewClaims(),group,group,group,selected,selected,selected,query);
+            exclude,op.decisionClaim+","+op.viewClaims(),group,group,group,selected,selected,selected,query,limit,offset);
     }
 
     public boolean reviewerAllowed(AppUserPrincipal actor,String workflow,UUID request) {

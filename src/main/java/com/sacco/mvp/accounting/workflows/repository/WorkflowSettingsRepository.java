@@ -42,6 +42,10 @@ public class WorkflowSettingsRepository {
         return ledger.eligibleReviewers(actor,op,query,selected,group,null);
     }
 
+    public List<Choice> reviewers(AppUserPrincipal actor,Operation op,String query,int page) {
+        return ledger.eligibleReviewers(actor,op,query,null,null,null,26,page*25);
+    }
+
     public List<Choice> products(AppUserPrincipal a,String query,UUID selected) {
         return jdbc.query("""
             select id,coalesce(nullif(product_name,''),loan_type) as label from loan_product_settings where sacco_id=? and not custom_recording_configuration

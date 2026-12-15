@@ -1,33 +1,79 @@
 <%@ page pageEncoding="UTF-8" %>
-<c:choose><c:when test="${empty product}">
-    <section class="erp-resource-section"><h2><spring:message code="workflows.product"/></h2>
-        <form method="get" class="erp-form-field"><label><spring:message code="workflows.findProduct"/>
-            <input class="aws-control" name="search" maxlength="100" value="<c:out value='${search}'/>"/></label>
-            <button class="app-btn btn-neutral" type="submit"><spring:message code="workflows.find"/></button>
+<c:choose>
+    <c:when test="${empty product}">
+        <section class="erp-resource-section">
+            <h2><spring:message code="workflows.product"/></h2>
+            <form method="get" class="workflow-filter" action="${workflowRoot}/PENALTIES">
+                <label><spring:message code="workflows.findProduct"/>
+                    <input class="aws-control" type="search" name="search" maxlength="100" value="<c:out value='${search}'/>"/>
+                </label>
+                <button class="app-btn btn-neutral" type="submit"><spring:message code="workflows.find"/></button>
+            </form>
+            <c:choose>
+                <c:when test="${empty products}"><p><spring:message code="workflows.noProducts"/></p></c:when>
+                <c:otherwise>
+                    <ul class="workflow-products">
+                        <c:forEach items="${products}" var="p">
+                            <li><a class="resource-table-id-link" href="${workflowRoot}/PENALTIES?product=${p.id}"><c:out value="${p.name}"/></a></li>
+                        </c:forEach>
+                    </ul>
+                </c:otherwise>
+            </c:choose>
+        </section>
+    </c:when>
+    <c:otherwise>
+        <section class="erp-resource-section">
+            <h2><spring:message code="workflows.applies"/></h2>
+            <dl class="erp-detail-facts erp-detail-facts--two-columns">
+                <div><dt><spring:message code="workflows.branch"/></dt><dd><c:out value="${branch}"/></dd></div>
+                <div><dt><spring:message code="workflows.product"/></dt><dd><c:out value="${product.name}"/></dd></div>
+            </dl>
+        </section>
+        <form method="post" action="${workflowRoot}/penalties" data-workspace-submit="recover" class="accounting-form accounting-create-form">
+            <input type="hidden" name="${_csrf.parameterName}" value="${_csrf.token}"/>
+            <input type="hidden" name="product" value="${product.id}"/>
+            <input type="hidden" name="revision" value="${penaltySetup.revision}"/>
+            <c:forEach items="${['posting','resume']}" var="routeKey">
+                <section class="erp-resource-section" data-review-steps aria-labelledby="workflow-${routeKey}">
+                    <h2 id="workflow-${routeKey}"><spring:message code="penalty.route.${routeKey}"/></h2>
+                    <c:set var="steps" value="${penaltySetup[routeKey]}"/>
+                    <c:choose>
+                        <c:when test="${canEdit}">
+                            <c:forEach begin="0" end="9" var="i">
+                                <div data-review-step ${i>0 and i>=fn:length(steps)?'hidden':''}>
+                                    <label><spring:message code="penalty.group"/> ${i+1}
+                                        <select class="aws-control" name="${routeKey}[${i}].group">
+                                            <option value=""><spring:message code="workflows.selectGroup"/></option>
+                                            <c:forEach items="${userGroups}" var="g">
+                                                <option value="${g}" ${i<fn:length(steps) and steps[i].group==g?'selected':''}><spring:message code="userGroup.${g}"/></option>
+                                            </c:forEach>
+                                        </select>
+                                    </label>
+                                    <label><spring:message code="penalty.count"/>
+                                        <input class="aws-control" type="number" min="1" max="10" name="${routeKey}[${i}].count" value="${i<fn:length(steps)?steps[i].count:''}"/>
+                                    </label>
+                                </div>
+                            </c:forEach>
+                            <%@ include file="../../fragments/review-step-actions.jspf" %>
+                        </c:when>
+                        <c:otherwise>
+                            <c:if test="${empty steps}"><p><spring:message code="workflows.noSteps"/></p></c:if>
+                            <c:forEach items="${steps}" var="step" varStatus="row">
+                                <dl class="erp-detail-facts erp-detail-facts--two-columns">
+                                    <div><dt><spring:message code="penalty.group"/> ${row.count}</dt><dd><spring:message code="userGroup.${step.group}"/></dd></div>
+                                    <div><dt><spring:message code="penalty.count"/></dt><dd><c:out value="${step.count}"/></dd></div>
+                                </dl>
+                            </c:forEach>
+                        </c:otherwise>
+                    </c:choose>
+                </section>
+            </c:forEach>
+            <c:if test="${canEdit}">
+                <div class="accounting-actions accounting-form-actions">
+                    <a class="app-btn btn-neutral" href="${workflowRoot}/PENALTIES"><spring:message code="common.cancel"/></a>
+                    <button type="submit" class="app-btn btn-primary"><spring:message code="kyc.saveChanges"/></button>
+                </div>
+            </c:if>
         </form>
-        <ul>
-        <c:forEach items="${products}" var="p"><li><a class="resource-table-id-link" href="?product=${p.id}"><c:out value="${p.name}"/></a></li></c:forEach></ul>
-        <c:if test="${empty products}"><p><spring:message code="workflows.noProducts"/></p></c:if>
-    </section>
-</c:when><c:otherwise>
-<section class="erp-resource-section"><h2><c:out value="${product.name}"/></h2>
-    <form method="post" action="${workflowRoot}/penalties" data-workspace-submit="recover">
-        <input type="hidden" name="${_csrf.parameterName}" value="${_csrf.token}"/><input type="hidden" name="product" value="${product.id}"/>
-        <input type="hidden" name="revision" value="${penaltySetup.revision}"/>
-        <c:forEach items="${['posting','resume']}" var="routeKey">
-            <fieldset data-review-steps class="erp-resource-section" ${canEdit?'':'disabled'}><legend><spring:message code="penalty.route.${routeKey}"/></legend>
-            <c:set var="steps" value="${penaltySetup[routeKey]}"/>
-            <c:forEach begin="0" end="${canEdit?9:(empty steps?0:fn:length(steps)-1)}" var="i">
-                <div data-review-step class="erp-form-field"><label><spring:message code="penalty.group"/> ${i+1}
-                    <select class="aws-control" name="${routeKey}[${i}].group"><option value="">—</option>
-                    <c:forEach items="${userGroups}" var="g"><option value="${g}" ${i<fn:length(steps) and steps[i].group==g?'selected':''}><spring:message code="userGroup.${g}"/></option></c:forEach></select></label>
-                    <label><spring:message code="penalty.count"/><input class="aws-control" type="number" min="1" max="10"
-                        name="${routeKey}[${i}].count" value="${i<fn:length(steps)?steps[i].count:''}"/></label></div>
-            </c:forEach><c:if test="${canEdit}"><%@ include file="../../fragments/review-step-actions.jspf" %></c:if></fieldset>
-        </c:forEach>
-        <c:if test="${canEdit}"><div class="erp-form-actions"><a class="app-btn btn-neutral" href="${workflowRoot}/PENALTIES"><spring:message code="common.cancel"/></a>
-            <button type="submit" class="app-btn btn-primary"><spring:message code="common.save"/></button></div></c:if>
-    </form>
-</section>
-</c:otherwise></c:choose>
-<script src="<c:url value='/js/workflow-settings.js'/>" defer></script>
+    </c:otherwise>
+</c:choose>

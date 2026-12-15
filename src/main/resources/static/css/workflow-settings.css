@@ -1,0 +1,29 @@
+.workflow-settings form,
+.workflow-settings [data-review-steps] {
+    display: grid;
+    gap: 20px;
+    min-width: 0;
+}
+
+.workflow-settings .workflow-filter,
+.workflow-settings [data-review-step]:not([hidden]) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 12px;
+    max-width: 728px;
+}
+
+.workflow-settings .workflow-filter { margin-bottom: 20px; }
+.workflow-settings .workflow-filter label,
+.workflow-settings [data-review-step] label:first-child { flex: 1 1 260px; }
+.workflow-settings [data-review-step] label:last-child { flex: 1 1 135px; }
+.workflow-settings :is(label, [data-reviewer]):not([hidden]) {
+    display: grid;
+    min-width: 0;
+    gap: 6px;
+}
+.workflow-settings :is(.aws-control, .neo-select) { width: 100%; min-width: 0; }
+.workflow-settings [data-step-actions]:not([hidden]) { display: flex; flex-wrap: wrap; gap: 8px; }
+.workflow-settings [hidden] { display: none !important; }
+.workflow-settings .workflow-products { display: grid; gap: 12px; padding: 0; list-style: none; }

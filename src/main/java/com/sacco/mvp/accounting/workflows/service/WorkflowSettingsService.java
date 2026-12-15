@@ -41,10 +41,7 @@ public class WorkflowSettingsService {
         if (id==null) throw error("product");
         return rules.products(actor,"",id).stream().findFirst().orElseThrow(()->error("product"));
     }
-    public boolean canEdit(AppUserPrincipal actor,Area area,Operation op) {
-        return missingEditClaims(actor,area,op).isEmpty();
-    }
-    private List<UserClaim> missingEditClaims(AppUserPrincipal actor,Area area,Operation op) {
+    public List<UserClaim> missingEditClaims(AppUserPrincipal actor,Area area,Operation op) {
         var claims=access.actorClaims(actor);
         var required=new ArrayList<>(List.of("APPROVAL_WORKFLOWS_VIEW","APPROVAL_WORKFLOWS_CONFIGURE"));
         if(op!=null && op.configureClaim!=null) required.add(op.configureClaim);
@@ -57,6 +54,12 @@ public class WorkflowSettingsService {
         }
         if(area==Area.PENALTIES) required.add("LOAN_PENALTIES_CONFIGURE");
         return required.stream().map(UserClaim::valueOf).filter(claim->!claims.contains(claim)).toList();
+    }
+
+    public List<Choice> reviewers(AppUserPrincipal actor,Operation op,String query,int page) {
+        requireEdit(actor,op.area,op);
+        if(page<0 || page>10000) throw error("input");
+        return rules.reviewers(actor,op,search(query),page);
     }
 
     public List<Choice> staff(AppUserPrincipal actor,Operation op,String query,UUID selected) {

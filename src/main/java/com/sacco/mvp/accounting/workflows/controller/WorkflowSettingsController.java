@@ -5,7 +5,13 @@ import com.sacco.mvp.accounting.workflows.dto.WorkflowSettings.*;
 import com.sacco.mvp.accounting.workflows.service.WorkflowSettingsService;
 import com.sacco.mvp.domain.Position;
 import com.sacco.mvp.security.AppUserPrincipal;
+import com.sacco.mvp.security.MissingPermissionException;
+import com.sacco.mvp.web.WorkspaceDenial;
+import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.MessageSource;
+import org.springframework.http.CacheControl;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Controller;
@@ -23,6 +29,8 @@ import java.util.*;
 public class WorkflowSettingsController {
     private static final String ROOT="/finance/approval-workflows";
     private final WorkflowSettingsService workflows;
+    private final MessageSource messages;
+    private final HttpServletRequest request;
 
     @InitBinder("penaltySetup") void bindPenalty(WebDataBinder b) {
         b.setAutoGrowCollectionLimit(10);
@@ -46,7 +54,7 @@ public class WorkflowSettingsController {
         m.addAttribute("branch",a.getStationId());
         m.addAttribute("userGroups",Position.staffAssignableRoles().stream().filter(g->g!=Position.ADMIN).toList());
         if (area==Area.PENALTIES) {
-            m.addAttribute("canEdit",workflows.canEdit(a,area,null));
+            editAccess(a,area,null,m);
             m.addAttribute("search",search);
             if (product==null) m.addAttribute("products",workflows.products(a,search));
             else {
@@ -59,6 +67,7 @@ public class WorkflowSettingsController {
             if(op.area!=area) throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST);
             m.addAttribute("operations",operations);
             m.addAttribute("op",op);
+            boolean canEdit=editAccess(a,area,op,m);
             if(area==Area.YEAR_CLOSE) {
                 var years=workflows.years(a);
                 m.addAttribute("years",years);
@@ -68,8 +77,6 @@ public class WorkflowSettingsController {
             if(area!=Area.YEAR_CLOSE || year!=null) {
                 var settings=workflows.settings(a,op,year);
                 m.addAttribute("settings",settings);
-                boolean canEdit=workflows.canEdit(a,area,op);
-                m.addAttribute("canEdit",canEdit);
                 if(canEdit) {
                     var input=(Update)m.asMap().get("input");
                     m.addAttribute("search",search);
@@ -78,6 +85,23 @@ public class WorkflowSettingsController {
             }
         }
         return "accounting/workflows/section";
+    }
+
+    private boolean editAccess(AppUserPrincipal actor,Area area,Operation operation,Model model) {
+        var missing=workflows.missingEditClaims(actor,area,operation);
+        model.addAttribute("canEdit",missing.isEmpty());
+        if(!missing.isEmpty()) {
+            model.addAttribute("editNotice",WorkspaceDenial.describe(request,messages,
+                new MissingPermissionException(missing,false),true));
+        }
+        return missing.isEmpty();
+    }
+
+    @GetMapping("/reviewers")
+    public ResponseEntity<List<Choice>> reviewers(@AuthenticationPrincipal AppUserPrincipal actor,
+            @RequestParam Operation operation,@RequestParam(defaultValue="") String search,
+            @RequestParam(defaultValue="0") int page) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(workflows.reviewers(actor,operation,search,page));
     }
 
     @PostMapping("/rule")

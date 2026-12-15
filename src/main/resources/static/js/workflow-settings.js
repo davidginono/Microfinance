@@ -34,15 +34,24 @@
         for (const form of document.querySelectorAll('[data-workflow-rule]')) {
             if (form.dataset.workflowReady) continue;
             form.dataset.workflowReady = 'true';
+            const staff = form.querySelector('[data-reviewer-url]');
+            if (staff && window.VoucherSelect && window.NeoSelect) {
+                window.VoucherSelect.bind(staff, {
+                    url: () => staff.dataset.reviewerUrl,
+                    choice: item => ({value: item.id, label: item.name}),
+                    error: staff.dataset.error
+                });
+            }
             const refresh = () => {
                 form.querySelectorAll('[data-reviewer]').forEach(field => {
                     const show = field.dataset.reviewer === form.elements.mode.value;
                     field.hidden = !show;
-                    field.querySelector('select').disabled = !show;
-                    field.querySelector('select').required = show;
+                    const select = field.querySelector('select');
+                    select.disabled = !show;
+                    select.required = show;
                 });
             };
-            form.addEventListener('change', refresh);
+            form.elements.mode.addEventListener('change', refresh);
             refresh();
         }
     }
