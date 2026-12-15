@@ -1,0 +1,38 @@
+<%@ page pageEncoding="UTF-8" %>
+<article class="reference-document penalty-report-document">
+    <header>
+        <h2 id="stoppage-document-title"><c:out value="${stoppageDocument.title}" /></h2>
+        <c:forEach items="${stoppageDocument.header}" var="line"><p><c:out value="${line}" /></p></c:forEach>
+        <p class="reference-stamp"><c:out value="${stoppageDocument.cutoff}" /></p>
+    </header>
+    <dl class="penalty-report-summary">
+        <c:forEach items="${stoppageDocument.summary}" var="metric">
+            <div><dt><c:out value="${metric.label}" /></dt><dd>${metric.value}</dd></div>
+        </c:forEach>
+    </dl>
+    <div class="erp-table-scroll penalty-report-table-scroll" role="region" aria-labelledby="stoppage-document-title" tabindex="0">
+        <table class="reference-table" data-table-sort-mode="none" data-table-sort-reason="document">
+            <colgroup>
+                <c:forEach items="${stoppageDocument.columns}" var="column"><col style="width:${column.width}%" /></c:forEach>
+            </colgroup>
+            <thead><tr>
+                <c:forEach items="${stoppageDocument.columns}" var="column"><th scope="col"><c:out value="${column.label}" /></th></c:forEach>
+            </tr></thead>
+            <tbody>
+                <c:forEach items="${stoppageDocument.rows}" var="row">
+                    <tr><c:forEach items="${row.cells}" var="cell" varStatus="position">
+                        <td><c:choose>
+                            <c:when test="${position.first and canOpenPenalty}">
+                                <a class="resource-table-id-link" href="<c:url value='/finance/overdue-penalties/${row.loan}' />"><c:out value="${cell}" /></a>
+                            </c:when>
+                            <c:otherwise><c:out value="${cell}" /></c:otherwise>
+                        </c:choose></td>
+                    </c:forEach></tr>
+                </c:forEach>
+                <c:if test="${empty stoppageDocument.rows}">
+                    <tr><td class="penalty-report-empty" colspan="${stoppageDocument.columns.size()}"><div class="resource-table-empty-message"><c:out value="${stoppageDocument['empty']}" /></div></td></tr>
+                </c:if>
+            </tbody>
+        </table>
+    </div>
+</article>

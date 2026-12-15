@@ -79,10 +79,11 @@ class AwsConsoleViewContractTest {
                 return;
             }
             if (isStandalonePrintView(path)) {
-                boolean statement = path.getParent().getFileName().toString().equals("statements");
-                boolean management = path.getParent().getFileName().toString().equals("management");
+                String section = path.getParent().getFileName().toString();
+                boolean statement = section.equals("statements");
+                boolean management = section.equals("management") || section.equals("penalties");
                 String prefix = management ? "management" : statement ? "financial-statement" : path.getFileName().toString().equals("statement-print.jsp") ? "client-statement"
-                    : path.getParent().getFileName().toString().equals("vouchers") ? "voucher" : "loan";
+                    : section.equals("vouchers") ? "voucher" : "loan";
                 assertThat(view).as(path.toString())
                     .containsIgnoringCase("<!doctype html>")
                     .contains("name=\"viewport\"", prefix + "-print")
@@ -398,6 +399,7 @@ class AwsConsoleViewContractTest {
     private static boolean isStatementDocumentPreview(Path path) {
         // Reference financial stationery intentionally retains its own typography and columns.
         return path.normalize().equals(JSP_ROOT.resolve("accounting/penalties/report-preview.jsp"))
+            || path.normalize().equals(JSP_ROOT.resolve("accounting/penalties/report-document.jspf"))
             || path.normalize().equals(JSP_ROOT.resolve("accounting/statements/preview.jsp").normalize())
             || path.normalize().equals(JSP_ROOT.resolve("accounting/management/document.jspf").normalize())
             || path.normalize().equals(JSP_ROOT.resolve("accounting/management/source-tables.jspf").normalize());
@@ -407,6 +409,7 @@ class AwsConsoleViewContractTest {
         return path.equals(JSP_ROOT.resolve("accounting/vouchers/print.jsp"))
             || path.equals(JSP_ROOT.resolve("accounting/loans/print.jsp"))
             || path.equals(JSP_ROOT.resolve("accounting/loans/statement-print.jsp"))
+            || path.equals(JSP_ROOT.resolve("accounting/penalties/report-print.jsp"))
             || path.equals(JSP_ROOT.resolve("accounting/statements/print.jsp"))
             || path.equals(JSP_ROOT.resolve("accounting/management/print.jsp"));
     }

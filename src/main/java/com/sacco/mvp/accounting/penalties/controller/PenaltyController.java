@@ -1,7 +1,7 @@
 package com.sacco.mvp.accounting.penalties.controller;
 
-import com.sacco.mvp.accounting.loans.service.LoanRecordingPdfService;
 import com.sacco.mvp.accounting.penalties.dto.Penalties.*;
+import com.sacco.mvp.accounting.penalties.service.PenaltyReportDocument;
 import com.sacco.mvp.accounting.penalties.service.PenaltyService;
 import com.sacco.mvp.accounting.penalties.service.PenaltyService.Action;
 import com.sacco.mvp.security.AppUserPrincipal;
@@ -10,7 +10,6 @@ import com.sacco.mvp.web.WorkspaceDenial;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
-import org.springframework.context.MessageSource;
 import org.springframework.http.*;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.stereotype.Controller;
@@ -29,8 +28,7 @@ public class PenaltyController {
     private static final String BASE="/finance/overdue-penalties";
     private static final String REPORT="/reports/financial/operations/penalty-stoppage";
     private final PenaltyService penalties;
-    private final LoanRecordingPdfService pdf;
-    private final MessageSource messages;
+    private final PenaltyReportDocument documents;
 
     @InitBinder("command") void command(WebDataBinder b) {
         b.setAllowedFields("key","reason","checked","evidence","fingerprint");
@@ -78,7 +76,7 @@ public class PenaltyController {
     public String report(@AuthenticationPrincipal AppUserPrincipal actor, @ModelAttribute("filter") Filter filter,
                          BindingResult binding, @RequestParam(defaultValue = "false") boolean run,
                          @RequestHeader(name = WorkspaceDenial.REQUEST_HEADER, required = false) String workspaceRequest,
-                         Model model, HttpServletResponse response) {
+                         Model model, HttpServletResponse response, Locale locale) {
         if (!run || binding.hasErrors()) {
             penalties.reportParameters(actor, filter);
             if (binding.hasErrors()) {
@@ -87,7 +85,9 @@ public class PenaltyController {
             return "accounting/penalties/report-parameters";
         }
         try {
-            model.addAttribute("report", penalties.report(actor, filter, null));
+            var report = penalties.report(actor, filter, null);
+            model.addAttribute("report", report);
+            model.addAttribute("stoppageDocument", documents.prepare(report, filter, locale));
             model.addAttribute("parametersQuery", reportQuery(filter, false));
             model.addAttribute("snapshotQuery", reportQuery(filter, true));
             return "accounting/penalties/report-preview";
@@ -117,29 +117,23 @@ public class PenaltyController {
         }
         return query.encode().buildAndExpand(values).toUriString();
     }
-    @GetMapping(REPORT+"/{format:pdf|print}")
-    @ResponseBody
-    public ResponseEntity<byte[]> export(@AuthenticationPrincipal AppUserPrincipal actor,@ModelAttribute("filter") Filter f,
-                                          @PathVariable String format,Locale locale) {
-        var report=penalties.report(actor,f,format);
-        var lines=new ArrayList<String>();
-        lines.add(f.getFrom()+" - "+f.getThrough()+"   "+label("cutoff",locale)+" "+f.getCutoff());
-        lines.add(label("stopped",locale)+" "+report.stopped()+"   "+label("resumed",locale)+" "+report.resumed()+
-            "   "+label("open",locale)+" "+report.open());
-        lines.add(label("client",locale)+" "+f.getClient()+"   "+label("product",locale)+" "+f.getProduct()+"   "+
-            label("stoppedBy",locale)+" "+f.getStaff()+"   "+label("state."+f.getState(),locale));
-        for(var row:report.rows()) {
-            lines.add(row.number()+" | "+row.client()+" | "+row.product()+" | "+label("duration",locale)+" "+row.days());
-            lines.add(label("stoppedBy",locale)+" "+row.stoppedBy()+" | "+row.stopped()+" | "+row.reason()+" | "+row.reference());
-            lines.add(row.resumed()==null?label("open",locale):label("resumed",locale)+" "+row.resumed()+" | "+
-                row.requestedBy()+" | "+row.resumeReason()+" | "+label("verifiedBy",locale)+" "+row.verifiedBy());
-        }
-        var doc=new LoanRecordingPdfService.Document(label("report",locale),report.institution(),report.branch(),"penalty-stoppage.pdf",lines);
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).contentType(MediaType.APPLICATION_PDF)
-            .header(HttpHeaders.CONTENT_DISPOSITION,("print".equals(format)?"inline":"attachment")+"; filename=penalty-stoppage.pdf")
-            .body(pdf.render(doc));
+    @GetMapping(REPORT+"/print")
+    public String print(@AuthenticationPrincipal AppUserPrincipal actor, @ModelAttribute("filter") Filter filter,
+                        Locale locale, Model model) {
+        var report = penalties.report(actor, filter, "print");
+        model.addAttribute("stoppageDocument", documents.prepare(report, filter, locale));
+        return "accounting/penalties/report-print";
     }
-    private String label(String key,Locale locale) {return messages.getMessage("penalty."+key,null,locale);}
+
+    @GetMapping(REPORT+"/pdf")
+    @ResponseBody
+    public ResponseEntity<byte[]> export(@AuthenticationPrincipal AppUserPrincipal actor,
+                                          @ModelAttribute("filter") Filter filter, Locale locale) {
+        var report = penalties.report(actor, filter, "pdf");
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).contentType(MediaType.APPLICATION_PDF)
+            .header(HttpHeaders.CONTENT_DISPOSITION,"attachment; filename=penalty-stoppage.pdf")
+            .body(documents.pdf(documents.prepare(report, filter, locale)));
+    }
     private String messageKey(IllegalArgumentException ex) {
         var key=Objects.toString(ex.getMessage(),"");
         return key.startsWith("penalty.error.") || key.startsWith("charges.error.") || key.startsWith("voucher.error.")?key:"penalty.error.input";

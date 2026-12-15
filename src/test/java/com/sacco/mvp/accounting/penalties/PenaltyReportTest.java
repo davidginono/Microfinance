@@ -1,26 +1,33 @@
 package com.sacco.mvp.accounting.penalties;
 
-import com.sacco.mvp.accounting.loans.service.LoanRecordingPdfService;
 import com.sacco.mvp.accounting.penalties.controller.PenaltyController;
 import com.sacco.mvp.accounting.penalties.dto.Penalties.*;
 import com.sacco.mvp.accounting.penalties.repository.PenaltyRepository;
+import com.sacco.mvp.accounting.penalties.service.PenaltyReportDocument;
 import com.sacco.mvp.accounting.penalties.service.PenaltyService;
 import com.sacco.mvp.accounting.service.GeneralLedgerService;
 import com.sacco.mvp.security.AppUserPrincipal;
 import com.sacco.mvp.security.MissingPermissionException;
 import com.sacco.mvp.service.ApplicationClock;
 import com.sacco.mvp.service.AuditService;
+import com.sacco.mvp.service.ReportExportLimiter;
 import java.net.URI;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
+import java.util.UUID;
+import java.util.stream.IntStream;
+import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.pdmodel.common.PDRectangle;
+import org.apache.pdfbox.text.PDFTextStripper;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.context.support.StaticMessageSource;
+import org.springframework.context.support.ResourceBundleMessageSource;
 import org.springframework.security.authentication.TestingAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.method.annotation.AuthenticationPrincipalArgumentResolver;
@@ -39,7 +46,6 @@ class PenaltyReportTest {
     private final PenaltyRepository records = mock(PenaltyRepository.class);
     private final AppUserPrincipal actor = mock(AppUserPrincipal.class);
     private final GeneralLedgerService access = mock(GeneralLedgerService.class);
-    private final LoanRecordingPdfService pdf = mock(LoanRecordingPdfService.class);
     private MockMvc mvc;
 
     @BeforeEach void setup() {
@@ -50,11 +56,12 @@ class PenaltyReportTest {
         when(access.actorClaims(actor)).thenReturn(Set.of(FINANCIAL_REPORTS_VIEW, LOAN_REPORTS_VIEW, FINANCIAL_REPORTS_EXPORT));
         when(records.report(eq(actor), any(), anyBoolean(), isNull()))
             .thenReturn(new Report("Institution", "Branch", List.of(), 0, 0, 0, true));
-        when(pdf.render(any())).thenReturn(new byte[]{1});
-        var messages = new StaticMessageSource();
-        messages.setUseCodeAsDefaultMessage(true);
+        var messages = new ResourceBundleMessageSource();
+        messages.setBasename("messages");
+        messages.setDefaultEncoding("UTF-8");
         var service = new PenaltyService(records, null, null, access, clock, mock(AuditService.class));
-        mvc = MockMvcBuilders.standaloneSetup(new PenaltyController(service, pdf, messages))
+        mvc = MockMvcBuilders.standaloneSetup(new PenaltyController(service,
+            new PenaltyReportDocument(messages, new ReportExportLimiter(1))))
             .setCustomArgumentResolvers(new AuthenticationPrincipalArgumentResolver()).build();
     }
 
@@ -87,10 +94,17 @@ class PenaltyReportTest {
         assertThat(parameters).contains("client=A%26B", "state=STOPPED").doesNotContain("cutoff=", "run=", "page=");
         mvc.perform(get(URI.create(PATH + snapshot + "&run=true&page=1")))
             .andExpect(view().name("accounting/penalties/report-preview"));
-        mvc.perform(get(URI.create(PATH + "/pdf" + snapshot))).andExpect(content().contentType("application/pdf"))
-            .andExpect(header().string("Content-Disposition", "attachment; filename=penalty-stoppage.pdf"));
-        mvc.perform(get(URI.create(PATH + "/print" + snapshot))).andExpect(content().contentType("application/pdf"))
-            .andExpect(header().string("Content-Disposition", "inline; filename=penalty-stoppage.pdf"));
+        byte[] pdf = mvc.perform(get(URI.create(PATH + "/pdf" + snapshot)).locale(Locale.ENGLISH))
+            .andExpect(content().contentType("application/pdf"))
+            .andExpect(header().string("Content-Disposition", "attachment; filename=penalty-stoppage.pdf"))
+            .andReturn().getResponse().getContentAsByteArray();
+        try (var file = Loader.loadPDF(pdf)) {
+            assertThat(file.getNumberOfPages()).isEqualTo(1);
+            assertThat(new PDFTextStripper().getText(file)).contains("Penalty Stoppage Report", "No matching report rows");
+        }
+        mvc.perform(get(URI.create(PATH + "/print" + snapshot)))
+            .andExpect(view().name("accounting/penalties/report-print"))
+            .andExpect(model().attribute("stoppageDocument", generated.get("stoppageDocument")));
         verify(records).report(eq(actor), argThat(f -> NOW.equals(f.getCutoff()) && f.getPage() == 1), eq(false), isNull());
         verify(records, times(2)).report(eq(actor), argThat(f -> NOW.equals(f.getCutoff())
             && "A&B".equals(f.getClient()) && "P+1".equals(f.getProduct()) && f.getState() == State.STOPPED), eq(true), isNull());
@@ -110,6 +124,34 @@ class PenaltyReportTest {
         verifyNoInteractions(records);
     }
 
+    @Test void printAndPdfKeepAllAuditColumnsAndTheCompleteFilteredResult() throws Exception {
+        var date = LocalDate.of(2026, 12, 5);
+        var entries = IntStream.rangeClosed(1, 51).mapToObj(index -> new Stoppage(UUID.randomUUID(),
+            "LN-" + index + "-END", "A&B Client", "Business Loan", date, "Staff One",
+            "Reviewed payment evidence and documented the authorized reason for this stoppage. ".repeat(3),
+            "REF-" + index, date.plusDays(2), "Staff Two", "Resumption was approved", "Staff Three", 2)).toList();
+        when(records.report(eq(actor), any(), eq(true), isNull()))
+            .thenReturn(new Report("Institution", "Branch", entries, 51, 51, 0, false));
+
+        var printed = (PenaltyReportDocument.Document) mvc.perform(get(PATH + "/print").locale(Locale.ENGLISH))
+            .andExpect(view().name("accounting/penalties/report-print"))
+            .andReturn().getModelAndView().getModel().get("stoppageDocument");
+        assertThat(printed.columns()).hasSize(12);
+        assertThat(printed.rows()).hasSize(51);
+        assertThat(printed.rows().getFirst().cells()).contains("A&B Client", "05/12/2026", "Staff One",
+            "REF-1", "07/12/2026", "Staff Two", "Resumption was approved", "Staff Three", "2");
+
+        byte[] bytes = mvc.perform(get(PATH + "/pdf").locale(Locale.ENGLISH)).andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsByteArray();
+        try (var file = Loader.loadPDF(bytes)) {
+            assertThat(file.getNumberOfPages()).isGreaterThan(1);
+            assertThat(file.getPage(0).getMediaBox().getWidth()).isEqualTo(PDRectangle.A3.getHeight());
+            String text = new PDFTextStripper().getText(file);
+            assertThat(text).contains("LN-51-END", "Staff Three", "REF-51", "05/12/2026", "Recorded through");
+            assertThat(text.split("Loan ID", -1)).hasSize(file.getNumberOfPages() + 1);
+        }
+    }
+
     @Test void revokedViewAndMissingExportPermissionsPreventQueries() {
         when(access.actorClaims(actor)).thenReturn(Set.of(FINANCIAL_REPORTS_VIEW));
         for (String target : List.of(PATH, PATH + "?run=true")) {
@@ -120,6 +162,7 @@ class PenaltyReportTest {
         assertThatThrownBy(() -> mvc.perform(get(PATH + "/pdf"))).hasCauseInstanceOf(MissingPermissionException.class)
             .cause().isInstanceOfSatisfying(MissingPermissionException.class, e ->
                 assertThat(e.options()).containsExactly(List.of(LOAN_REPORTS_VIEW, FINANCIAL_REPORTS_EXPORT)));
-        verifyNoInteractions(records, pdf);
+        assertThatThrownBy(() -> mvc.perform(get(PATH + "/print"))).hasCauseInstanceOf(MissingPermissionException.class);
+        verifyNoInteractions(records);
     }
 }

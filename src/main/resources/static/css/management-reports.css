@@ -46,6 +46,21 @@
 .bank-disbursement-document .reference-table th:nth-child(3){width:auto}
 .bank-disbursement-document .reference-table thead,.bank-disbursement-document .reference-table tfoot{border-block:1px solid #89929a}
 .bank-disbursement-document .reference-table tfoot{font-weight:700}
+.penalty-report-document{min-width:0;overflow-wrap:anywhere}
+.penalty-report-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 16px;margin:0 0 12px}
+.penalty-report-summary dt,.penalty-report-document .reference-table thead{font-weight:700}
+.penalty-report-summary dd{margin:4px 0 0;font-variant-numeric:tabular-nums}
+.penalty-report-document .reference-table{table-layout:fixed}
+.penalty-report-document .reference-table thead{border-block:1px solid #89929a}
+.penalty-report-document td.penalty-report-empty{text-align:center;padding-block:12px}
+@media screen {
+  .penalty-report-table-scroll{--table-paper-inset:0px;max-width:100%;max-height:none;overflow-x:auto}
+  .penalty-report-table-scroll .reference-table{min-width:72rem}
+}
+@media screen and (max-width:640px){
+  .penalty-report-document{padding:12px}
+  .penalty-report-document .reference-stamp{text-align:left}
+}
 .reference-table .reference-money {font-variant-numeric:tabular-nums; white-space:nowrap; text-align:left;}
 .reference-table .reference-client-number {min-inline-size:9rem;}
 .reference-group th{padding-top:25px;padding-bottom:12px}.reference-total td{font-weight:700;padding-top:9px;padding-bottom:16px}.reference-total .reference-money{text-decoration:underline;text-underline-offset:3px}

@@ -21,8 +21,13 @@ class ErpTableAlignmentContractTest {
     @Test
     void penaltyReportUsesTheScrollableReferenceDocument() throws Exception {
         assertThat(Files.readString(JSP_ROOT.resolve("accounting/penalties/report-preview.jsp")))
-            .contains("management-canvas--reference", "role=\"region\"", "tabindex=\"0\"", "class=\"reference-document\"",
-                "class=\"reference-table\"", "data-table-sort-reason=\"document\"");
+            .contains("management-canvas--reference", "file=\"report-document.jspf\"");
+        assertThat(Files.readString(JSP_ROOT.resolve("accounting/penalties/report-print.jsp")))
+            .contains("data-print-document", "print-footer.css", "file=\"report-document.jspf\"");
+        assertThat(Files.readString(JSP_ROOT.resolve("accounting/penalties/report-document.jspf")))
+            .contains("erp-table-scroll penalty-report-table-scroll", "role=\"region\"", "tabindex=\"0\"",
+                "reference-document penalty-report-document", "class=\"reference-table\"", "data-table-sort-reason=\"document\"")
+            .doesNotContain("erp-detail-facts");
     }
 
     @Test
@@ -84,7 +89,7 @@ class ErpTableAlignmentContractTest {
                 .filter(path -> !path.equals(JSP_ROOT.resolve("accounting/loans/statement-print.jsp")))
                 .filter(path -> !path.equals(JSP_ROOT.resolve("accounting/loans/statement-document.jspf")))
                 // The user-supplied statement stationery has a document table, not a resource register.
-                .filter(path -> !path.equals(JSP_ROOT.resolve("accounting/penalties/report-preview.jsp")))
+                .filter(path -> !path.equals(JSP_ROOT.resolve("accounting/penalties/report-document.jspf")))
                 .filter(path -> !path.equals(JSP_ROOT.resolve("accounting/statements/preview.jsp")))
                 .filter(path -> !path.equals(JSP_ROOT.resolve("accounting/statements/preview-report.jspf")))
                 .filter(path -> !path.equals(JSP_ROOT.resolve("accounting/statements/print.jsp")))

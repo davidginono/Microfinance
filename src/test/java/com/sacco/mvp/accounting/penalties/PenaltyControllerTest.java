@@ -1,13 +1,12 @@
 package com.sacco.mvp.accounting.penalties;
 
-import com.sacco.mvp.accounting.loans.service.LoanRecordingPdfService;
 import com.sacco.mvp.accounting.penalties.controller.PenaltyController;
 import com.sacco.mvp.accounting.penalties.dto.Penalties.*;
+import com.sacco.mvp.accounting.penalties.service.PenaltyReportDocument;
 import com.sacco.mvp.accounting.penalties.service.PenaltyService;
 import com.sacco.mvp.accounting.penalties.service.PenaltyService.Action;
 import com.sacco.mvp.security.AppUserPrincipal;
 import org.junit.jupiter.api.*;
-import org.springframework.context.support.StaticMessageSource;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.authentication.TestingAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -30,7 +29,7 @@ class PenaltyControllerTest {
         SecurityContextHolder.getContext().setAuthentication(new TestingAuthenticationToken(actor,"","LOAN_PENALTIES_VIEW"));
         var filter=new CsrfFilter(tokens);
         filter.setRequestHandler(new CsrfTokenRequestAttributeHandler());
-        mvc=MockMvcBuilders.standaloneSetup(new PenaltyController(service,mock(LoanRecordingPdfService.class),new StaticMessageSource()))
+        mvc=MockMvcBuilders.standaloneSetup(new PenaltyController(service,mock(PenaltyReportDocument.class)))
             .setCustomArgumentResolvers(new AuthenticationPrincipalArgumentResolver()).addFilters(filter).build();
     }
     @AfterEach void clear() { SecurityContextHolder.clearContext(); }
