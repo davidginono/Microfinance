@@ -162,6 +162,36 @@ public final class LoanRecordingDtos {
         private String notes = "";
         @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) private BigDecimal insurancePremium;
         @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) private String insuranceEvidence;
+
+        public void requireConfiguredMode() {
+            if (!"CONFIGURED".equals(loanMode)) throw new IllegalArgumentException("recording.error.product");
+        }
+
+        public void clearRetiredTermsForEditing() {
+            if (!"CUSTOM".equals(loanMode)) return;
+            loanMode = "CONFIGURED";
+            productId = null;
+            tenureUnit = null;
+            tenureValue = null;
+            months = null;
+            monthlyPrincipalMinimum = null;
+            firstPaymentDate = null;
+            interestEntry = "PERCENTAGE";
+            interestBasis = "ANNUAL";
+            interestPercent = null;
+            interestAmount = null;
+            customFrequency = RepaymentFrequency.MONTHLY;
+            customMethod = InterestMethod.FLAT_RATE;
+            chargeMethods = new LinkedHashMap<>();
+            insurancePremium = null;
+            insuranceEvidence = null;
+            penaltyPolicy = null;
+            penaltyAgreed = null;
+            penaltyPdf = false;
+            penaltyReference = null;
+            penaltyClause = null;
+            if (applicationDetails != null) applicationDetails.setDeclarationAccepted(false);
+        }
     }
     @Data public static class ApplicationDetails {
         /** Server-only source values for validating each joint borrower against the product schema. */

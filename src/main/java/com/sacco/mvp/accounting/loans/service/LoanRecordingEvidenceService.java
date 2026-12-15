@@ -61,6 +61,7 @@ public class LoanRecordingEvidenceService {
 
     public List<LoanAttachmentService.NamedUpload> prepare(AppUserPrincipal actor,RecordForm form,List<MultipartFile> files) {
         accounting.requireActor(actor,"LOAN_RECORDING_CREATE");
+        form.requireConfiguredMode();
         var details=form.getApplicationDetails();
         if(details==null)return null;
         text(details.getUseOfFunds(),2000);
@@ -116,49 +117,47 @@ public class LoanRecordingEvidenceService {
         var details=form.getApplicationDetails();
         if(details==null)return;
         check(details.getFields()!=null && details.getFields().size()<=100,"details");
-        if("CONFIGURED".equals(form.getLoanMode())) {
-            var product=schemas.getSchema(actor.getSaccoId(),form.getProductId(),null);
-            boolean group="GROUP".equals(form.getLoanFor());
-            var schema=schemas.withoutFields(product.getFormSchema(),Set.of("monthlyIncome","monthlyExpenses","otherDebtRepayments","monthlyDebtRepayments"));
-            if(!includeCollateral)schema=schemas.withoutFields(schema,COLLATERAL_FIELDS);
-            var formFields=schemas.toFormModel(product.getLoanType(),schema).getFields();
-            formFields.forEach(field->details.getFieldLabels().put(field.getName(),field.getLabelKey()));
-            Set<String> allowed=formFields.stream()
-                .map(com.sacco.mvp.service.dto.FormField::getName).collect(java.util.stream.Collectors.toSet());
-            details.getFields().forEach((key,value)->{check(allowed.contains(key)&&!STANDARD.contains(key),"details");text(value,1000);});
-            var values=new LinkedHashMap<>(details.getFields());
-            values.put("purpose",form.getPurpose());values.put("loanPurpose",form.getPurpose());values.put("business",form.getBusiness());
-            var profile=details.getClientProfile();
-            if(profile!=null) {
-                var type=formFields.stream().filter(field->field.getName().equals("businessOrEmploymentType")).findFirst();
-                var options=type.map(com.sacco.mvp.service.dto.FormField::getEnumOptions).orElse(null);
-                String activity=profile.activity();
-                if(options!=null && activity!=null)activity=Arrays.stream(activity.split(";"))
-                    .map(String::strip).filter(options::contains).findFirst().orElse(activity);
-                values.put("businessOrEmploymentType",activity);
-                String name="Employment".equals(activity)?profile.employerName():profile.businessName();
-                if((name==null||name.isBlank()) && !"Business".equals(activity))name=profile.employerName();
-                values.put("businessOrEmployerName",name);
-                values.put("incomeSource",profile.incomeSource());
+        var product=schemas.getSchema(actor.getSaccoId(),form.getProductId(),null);
+        boolean group="GROUP".equals(form.getLoanFor());
+        var schema=schemas.withoutFields(product.getFormSchema(),Set.of("monthlyIncome","monthlyExpenses","otherDebtRepayments","monthlyDebtRepayments"));
+        if(!includeCollateral)schema=schemas.withoutFields(schema,COLLATERAL_FIELDS);
+        var formFields=schemas.toFormModel(product.getLoanType(),schema).getFields();
+        formFields.forEach(field->details.getFieldLabels().put(field.getName(),field.getLabelKey()));
+        Set<String> allowed=formFields.stream()
+            .map(com.sacco.mvp.service.dto.FormField::getName).collect(java.util.stream.Collectors.toSet());
+        details.getFields().forEach((key,value)->{check(allowed.contains(key)&&!STANDARD.contains(key),"details");text(value,1000);});
+        var values=new LinkedHashMap<>(details.getFields());
+        values.put("purpose",form.getPurpose());values.put("loanPurpose",form.getPurpose());values.put("business",form.getBusiness());
+        var profile=details.getClientProfile();
+        if(profile!=null) {
+            var type=formFields.stream().filter(field->field.getName().equals("businessOrEmploymentType")).findFirst();
+            var options=type.map(com.sacco.mvp.service.dto.FormField::getEnumOptions).orElse(null);
+            String activity=profile.activity();
+            if(options!=null && activity!=null)activity=Arrays.stream(activity.split(";"))
+                .map(String::strip).filter(options::contains).findFirst().orElse(activity);
+            values.put("businessOrEmploymentType",activity);
+            String name="Employment".equals(activity)?profile.employerName():profile.businessName();
+            if((name==null||name.isBlank()) && !"Business".equals(activity))name=profile.employerName();
+            values.put("businessOrEmployerName",name);
+            values.put("incomeSource",profile.incomeSource());
+        }
+        if(includeCollateral)values.putAll(collateralValues(form));
+        values.keySet().retainAll(allowed);
+        for(var field:formFields)if(!group && field.isRequired() && Set.of("businessOrEmployerName","businessOrEmploymentType","incomeSource").contains(field.getName())) {
+            checkField(values.get(field.getName())!=null&&!values.get(field.getName()).isBlank(),"clientId",
+                "clientBusiness");
+        }
+        if(group) {
+            check(!details.getGroupClientValues().isEmpty(),"clientBusiness");
+            for(var person:details.getGroupClientValues()){
+                var individual=new LinkedHashMap<>(values);individual.putAll(person);individual.keySet().retainAll(allowed);
+                validateSchema(form,schema,individual,allowed);
             }
-            if(includeCollateral)values.putAll(collateralValues(form));
-            values.keySet().retainAll(allowed);
-            for(var field:formFields)if(!group && field.isRequired() && Set.of("businessOrEmployerName","businessOrEmploymentType","incomeSource").contains(field.getName())) {
-                checkField(values.get(field.getName())!=null&&!values.get(field.getName()).isBlank(),"clientId",
-                    "clientBusiness");
-            }
-            if(group) {
-                check(!details.getGroupClientValues().isEmpty(),"clientBusiness");
-                for(var person:details.getGroupClientValues()){
-                    var individual=new LinkedHashMap<>(values);individual.putAll(person);individual.keySet().retainAll(allowed);
-                    validateSchema(form,schema,individual,allowed);
-                }
-            } else validateSchema(form,schema,values,allowed);
-        } else check(details.getFields().isEmpty(),"details");
+        } else validateSchema(form,schema,values,allowed);
     }
 
     public void validateCollateralFields(AppUserPrincipal actor,RecordForm form) {
-        if(!"CONFIGURED".equals(form.getLoanMode()) || form.getApplicationDetails()==null)return;
+        if(form.getApplicationDetails()==null)return;
         var product=schemas.getSchema(actor.getSaccoId(),form.getProductId(),null);
         var excluded=schemas.toFormModel(product.getLoanType(),product.getFormSchema()).getFields().stream()
             .map(com.sacco.mvp.service.dto.FormField::getName).filter(name->!COLLATERAL_FIELDS.contains(name)).collect(java.util.stream.Collectors.toSet());
@@ -197,7 +196,7 @@ public class LoanRecordingEvidenceService {
             && details.getDocumentNames().size()<=10 && details.getDocumentTypes().size()<=10 && details.getRequiredAttachmentIds().size()<=10,"attachments");
         if(details.getDocumentNames().isEmpty() && details.getDocumentTypes().isEmpty() && details.getRequiredAttachmentIds().isEmpty())return null;
         check(files.size()<=10,"attachments");
-        var definitions="CONFIGURED".equals(form.getLoanMode())?requirements.activeForProduct(form.getProductId()):List.<com.sacco.mvp.domain.LoanProductRequiredAttachment>of();
+        var definitions=requirements.activeForProduct(form.getProductId());
         var required=new HashMap<UUID,com.sacco.mvp.domain.LoanProductRequiredAttachment>();definitions.forEach(d->required.put(d.getId(),d));
         var uploads=new ArrayList<LoanAttachmentService.NamedUpload>();
         for(int i=0;i<files.size();i++) {
@@ -228,8 +227,9 @@ public class LoanRecordingEvidenceService {
         var form=draft.getRecordingDraft()==null?new RecordForm():draft.getRecordingDraft();
         form.setOfficerChange(null);
         form.setRequestKey(draft.getRequestKey());form.setApplicationId(id);form.setExpectedVersion(draft.getExpectedVersion());
-        form.setClientId(draft.getClientId());form.setProductId(draft.getProductId());form.setLoanMode("CONFIGURED");
+        form.setClientId(draft.getClientId());form.setProductId(draft.getProductId());
         form.setMonthlyPrincipalMinimum(draft.getMonthlyPrincipalMinimum());form.setPrincipal(draft.getAmount());form.setApplicationDate(draft.getApplicationDate());form.setTenureUnit(draft.getTenureUnit());form.setTenureValue(draft.getTenureValue());
+        form.clearRetiredTermsForEditing();
         form.setPurpose(draft.getPurpose());form.setBusiness(draft.getBusiness());form.setIncome(draft.getIncome());form.setExpenses(null);form.setOtherDebt(null);
         var details=form.getApplicationDetails()==null?new ApplicationDetails():form.getApplicationDetails();
         details.setUseOfFunds(draft.getUseOfFunds());

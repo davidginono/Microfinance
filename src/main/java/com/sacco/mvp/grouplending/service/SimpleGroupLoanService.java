@@ -51,7 +51,10 @@ public class SimpleGroupLoanService {
     @Transactional(readOnly=true) public Optional<UUID> completedRetry(AppUserPrincipal a,RecordForm f){access.requireActor(a,"LOAN_RECORDING_CREATE");authorize(a,"VIEW");return records.retry(a,f.getRequestKey(),f.getGroupRequestHash());}
     private UUID persistDraft(AppUserPrincipal a,RecordForm f){access.requireActor(a,"LOAN_RECORDING_CREATE");authorize(a,"VIEW");check(f!=null&&"GROUP".equals(f.getLoanFor())&&f.getRequestKey()!=null&&f.getGroupApplication()!=null&&f.getGroupApplication().getGroupId()!=null,"request");validateDraft(f);records.setup(a,f.getGroupApplication().getGroupId(),true);check(records.active(a,f.getGroupApplication().getGroupId()),"inactive");return records.draft(a,f.getApplicationId(),f.getRequestKey(),f.getExpectedVersion(),f.getGroupApplication().getGroupId(),json.writeValueAsString(f),clock.now());}
     @Transactional public UUID saveDraft(AppUserPrincipal a,RecordForm f,List<MultipartFile> files,MultipartFile agreement){
-        access.requireActor(a,"LOAN_RECORDING_CREATE");authorize(a,"VIEW");check(f!=null&&f.getGroupApplication()!=null&&f.getGroupApplication().getGroupId()!=null,"request");records.setup(a,f.getGroupApplication().getGroupId(),true);var stored=f.getApplicationId()==null?new ArrayList<DraftFile>():new ArrayList<>(Arrays.asList(json.readValue(records.draftFiles(a,f.getApplicationId()),DraftFile[].class)));
+        access.requireActor(a,"LOAN_RECORDING_CREATE");authorize(a,"VIEW");
+        check(f!=null&&f.getGroupApplication()!=null&&f.getGroupApplication().getGroupId()!=null,"request");
+        f.requireConfiguredMode();
+        records.setup(a,f.getGroupApplication().getGroupId(),true);var stored=f.getApplicationId()==null?new ArrayList<DraftFile>():new ArrayList<>(Arrays.asList(json.readValue(records.draftFiles(a,f.getApplicationId()),DraftFile[].class)));
         if("MEMBER".equals(f.getGroupApplication().getLoanType())){
             retainMemberDraftFiles(f,stored);
             f.setGroupRequestHash(draftFileHash(stored));UUID id=persistDraft(a,f);
@@ -171,7 +174,16 @@ public class SimpleGroupLoanService {
             if(dates.size()==1&&!dates.contains(""))form.getGroupApplication().setSignedOn(LocalDate.parse(dates.iterator().next()));}
         return form;
     }
-    @Transactional(readOnly=true) public RecordForm draft(AppUserPrincipal a,UUID id){access.requireActor(a,"LOAN_RECORDING_CREATE");authorize(a,"VIEW");var d=records.draft(a,id,false);var f=readForm(d.data());f.setApplicationId(id);f.setExpectedVersion(d.version());f.getGroupApplication().setChecked(false);f.getGroupApplication().setRemoveAgreement(false);if(f.getApplicationDetails()!=null){f.getApplicationDetails().setDocumentNames(new ArrayList<>());f.getApplicationDetails().setDocumentTypes(new ArrayList<>());f.getApplicationDetails().setRequiredAttachmentIds(new ArrayList<>());}return f;}
+    @Transactional(readOnly=true) public RecordForm draft(AppUserPrincipal a,UUID id){
+        access.requireActor(a,"LOAN_RECORDING_CREATE");authorize(a,"VIEW");
+        var d=records.draft(a,id,false);
+        var f=readForm(d.data());
+        f.clearRetiredTermsForEditing();
+        f.setApplicationId(id);f.setExpectedVersion(d.version());
+        f.getGroupApplication().setChecked(false);f.getGroupApplication().setRemoveAgreement(false);
+        if(f.getApplicationDetails()!=null){f.getApplicationDetails().setDocumentNames(new ArrayList<>());f.getApplicationDetails().setDocumentTypes(new ArrayList<>());f.getApplicationDetails().setRequiredAttachmentIds(new ArrayList<>());}
+        return f;
+    }
     @Transactional(readOnly=true) public com.sacco.mvp.grouplending.dto.GroupLendingDtos.Page<DraftSummary> drafts(AppUserPrincipal a,UUID group,int page){access.requireActor(a,"LOAN_RECORDING_CREATE");authorize(a,"VIEW");check(page>=0&&page<=10000,"request");records.setup(a,group,false);var rows=records.drafts(a,group,page);return new com.sacco.mvp.grouplending.dto.GroupLendingDtos.Page<>(rows.stream().limit(25).toList(),page,rows.size()>25);}
     @Transactional public void consumeDraft(AppUserPrincipal a,RecordForm f){if(f.getApplicationId()!=null)records.consumeDraft(a,f.getApplicationId(),f.getExpectedVersion());}
     @Transactional public void configure(AppUserPrincipal a,UUID group,SetupForm f){

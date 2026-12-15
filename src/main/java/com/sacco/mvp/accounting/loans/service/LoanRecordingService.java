@@ -530,7 +530,7 @@ public class LoanRecordingService {
         records.lockRequest(actor, form.getRequestKey());
         check(records.completedGroupLoanType(actor, form.getRequestKey()).isEmpty(), "state");
         resolveGroupLoanModel(actor, form, true, false);
-        check("CONFIGURED".equals(form.getLoanMode()),"product");
+        form.requireConfiguredMode();
         if (form.getProductId()!=null) {
             var product=products.findByIdAndSaccoId(form.getProductId(),actor.getSaccoId())
                 .filter(LoanProductSetting::isAvailableForApplications)
@@ -664,6 +664,7 @@ public class LoanRecordingService {
             requireEditable(actor,editingId);
             if(group)requireSameGroupEdit(actor,editingId,form);
         }
+        form.requireConfiguredMode();
         switch(step){
             case "loan" -> validateLoanStep(actor,form,group,editingId);
             case "guarantors" -> evidence.validateGuarantors(actor,form);
@@ -975,13 +976,7 @@ public class LoanRecordingService {
     public RecordForm editForm(AppUserPrincipal a,UUID id){
         authorize(a,"CREATE");authorize(a,"VIEW");requireEditable(a,id);
         var loan=loans.findById(id).orElseThrow();var form=read(records.record(a,id,false).get("metadata").toString(),RecordForm.class);
-        if ("CUSTOM".equals(form.getLoanMode())) {
-            form.setLoanMode("CONFIGURED");
-            form.setProductId(null);
-            form.setTenureUnit(null);
-            form.setTenureValue(null);
-            form.setMonths(null);
-        }
+        form.clearRetiredTermsForEditing();
         form.setOfficerChange(null);
         form.setApplicationId(null);form.setExpectedVersion(loan.getVersion());form.setRequestKey(UUID.randomUUID());
         if("GROUP".equals(form.getLoanFor())){
@@ -1390,15 +1385,17 @@ public class LoanRecordingService {
         var form=new RecordForm();
         form.setCorrectionOf(loanId);
         form.setClientId(previous.getApplicantMemberId());
-        if ("CONFIGURED".equals(previousForm.getLoanMode())) form.setProductId(previous.getLoanProductSettingId());
         form.setPrincipal(previous.getAmount());
         form.setApplicationDate(previousForm.getApplicationDate());
-        form.setTenureValue(previousForm.getTenureValue());
-        form.setTenureUnit(previousForm.getTenureUnit());
-        form.setMonths(previousForm.getMonths());
-        form.setMonthlyPrincipalMinimum(previousForm.getMonthlyPrincipalMinimum());
+        if ("CONFIGURED".equals(previousForm.getLoanMode())) {
+            form.setProductId(previous.getLoanProductSettingId());
+            form.setTenureValue(previousForm.getTenureValue());
+            form.setTenureUnit(previousForm.getTenureUnit());
+            form.setMonths(previousForm.getMonths());
+            form.setMonthlyPrincipalMinimum(previousForm.getMonthlyPrincipalMinimum());
+            form.setChargeMethods(previousForm.getChargeMethods());
+        }
         form.setPurpose(previousForm.getPurpose());
-        form.setChargeMethods(previousForm.getChargeMethods());
         form.setApplicationDetails(new ApplicationDetails());
         return form;
     }

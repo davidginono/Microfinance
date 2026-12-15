@@ -101,8 +101,31 @@ class LoanRecordingProfileTest {
         assertThatThrownBy(()->evidence.prepare(actor,f,List.of())).hasMessage("applications.error.details");
     }
 
+    @Test void resumingAnOldDraftKeepsTheClientAndPrincipalAndRequiresANewProduct() {
+        var id=UUID.randomUUID();
+        var legacy=form();
+        legacy.setLoanMode("CUSTOM");
+        legacy.setInterestAmount(new BigDecimal("7000"));
+        var draft=new com.sacco.mvp.clients.applications.dto.ClientApplicationDtos.Form();
+        draft.setRecordingDraft(legacy);
+        draft.setClientId(client);
+        draft.setProductId(product);
+        draft.setAmount(new BigDecimal("100000"));
+        draft.setTenureValue(2);
+        when(applications.form(actor,null,id)).thenReturn(draft);
+
+        var resumed=evidence.draftForm(actor,id);
+        assertThat(resumed.getApplicationId()).isEqualTo(id);
+        assertThat(resumed.getClientId()).isEqualTo(client);
+        assertThat(resumed.getPrincipal()).isEqualByComparingTo("100000");
+        assertThat(resumed.getLoanMode()).isEqualTo("CONFIGURED");
+        assertThat(resumed.getProductId()).isNull();
+        assertThat(resumed.getTenureValue()).isNull();
+        assertThat(resumed.getInterestAmount()).isNull();
+    }
+
     @Test void guarantorNamesNeedNoClientRecordAndSurviveJsonRoundTrip() {
-        var f=form();f.setLoanMode("CUSTOM");
+        var f=form();evidence.applyClientProfile(actor,f);
         var g=new com.sacco.mvp.clients.applications.dto.ClientApplicationDtos.Guarantor();
         g.setFullName("  Asha Example  ");g.setPhone("255712345678");
         f.getApplicationDetails().getGuarantors().add(g);
@@ -114,7 +137,7 @@ class LoanRecordingProfileTest {
     }
     @Test void incompleteOrInvalidGuarantorNamesReturnAFieldError() {
         for(String name:List.of("", " ", "a".repeat(256), "Asha\nExample")) {
-            var f=form();f.setLoanMode("CUSTOM");
+            var f=form();evidence.applyClientProfile(actor,f);
             var g=new com.sacco.mvp.clients.applications.dto.ClientApplicationDtos.Guarantor();g.setFullName(name);
             f.getApplicationDetails().getGuarantors().add(g);
             assertThatThrownBy(()->evidence.prepare(actor,f,List.of())).isInstanceOfSatisfying(
@@ -123,7 +146,7 @@ class LoanRecordingProfileTest {
     }
     @Test void historicalClientLinkedGuarantorsRemainScopedAndLoadIntoTheNameField() {
         var id=UUID.randomUUID();var g=new com.sacco.mvp.clients.applications.dto.ClientApplicationDtos.Guarantor();g.setClientId(id);
-        var f=form();f.setLoanMode("CUSTOM");f.getApplicationDetails().getGuarantors().add(g);
+        var f=form();evidence.applyClientProfile(actor,f);f.getApplicationDetails().getGuarantors().add(g);
         assertThatThrownBy(()->evidence.prepare(actor,f,List.of())).hasMessage("applications.error.guarantors");
         when(records.evidenceClients(eq(actor),anyCollection())).thenReturn(Map.of(id,"CL-1 - Historical Name"));
         assertThatCode(()->evidence.prepare(actor,f,List.of())).doesNotThrowAnyException();

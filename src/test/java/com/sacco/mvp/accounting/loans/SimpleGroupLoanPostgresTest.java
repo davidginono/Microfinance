@@ -99,6 +99,29 @@ class SimpleGroupLoanPostgresTest {
         assertThat(f.service.saveGroup(f.actor,resumed,List.of(),null)).isEqualTo(loan);
     }
 
+    @Test void retiredGroupDraftRequiresAProductAndKeepsItsRecordedEvidence() {
+        var form=application();
+        var id=service.saveDraft(f.actor,form,List.of(),paper());
+        f.jdbc.update("""
+            update staff_group_draft set form_data=form_data ||
+                '{"loanMode":"CUSTOM","interestPercent":17,"interestBasis":"WHOLE_LOAN","tenureValue":9}'::jsonb
+            where id=?
+            """,id);
+
+        var resumed=service.draft(f.actor,id);
+        assertThat(resumed.getLoanMode()).isEqualTo("CONFIGURED");
+        assertThat(resumed.getProductId()).isNull();
+        assertThat(resumed.getInterestPercent()).isNull();
+        assertThat(resumed.getTenureValue()).isNull();
+        assertThat(resumed.getPrincipal()).isEqualByComparingTo(form.getPrincipal());
+        assertThat(resumed.getGroupApplication().getGroupId()).isEqualTo(group);
+        assertThat(service.draftDocuments(f.actor,id)).hasSize(1);
+        resumed.setLoanMode("CUSTOM");
+        assertThatThrownBy(()->service.saveDraft(f.actor,resumed,List.of(),null)).hasMessage("recording.error.product");
+        assertThat(f.jdbc.queryForObject("select form_data->>'loanMode' from staff_group_draft where id=?",String.class,id))
+            .isEqualTo("CUSTOM");
+    }
+
     @Test void memberDraftKeepsItsModelAndAmountsAfterSwitchingToSharedLoans() {
         branchModel(GroupLoanModel.MEMBER);
         var form = application();

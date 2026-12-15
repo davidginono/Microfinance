@@ -36,6 +36,15 @@ class LoanInterestQuoteTest {
         when(products.findByIdAndSaccoId(form.getProductId(),"I1")).thenReturn(Optional.of(reference));
         assertThatThrownBy(()->service.interestQuote(actor,form)).hasMessage("recording.error.product");
     }
+    @Test void everyRecordingStepRejectsRetiredTerms(){
+        var form=configured();
+        form.setLoanMode("CUSTOM");
+        for (String step : List.of("loan","guarantors","collateral","attachments")) {
+            assertThatThrownBy(()->service.validateStep(actor,form,step,List.of(),null))
+                .as(step).hasMessage("recording.error.product");
+        }
+        verifyNoInteractions(products);
+    }
     @Test void missingTenureIsAValidationErrorBeforeAnyRecordIsWritten(){
         var f=configured();f.setClientId(UUID.randomUUID());f.setTenureValue(null);f.setMonths(null);
         assertThatThrownBy(()->service.preview(actor,f)).hasMessage("recording.error.terms");
