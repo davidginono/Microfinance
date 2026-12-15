@@ -102,36 +102,18 @@ public final class ThermalVoucherPdf {
     }
 
     private void payment(Voucher v) throws IOException {
-        boolean multiple = v.transactions().size() > 1;
-        if (!v.description().isBlank()) strip.text(v.description());
+        var table = v.paymentTable();
+        String debits = money.format(table.debit()), credits = money.format(table.credit());
         strip.gap(6);
-        strip.paymentHeader(label("statement.account"), label("common.type"), label("voucher.amount"));
-        BigDecimal debits = BigDecimal.ZERO, credits = BigDecimal.ZERO;
-        int postings = 0;
-        for (var transaction : v.transactions()) {
-            String description = transaction.description().strip();
-            String name = transaction.transactionName().strip();
-            if (description.equalsIgnoreCase(v.description().strip()) && !multiple) description = "";
-            if (!name.isBlank() && !name.equalsIgnoreCase(transaction.description().strip()))
-                description += (description.isBlank() ? "" : " - ") + name;
-            if (!"TOTAL".equals(transaction.component()))
-                description += (description.isBlank() ? "" : " - ") + label("library.component." + transaction.component());
-            if (multiple) description = transaction.lineNo() + ". " + description;
-            if (!description.isBlank()) strip.paymentDescription(description);
-            for (var entry : transaction.paymentPostings(v.moneyAccountId())) {
-                boolean debit = "DEBIT".equals(entry.side());
-                strip.paymentRow(entry.account().code(), entry.account().name(),
-                        label(debit ? "accounting.debit" : "accounting.credit"), money.format(entry.amount()), false);
-                if (debit) debits = debits.add(entry.amount()); else credits = credits.add(entry.amount());
-                postings++;
-            }
+        strip.paymentHeader(label("statement.account"), label("accounting.debit"), label("accounting.credit"), debits, credits);
+        for (var row : table.rows()) {
+            strip.paymentRow(row.account(), row.debit().signum() == 0 ? "" : money.format(row.debit()),
+                    row.credit().signum() == 0 ? "" : money.format(row.credit()), false);
         }
         strip.endPaymentTable();
-        if (postings > 2 || debits.compareTo(v.total()) != 0 || credits.compareTo(v.total()) != 0) {
-            strip.pair(label("voucher.print.totalDebit"), money.format(debits), false);
-            strip.pair(label("voucher.print.totalCredit"), money.format(credits), false);
-        }
-        strip.pair(label("voucher.print.totalAmount"), money.format(v.total()), true);
+        strip.paymentRow(label("voucher.total") + " (TZS)", debits, credits, true);
+        if (table.debit().compareTo(v.total()) != 0 || table.credit().compareTo(v.total()) != 0)
+            strip.pair(label("voucher.print.totalAmount"), money.format(v.total()), true);
     }
 
     private void ordinary(Voucher v) throws IOException {

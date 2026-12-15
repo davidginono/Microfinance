@@ -31,10 +31,10 @@ class ThermalVoucherPdfTest {
         var amount = new BigDecimal("317500.00");
         var cash = new Account(UUID.randomUUID(), "1000-00", "Cash and bank accounts", "BANK");
         var petty = new Account(UUID.randomUUID(), "1010-00", "Petty cash", "CASH");
-        var row = new Transaction(UUID.randomUUID(), 1, null, null, "", "TOTAL",
+        var row = new Transaction(UUID.randomUUID(), 1, null, null, "Cash transfer", "TOTAL",
                 "Head Office petty cash", amount, petty, cash);
         var payment = new Voucher(UUID.randomUUID(), "PV-EXAMPLE", Type.PAYMENT, LocalDate.of(2026,12,1),
-                "Example payee", "PV-EXAMPLE", "", "", cash.id(), amount, 1, UUID.randomUUID(), UUID.randomUUID(),
+                "Example payee", "PV-EXAMPLE", "Voucher narration", "", cash.id(), amount, 1, UUID.randomUUID(), UUID.randomUUID(),
                 "A. Staff", OffsetDateTime.parse("2026-12-01T07:42:00Z"), null, null, "Example Microfinance", "Main branch", List.of(row));
         var service = new VoucherPdfService(messages, new com.sacco.mvp.service.ReportExportLimiter(1));
         for (var size : PaperSize.values()) {
@@ -59,17 +59,19 @@ class ThermalVoucherPdfTest {
                         super.writeString(value, glyphs);
                     }
                 }.getText(doc);
-                assertThat(text).contains("Head Office petty cash", "Cash and bank accounts", "Petty cash")
-                        .doesNotContain("MEMBER");
+                assertThat(text).contains("Petty cash").doesNotContain("MEMBER");
                 if (size == PaperSize.A4) {
-                    assertThat(text).contains("PARTICULARS", "ACCOUNT NO", "GENERAL LEDGER", "TOTAL");
+                    assertThat(text).contains("PARTICULARS", "ACCOUNT NO", "GENERAL LEDGER", "TOTAL",
+                            "Head Office petty cash", "Cash and bank accounts", "Voucher narration");
                     assertThat(codes).containsExactly(201, 201);
                     assertThat(amounts).startsWith(523, 612, 523, 612, 523, 612);
                 } else {
-                    assertThat(text).contains("Account", "Type", "Amount", "Debit", "Credit", "Total amount (TZS)")
-                            .containsOnlyOnce("Head Office petty cash").doesNotContain("GENERAL LEDGER", "PARTICULARS");
-                    assertThat(codes).containsExactly(0, 0);
-                    assertThat(amounts).containsExactly(619, 619, 619);
+                    assertThat(text).contains("Account", "Debit", "Credit", "Total (TZS)", "Cash and bank", "accounts")
+                            .doesNotContain("Type", "Amount", "GENERAL LEDGER", "PARTICULARS", "Head Office petty cash",
+                                    "Cash transfer", "Voucher narration", cash.code(), petty.code());
+                    assertThat(codes).isEmpty();
+                    int debitEdge = Math.round(619 - (size == PaperSize.THERMAL_58 ? 44 : 52) / scale);
+                    assertThat(amounts).containsExactly(619, debitEdge, debitEdge, 619);
                 }
             }
             Files.write(Path.of("target", "payment-" + size + ".pdf"), bytes);
@@ -95,8 +97,9 @@ class ThermalVoucherPdfTest {
                         super.processTextPosition(glyph);
                     }
                 }.getText(doc);
-                assertThat(text).contains("Reversal", "PV-ORIGINAL", "PV-CORRECTION", account.code(), account.name(),
-                        "9,999,999,999,999,999.99", "9,999,999,999,999,998.99", "Total debit", "Total credit");
+                assertThat(text).contains("Reversal", "PV-ORIGINAL", "PV-CORRECTION", account.name(), "Debit", "Credit",
+                        "9,999,999,999,999,999.99", "9,999,999,999,999,998.99", "Total (TZS)")
+                        .doesNotContain(account.code(), "Correct office expenses");
             }
         }
     }
@@ -123,8 +126,9 @@ class ThermalVoucherPdfTest {
 
     @Test void longPaymentAndJournalRetainBothSidesOnEveryPaperSize() throws Exception {
         var rows = new ArrayList<Transaction>();
+        var expense = new Account(UUID.randomUUID(), "51109", "Office rent and equipment maintenance", "OTHER");
         for (int n=1;n<=50;n++) rows.add(new Transaction(UUID.randomUUID(),n,null,null,"","TOTAL",
-                "Repeated long description ".repeat(8)+"line-"+n,new BigDecimal("3600.00"),other,bank));
+                "Repeated long description ".repeat(8)+"line-"+n,new BigDecimal("3600.00"),expense,bank));
         for (var type : List.of(Type.PAYMENT,Type.JOURNAL)) for (var size : List.of(PaperSize.THERMAL_58,PaperSize.THERMAL_80)) {
             var v = voucher(type,type+"-2026-00000003",rows);
             var sw = Locale.forLanguageTag("sw");
@@ -138,14 +142,17 @@ class ThermalVoucherPdfTest {
                         super.processTextPosition(glyph);
                     }
                 }.getText(doc);
-                assertThat(text).contains("line-50",bank.code(),other.code(),"180,000.00");
+                assertThat(text).contains("180,000.00");
                 if (type == Type.PAYMENT) {
-                    assertThat(text).contains("Akaunti", "Aina", "Kiasi", "Debiti", "Krediti", "Jumla ya kiasi (TZS)")
-                            .containsOnlyOnce("line-50");
+                    assertThat(text).contains("Akaunti", "Debiti", "Krediti", "Jumla (TZS)", "Office rent", bank.name())
+                            .doesNotContain("Aina", "Kiasi", "line-50", "Repeated long description", bank.code(), expense.code());
                     assertThat(text.split("Akaunti", -1).length - 1).isEqualTo(doc.getNumberOfPages());
+                    assertThat(text.split("3,600.00", -1).length - 1).isEqualTo(100);
+                } else {
+                    assertThat(text).contains("line-50",bank.code(),expense.code(),
+                            messages.getMessage("voucher.print.totalDebit",null,sw),
+                            messages.getMessage("voucher.print.totalCredit",null,sw));
                 }
-                assertThat(text).contains(messages.getMessage("voucher.print.totalDebit",null,sw),
-                        messages.getMessage("voucher.print.totalCredit",null,sw));
                 for (var page : doc.getPages()) assertThat(page.getMediaBox().getWidth()).isEqualTo(doc.getPage(0).getMediaBox().getWidth());
             }
         }

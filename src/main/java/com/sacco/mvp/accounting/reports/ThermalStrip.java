@@ -22,6 +22,8 @@ final class ThermalStrip {
     private final List<Line> lines = new ArrayList<>();
     private final BitSet keepWithNext = new BitSet();
     private int tableStart = -1, tableEnd = -1;
+    private String debitLabel, creditLabel;
+    private float amountWidth;
 
     ThermalStrip(PaperSize size, PDFont fallback, boolean payment) {
         this.payment = payment;
@@ -98,41 +100,40 @@ final class ThermalStrip {
         }
     }
 
-    void paymentHeader(String account, String side, String amount) throws IOException {
+    void paymentHeader(String account, String debit, String credit, String debitTotal, String creditTotal) throws IOException {
+        float size = narrow ? 7.5f : 8.3f;
+        float widest = Math.max(measure(debitTotal, size, true), measure(creditTotal, size, true));
+        amountWidth = Math.clamp(widest, narrow ? 40f : 46f, narrow ? 44f : 55f);
         tableStart = lines.size();
-        paymentRow(account, "", side, amount, true);
+        debitLabel = debit;
+        creditLabel = credit;
+        paymentRow(account, debit, credit, true);
         rule();
         keepWithNext.set(tableStart, lines.size());
     }
 
-    void paymentRow(String code, String name, String side, String amount, boolean header) throws IOException {
+    void paymentRow(String account, String debit, String credit, boolean strong) throws IOException {
         float size = narrow ? 7.5f : 8.3f;
-        float sideX = usable * (narrow ? .40f : .51f);
-        float amountX = usable - measure(amount, size, header);
-        var runs = new ArrayList<Run>();
-        String account = name.isBlank() ? code : code + "  " + name;
-        boolean separateName = !fits(account, size, header, sideX - 5);
+        float gap = narrow ? 4 : 6;
+        float debitEnd = usable - amountWidth - gap;
+        float nameWidth = debitEnd - amountWidth - gap;
         int first = lines.size();
-        if (separateName && !fits(code, size, header, sideX - 5)) {
-            paragraph(code, size, header, false, 0, usable);
+        float debitWidth = measure(debit, size, strong);
+        float creditWidth = measure(credit, size, strong);
+        if (Math.max(debitWidth, creditWidth) > amountWidth) {
+            // Keep an unusually large amount intact and identify its side explicitly.
+            paragraph(account, size, strong, false, 0, usable);
+            if (!debit.isEmpty()) pair(debitLabel, debit, strong);
+            if (!credit.isEmpty()) pair(creditLabel, credit, strong);
         } else {
-            runs.add(run(separateName ? code : account, size, header, 0));
+            paragraph(account, size, strong, false, 0, nameWidth);
+            var line = lines.get(first);
+            var runs = new ArrayList<>(line.runs());
+            if (!debit.isEmpty()) runs.add(run(debit, size, strong, debitEnd - debitWidth));
+            if (!credit.isEmpty()) runs.add(run(credit, size, strong, usable - creditWidth));
+            lines.set(first, new Line(line.height(), runs));
         }
-        runs.add(run(side, size, header, sideX));
-        if (amountX < sideX + measure(side, size, header) + 4) {
-            lines.add(new Line(size + 2, runs));
-            runs = new ArrayList<>();
-        }
-        runs.add(run(amount, size, header, amountX));
-        lines.add(new Line(size + 2, runs));
-        if (separateName && !name.isBlank()) paragraph(name, size - .5f, false, false, 0, usable);
         keepWithNext.set(first, lines.size() - 1);
-    }
-
-    void paymentDescription(String description) throws IOException {
-        int start = lines.size();
-        paragraph(description, BODY, true, false, 0, usable);
-        keepWithNext.set(start, lines.size());
     }
 
     void endPaymentTable() {
@@ -195,7 +196,7 @@ final class ThermalStrip {
                 for (int i = end; i < next; i++) required += lines.get(i).height();
                 if (height + required > MAX_CONTENT) {
                     if (end > start) break;
-                    // An unusually long description must still make progress on a new page.
+                    // An unusually long account name must still make progress on a new page.
                     next = end + 1;
                     required = lines.get(end).height();
                 }
