@@ -1,5 +1,6 @@
-(() => {
+(function mountLiveSearch() {
     'use strict';
+    window.WorkspaceNavigation?.registerInitializer?.(mountLiveSearch);
     const delay = 350;
     function bind(input, search, invalidate = () => {}) {
         let timer, pending = false, composing = false, lastValue;

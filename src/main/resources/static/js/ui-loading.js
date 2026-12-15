@@ -1,6 +1,7 @@
 /* Pending requests stay inside their data region; native navigation keeps its shell feedback. */
-(() => {
+(function mountLoading() {
     'use strict';
+    window.WorkspaceNavigation?.registerInitializer?.(mountLoading);
     const pending = new Map();
     const actions = new Map();
     const status = (label, size='medium', tag='div') => {

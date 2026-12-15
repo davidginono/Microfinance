@@ -1,8 +1,8 @@
 package com.sacco.mvp.service;
 
-import jakarta.annotation.PostConstruct;
+import com.sacco.mvp.monitoring.repository.DatabaseUtilizationRepository;
 import lombok.RequiredArgsConstructor;
-import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.dao.DataAccessException;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
@@ -22,38 +22,18 @@ public class DatabaseUtilizationService {
     private static final int MAX_POINTS = 24;
     private static final DateTimeFormatter LABEL_FORMAT = DateTimeFormatter.ofPattern("HH:mm:ss");
 
-    private final JdbcTemplate jdbcTemplate;
-    private final SchedulerLockService schedulerLockService;
+    private final DatabaseUtilizationRepository repository;
     private final Deque<DatabaseUtilizationPoint> history = new ConcurrentLinkedDeque<>();
-
-    @PostConstruct
-    public void init() {
-        sampleNow();
-    }
+    private volatile boolean sampleFailed;
 
     @Scheduled(fixedDelayString = "${app.db-utilization.sample-ms:15000}")
     public void sampleNow() {
-        schedulerLockService.runExclusive(SchedulerLockService.DATABASE_UTILIZATION, this::sampleLocked);
-    }
-
-    private void sampleLocked() {
         try {
-            Double sizeMbRaw = jdbcTemplate.queryForObject(
-                "select pg_database_size(current_database()) / 1024.0 / 1024.0",
-                Double.class
-            );
-            Integer activeConnections = jdbcTemplate.queryForObject(
-                "select count(*) from pg_stat_activity where datname = current_database()",
-                Integer.class
-            );
-            Integer maxConnections = jdbcTemplate.queryForObject(
-                "select setting::int from pg_settings where name = 'max_connections'",
-                Integer.class
-            );
-
-            double sizeMb = round(sizeMbRaw == null ? 0.0 : sizeMbRaw);
-            int active = activeConnections == null ? 0 : activeConnections;
-            int max = maxConnections == null || maxConnections <= 0 ? 1 : maxConnections;
+            var sample = repository.trySample(SchedulerLockService.DATABASE_UTILIZATION).orElse(null);
+            if (sample == null) return;
+            double sizeMb = round(sample.sizeMb());
+            int active = sample.connections();
+            int max = sample.maxConnections();
             double utilizationPercent = round((active * 100.0) / max);
 
             history.addLast(new DatabaseUtilizationPoint(
@@ -66,18 +46,17 @@ public class DatabaseUtilizationService {
             while (history.size() > MAX_POINTS) {
                 history.pollFirst();
             }
-        } catch (Exception ignored) {
-            // Keep the dashboard resilient if a metrics query fails.
+            sampleFailed = false;
+        } catch (DataAccessException unavailable) {
+            sampleFailed = true;
         }
     }
 
     public DatabaseUtilizationPayload snapshot() {
-        if (history.isEmpty()) {
-            sampleNow();
-        }
-
+        // Dashboard reads must never wait for a database-wide size scan.
+        var samples = List.copyOf(history);
         List<DatabaseUtilizationPointView> points = new ArrayList<>();
-        for (DatabaseUtilizationPoint point : history) {
+        for (DatabaseUtilizationPoint point : samples) {
             points.add(new DatabaseUtilizationPointView(
                 point.capturedAt().atZoneSameInstant(ZoneId.systemDefault()).format(LABEL_FORMAT),
                 point.sizeMb(),
@@ -87,9 +66,9 @@ public class DatabaseUtilizationService {
             ));
         }
 
-        DatabaseUtilizationPoint latest = history.peekLast();
+        DatabaseUtilizationPoint latest = samples.isEmpty() ? null : samples.getLast();
         DatabaseUtilizationSummary summary = latest == null
-            ? new DatabaseUtilizationSummary("-", 0.0, 0, 0, 0.0)
+            ? null
             : new DatabaseUtilizationSummary(
                 latest.capturedAt().atZoneSameInstant(ZoneId.systemDefault()).format(LABEL_FORMAT),
                 latest.sizeMb(),
@@ -98,7 +77,7 @@ public class DatabaseUtilizationService {
                 latest.utilizationPercent()
             );
 
-        return new DatabaseUtilizationPayload(summary, points);
+        return new DatabaseUtilizationPayload(summary, points, latest == null && !sampleFailed);
     }
 
     private double round(double value) {
@@ -116,7 +95,8 @@ public class DatabaseUtilizationService {
 
     public record DatabaseUtilizationPayload(
         DatabaseUtilizationSummary latest,
-        List<DatabaseUtilizationPointView> history
+        List<DatabaseUtilizationPointView> history,
+        boolean pending
     ) {
     }
 

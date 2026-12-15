@@ -1,5 +1,6 @@
 /* Use the existing staff preference command; reload the complete localized shell. */
-(() => {
+(function mountLanguageMenu() {
+    window.WorkspaceNavigation?.registerInitializer?.(mountLanguageMenu);
     const ready = window.WorkspaceNavigation?.onReady || (callback => callback());
     ready(() => {
         const form = document.querySelector('[data-shell-language]');

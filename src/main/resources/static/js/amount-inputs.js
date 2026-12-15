@@ -1,6 +1,7 @@
 /* Group the visible amount; keep the existing numeric control authoritative for scripts and transport. */
-(() => {
+(function mountAmountInputs() {
     'use strict';
+    window.WorkspaceNavigation?.registerInitializer?.(mountAmountInputs);
     const selector = 'input[data-amount-input="true"],input[data-money-input="true"]';
     const states = new Map(), valueProperty = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
     let serial = 0;

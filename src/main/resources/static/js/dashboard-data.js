@@ -54,7 +54,17 @@
                     return;
                 }
                 if(!response.ok || response.redirected)throw new Error('request');const payload=await response.json();
-                if(current!==version || !visible())return;end();render(payload);loaded=true;if(status){status.hidden=true;status.replaceChildren();status.classList.remove('dashboard-data-error');status.setAttribute('role','status');}
+                if(current!==version || !visible())return;
+                if(root.dataset.dashboardSource==='database' && payload.pending){
+                    if(status){
+                        status.hidden=false;
+                        status.classList.remove('dashboard-data-error');
+                        status.setAttribute('role','status');
+                        status.textContent=l.loading;
+                    }
+                    return;
+                }
+                end();render(payload);loaded=true;if(status){status.hidden=true;status.replaceChildren();status.classList.remove('dashboard-data-error');status.setAttribute('role','status');}
             }catch(error){if(current===version && visible()){if(status){status.hidden=false;status.classList.add('dashboard-data-error');status.setAttribute('role','alert');status.textContent=l.loadError;}if(retry)retry.hidden=blocked;}}
             finally{clearTimeout(timeout);if(current===version){end();request=null;root.removeAttribute('aria-busy');schedule();}}
         }

@@ -2,6 +2,59 @@
 
 Implemented 20 October 2026 in the shared JSP navigation runtime and shell CSS.
 
+## Performance checks
+
+Time from the user's click or keyboard activation, including synchronous handlers. For a shared change, use a clean packaged build on an isolated database with authorized, representative fixtures. Open a fresh browser, sign in and visit Account versions, Transactions, Clients, Loan records, receipt and journal registers, Chart of accounts and reports. Repeat the same route sequence at least three times without reloading the document. Check dashboard entry, direct links, Back and Forward separately. Include desktop and narrow screens.
+
+| What to measure | Target | Evidence |
+| --- | --- | --- |
+| Visible response | Under 100 ms | Observe the loading status and the next rendered frame. Inspect a recording or trace for blank frames and shell movement. |
+| First usable workspace | Under 500 ms | Time through `workspace:navigated` and verify a styled, functional control. Check direct opens through the initial reveal. |
+| Return visit | Under 300 ms | Use the same readiness checks after leaving and returning. Verify the original shell is connected. |
+| Standard register | Under 1 second | Wait for authorized rows or a confirmed empty result, with pending state cleared. Exclude placeholders and errors from successes. |
+| Reports | Immediate feedback | Keep filters usable. Check the affected section during generation and on completion, failure and cancellation. |
+
+Record browser, viewport, cache policy, network, server load, fixture size, sample count, median, slow cases and failures. Compare like workloads. Inspect request start, first byte, server rendering, SQL timings, asset transfers, event handlers and layout. Keep broader load or throughput claims separate. Run permission, session, CSRF, draft preservation and non-replay tests alongside timing checks.
+
+Maven runs Jasper during `prepare-package` and packages the generated servlets and mappings. Check that every JSP has a matching servlet class in the WAR. The container runs the extracted WAR contents. Local `spring-boot:run` retains runtime JSP compilation for editing. Reuse only versioned shared script initializers. Each workspace owns its handlers, timers, observers and requests. Never reuse private HTML or data between visits.
+
+### Local measurements on 15 December 2026
+
+Chrome at 1366 × 840 opened nine destinations by clicking the sidebar in a fresh authenticated browser. Each version used a separate Java 25 process, an extracted WAR, a seven-day static resource cache and the same isolated PostgreSQL 17 database on Windows over loopback. The comparison starts at commit `0e77af3f`. The local fixture had two identities and ten account records across the database. Several branch registers were empty. Host load varied, so these measurements describe this sample only.
+
+| Desktop measurement | Before | After |
+| --- | ---: | ---: |
+| Median first visit across 9 destinations | 1,354 ms | 346 ms |
+| Median repeat visit across 27 switches | 252 ms | 184 ms |
+| 95th percentile repeat visit | 416 ms | 263 ms |
+| Slowest first visit | 1,956 ms | 588 ms |
+| Slowest repeat visit | 525 ms | 312 ms |
+| Slowest frame callback after pending status appeared | 16 ms | 24 ms |
+| Denied automatic notification requests | 37 | 1 |
+
+The first Account versions visit took 588 ms, including 331 ms to the first byte. Its repeats took 153, 119 and 160 ms. The 312 ms repeat was Receipt vouchers. All 36 switches retained the sidebar. No register exceeded one second through the initial rows or confirmed empty state. The two report destinations were Loan portfolio and Expected repayments. These checks cover navigation and section feedback, not large report generation. The frame callback approximates presentation and does not measure physical display latency.
+
+At 360 × 800 with the server warmed up, a fresh browser completed nine clicks and nine keyboard returns. Median times were 176 and 153 ms respectively. All 18 retained the shell without horizontal document overflow. On the cold desktop run the separate login page took 1,561 ms and sign-in through dashboard load took 2,775 ms. Do not extrapolate these results to production hardware, real mobile networks or high-volume tenants.
+
+### Standalone deployment
+
+Use the extracted WAR layout for latency checks outside Docker too. The separate `java -jar` run completed all 18 switches, but first visits to Transactions and Loan portfolio took 6.2 and 5.7 seconds. The first login page took 15.2 seconds. Host contention varied during these runs. Tomcat archive reads appeared in the slow login trace.
+
+For a new release, extract the packaged WAR into a fresh directory. Keep the same environment and database settings used by the deployment. Resolve relative storage and configuration paths against the new working directory. Never mix classes from two releases. The following PowerShell example runs from the project root on Windows with a JDK installed after packaging.
+
+```powershell
+$release = New-Item -ItemType Directory -Path (Join-Path 'target' ("release-" + [guid]::NewGuid()))
+$war = (Resolve-Path 'target/ROOT.war').Path
+Push-Location $release.FullName
+try {
+    jar.exe xf $war WEB-INF
+    if ($LASTEXITCODE -ne 0) { throw 'WAR extraction failed' }
+    java.exe -cp "WEB-INF/classes;WEB-INF/lib/*;WEB-INF/lib-provided/*" com.sacco.mvp.MicrofinanceApplication
+} finally {
+    Pop-Location
+}
+```
+
 ## Settings saves — 3 November 2026
 
 - User access editors and POST forms under `/admin/settings-controls`, `/admin/platform-settings`, `/app/settings` and `/staff/settings` use the existing recoverable workspace submission path. Native opt-outs, external destinations and existing submission owners remain respected. Other financial commands retain their own submission owners.

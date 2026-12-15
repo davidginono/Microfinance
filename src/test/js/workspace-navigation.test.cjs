@@ -414,6 +414,84 @@ test('sidebar switches JSP documents in place, initializes destination controls 
  }finally{dom.window.close();}
 });
 
+test('shared scripts mount fresh controls without downloading again and respect version changes',async()=>{
+ const loads=[];
+ const shared=request=>{
+  loads.push(new URL(request.url).pathname);
+  return new Response(`(function mount(){
+   window.WorkspaceNavigation.registerInitializer(mount);
+   const label=document.querySelector('h1').textContent;
+   document.addEventListener('shared:test',()=>window.commands.push(label));
+   window.WorkspaceNavigation.onReady(()=>window.ready.push(label));
+  })();`,{headers:{'Content-Type':'application/javascript'}});
+ };
+ const {dom,w,d,pages,failures}=await setup({pageScript:'/* page */',assets:{'shell.js':shared,'shell-v2.js':shared}});
+ try{
+  const products='/admin/settings-controls?section=loan';
+  pages.set(products,pages.get(products).replace('/js/shell.js','/js/shell-v2.js'));
+  for(const path of ['/admin/users',products,'/admin/dashboard']){
+   await w.WorkspaceNavigation.visit(path);
+   d.dispatchEvent(new w.Event('shared:test'));
+  }
+  assert.deepEqual(loads,['/js/shell.js','/js/shell-v2.js']);
+  assert.deepEqual([...w.ready],['Dashboard','Users','Products','Dashboard']);
+  assert.deepEqual([...w.commands],['Users','Products','Dashboard']);
+  assert.deepEqual(failures,[]);
+ }finally{dom.window.close();}
+});
+
+test('a denied notification poll stays stopped across workspaces until the user opens the bell',async()=>{
+ const render=title=>html(title).replace('Header',`<button id="notificationToggle"></button>
+  <span id="notificationBadge" class="inline-flex">3</span>
+  <div id="notificationPanel"><a id="notificationViewAll" href="/staff/notifications"></a><div id="notificationPanelBody"></div></div>
+  <button id="profileToggle"></button><div id="profilePanel"></div>`);
+ const {dom,w,d,requests,failures}=await setup({render});
+ try{
+  const polls=()=>requests.filter(r=>r.url.pathname==='/header/notifications').length;
+  const realFetch=w.fetch;
+  w.fetch=(url,options)=>{
+   if(url!=='/header/notifications')return realFetch(url,options);
+   requests.push({url:new URL(url,w.location.href)});
+   return Promise.resolve({ok:false,status:403});
+  };
+  d.dispatchEvent(new w.Event('visibilitychange'));
+  await until(()=>d.querySelector('#notificationPanelBody [role=alert]'));
+  assert.equal(d.querySelector('#notificationBadge').textContent,'');
+  assert.equal(d.querySelector('#notificationViewAll').hasAttribute('href'),false);
+  await w.WorkspaceNavigation.visit('/admin/users');
+  d.dispatchEvent(new w.Event('visibilitychange'));
+  assert.equal(polls(),1);
+  d.getElementById('notificationToggle').click();
+  await until(()=>d.querySelector('#notificationPanelBody [role=alert]'));
+  assert.equal(polls(),2);
+  assert.deepEqual(failures,[]);
+ }finally{dom.window.close();}
+});
+
+test('page dependencies preload together while their initializers still run in order',async()=>{
+ let release;
+ const {dom,w,d,pages,failures}=await setup({assets:{
+  'first.js':()=>new Promise(resolve=>{release=()=>resolve(new Response('window.commands.push("first");'));}),
+  'second.js':()=>new Response('window.commands.push("second");')
+ }});
+ try{
+  const destination=html('Users').replace('</head>',
+   '<script defer src="/js/first.js"></script><script defer src="/js/second.js"></script></head>');
+  pages.set('/admin/users',destination);
+  const navigation=w.WorkspaceNavigation.visit('/admin/users');
+  await until(()=>release);
+  assert.ok(d.head.querySelector('link[rel="preload"][href$="/js/second.js"]'));
+  assert.equal(d.head.querySelector('link[rel="preload"][href$="/js/shell.js"]'),null);
+  assert.deepEqual([...w.commands],[]);
+  release();
+  await navigation;
+  assert.deepEqual([...w.commands],['first','second']);
+  await w.WorkspaceNavigation.visit('/admin/dashboard');
+  assert.equal(d.head.querySelector('link[href$="/js/second.js"]'),null);
+  assert.deepEqual(failures,[]);
+ }finally{dom.window.close();}
+});
+
 test('a slow first sidebar visit opens on the original click', async t=>{
  const header=fs.readFileSync('src/main/webapp/WEB-INF/jsp/fragments/header.jspf','utf8');
  const [root,layout]=header.match(/<div [^>]*class="(?:aws-console-root|aws-app-shell) [^"]*"[^>]*>/g);
@@ -914,6 +992,8 @@ test('destination styles load without exposing its source layout, then component
   pages.set('/admin/users',html('Users').replace('</head>','<style>'+fs.readFileSync('src/main/resources/static/css/ui-loading.css','utf8')+'</style></head>').replace('</main>','<link rel="stylesheet" href="/css/late.css"></main>'));
   const original=d.querySelector('input');original.value='Retained';const navigation=w.WorkspaceNavigation.visit('/admin/users');
   await until(()=>releaseStyle);assert.equal(d.querySelector('h1').textContent,'Dashboard');assert.equal(d.querySelector('input'),original);assert.equal(d.head.querySelector('link[href="/css/late.css"]').media,'not all');
+  assert.ok(d.head.querySelector('link[rel=preload][href$="/js/page.js"]'));
+  assert.equal(releaseScript,undefined);
   releaseStyle();await until(()=>releaseScript);
   assert.equal(d.querySelector('h1').textContent,'Users');assert.equal(w.getComputedStyle(d.querySelector('h1')).visibility,'hidden');assert.ok(d.querySelector('[data-workspace-boot-status] .app-loading-spinner[data-loading-size=workspace]'));assert.equal(d.querySelector('main').hasAttribute('data-components-ready'),false);
   releaseScript();await navigation;
@@ -926,6 +1006,7 @@ test('a failed destination stylesheet retains the original workspace and edited 
  try{
   pages.set('/admin/users',html('Users').replace('</head>','<link rel="stylesheet" href="/css/broken.css"></head>'));
   const original=d.querySelector('input');original.value='Unchanged draft';await w.WorkspaceNavigation.visit('/admin/users');
+  assert.equal(d.head.querySelector('link[rel=preload]'),null);
   assert.equal(w.location.pathname,'/admin/dashboard');assert.equal(d.querySelector('input'),original);assert.equal(original.value,'Unchanged draft');assert.equal(d.querySelector('h1').textContent,'Dashboard');assert.ok(d.querySelector('#workspace-navigation-feedback[role=alert]'));assert.equal(d.head.querySelector('link[href="/css/broken.css"]'),null);
  }finally{dom.window.close();}
 });

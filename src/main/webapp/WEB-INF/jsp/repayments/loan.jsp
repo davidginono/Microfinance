@@ -5,6 +5,7 @@
 <%@ include file="../fragments/header.jspf" %>
 <template data-resource-details-page></template>
 <%@ include file="../fragments/sidebar.jspf" %>
+<script src="<c:url value='/js/vendor/lucide-repayments.js' />" defer></script>
 <link rel="stylesheet" href="<c:url value='/css/loan-repayments.css' />" /><link rel="stylesheet" href="<c:url value='/css/accounting-ledger.css' />" />
 <div class="repayment-workspace">
     <div class="erp-page-header" data-aws-page-header><div><h1 class="erp-page-title" id="repayments-loan-title"><spring:message code="repayment.title" /></h1><p><spring:message code="repayment.asOf" /> <c:out value="${ledger.asOf}" /></p></div><c:if test="${not empty waiverPageLink}"><a class="app-btn btn-neutral" href="<c:url value='${waiverPageLink}' />"><sec:authorize access="@access.has(principal,'LOAN_INTEREST_WAIVE')" var="mayWaiveInterest" /><spring:message code="${mayWaiveInterest?'prepayment.waiveAction':'prepayment.history'}" /></a></c:if></div>

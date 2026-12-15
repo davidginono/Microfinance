@@ -27,6 +27,12 @@ Use unlabeled, request-bound spinners inside pending values, tables, charts and 
 
 Use the [Cloudscape Spinner](https://cloudscape.design/components/spinner/) for all indeterminate loading. Reuse the shared `app-loading-spinner` in JSP workspaces for a rotating arc that expands and contracts. Keep the track transparent and preserve the size variants, reduced-motion support and contrast on dark buttons. For icon-only actions such as removing an attachment, replace the initiating icon with the centered spinner while the request is pending. Restore the icon and retry control on failure.
 
+## Workspace responsiveness
+
+Show the shared loading state on activation and check the first visible frame within 100 ms on desktop and mobile. Keep the shell connected. Measure readiness when the real controls are styled, focusable and working. Target under 500 ms on first entry and 300 ms on return. Avoid fixed waits and forced layout between DOM writes. Keep unrelated images, charts and lookups off the critical path.
+
+Use `WorkspaceNavigation.onReady` for page setup. A shared classic script may register its named initializer with `WorkspaceNavigation.registerInitializer` when it creates fresh bindings and state on each mount. Preserve script order, release old listeners, timers and observers, and load page-specific assets only where used. Check repeated visits for duplicate events, requests, stale controls, layout shifts and overflow. Follow the [measurement procedure](../../../docs/workspace-navigation-loading.md#performance-checks).
+
 ## Start With The Shared Shell
 
 - Follow `AGENTS.md`'s removal-at-source rule: delete styles, markup, initialization and assets made unused by a removed UI component. Check shared, generated and dynamic references before deletion; do not leave equivalent hidden controls or obsolete overrides behind the surviving component.

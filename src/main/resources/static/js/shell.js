@@ -1,4 +1,5 @@
-(function () {
+(function mountShell() {
+    window.WorkspaceNavigation?.registerInitializer?.(mountShell);
     const onReady = window.WorkspaceNavigation?.onReady || (callback => window.addEventListener("load", callback, {once:true}));
     const shellTopNav = document.getElementById('shellTopNav');
     const toastContainer = document.getElementById('appToastContainer');
@@ -1625,8 +1626,18 @@
             if (promptVisible()) hidePrompt();
             startSessionCycle(renewal.startedAt);
         };
-        let audioContext = null;
-        let audioUnlocked = false;
+        // Web Audio belongs to the document. Opening an output device can block a click
+        // for hundreds of milliseconds, so prime it once after the interaction paints.
+        let audioContext = window.sessionWarningAudioContext;
+        let audioPending = false;
+        const sessionAudio = function () {
+            const Audio = window.AudioContext || window.webkitAudioContext;
+            if (!Audio) return null;
+            if (!audioContext || audioContext.state === 'closed') {
+                audioContext = window.sessionWarningAudioContext = new Audio();
+            }
+            return audioContext;
+        };
         let stopwatchTickTimer = null;
         let stopwatchTickCount = 0;
 
@@ -1658,52 +1669,37 @@
         };
 
         const unlockSessionAudio = function () {
-            if (audioUnlocked) {
+            if (!warningEnabled || audioPending || audioContext?.state === 'running') return;
+            // A browser that requires a gesture can resume an existing context here.
+            if (audioContext?.state === 'suspended') {
+                audioContext.resume().catch(function () {});
                 return;
             }
-            const AudioContextConstructor = window.AudioContext || window.webkitAudioContext;
-            if (!AudioContextConstructor) {
-                return;
-            }
-            try {
-                if (!audioContext) {
-                    audioContext = new AudioContextConstructor();
-                }
-                if (audioContext.state === 'suspended') {
-                    audioContext.resume()
-                        .then(function () {
-                            audioUnlocked = true;
-                        })
-                        .catch(function () {});
-                    return;
-                }
-                audioUnlocked = true;
-            } catch (ignored) {
-                audioContext = null;
-            }
+            if (!window.AudioContext && !window.webkitAudioContext) return;
+            audioPending = true;
+            window.requestAnimationFrame(() => window.setTimeout(() => {
+                audioPending = false;
+                if (loggingOut || !warningEnabled) return;
+                try {
+                    const audio = sessionAudio();
+                    if (audio?.state === 'suspended') audio.resume().catch(function () {});
+                } catch (ignored) {}
+            }, 0));
         };
 
         const playStopwatchTick = function () {
-            const AudioContextConstructor = window.AudioContext || window.webkitAudioContext;
-            if (!AudioContextConstructor) {
-                return;
-            }
             try {
-                if (!audioContext) {
-                    audioContext = new AudioContextConstructor();
-                }
+                if (!sessionAudio()) return;
                 if (audioContext.state === 'suspended') {
                     audioContext.resume()
                         .then(function () {
-                            audioUnlocked = true;
-                            if (promptVisible()) {
+                            if (!loggingOut && promptVisible()) {
                                 playStopwatchTick();
                             }
                         })
                         .catch(function () {});
                     return;
                 }
-                audioUnlocked = true;
                 const now = audioContext.currentTime;
                 const duration = 0.055;
                 const sampleRate = audioContext.sampleRate || 44100;
@@ -2103,7 +2099,7 @@
             scheduleFinalMinuteCheck();
         };
 
-        ['click', 'keydown', 'mousedown', 'pointerdown', 'touchstart'].forEach(function (eventName) {
+        ['click', 'keydown'].forEach(function (eventName) {
             window.addEventListener(eventName, unlockSessionAudio, { passive: true });
         });
         window.addEventListener('focus', function () {
@@ -2259,7 +2255,7 @@
     });
 
     let notificationsLoading = false;
-    let notificationSessionExpired = false;
+    let notificationBlocked = false;
     let lastNotificationPayload;
 
     function appendNotificationText(parent, tagName, className, text) {
@@ -2308,10 +2304,13 @@
         });
     }
 
-    function loadHeaderNotifications() {
-        if (notificationsLoading || !notificationToggle.isConnected || document.hidden || notificationSessionExpired) {
+    function loadHeaderNotifications(userOpened = false) {
+        if (notificationsLoading || !notificationToggle.isConnected || document.hidden || notificationBlocked) {
             return;
         }
+        // A new workspace must not restart denied polling. Opening the bell on a
+        // later workspace still asks the server for the current permission decision.
+        if (mountShell.notificationsPaused && userOpened !== true) return;
         notificationsLoading = true;
         fetch('/header/notifications', {
             headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
@@ -2319,7 +2318,16 @@
         })
             .then(function (response) {
                 if(response.redirected || response.status===401 || response.status===403) {
-                    notificationSessionExpired = true;
+                    notificationBlocked = true;
+                    mountShell.notificationsPaused = true;
+                    lastNotificationPayload = undefined;
+                    if (notificationBadge) {
+                        notificationBadge.replaceChildren();
+                        notificationBadge.classList.add('hidden');
+                        notificationBadge.classList.remove('inline-flex');
+                    }
+                    notificationViewAll?.removeAttribute('href');
+                    notificationPanelBody.replaceChildren();
                     const denial=window.WorkspaceNavigation?.denial?.(response);
                     if(denial && notificationPanelBody.isConnected){
                         const notice=document.createElement('div');
@@ -2335,6 +2343,7 @@
             })
             .then(payload => {
                 if (!payload) return;
+                mountShell.notificationsPaused = false;
                 const signature = JSON.stringify(payload);
                 if(signature === lastNotificationPayload) return;
                 lastNotificationPayload = signature;
@@ -2371,7 +2380,7 @@
         const willOpen = !notificationPanel.classList.contains('is-open');
         closePanels();
         if (willOpen) {
-            loadHeaderNotifications();
+            loadHeaderNotifications(true);
             notificationPanel.inert = false;
             notificationPanel.classList.add('is-open');
             notificationToggle.setAttribute('aria-expanded', 'true');
@@ -2430,19 +2439,18 @@
         adminScopeSaccoSelect.addEventListener('change', syncStationOptions);
         syncStationOptions();
     });
-}());
-
-document.addEventListener('click', event => {
-    document.querySelectorAll('[data-page-action-menu][open]').forEach(menu => {
-        if (!menu.contains(event.target) || event.target.closest('a[href], button:not(:disabled)')) menu.open = false;
+    document.addEventListener('click', event => {
+        document.querySelectorAll('[data-page-action-menu][open]').forEach(menu => {
+            if (!menu.contains(event.target) || event.target.closest('a[href], button:not(:disabled)')) menu.open = false;
+        });
     });
-});
-document.addEventListener('keydown', event => {
-    if (event.key !== 'Escape') return;
-    const menu = event.target.closest?.('[data-page-action-menu][open]');
-    if (menu) {
-        menu.open = false;
-        menu.querySelector('summary').focus();
-        event.preventDefault();
-    }
-});
+    document.addEventListener('keydown', event => {
+        if (event.key !== 'Escape') return;
+        const menu = event.target.closest?.('[data-page-action-menu][open]');
+        if (menu) {
+            menu.open = false;
+            menu.querySelector('summary').focus();
+            event.preventDefault();
+        }
+    });
+}());

@@ -1,6 +1,7 @@
 /* Calendar-date presentation only. Named native inputs retain ISO transport and browser bounds. */
-(() => {
+(function mountDateControls() {
 'use strict';
+window.WorkspaceNavigation?.registerInitializer?.(mountDateControls);
 const states=new WeakMap(),controls=new Set();let sequence=0;
 const isoToDisplay=value=>/^\d{4}-\d{2}-\d{2}$/.test(value)?`${value.slice(8)}/${value.slice(5,7)}/${value.slice(0,4)}`:'';
 function displayToIso(value){

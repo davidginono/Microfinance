@@ -1,8 +1,9 @@
 /* Shared classic AWS resource presentation. Icons: Cloudscape Design System, Apache-2.0.
  * https://github.com/cloudscape-design/components/tree/main/src/icon/icons
  * See vendor/cloudscape-icons.LICENSE and vendor/cloudscape-icons.NOTICE. */
-(() => {
+(function mountResourceDetails() {
     'use strict';
+    window.WorkspaceNavigation?.registerInitializer?.(mountResourceDetails);
     const onReady = window.WorkspaceNavigation?.onReady || (callback => document.readyState==='loading'?document.addEventListener("DOMContentLoaded",callback,{once:true}):callback());
 
     const artwork = {

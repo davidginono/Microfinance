@@ -29,7 +29,6 @@
     <script src="<c:url value='/js/date-controls.js' />" defer></script>
     <script src="<c:url value='/js/amount-inputs.js' />" defer></script>
     <script src="<c:url value='/js/ui-loading.js' />" defer></script>
-    <script src="<c:url value='/js/vendor/lucide-repayments.js' />" defer></script>
 <%@ include file="select-enhancer.jspf" %>
     <link rel="stylesheet" href="<c:url value='/css/form-validation.css' />" />
     <script src="<c:url value='/js/form-validation.js' />" defer></script>

@@ -1,6 +1,7 @@
 /* Shared JSP selects. Cloudscape caret/check geometry is Apache-2.0;
    see vendor/cloudscape-icons.LICENSE and vendor/cloudscape-icons.NOTICE. */
-(function () {
+(function mountSelects() {
+        window.WorkspaceNavigation?.registerInitializer?.(mountSelects);
         if (window.__neoSelectEnhancerLoaded) {
             return;
         }

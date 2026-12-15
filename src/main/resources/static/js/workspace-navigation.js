@@ -322,9 +322,10 @@
             return staged;
         }catch(error){pending.forEach(abort=>abort());staged.forEach(link=>link.remove());throw error;}
     }
-    function replaceHead(page,staged){
+    function replaceHead(page,staged,preloads){
         const styles=new Map([...document.head.querySelectorAll('link[rel="stylesheet"]')].map(link=>[link.href,link]));
-        const keep=new Set(ownScript?[ownScript]:[]), additions=[];
+        const keep=new Set(preloads), additions=[];
+        if(ownScript)keep.add(ownScript);
         for(const child of [...page.head.childNodes]){
             const existing=child.nodeType===1 && child.matches('link[rel="stylesheet"]') && styles.get(new URL(child.getAttribute('href'),location.href).href);
             if(existing){
@@ -367,8 +368,41 @@
         }
         sync(document.body,document.importNode(page.body,true));
     }
+    // Keep only the shared code. Each call creates fresh state and bindings in the new scope.
+    const initializers=new Map();
+    function registerInitializer(initialize){
+        const src=document.currentScript?.src;
+        if(src)initializers.set(src,initialize);
+    }
+    function preloadScripts(scripts,base,preloads){
+        // Fetch alongside destination CSS. execute() still enforces the original script order.
+        const pending=new Set();
+        for(const source of scripts){
+            if(!source.hasAttribute('src') || source.type==='module')continue;
+            const url=new URL(source.getAttribute('src'),base);
+            if(url.origin!==location.origin || url.href===ownScript?.src || initializers.has(url.href) || pending.has(url.href))continue;
+            pending.add(url.href);
+            const hint=document.createElement('link');
+            hint.rel='preload';
+            hint.as='script';
+            hint.href=url.href;
+            for(const name of ['crossorigin','integrity','referrerpolicy','nonce']){
+                if(source.hasAttribute(name))hint.setAttribute(name,source.getAttribute(name));
+            }
+            preloads.push(hint);
+            document.head.append(hint);
+        }
+    }
     async function execute(source,key){
-        if(source.hasAttribute('src') && new URL(source.getAttribute('src'),location.href).href===ownScript?.src)return;
+        if(source.hasAttribute('src')){
+            const href=new URL(source.getAttribute('src'),location.href).href;
+            if(href===ownScript?.src)return;
+            const initialize=initializers.get(href);
+            if(initialize){
+                initialize();
+                return;
+            }
+        }
         await new Promise((resolve,reject)=>{
             const script=document.createElement('script');
             for(const attribute of source.attributes)if(!['async','defer','src'].includes(attribute.name))script.setAttribute(attribute.name,attribute.value);
@@ -395,6 +429,7 @@
         request?.abort();const controller=new AbortController();request=controller;const version=++generation;
         highlightSidebarLink(options.sidebarLink);
         let didCommit=false,initialized=false,staged;
+        const preloads=[];
         const recover=options.submission?.form?.dataset.workspaceSubmit==='recover';
         // A first GET can still be rendering its JSP. A newer visit can always cancel it.
         const submissionTimeout=options.submission ? timers.setTimeout(()=>controller.abort(),20000) : null;
@@ -460,13 +495,16 @@
                 if(anchor && finalUrl.pathname===location.pathname && finalUrl.search===location.search)finalUrl.hash=anchor;
                 if(options.submission.form.dataset.workspaceSuccessHash)finalUrl.hash=options.submission.form.dataset.workspaceSuccessHash;
             }
+            const scripts=[...page.querySelectorAll('script')].filter(script=>!script.type || /^(?:text\/javascript|application\/javascript|module)$/.test(script.type));
+            preloadScripts(scripts,finalUrl,preloads);
             staged=await prepareStyles(page,controller.signal);
             if(version!==generation)return true;
             if(!allowed(url.href,()=>options.pop?history.go(options.pop.index-options.previous.index):visit(url.href,options))){if(options.pop)undoPop(options.previous,options.pop);return false;}
-            highlightSidebarLink();clearFeedback();committing=true;didCommit=true;
+            // Replacing main removes its pending status. Restoring its old scroll position
+            // here would force a layout of the entire outgoing workspace.
+            highlightSidebarLink();committing=true;didCommit=true;
             collapsed=window.matchMedia('(min-width: 1024px)').matches?document.documentElement.classList.contains('shell-sidebar-collapsed'):(collapsed ?? true);
             if(page.querySelector('[data-resource-form-page]'))collapsed=true;
-            const scripts=[...page.querySelectorAll('script')].filter(script=>!script.type || /^(?:text\/javascript|application\/javascript|module)$/.test(script.type));
             scripts.forEach(script=>script.remove());
             dispose();scope=createScope();booting=true;
             for(const element of [document.documentElement,document.body]){
@@ -475,7 +513,7 @@
                 [...fresh.attributes].forEach(attribute=>element.setAttribute(attribute.name,attribute.value));
             }
             document.documentElement.classList.toggle('shell-sidebar-collapsed',collapsed && window.matchMedia('(min-width: 1024px)').matches);
-            replaceHead(page,staged);
+            replaceHead(page,staged,preloads);
             replaceBody(page);
             prepare(document.querySelector('.shell-main'));
             viewKey=options.pop?.key || ++serial;
@@ -508,6 +546,7 @@
                 else feedback(true,url.href,options);
             }
         }finally{
+            preloads.forEach(link=>link.remove());
             if(submissionTimeout!==null)clearTimeout(submissionTimeout);
             if(!didCommit)staged?.forEach(link=>link.remove());
             if(didCommit){
@@ -521,7 +560,7 @@
         }
         return true;
     }
-    window.WorkspaceNavigation={visit,navigate,handles,handlesForm,onReady,prepare,takeTableRows,denial,showDenial,renderDenial,inlineDenial,rememberSidebar(value){collapsed=value;},get sidebarCollapsed(){return collapsed;},get restoring(){return committing;}};
+    window.WorkspaceNavigation={visit,navigate,handles,handlesForm,onReady,prepare,registerInitializer,takeTableRows,denial,showDenial,renderDenial,inlineDenial,rememberSidebar(value){collapsed=value;},get sidebarCollapsed(){return collapsed;},get restoring(){return committing;}};
     native.add.call(window,'click',event=>{
         if(event.defaultPrevented || event.button!==0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)return;
         const link=event.target.closest?.('a[href]');if(!handles(link))return;

@@ -1,6 +1,7 @@
 /* Shared JSP resource tables. Server-owned queries, paging and commands stay authoritative. */
-(() => {
+(function mountResourceTables() {
     'use strict';
+    window.WorkspaceNavigation?.registerInitializer?.(mountResourceTables);
     const onReady = window.WorkspaceNavigation?.onReady || (callback => window.addEventListener("load", callback, {once:true}));
 
     const labels = () => document.getElementById('resource-table-labels')?.dataset || {};

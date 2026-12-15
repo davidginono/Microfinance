@@ -143,6 +143,54 @@
         <plugins>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-antrun-plugin</artifactId>
+                <version>3.2.0</version>
+                <executions>
+                    <execution>
+                        <id>precompile-workspaces</id>
+                        <phase>prepare-package</phase>
+                        <goals><goal>run</goal></goals>
+                        <configuration>
+                            <target>
+                                <property name="jsp.output" location="${project.build.directory}/jsp-classes"/>
+                                <delete dir="${jsp.output}"/>
+                                <mkdir dir="${jsp.output}"/>
+                                <java classname="org.apache.jasper.JspC" fork="true" failonerror="true">
+                                    <classpath>
+                                        <path refid="maven.compile.classpath"/>
+                                        <path refid="maven.plugin.classpath"/>
+                                    </classpath>
+                                    <arg value="-webapp"/>
+                                    <arg file="${project.basedir}/src/main/webapp"/>
+                                    <arg line="-compile -die1 -failFast -threadCount 2 -p com.sacco.jsp"/>
+                                    <arg value="-d"/>
+                                    <arg file="${jsp.output}"/>
+                                    <arg value="-webxml"/>
+                                    <arg file="${jsp.output}/jsp-servlets.xml"/>
+                                </java>
+                            </target>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-war-plugin</artifactId>
+                <configuration>
+                    <webResources>
+                        <resource>
+                            <directory>${project.build.directory}/jsp-classes</directory>
+                            <targetPath>WEB-INF/classes</targetPath>
+                            <includes>
+                                <include>**/*.class</include>
+                                <include>jsp-servlets.xml</include>
+                            </includes>
+                        </resource>
+                    </webResources>
+                </configuration>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-compiler-plugin</artifactId>
                 <configuration>
                     <release>${java.version}</release>

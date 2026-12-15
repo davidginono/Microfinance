@@ -55,6 +55,24 @@ function setup(warningEnabled = true, {requestStartedAt, navigationStartedAt, in
 }
 const settled = () => new Promise(resolve => setImmediate(resolve));
 
+test('navigation never opens an audio device in the click handler and reuses the warning context', () => {
+    for (const enabled of [true, false]) {
+        const s = setup(enabled);
+        try {
+            let opened = 0;
+            s.w.AudioContext = class { constructor() { opened++; this.state = 'running'; } };
+            s.w.dispatchEvent(new s.w.Event('click'));
+            s.w.dispatchEvent(new s.w.Event('keydown'));
+            assert.equal(opened, 0);
+            s.advance(10);
+            assert.equal(opened, enabled ? 1 : 0);
+            s.w.dispatchEvent(new s.w.Event('click'));
+            s.advance(20);
+            assert.equal(opened, enabled ? 1 : 0);
+        } finally { s.dom.window.close(); }
+    }
+});
+
 test('warning off batches trusted activity and extends only after server confirmation without sending a password', async () => {
     const s = setup(false);
     try {

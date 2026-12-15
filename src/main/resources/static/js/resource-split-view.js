@@ -1,6 +1,7 @@
 /* Read-only details for the selected resource. */
-(() => {
+(function mountSplitView() {
     'use strict';
+    window.WorkspaceNavigation?.registerInitializer?.(mountSplitView);
     const el = (tag, cls, text) => { const n=document.createElement(tag); n.className=cls || ''; if(text)n.textContent=text; return n; };
     function showGroups(content, groups, id, label) {
         if (groups.size < 2) {

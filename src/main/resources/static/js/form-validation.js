@@ -1,6 +1,7 @@
 /* Present existing browser and bound server errors without replacing form submission. */
-(() => {
+(function mountFormValidation() {
     'use strict';
+    window.WorkspaceNavigation?.registerInitializer?.(mountFormValidation);
     const states = new Map();
     const errors = '[id$=".errors"],.field-error-text,[data-field-error-for]';
     const summaries = '.accounting-error-summary,.loan-error-summary';

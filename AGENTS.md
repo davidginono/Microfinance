@@ -49,6 +49,7 @@ This file gives coding agents project-specific guidance for working in `Microfin
   - `mvn test`
 - Packaged run:
   - `mvn -DskipTests package`
+  - For workspace timing checks, use the [extracted WAR layout](docs/workspace-navigation-loading.md#standalone-deployment) used by the container.
 
 Default local URL:
 - `http://localhost:8080`
@@ -163,6 +164,12 @@ The root `SKILL.md` routes to these maintained instructions. These are the proje
 - Approval workflows owns the branch/product review stages, payout groups and penalty review groups. Voucher approval keeps its own configuration.
 - Receipt batch details render their scoped summary on the server, then refresh through the existing JSON editor. Keep compact shared table controls, contained row scrolling, a useful empty state, local retry errors and unframed bottom actions. Posting remains disabled until current batch state and existing permissions allow it. Do not alter receipt validation, approvals or posting to restyle the page.
 - The shared shell mounts modal overlays on `document.body` before workspace initialization; receipt batch confirmation must resolve that mounted dialog. Repayment imports require funded, ledger-backed client loans in the current branch and an active asset posting account with Cash, Bank or Mobile Money purpose. Empty setup is not permission to broaden scope, reclassify accounts or invent loans; use isolated fixtures for import checks.
+
+### Workspace performance (2026-12-15)
+
+- Treat speed as part of every workspace change. Target visible feedback in under 100 ms from activation, usable controls in under 500 ms on the first visit and under 300 ms on repeats, and the first authorized page of standard register data in under 1 second. Give reports immediate feedback and update the affected section progressively. These are targets to verify, never artificial delays or request timeouts.
+- Test a cold packaged app and fresh browser, then navigate away and back in the same signed-in shell. Measure click to visible feedback, controls ready and data ready separately. Include a narrow viewport, keyboard activation, slow and failed requests, permission denial and rapid navigation. For shared changes cover accounts and versions, transactions, clients, loans, vouchers, dashboards and reports. Record the environment, fixture size, sample counts, errors, results and missed targets. Separate simulated browser tests from server measurements. See [workspace performance](docs/workspace-navigation-loading.md#performance-checks).
+- Profile slow server work, SQL, JSP rendering, duplicate or sequential asset requests and browser initialization before optimizing. Keep packaged JSP precompilation, reuse versioned shared code with fresh page bindings and avoid blocking navigation on optional data. Keep all authorization, session, CSRF, institution, branch, workflow and audit checks live. Never cache or prefetch protected workspace HTML, financial records or form values to meet a timing target.
 
 ### Workspace rendering and branding (2026-10-21)
 

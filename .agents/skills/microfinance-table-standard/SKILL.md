@@ -61,6 +61,12 @@ Opt each active staff or platform resource in explicitly. Loading shared assets 
 - Mark every actual record-command header `data-table-actions-header`, including resources with separate Details and lifecycle columns. The adapter consolidates them into single-row selection and one Actions menu for all selected-record commands, preserves original controls/listeners and displays selected-row restriction notes. Hydrated replacement rows acquire the same contract; removing a selected row clears its commands. Row-dependent custom handlers must capture or explicitly bind their record context before commands move.
 - Declare `data-table-page-size-options` only from an existing server-supported size set (staff registers use 25/50/100). Preserve a native `size` field without adding duplicate request parameters; the preferences dialog supplies its presentation. Fixed or unsupported endpoints have no page-size setting. All server pagers need explicit resource keys and zero-based current pages, including c:url-built links and multiple tables sharing a pager.
 
+## Register and report performance
+
+Measure from activation through the first usable page of authorized rows. Target under 1 second for standard registers, with visible feedback under 100 ms. Record control readiness separately. Test populated data, a confirmed empty result, slow or failed reads, permission changes and rapid filter, history and sidebar changes. A spinner, placeholder or failed response never counts as loaded data.
+
+Keep queries bounded. Reuse the existing pending fragment request through `WorkspaceNavigation.takeTableRows` when available. Never fetch the same initial page twice. Give reports immediate local feedback, load independent sections progressively and preserve filters and context. Ignore stale responses and keep financial commands unavailable until current data and permissions allow them. See the [workspace performance checks](../../../docs/workspace-navigation-loading.md#performance-checks).
+
 ## Refresh and loading
 
 | Data source | Owner and success signal |

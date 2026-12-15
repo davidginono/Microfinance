@@ -7,6 +7,12 @@ description: Design, edit, or review Microfinance JSP navigation, resource table
 
 For every authenticated JSP change, apply the [Image 1 baseline](../microfinance-ui-style/SKILL.md#image-1-baseline). Identify the authorized route, role, record state and page type before choosing a layout. Check included fragments, alternate error views and JavaScript replacements as well as the initial JSP. Reuse the active view when two entry points present the same resource.
 
+## Workspace performance
+
+Apply the [workspace performance checks](../../../docs/workspace-navigation-loading.md#performance-checks) to changed flows. Aim for visible feedback under 100 ms and usable controls under 500 ms on first entry and 300 ms on return. Measure the complete path from activation on a cold packaged app and in an existing session. Separate server work, asset downloads, browser setup and data loading. Report missed targets and unsuccessful attempts.
+
+Use the shared navigation lifecycle. Keep the previous workspace recoverable on failure, cancel superseded reads and ignore stale results. Reuse versioned code only. Always obtain fresh authorized data and server decisions. Never preload private screens, skip checks, replay commands or turn denied operations into retries. Keep secondary widgets independent of the main view.
+
 ## Core accounting architecture reference
 
 Use Cloudscape [create](https://cloudscape.design/patterns/resource-management/create/), [table view](https://cloudscape.design/patterns/resource-management/view/table-view/), and [details](https://cloudscape.design/patterns/resource-management/details/) as permanent behavioral references, translated into this repository's JSP/shared shell. Core receipt/payment/journal vouchers have focused full-page creation, 1–50 repeated transactions, separate registers and record-specific details. Individual and batch voucher approval follows branch configuration and explicit claims; preserve direct posting when approval is disabled and specialized loan protections. Retain server accounting checks, idempotency, scope, closed periods and append-only reversals. Core vouchers and operational reports remain PDF/print only. The financial-statement workspace has its authorized Excel exception; no CSV exports. This changes core vouchers, not lending approvals or legacy subledger protections.

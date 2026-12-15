@@ -47,6 +47,23 @@ test('only initial metrics use spinners; background updates keep verified number
  }finally{dom.window.close();}
 });
 
+test('database widget distinguishes a pending first sample from a failed scan and recovers',async()=>{
+ const {w,d,requests}=await setup();try{
+  const root=d.querySelector('section'),metric=root.querySelector('[data-dashboard-metric]'),status=root.querySelector('[data-dashboard-data-status]');
+  root.dataset.dashboardSource='database';
+  metric.dataset.dashboardMetric='size';
+  requests[0].resolve({ok:true,json:async()=>({pending:true,latest:null,history:[]})});await settle();
+  assert.equal(status.getAttribute('role'),'status');assert.equal(status.textContent,'Loading');
+  assert.equal(root.querySelector('button').hidden,true);assert.doesNotMatch(metric.textContent,/0 MB/);
+  d.dispatchEvent(new w.Event('visibilitychange'));
+  requests[1].resolve({ok:true,json:async()=>({pending:false,latest:null,history:[]})});await settle();
+  assert.equal(status.getAttribute('role'),'alert');assert.equal(root.querySelector('button').hidden,false);
+  root.querySelector('button').click();
+  requests[2].resolve({ok:true,json:async()=>({pending:false,latest:{sizeMb:12.5},history:[]})});await settle();
+  assert.equal(metric.textContent,'12.5 MB');assert.equal(status.hidden,true);
+ }finally{w.close();}
+});
+
 test('same-value refreshes and restoring a ready widget retain its chart and metric nodes without spinners',async()=>{
  const {w,d,requests}=await setup();try{
   w.eval(readFileSync('src/main/resources/static/js/dashboard-charts.js','utf8'));
