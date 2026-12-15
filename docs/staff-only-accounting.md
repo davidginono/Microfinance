@@ -45,7 +45,7 @@ For loan applications and late penalties choose the product for the current bran
 
 Pending reviews retain their recorded rule revision when configuration changes. New submissions wait for branch setup when the existing routes are ambiguous or the payout group is missing. The original recorder can follow their loans in My loans. Review queues show and can filter or sort by the recorder. Current membership and permissions are checked when deciding. Database guards also reject incomplete, changed, out-of-order or self-approved requests. Existing unfinished applications can enter the new review flow; existing funded contracts are not repriced or reapproved.
 
-The individual loan form can assign a primary officer to the selected client. Initial assignment uses Loan Recording Create. A handover also requires Client Onboarding Update and explicit confirmation. Saving the loan or draft records the assignment in the same transaction. The Clients list shows the current officer. Loan reports select the officer responsible on the report end date using assignments known at the recorded cutoff. Existing clients start unassigned. Registration and loan recording retain their original staff identities.
+Assign or change the primary officer from Clients → Actions → Assign officer. Select one or more clients, review their active loans, and confirm the officer. This requires Client Onboarding View and Assign, plus Other Officers’ Clients and Loans View for clients outside the staff member’s portfolio. The Clients list shows the current officer. Loan reports select the officer responsible on the report end date using assignments known at the recorded cutoff. Registration and loan recording retain their original staff identities.
 
 ## Group loans and signed paper
 

@@ -50,40 +50,6 @@ public class OnboardingService {
         if(!action.equals("VIEW"))access.requireActor(a,"CLIENT_ONBOARDING_"+action);
     }
 
-    @Transactional(readOnly=true)
-    public OfficerState officerState(AppUserPrincipal actor,UUID client) {
-        access.requireActor(actor,"LOAN_RECORDING_CREATE");
-        access.requirePortfolioClient(actor,client);
-        return records.officerState(actor,client);
-    }
-
-    @Transactional(readOnly=true)
-    public List<OfficerChoice> officerChoices(AppUserPrincipal actor,String role,String search,int page,UUID selected) {
-        access.requireActor(actor,"LOAN_RECORDING_CREATE");
-        check(OFFICER_ROLES.stream().anyMatch(r->r.name().equals(role)) && search.length()<=100,"query");
-        page(page);
-        return records.officerChoices(actor,role,search.strip(),page,selected,false);
-    }
-
-    @Transactional
-    public void assignOfficer(AppUserPrincipal actor,UUID client,UUID key,OfficerChange change) {
-        access.requireActor(actor,"LOAN_RECORDING_CREATE");
-        if(client==null || !client.equals(change.getClientId()) || change.getOfficerId()==null || change.getRevision()==null
-                || change.getRevision()<0 || OFFICER_ROLES.stream().noneMatch(r->r.name().equals(change.getRole())))
-            throw new IllegalArgumentException("recording.error.officer");
-        if(change.getRevision()>0) {
-            access.requireActor(actor,"CLIENT_ONBOARDING_UPDATE");
-            if(!change.isConfirmed())throw new IllegalArgumentException("recording.error.handover");
-        }
-        records.lockOfficerClient(actor,client);
-        if(records.assignedByRequest(actor,key,change))return;
-        access.requirePortfolioClient(actor,client);
-        if(records.officerState(actor,client).revision()!=change.getRevision())
-            throw new IllegalArgumentException("recording.error.officerChanged");
-        if(records.officerChoices(actor,change.getRole(),"",0,change.getOfficerId(),true).isEmpty())
-            throw new IllegalArgumentException("recording.error.officer");
-        records.assignOfficer(actor,key,change,today(),clock.now());
-    }
     public boolean canBrowseBranch(AppUserPrincipal actor) { return access.portfolioOfficer(actor)==null; }
 
     private Set<UserClaim> assignmentAccess(AppUserPrincipal actor) {

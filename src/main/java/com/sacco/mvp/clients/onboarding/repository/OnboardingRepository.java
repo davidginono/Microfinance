@@ -103,26 +103,6 @@ public class OnboardingRepository {
         return namedJdbc.query(sql,parameters,(r,n)->new RegistryClient(r.getObject("id",UUID.class),
             r.getString("member_no"),r.getString("full_name"),r.getString("client_status"),r.getString("group_names"),r.getString("officer_name")));
     }
-    public OfficerState officerState(AppUserPrincipal a, UUID client) {
-        return jdbc.query("""
-            select coalesce(h.revision,0),o.full_name,
-                (select count(*) from loan_applications l where l.sacco_id=m.sacco_id and l.station_id=m.station_id
-                 and l.applicant_member_id=m.id and l.status in ('DISBURSED','PAR','DEFAULTED')) active_loans
-            from members m left join lateral (
-                select revision,officer_id from client_officer_assignment
-                where sacco_id=m.sacco_id and station_id=m.station_id and client_id=m.id
-                order by revision desc limit 1
-            ) h on true left join members o on o.id=h.officer_id and o.sacco_id=m.sacco_id
-            where m.id=? and m.sacco_id=? and m.station_id=? and m.is_member and m.status='ACTIVE'
-            """,(r,n)->new OfficerState(r.getInt(1),r.getString(2),r.getLong(3)),client,a.getSaccoId(),a.getStationId())
-            .stream().findFirst().orElseThrow(()->new AccessDeniedException("Client unavailable"));
-    }
-
-    public void lockOfficerClient(AppUserPrincipal a, UUID client) {
-        if(jdbc.queryForList("select id from members where id=? and sacco_id=? and station_id=? and is_member and status='ACTIVE' for no key update",
-                UUID.class,client,a.getSaccoId(),a.getStationId()).isEmpty())throw new AccessDeniedException("Client unavailable");
-    }
-
     public void lockAssignmentClients(AppUserPrincipal actor, UUID[] clients) {
         jdbc.queryForList("""
             select id from members where sacco_id=? and station_id=? and id=any(?)
@@ -180,22 +160,6 @@ public class OnboardingRepository {
             order by lower(s.full_name),s.id limit 26 offset ?
             """+(lock?" for share of s":""),(r,n)->new OfficerChoice(r.getObject(1,UUID.class),r.getString(2)),
             a.getSaccoId(),a.getStationId(),role,role,selected,selected,search.toLowerCase(Locale.ROOT),page*25);
-    }
-
-    public boolean assignedByRequest(AppUserPrincipal a, UUID key, OfficerChange change) {
-        return Boolean.TRUE.equals(jdbc.queryForObject("""
-            select exists(select 1 from client_officer_assignment where sacco_id=? and station_id=? and request_key=?
-                and actor_id=? and client_id=? and officer_id=? and staff_role=? and revision=?)
-            """,Boolean.class,a.getSaccoId(),a.getStationId(),key,a.getMemberId(),change.getClientId(),
-            change.getOfficerId(),change.getRole(),change.getRevision()+1));
-    }
-
-    public void assignOfficer(AppUserPrincipal a, UUID key, OfficerChange change, LocalDate day, OffsetDateTime now) {
-        jdbc.update("""
-            insert into client_officer_assignment(sacco_id,station_id,client_id,revision,officer_id,staff_role,
-                actor_id,request_key,effective_on,recorded_at) values(?,?,?,?,?,?,?,?,?,?)
-            """,a.getSaccoId(),a.getStationId(),change.getClientId(),change.getRevision()+1,change.getOfficerId(),
-            change.getRole(),a.getMemberId(),key,day,now);
     }
 
     public String exitState(AppUserPrincipal actor,UUID client) {

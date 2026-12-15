@@ -120,12 +120,6 @@ public class LoanRecordingService {
     private boolean hasPenaltyAgreement(LoanApplication loan) {
         return schedules.parseSummary(loan.getFinancialSnapshot()).containsKey("penalty");
     }
-    @Transactional(readOnly=true)
-    public boolean outsidePortfolio(AppUserPrincipal actor,UUID loan) {
-        try { accounting.requirePortfolioLoan(actor,loan); return false; }
-        catch (com.sacco.mvp.security.MissingPermissionException denied) { return true; }
-    }
-
     public void requireFundingView(AppUserPrincipal actor, LoanApplication loan) {
         if(loan.getStatus()==LoanStatus.READY_FOR_DISBURSEMENT)
             accounting.requireActor(actor,actor.getClaims().contains("DISBURSEMENT_QUEUE_VIEW")?"DISBURSEMENT_QUEUE_VIEW":"DISBURSEMENT_QUEUE_DISBURSE");
@@ -786,7 +780,6 @@ public class LoanRecordingService {
     }
 
     private GroupLoanModel resolveGroupLoanModel(AppUserPrincipal actor, RecordForm form, boolean lockPolicy, boolean checkCompleted) {
-        check(form.getOfficerChange()==null,"officer");
         check("GROUP".equals(form.getLoanFor()) && form.getGroupApplication()!=null,"request");
         Optional<String> recorded = checkCompleted && form.getRequestKey()!=null
             ? records.completedGroupLoanType(actor, form.getRequestKey()) : Optional.empty();
@@ -977,7 +970,6 @@ public class LoanRecordingService {
         authorize(a,"CREATE");authorize(a,"VIEW");requireEditable(a,id);
         var loan=loans.findById(id).orElseThrow();var form=read(records.record(a,id,false).get("metadata").toString(),RecordForm.class);
         form.clearRetiredTermsForEditing();
-        form.setOfficerChange(null);
         form.setApplicationId(null);form.setExpectedVersion(loan.getVersion());form.setRequestKey(UUID.randomUUID());
         if("GROUP".equals(form.getLoanFor())){
             var group=form.getGroupApplication();
@@ -1202,7 +1194,6 @@ public class LoanRecordingService {
         else records.updateRecord(a,id,storedForm,product.getDisplayName(),write(storedForm));
         String clientKycError=loans.kycError(id,a.getSaccoId(),a.getStationId(),clock.today());
         if(clientKycError!=null)throw new IllegalArgumentException(clientKycError);
-        if(borrowerParty==null && f.getOfficerChange()!=null)evidence.assignOfficer(a,f);
         if(chargePlan.supported())charges.freeze(a,id,chargePlan);
         if(f.getCorrectionOf()!=null)records.linkFundingReplacement(a,f.getCorrectionOf(),id);
         if(borrowerParty!=null && !"GROUP".equals(f.getLoanFor()) && product.getGuarantorsRequired()!=null && product.getGuarantorsRequired()>0)loan.setStatus(LoanStatus.AWAITING_GUARANTORS);

@@ -18,15 +18,8 @@ public final class OnboardingDtos {
     public record ProfileDraft(String profile,UUID actor,String institution,String branch,UUID requestKey) implements java.io.Serializable {}
     public record RegistryClient(UUID id, String number, String name, String status, String groupNames, String officer) {}
     public record OfficerChoice(UUID id,String label) {}
-    public record OfficerState(int revision, String name, long activeLoans) {}
     public record AssignmentClient(UUID id, String number, String name, UUID currentOfficer, String officerName,
                                    int revision, long activeLoans) {}
-    @Data public static class OfficerChange {
-        private UUID clientId, officerId;
-        private Integer revision;
-        private String role;
-        private boolean confirmed;
-    }
     public record Registry(Page<RegistryClient> records, GroupChoice selectedGroup) {}
     public record Client(UUID id, String number, String name, String phone, String email, String state,
                          UUID revisionId, int sequence, LocalDate reviewDue, boolean staffUser) {

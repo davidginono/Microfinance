@@ -21,6 +21,16 @@ import static org.mockito.Mockito.*;
 class LoanRecordingProfileTest {
     final AppUserPrincipal actor=mock(AppUserPrincipal.class);
     final OnboardingService onboarding=mock(OnboardingService.class);
+
+    @Test void savedLoanFormsWithRetiredOfficerFieldsStillLoad() {
+        var mapper=JsonMapper.builder().build();
+        UUID client=UUID.randomUUID();
+        var form=mapper.readValue("""
+            {"clientId":"%s","officerChange":{"officerId":"%s","confirmed":true}}
+            """.formatted(client,UUID.randomUUID()),RecordForm.class);
+        assertThat(form.getClientId()).isEqualTo(client);
+        assertThat(mapper.valueToTree(form).has("officerChange")).isFalse();
+    }
     final ClientApplicationService applications=mock(ClientApplicationService.class);
     final LoanProductSettingRepository products=mock(LoanProductSettingRepository.class);
     final LoanProductRequiredAttachmentService requirements=mock(LoanProductRequiredAttachmentService.class);

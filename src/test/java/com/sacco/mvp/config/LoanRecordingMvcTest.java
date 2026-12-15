@@ -106,6 +106,26 @@ class LoanRecordingMvcTest {
         verify(applications,never()).save(any(),any(),any());
     }
 
+    @Test void recordingALoanIgnoresOfficerFieldsFromAnOldBrowserForm() throws Exception {
+        var loan=UUID.randomUUID();
+        var client=UUID.randomUUID();
+        var mapper=tools.jackson.databind.json.JsonMapper.builder().build();
+        when(service.save(eq(actor),any(),eq(List.of()))).thenAnswer(call->{
+            com.sacco.mvp.accounting.loans.dto.LoanRecordingDtos.RecordForm form=call.getArgument(1);
+            org.assertj.core.api.Assertions.assertThat(form.getClientId()).isEqualTo(client);
+            org.assertj.core.api.Assertions.assertThat(mapper.valueToTree(form).has("officerChange")).isFalse();
+            return loan;
+        });
+        mvc.perform(multipart("/finance/loan-records").with(user(actor)).with(csrf())
+                .param("clientId",client.toString())
+                .param("officerChange.clientId",client.toString())
+                .param("officerChange.revision","0")
+                .param("officerChange.role","ACCOUNTANT")
+                .param("officerChange.officerId",UUID.randomUUID().toString())
+                .param("officerChange.confirmed","true"))
+            .andExpect(redirectedUrl("/finance/loan-records/"+loan));
+    }
+
     @Test void quoteRequiresCsrfAndDoesNotAcceptAFirstDueDateOrRequestedPrincipal() throws Exception {
         when(service.interestQuote(any(),any())).thenReturn(new LoanRecordingService.Quote("Business loan",new BigDecimal("0.12"),"FLAT_RATE","MONTHLY",new BigDecimal("176.67"),new BigDecimal("60.00"),List.of(),"MONTHS",6));
         mvc.perform(post("/finance/loan-recording/quote").with(user(actor))).andExpect(status().isForbidden());

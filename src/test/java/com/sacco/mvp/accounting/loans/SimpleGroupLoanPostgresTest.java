@@ -601,10 +601,7 @@ class SimpleGroupLoanPostgresTest {
         UUID loan=fund();nextDay();pay(loan,"400000.00","Asha");var named=new org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate(f.jdbc);
         var clock=f.context.getBean(ApplicationClock.class);
         var owners=f.context.getBean(com.sacco.mvp.clients.onboarding.service.OnboardingService.class);
-        for(UUID member:clients){
-            var change=LoanRecordingPostgresTest.officerChange(member,f.actor.getMemberId(),0);
-            owners.assignOfficer(f.actor,member,UUID.randomUUID(),change);
-        }
+        owners.assignClients(f.actor,clients,Collections.nCopies(clients.size(),0),f.actor.getMemberId(),"ACCOUNTANT",UUID.randomUUID());
         var reports=new com.sacco.mvp.accounting.reports.ManagementReportRepository(named);var reportParameters=new com.sacco.mvp.accounting.management.dto.ManagementReports.Parameters(DAY,DAY.plusDays(2),clock.now(),null,null,null,"",0);
         var byOfficer=new com.sacco.mvp.accounting.management.dto.ManagementReports.Parameters(DAY,DAY.plusDays(2),reportParameters.cutoff(),null,null,null,"",0,null,f.actor.getMemberId());
         var monthlyKind=com.sacco.mvp.accounting.management.dto.ManagementReports.Kind.MONTHLY_DISBURSEMENT_BY_AGE_GENDER;

@@ -225,7 +225,6 @@ public class LoanRecordingEvidenceService {
         accounting.requireActor(actor,"LOAN_RECORDING_CREATE");
         var draft=applications.form(actor,null,id);
         var form=draft.getRecordingDraft()==null?new RecordForm():draft.getRecordingDraft();
-        form.setOfficerChange(null);
         form.setRequestKey(draft.getRequestKey());form.setApplicationId(id);form.setExpectedVersion(draft.getExpectedVersion());
         form.setClientId(draft.getClientId());form.setProductId(draft.getProductId());
         form.setMonthlyPrincipalMinimum(draft.getMonthlyPrincipalMinimum());form.setPrincipal(draft.getAmount());form.setApplicationDate(draft.getApplicationDate());form.setTenureUnit(draft.getTenureUnit());form.setTenureValue(draft.getTenureValue());
@@ -275,14 +274,7 @@ public class LoanRecordingEvidenceService {
             draft.getDocumentNames().add(Objects.toString(file.getOriginalFilename(),"Document"));
             draft.getDocumentTypes().add("OTHER");draft.getRequiredAttachmentIds().add("");
         }
-        UUID id=applications.save(actor,draft,files);
-        assignOfficer(actor,form);
-        return id;
-    }
-
-    public void assignOfficer(AppUserPrincipal actor,RecordForm form) {
-        if(form.getOfficerChange()!=null)
-            onboarding.assignOfficer(actor,form.getClientId(),form.getRequestKey(),form.getOfficerChange());
+        return applications.save(actor,draft,files);
     }
 
     private ClientApplicationDtos.Form application(RecordForm form) {
