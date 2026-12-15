@@ -25,12 +25,17 @@ function setup(send=()=>Promise.reject(new Error('Unexpected request')),historyS
 
 test('delayed messages follow actual pending time and clear on completion and reconnect',async t=>{
  const s=setup();t.after(s.close);
+ s.w.eval(source('console-resource-details'));
  let now=0;
  Object.defineProperty(s.w.performance,'now',{value:()=>now});
  const text=()=>s.d.querySelector('.workspace-network-status')?.textContent || '';
  const finish=s.w.AppLoading.action(s.button);await tick();
  assert.equal(text(),'');
- now=3000;s.w.dispatchEvent(new s.w.Event('online'));assert.equal(text(),'Slow');
+ now=3000;s.w.dispatchEvent(new s.w.Event('online'));await tick();assert.equal(text(),'Slow');
+ const live=s.d.querySelector('.workspace-network-status');
+ assert.equal(live.getAttribute('role'),'status');
+ assert.equal(live.classList.contains('console-message'),false);
+ assert.equal(live.childElementCount,0);
  now=8000;s.w.dispatchEvent(new s.w.Event('online'));assert.equal(text(),'Wait');
  s.online(false);assert.equal(text(),'Offline');
  s.online(true);assert.equal(text(),'Wait');
