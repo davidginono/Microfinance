@@ -28,12 +28,11 @@ public class AdminScopeService {
             return scopeView;
         }
         WorkspaceAssignment assignment = currentAssignment(principal);
-        var selectedSacco=saccoRegistryService.findRegisteredSaccoView(assignment.saccoId())
+        var selectedSacco=saccoRegistryService.findAssignedOffice(assignment.saccoId(), assignment.stationId())
             .orElseThrow(()->new IllegalStateException("Your assigned institution is not active. Contact a platform administrator."));
 
-        SaccoRegistryService.StationView selectedStation = selectedSacco.getStations().stream()
+        SaccoRegistryService.StationView selectedStation = java.util.Optional.ofNullable(selectedSacco.station())
             .filter(station -> station.stationId().equalsIgnoreCase(assignment.stationId()))
-            .findFirst()
             .orElseThrow(() -> new IllegalStateException(
                 "Your assigned station is not active for this SACCO. Ask a platform administrator to correct the assignment, then refresh this page."
             ));

@@ -19,20 +19,28 @@
     <link rel="stylesheet" href="<c:url value='/css/console-components.css' />" />
     <link rel="stylesheet" href="<c:url value='/css/shell.css' />" />
     <link rel="stylesheet" href="<c:url value='/css/print-footer.css' />" />
-    <link rel="stylesheet" href="<c:url value='/css/resource-table.css' />" />
+    <c:if test="${not pageScope.staffStatusPage}">
+        <link rel="stylesheet" href="<c:url value='/css/resource-table.css' />" />
+    </c:if>
     <link rel="stylesheet" href="<c:url value='/css/workspace-resources.css' />" />
     <link rel="stylesheet" href="<c:url value='/css/console-resource-details.css' />" />
     <link rel="stylesheet" href="<c:url value='/css/ui-loading.css' />" />
-    <link rel="stylesheet" href="<c:url value='/css/date-controls.css' />" />
-    <link rel="stylesheet" href="<c:url value='/css/amount-inputs.css' />" />
+    <c:if test="${not pageScope.staffStatusPage}">
+        <link rel="stylesheet" href="<c:url value='/css/date-controls.css' />" />
+        <link rel="stylesheet" href="<c:url value='/css/amount-inputs.css' />" />
+    </c:if>
     <script src="<c:url value='/js/workspace-navigation.js' />" data-workspace-navigation></script>
-    <script src="<c:url value='/js/date-controls.js' />" defer></script>
-    <script src="<c:url value='/js/amount-inputs.js' />" defer></script>
+    <c:if test="${not pageScope.staffStatusPage}">
+        <script src="<c:url value='/js/date-controls.js' />" defer></script>
+        <script src="<c:url value='/js/amount-inputs.js' />" defer></script>
+    </c:if>
     <script src="<c:url value='/js/ui-loading.js' />" defer></script>
     <script src="<c:url value='/js/workspace-network.js' />" defer></script>
 <%@ include file="select-enhancer.jspf" %>
-    <link rel="stylesheet" href="<c:url value='/css/form-validation.css' />" />
-    <script src="<c:url value='/js/form-validation.js' />" defer></script>
+    <c:if test="${not pageScope.staffStatusPage}">
+        <link rel="stylesheet" href="<c:url value='/css/form-validation.css' />" />
+        <script src="<c:url value='/js/form-validation.js' />" defer></script>
+    </c:if>
 </head>
 <spring:message code="shell.control.results" var="shellControlresults" />
 <spring:message code="shell.control.refresh" var="shellControlrefresh" />
@@ -333,7 +341,9 @@
 <script src="<c:url value='/js/live-search.js' />"></script>
 <script src="<c:url value='/js/shell.js' />" defer></script>
 <script src="<c:url value='/js/shell-language.js' />" defer></script>
-<%@ include file="resource-table-labels.jspf" %>
+<c:if test="${not pageScope.staffStatusPage}">
+    <%@ include file="resource-table-labels.jspf" %>
+</c:if>
 <template id="console-resource-labels" data-copy="<spring:message code='common.copy' />" data-copied="<spring:message code='common.copied' />" data-opens-new-tab="<spring:message code='common.opensNewTab' text='opens in a new tab' />" data-copy-failed="<spring:message code='common.copyFailed' />" data-breadcrumb="<spring:message code='common.breadcrumb' />" data-sections="<spring:message code='common.detailSections' />"></template>
 <template id="workspace-flashbar-summary">
     <div class="workspace-flashbar-summary">
@@ -350,5 +360,7 @@
     </div>
 </template>
 <script src="<c:url value='/js/console-resource-details.js' />" defer></script>
-<script src="<c:url value='/js/resource-split-view.js' />" defer></script>
-<script src="<c:url value='/js/resource-table.js' />" defer></script>
+<c:if test="${not pageScope.staffStatusPage}">
+    <script src="<c:url value='/js/resource-split-view.js' />" defer></script>
+    <script src="<c:url value='/js/resource-table.js' />" defer></script>
+</c:if>

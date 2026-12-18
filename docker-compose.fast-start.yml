@@ -1,0 +1,6 @@
+# Optional for small deployments where restarts interrupt staff sign-in.
+# C1-only compilation can reduce sustained throughput. Benchmark before rollout.
+services:
+  app:
+    environment:
+      JDK_JAVA_OPTIONS: "-XX:TieredStopAtLevel=1"

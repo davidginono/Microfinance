@@ -3,7 +3,6 @@ package com.sacco.mvp.service;
 import com.sacco.mvp.domain.Member;
 import com.sacco.mvp.domain.MemberStatus;
 import com.sacco.mvp.domain.Position;
-import com.sacco.mvp.domain.SaccoAccessStatus;
 import com.sacco.mvp.domain.StaffAccessStatus;
 import com.sacco.mvp.repository.MemberRepository;
 import com.sacco.mvp.security.AppUserPrincipal;
@@ -12,7 +11,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.ObjectFactory;
 import org.springframework.mock.web.MockHttpServletRequest;
 
-import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -32,10 +30,13 @@ class AdminScopeServiceTest {
         var member=member(UUID.randomUUID(),"AR704");member.setPosition(Position.ACCOUNTANT);member.setStaffRoles(Set.of(Position.ACCOUNTANT));
         var principal=new AppUserPrincipal(member,Set.of());
         when(members.findById(member.getId())).thenReturn(Optional.of(member));
-        when(registry.findRegisteredSaccoView("1001")).thenReturn(Optional.of(saccoView("AR704")));
+        when(registry.findAssignedOffice("1001","AR704")).thenReturn(Optional.of(
+            new SaccoRegistryService.AssignedOffice("1001", "Test", new SaccoRegistryService.StationView("AR704", "Arusha"))));
         var service=service(request,registry,members);var scope=service.currentScope(principal);
         assertThat(scope.getSaccoId()).isEqualTo("1001");assertThat(scope.getStationId()).isEqualTo("AR704");
+        assertThat(scope.getStationAddressLocation()).isEqualTo("Arusha");
         assertThat(service.currentScope(principal)).isSameAs(scope);verify(members).findById(member.getId());
+        verify(registry).findAssignedOffice("1001","AR704");
     }
 
     @Test
@@ -60,7 +61,8 @@ class AdminScopeServiceTest {
         SaccoRegistryService registry = mock(SaccoRegistryService.class);
         AppUserPrincipal principal = principal("AR704");
         when(members.findById(principal.getMemberId())).thenReturn(Optional.of(member(principal.getMemberId(), "AR704")));
-        when(registry.findRegisteredSaccoView("1001")).thenReturn(Optional.of(saccoView("AR419")));
+        when(registry.findAssignedOffice("1001","AR704")).thenReturn(Optional.of(
+            new SaccoRegistryService.AssignedOffice("1001", "Test", null)));
         AdminScopeService service = service(request, registry, members);
 
         assertThatThrownBy(() -> service.currentScope(principal))
@@ -98,15 +100,4 @@ class AdminScopeServiceTest {
             .build();
     }
 
-    private SaccoRegistryService.RegisteredSaccoView saccoView(String stationId) {
-        return new SaccoRegistryService.RegisteredSaccoView(
-            "1001",
-            "TAHA SACCOS",
-            List.of(new SaccoRegistryService.StationView(stationId, null)),
-            false,
-            null,
-            SaccoAccessStatus.ACTIVE,
-            true
-        );
-    }
 }

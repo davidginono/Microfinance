@@ -40,6 +40,8 @@ spring:
     baseline-version: 1
     baseline-description: baseline current schema
   mvc:
+    servlet:
+      load-on-startup: 1
     view:
       prefix: /WEB-INF/jsp/
       suffix: .jsp

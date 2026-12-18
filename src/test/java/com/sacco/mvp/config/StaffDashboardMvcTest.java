@@ -4,6 +4,9 @@ import com.sacco.mvp.domain.*;
 import com.sacco.mvp.security.AppUserPrincipal;
 import com.sacco.mvp.service.*;
 import com.sacco.mvp.web.StaffDashboardController;
+import com.sacco.mvp.dashboard.service.StaffBoardService;
+import com.sacco.mvp.dashboard.repository.StaffQueueRepository;
+import com.sacco.mvp.dashboard.repository.StaffPortfolioRepository;
 import com.sacco.mvp.staffoffice.service.StaffOfficeService;
 import com.sacco.mvp.staffoffice.controller.PersonalDashboardApiController;
 import com.sacco.mvp.accounting.loans.service.LoanGroupApprovalService;
@@ -52,6 +55,30 @@ class StaffDashboardMvcTest {
             mvc.perform(get("/staff/dashboard").with(user(actor(office.getGroup(),"B1",true))))
                 .andExpect(status().isOk()).andExpect(view().name("staff/dashboard"));
     }
+    @Test void dashboardShortcutsRequireTheSameClaimsAcrossGroupsAndRefreshAfterRevocation()throws Exception{
+        for(var office:com.sacco.mvp.staffoffice.model.StaffOffice.values()){
+            var a=actor(office.getGroup(),"B1",true,UserClaim.CLIENT_ONBOARDING_CREATE,UserClaim.ACCOUNTING_JOURNALS_CREATE);
+            mvc.perform(get("/api/dashboard/staff/work").with(user(a)).accept("application/json"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.shortcuts.length()").value(1))
+                .andExpect(jsonPath("$.shortcuts[0].key").value("journal"))
+                .andExpect(jsonPath("$.shortcuts[0].href").value("/finance/vouchers/journals/new")).andExpect(jsonPath("$.canFilter").value(false));
+            when(claims.effectiveClaims(eq(a.getMemberId()),anyCollection(),eq(false))).thenReturn(Set.of());
+            mvc.perform(get("/api/dashboard/staff/work").with(user(a)).accept("application/json"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.shortcuts").isEmpty());
+        }
+    }
+    @Test void foreignBranchesAndInstitutionReportsNeedSeparateLiveClaims()throws Exception{
+        var a=actor(Position.MANAGER,"B1",true,UserClaim.LOAN_RECORDING_VIEW);
+        for(var path:List.of("/staff/dashboard","/api/dashboard/staff/work","/api/dashboard/staff/portfolio"))
+            mvc.perform(get(path).with(user(a)).param("branch","B2")).andExpect(status().isForbidden());
+        var b=actor(Position.MANAGER,"B1",true,UserClaim.OTHER_BRANCHES_VIEW,UserClaim.LOAN_REPORTS_VIEW,UserClaim.FINANCIAL_REPORTS_VIEW);
+        mvc.perform(get("/api/dashboard/staff/portfolio").with(user(b)).param("all","true")).andExpect(status().isForbidden());
+        mvc.perform(get("/staff/dashboard").with(user(b)).param("branch","OTHER_TENANT")).andExpect(status().isForbidden());
+        mvc.perform(get("/api/dashboard/staff/work").with(user(b)).param("all","true").accept("application/json"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.mine").isEmpty()).andExpect(jsonPath("$.shortcuts").isEmpty());
+        when(claims.effectiveClaims(eq(b.getMemberId()),anyCollection(),eq(false))).thenReturn(Set.of());
+        mvc.perform(get("/api/dashboard/staff/work").with(user(b)).param("all","true")).andExpect(status().isForbidden());
+    }
     @Test void missingBranchAndRetiredSessionsCannotEnter()throws Exception{
         for(var actor:List.of(actor(Position.ACCOUNTANT,"B1",false),actor(Position.ACCOUNTANT,null,true,UserClaim.LOAN_RECORDING_VIEW))){
             mvc.perform(get("/staff/dashboard").with(user(actor))).andExpect(status().isForbidden());
@@ -80,6 +107,9 @@ class StaffDashboardMvcTest {
         verifyNoInteractions(reviews);
     }
     @Configuration @EnableWebMvc @Import({StaffOfficeMvcTest.Config.class,PersonalDashboardApiController.class}) static class Config {
-        @Bean StaffDashboardController controller(StaffOfficeService offices){return new StaffDashboardController(offices);}
+        @Bean StaffDashboardController controller(StaffOfficeService offices){
+            return new StaffDashboardController(new StaffBoardService(offices,mock(StaffQueueRepository.class),
+                mock(StaffPortfolioRepository.class),new ApplicationClock("Africa/Dar_es_Salaam")));
+        }
     }
 }

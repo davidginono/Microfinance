@@ -66,6 +66,21 @@ public class SaccoRegistryService {
             .map(this::toRegisteredSaccoView);
     }
 
+    public record AssignedOffice(String saccoId, String saccoName, StationView station) {}
+
+    // The shell only needs the assigned branch. Preserve the registry's ID normalization
+    // and the first active case-insensitive match without loading the branch directory.
+    @Transactional(readOnly = true)
+    public java.util.Optional<AssignedOffice> findAssignedOffice(String saccoId, String stationId) {
+        return findActiveSacco(normalizeSaccoId(saccoId)).map(institution -> {
+            StationView station = saccoStationRepository
+                .findFirstBySaccoIdAndStationIdIgnoreCaseAndActiveTrueOrderByStationIdAsc(institution.getSaccoId(), stationId)
+                .map(row -> new StationView(row.getStationId(), row.getAddressLocation()))
+                .orElse(null);
+            return new AssignedOffice(institution.getSaccoId(), institution.getSaccoName(), station);
+        });
+    }
+
     public record LoanTopUpAccessView(String saccoId, String saccoName, boolean loanTopUpEnabled) {
         public String getSaccoId() { return saccoId; }
         public String getSaccoName() { return saccoName; }

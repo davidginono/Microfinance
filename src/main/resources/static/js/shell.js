@@ -633,6 +633,7 @@
     const contentFrame = main?.querySelector(':scope > .shell-content-frame');
     const isWorkspaceLevel = element => !element.closest('section,form,dialog,[role="dialog"]');
     const pathFromTitle = function (frame) {
+        if (frame.querySelector('[data-staff-board]')) return null;
         const title = frame.querySelector('h1, [data-workspace-title], .erp-page-title')
             || frame.querySelector('.erp-table-wrap h2, .erp-resource-section h2');
         if (!title) return null;

@@ -10,15 +10,21 @@
     <link rel="icon" type="image/png" href="<c:url value='/images/computer-resources-mark-light-green.png?v=20260826-clean' />" />
     <link rel="preload" href="<c:url value='/fonts/amazon-ember/AmazonEmber_W_Rg.woff2' />" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="<c:url value='/fonts/amazon-ember/AmazonEmber_W_Bd.woff2' />" as="font" type="font/woff2" crossorigin />
-    <link rel="stylesheet" href="<c:url value='/css/amazon-ember.css?v=20260805-cloudscape-type-v2' />" />
-    <link rel="stylesheet" href="<c:url value='/css/tailwind.css?v=20260805-cloudscape-type-v2' />" />
-    <link rel="stylesheet" href="<c:url value='/css/console-components.css?v=20260809-loan-detail-action-v33' />" />
+    <link rel="stylesheet" href="<c:url value='/css/amazon-ember.css' />" />
+    <link rel="stylesheet" href="<c:url value='/css/tailwind.css' />" />
+    <link rel="stylesheet" href="<c:url value='/css/console-components.css' />" />
     <link rel="stylesheet" href="<c:url value='/css/aws-auth.css?v=20261030-auth-alerts' />" />
-    <link rel="stylesheet" href="<c:url value='/css/console-resource-details.css?v=20261030-auth-alerts' />" />
+    <link rel="stylesheet" href="<c:url value='/css/console-resource-details.css' />" />
     <link rel="stylesheet" href="<c:url value='/css/public-access.css' />" />
     <script defer src="<c:url value='/js/password-visibility.js?v=20261022' />"></script>
     <script defer src="<c:url value='/js/console-resource-details.js' />"></script>
     <%@ include file="fragments/auth-network.jspf" %>
+    <c:if test="${not systemAdminLogin}">
+        <link rel="prefetch" href="<c:url value='/images/computer-resources-mark-orange.svg' />" />
+        <c:forEach items="${applicationScope.staffDashboardAssets}" var="asset">
+            <link rel="prefetch" href="<c:out value='${pageContext.request.contextPath}${asset}' />" />
+        </c:forEach>
+    </c:if>
 </head>
 <body class="auth-shell aws-auth-shell auth-login-page public-access min-h-screen font-sans text-slate-900 antialiased">
 <nav class="auth-language" aria-label="<spring:message code='portal.language' />">

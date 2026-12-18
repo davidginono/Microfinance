@@ -26,4 +26,7 @@ public interface SaccoStationRepository extends JpaRepository<SaccoStation, UUID
     Optional<SaccoStation> findBySaccoIdAndStationId(String saccoId, String stationId);
 
     Optional<SaccoStation> findBySaccoIdAndStationIdAndActiveTrue(String saccoId, String stationId);
+
+    Optional<SaccoStation> findFirstBySaccoIdAndStationIdIgnoreCaseAndActiveTrueOrderByStationIdAsc(
+        String saccoId, String stationId);
 }

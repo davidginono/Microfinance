@@ -40,7 +40,7 @@ public class StaffOfficeService {
     public record ReviewPreview(QueueReview target,QueueReviewEvidence evidence,boolean canExportAgreement) {}
 
     /** Validate the live assignment even for staff with an explicitly empty permission set. */
-    private AppUserPrincipal authorize(AppUserPrincipal actor) {
+    public AppUserPrincipal authorize(AppUserPrincipal actor) {
         if(!access.staffDashboardAccess(actor))
             throw new AccessDeniedException("Office unavailable");
         var current=members.find(actor.getMemberId()).filter(Member::isStaffAccessActive)

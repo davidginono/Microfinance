@@ -69,13 +69,36 @@ test('a page without an alerts include creates its first Flashbar under the page
     } finally {dom.window.close();}
 });
 
+for (const [query, title] of [['', 'Dashboard'], ['?branch=B2', 'Dashibodi'], ['?all=true', 'Dashboard']]) {
+    test('staff dashboard keeps its title, branch control and notices without a breadcrumb '+query,()=>{
+        const dom=new JSDOM(`<nav class="shell-sidebar-scroll"><a href="/staff/dashboard">${title}</a></nav>
+            <main class="shell-main"><div class="shell-content-frame">
+                <div data-workspace-flashbar></div>
+                <div class="erp-page-header staff-board-header" data-aws-page-header>
+                    <h1 class="erp-page-title">${title}</h1><select data-staff-branch></select>
+                </div>
+                <div data-staff-board></div>
+            </div></main>`,{runScripts:'outside-only',pretendToBeVisual:true,url:'http://localhost/staff/dashboard'+query});
+        try {
+            const w=dom.window,d=w.document;
+            w.ResizeObserver=class{observe(){}};w.matchMedia=()=>({matches:false,addEventListener(){}});
+            w.eval(source);
+            const notice=w.showToast('info','Saved').element;
+            assert.equal(d.querySelector('.erp-page-path'),null);
+            assert.equal(d.querySelector('main > .staff-board-header h1').textContent,title);
+            assert.ok(d.querySelector('.staff-board-header [data-staff-branch]'));
+            assert.equal(notice.parentElement.nextElementSibling,d.querySelector('.staff-board-header'));
+        } finally {dom.window.close();}
+    });
+}
+
 for (const [route, heading, label, hasParent] of [
-    ['/staff/dashboard', '<h1 class="erp-page-title">Dashibodi</h1>', 'Dashibodi', false],
+    ['/admin/dashboard', '<h1 class="erp-page-title">Dashibodi</h1>', 'Dashibodi', false],
     ['/staff/notifications', '<h2 data-workspace-title>Taarifa <span class="app-table-count">(3)</span></h2>', 'Taarifa', true],
     ['/finance/clients/onboarding', '<section class="erp-table-wrap"><h2>Wateja</h2></section>', 'Wateja', true]
 ]) test('workspace without a declared path keeps its notice below the localized title breadcrumb on '+route,()=>{
     const dom=new JSDOM('<template id="console-resource-labels" data-breadcrumb="Njia ya ukurasa"></template>'+
-        '<nav class="shell-sidebar-scroll"><a href="/staff/dashboard">Dashibodi</a></nav>'+
+        '<nav class="shell-sidebar-scroll"><a href="'+(hasParent?'/staff/dashboard':route)+'">Dashibodi</a></nav>'+
         '<div id="appToastContainer"></div><main class="shell-main"><div class="shell-content-frame">'+
         heading+'</div></main>',{runScripts:'outside-only',pretendToBeVisual:true,url:'http://localhost'+route});
     try {
